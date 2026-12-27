@@ -18,12 +18,12 @@ class ScenesViews extends LookViews {
   const ScenesViews();
 
   static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont('Caprasimo', textStyle, weight: FontWeight.w400);
+      lookFont(LookFontFamily.caprasimo, textStyle, weight: FontWeight.w400);
 
   /// Only three weights are in the app; the others would be downloaded.
   static TextStyle _body({TextStyle? textStyle}) {
     final int weight = (textStyle?.fontWeight ?? FontWeight.w500).value;
-    return lookFont('Figtree', textStyle,
+    return lookFont(LookFontFamily.figtree, textStyle,
         weight: weight >= 700
             ? FontWeight.w700
             : (weight == 600 ? FontWeight.w600 : FontWeight.w500));
@@ -580,7 +580,7 @@ class _SkyCount extends StatelessWidget {
       count.numberText,
       textScaler: TextScaler.noScaling,
       style: lookFont(
-        'Caprasimo',
+        LookFontFamily.caprasimo,
         TextStyle(
             fontSize: fontSize,
             height: 1.06,

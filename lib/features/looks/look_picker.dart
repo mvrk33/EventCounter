@@ -122,7 +122,7 @@ class _ClassicThumbnail extends StatelessWidget {
           children: <Widget>[
             Text('Sunday',
                 style: lookFont(
-                    'Plus Jakarta Sans',
+                    LookFontFamily.plusJakartaSans,
                     const TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,

@@ -20,13 +20,13 @@ class StickersViews extends LookViews {
   const StickersViews();
 
   static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont('Bagel Fat One', textStyle,
+      lookFont(LookFontFamily.bagelFatOne, textStyle,
           weight: FontWeight.w400, letterSpacing: 0);
 
   /// Only these three weights come with the app.
   static TextStyle _body({TextStyle? textStyle}) {
     final int weight = (textStyle?.fontWeight ?? FontWeight.w500).value;
-    return lookFont('Fredoka', textStyle,
+    return lookFont(LookFontFamily.fredoka, textStyle,
         weight: weight >= 700
             ? FontWeight.w700
             : weight == 600

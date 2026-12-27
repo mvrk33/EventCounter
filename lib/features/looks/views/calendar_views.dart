@@ -12,10 +12,10 @@ class CalendarViews extends LookViews {
   const CalendarViews();
 
   static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont('Plus Jakarta Sans', textStyle,
+      lookFont(LookFontFamily.plusJakartaSans, textStyle,
           weight: FontWeight.w800, letterSpacing: -0.3);
   static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont('Plus Jakarta Sans', textStyle);
+      lookFont(LookFontFamily.plusJakartaSans, textStyle);
 
   static const LookStyle _light = LookStyle(
     ground: Color(0xFFFFFFFF),

@@ -167,9 +167,26 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
   );
 }
 
-/// Loads a font from assets/google_fonts by its family name. The weight must be
-/// given here: set afterwards, it would only be imitated.
-TextStyle lookFont(String family, TextStyle? style,
+/// The fonts of the looks, from assets/google_fonts. Named one by one: looking
+/// them up by name would add the list of all Google fonts, some 25 MB.
+enum LookFontFamily {
+  plusJakartaSans(GoogleFonts.plusJakartaSans),
+  caprasimo(GoogleFonts.caprasimo),
+  figtree(GoogleFonts.figtree),
+  bagelFatOne(GoogleFonts.bagelFatOne),
+  fredoka(GoogleFonts.fredoka);
+
+  const LookFontFamily(this._load);
+
+  final TextStyle Function({
+    TextStyle? textStyle,
+    FontWeight? fontWeight,
+    double? letterSpacing,
+  }) _load;
+}
+
+/// The weight must be given here: set afterwards, it would only be imitated.
+TextStyle lookFont(LookFontFamily family, TextStyle? style,
         {FontWeight? weight, double? letterSpacing}) =>
-    GoogleFonts.getFont(family,
+    family._load(
         textStyle: style, fontWeight: weight, letterSpacing: letterSpacing);
