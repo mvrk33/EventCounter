@@ -125,26 +125,36 @@ class EventModel {
   DateTime get nextOccurrenceDate {
     if (recurrence == EventRecurrence.once) return date;
     final DateTime now = DateTime.now();
-    final DateTime today = DateTime(now.year, now.month, now.day);
-    DateTime next = DateTime(date.year, date.month, date.day);
-    // Always step from the original date so a 31st (or Feb 29) that is clamped
-    // in a short month returns to its real day afterwards.
-    for (int i = 1; next.isBefore(today); i++) {
-      switch (recurrence) {
-        case EventRecurrence.yearly:
-          next = _clampedDate(date.year + i, date.month, date.day);
-          break;
-        case EventRecurrence.monthly:
-          next = _clampedDate(date.year, date.month + i, date.day);
-          break;
-        case EventRecurrence.weekly:
-          next = DateTime(date.year, date.month, date.day + 7 * i);
-          break;
-        case EventRecurrence.once:
-          return next;
-      }
+    return occurrenceOnOrAfter(DateTime(now.year, now.month, now.day));
+  }
+
+  /// The first occurrence that is not before [day], which must be a date
+  /// without a time. One-time events always return their own date.
+  DateTime occurrenceOnOrAfter(DateTime day) {
+    final DateTime first = DateTime(date.year, date.month, date.day);
+    if (recurrence == EventRecurrence.once || !first.isBefore(day)) {
+      return first;
     }
-    return next;
+    // Always counted from the original date so a 31st (or Feb 29) that is
+    // clamped in a short month returns to its real day afterwards.
+    DateTime occurrence(int n) => switch (recurrence) {
+          EventRecurrence.yearly =>
+            _clampedDate(date.year + n, date.month, date.day),
+          EventRecurrence.monthly =>
+            _clampedDate(date.year, date.month + n, date.day),
+          _ => DateTime(date.year, date.month, date.day + 7 * n),
+        };
+    final int periods = switch (recurrence) {
+      EventRecurrence.yearly => day.year - date.year,
+      EventRecurrence.monthly =>
+        (day.year - date.year) * 12 + day.month - date.month,
+      _ => DateTime.utc(day.year, day.month, day.day)
+              .difference(DateTime.utc(date.year, date.month, date.day))
+              .inDays ~/
+          7,
+    };
+    final DateTime candidate = occurrence(periods);
+    return candidate.isBefore(day) ? occurrence(periods + 1) : candidate;
   }
 
   static DateTime _clampedDate(int year, int month, int day) {

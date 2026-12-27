@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/user_context_provider.dart';
 import '../../../shared/widgets/liquid_glass.dart';
+import '../../events/providers/events_provider.dart';
 import '../notification_service.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -47,6 +48,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         _permissionStatus = status;
         _loadingPermission = false;
       });
+      if (status.isGranted) {
+        await ref.read(eventsProvider.notifier).refreshReminders();
+      }
     }
   }
 

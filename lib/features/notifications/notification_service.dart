@@ -1,6 +1,5 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -126,83 +125,134 @@ class NotificationService {
 
   // ── Scheduled reminder notifications ───────────────────────────────────────
 
-  /// Schedules per-event reminder notifications.
-  /// Uses [event.nextOccurrenceDate] so recurring events always fire at the
-  /// correct next occurrence (e.g. next anniversary, not the original date).
-  Future<void> scheduleEventReminders(EventModel event) async {
+  static const int _habitReminderId = 999001;
+  static const int _todayEventsId = 999002;
+  static const int _morningSummaryId = 999003;
+
+  /// Brings the scheduled reminders in line with [events]: adds what is missing
+  /// and cancels what is outdated. Works from the events alone, so it also
+  /// covers imports, cloud restores and the next round of recurring events.
+  Future<void> syncEventReminders(List<EventModel> events) async {
     await _ensureInitialized();
-    if (!_isSupportedPlatform) return;
+    if (!_isSupportedPlatform || !await hasNotificationPermission()) return;
 
-    await cancelEventReminders(event.id, knownReminderDays: event.reminderDays);
+    final List<_Reminder> upcoming = <_Reminder>[
+      for (final EventModel event in events)
+        for (final int day in event.reminderDays.toSet())
+          if (_nextReminder(event, day) case final _Reminder reminder) reminder,
+    ]..sort((_Reminder a, _Reminder b) => a.at.compareTo(b.at));
+    // The platforms cap pending notifications (iOS 64, Android 500). Later ones
+    // are added as earlier ones pass.
+    final int limit = defaultTargetPlatform == TargetPlatform.iOS ? 50 : 400;
+    final Map<int, _Reminder> wanted = <int, _Reminder>{
+      for (final _Reminder reminder in upcoming.take(limit))
+        reminder.id: reminder,
+    };
 
-    // Use next occurrence so yearly/monthly/weekly reminders are always correct.
-    final DateTime nextDate = event.nextOccurrenceDate;
-
-    for (final int day in event.reminderDays) {
-      // Fire at 9 AM, X days before the next occurrence.
-      final DateTime scheduleAt = DateTime(
-        nextDate.year,
-        nextDate.month,
-        nextDate.day - day,
-        9,
-      );
-
-      if (scheduleAt.isBefore(DateTime.now())) {
+    for (final PendingNotificationRequest pending
+        in await _plugin.pendingNotificationRequests()) {
+      if (pending.id == _habitReminderId || pending.id == _morningSummaryId) {
         continue;
       }
-
-      final String body = day == 0
-          ? '${event.emoji} Today is ${event.title}!'
-          : '${event.emoji} ${event.title} is in $day day${day == 1 ? '' : 's'}.';
-
-      Future<void> schedule(AndroidScheduleMode mode) => _plugin.zonedSchedule(
-            _notificationId(event.id, day),
-            '${event.emoji} ${event.title}',
-            body,
-            tz.TZDateTime.from(scheduleAt, tz.local),
-            NotificationDetails(
-              android: AndroidNotificationDetails(
-                _kEventChannel,
-                'Event Reminders',
-                channelDescription: 'Scheduled reminders before your events',
-                importance: Importance.max,
-                priority: Priority.high,
-                styleInformation: BigTextStyleInformation(body),
-              ),
-              iOS: const DarwinNotificationDetails(
-                presentAlert: true,
-                presentSound: true,
-              ),
-            ),
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            androidScheduleMode: mode,
-          );
-
-      try {
-        await schedule(AndroidScheduleMode.exactAllowWhileIdle);
-      } on PlatformException catch (e) {
-        if (e.code == 'exact_alarms_not_permitted') {
-          await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
-        } else {
-          rethrow;
-        }
+      if (wanted[pending.id]?.payload == pending.payload) {
+        wanted.remove(pending.id);
+      } else {
+        await _plugin.cancel(pending.id);
       }
+    }
+    if (wanted.isEmpty) return;
+
+    final AndroidScheduleMode mode = await _scheduleMode();
+    for (final _Reminder reminder in wanted.values) {
+      await _plugin.zonedSchedule(
+        reminder.id,
+        reminder.title,
+        reminder.body,
+        tz.TZDateTime.from(reminder.at, tz.local),
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _kEventChannel,
+            'Event Reminders',
+            channelDescription: 'Scheduled reminders before your events',
+            importance: Importance.max,
+            priority: Priority.high,
+            styleInformation: BigTextStyleInformation(reminder.body),
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+          ),
+        ),
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        androidScheduleMode: mode,
+        payload: reminder.payload,
+      );
     }
   }
 
-  /// Cancels all scheduled reminders for [eventId].
-  /// Cancels every day value in [knownReminderDays] (falls back to common set).
-  Future<void> cancelEventReminders(
-    String eventId, {
-    List<int> knownReminderDays = const <int>[0, 1, 2, 3, 7, 14, 30],
-  }) async {
-    await _ensureInitialized();
-    if (!_isSupportedPlatform) return;
-
-    for (final int day in knownReminderDays) {
-      await _plugin.cancel(_notificationId(eventId, day));
+  /// The next 9 AM reminder [daysBefore] days ahead of [event], if any is left.
+  _Reminder? _nextReminder(EventModel event, int daysBefore) {
+    final DateTime now = DateTime.now();
+    for (int skip = 0; skip <= 1; skip++) {
+      final DateTime day = event.occurrenceOnOrAfter(
+          DateTime(now.year, now.month, now.day + daysBefore + skip));
+      final DateTime at = DateTime(day.year, day.month, day.day - daysBefore, 9);
+      if (at.isAfter(now)) {
+        return _Reminder(
+          id: _notificationId(event.id, daysBefore),
+          at: at,
+          title: '${event.emoji} ${event.title}',
+          body: daysBefore == 0
+              ? '${event.emoji} Today is ${event.title}!'
+              : '${event.emoji} ${event.title} is in $daysBefore '
+                  'day${daysBefore == 1 ? '' : 's'}.',
+        );
+      }
     }
+    return null;
+  }
+
+  /// Exact alarms need a permission that newer Android versions do not grant by
+  /// default.
+  Future<AndroidScheduleMode> _scheduleMode() async {
+    final bool exact = await _plugin
+            .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>()
+            ?.canScheduleExactNotifications() ??
+        true;
+    return exact
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
+  }
+
+  /// Schedules a notification every day at a time on the device clock.
+  Future<void> _scheduleDaily(
+    int id,
+    String title,
+    String body,
+    NotificationDetails details, {
+    required int hour,
+    required int minute,
+  }) async {
+    // tz.local is never configured and defaults to UTC, so work out the time
+    // from the device clock and convert, rather than building it in tz.local.
+    final DateTime now = DateTime.now();
+    DateTime at = DateTime(now.year, now.month, now.day, hour, minute);
+    if (!at.isAfter(now)) {
+      at = DateTime(now.year, now.month, now.day + 1, hour, minute);
+    }
+    await _plugin.zonedSchedule(
+      id,
+      title,
+      body,
+      tz.TZDateTime.from(at, tz.local),
+      details,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+      androidScheduleMode: await _scheduleMode(),
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
   }
 
   Future<void> scheduleDailyHabitReminder({required int hour, required int minute}) async {
@@ -211,53 +261,22 @@ class NotificationService {
       return;
     }
 
-    await _plugin.cancel(999001);
-    final DateTime now = DateTime.now();
-    DateTime scheduled = DateTime(now.year, now.month, now.day, hour, minute);
-    if (scheduled.isBefore(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
-
-    try {
-      await _plugin.periodicallyShow(
-        999001,
-        'Daymark Habit Reminder',
-        'Open Daymark and check in your habits today.',
-        RepeatInterval.daily,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _kHabitChannel,
-            'Habit Reminders',
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          iOS: DarwinNotificationDetails(),
+    await _scheduleDaily(
+      _habitReminderId,
+      'Daymark Habit Reminder',
+      'Open Daymark and check in your habits today.',
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _kHabitChannel,
+          'Habit Reminders',
+          importance: Importance.high,
+          priority: Priority.high,
         ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-    } catch (e) {
-      // If exact alarms are not permitted, fall back to inexact alarms
-      if (e is PlatformException && e.code == 'exact_alarms_not_permitted') {
-        await _plugin.periodicallyShow(
-          999001,
-          'Daymark Habit Reminder',
-          'Open Daymark and check in your habits today.',
-          RepeatInterval.daily,
-          const NotificationDetails(
-            android: AndroidNotificationDetails(
-              _kHabitChannel,
-              'Habit Reminders',
-              importance: Importance.high,
-              priority: Priority.high,
-            ),
-            iOS: DarwinNotificationDetails(),
-          ),
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        );
-      } else {
-        rethrow;
-      }
-    }
+        iOS: DarwinNotificationDetails(),
+      ),
+      hour: hour,
+      minute: minute,
+    );
   }
 
   // ── Live / Today's events notification ─────────────────────────────────────
@@ -277,7 +296,7 @@ class NotificationService {
     }).toList();
 
     if (todayEvents.isEmpty) {
-      await _plugin.cancel(999002);
+      await _plugin.cancel(_todayEventsId);
     } else {
       final String title = todayEvents.length == 1
           ? '${todayEvents.first.emoji} ${todayEvents.first.title} is today!'
@@ -287,7 +306,7 @@ class NotificationService {
           .join(' · ');
 
       await _plugin.show(
-        999002,
+        _todayEventsId,
         title,
         body,
         NotificationDetails(
@@ -438,52 +457,42 @@ class NotificationService {
     await _ensureInitialized();
     if (!_isSupportedPlatform) return;
 
-    // Cancel any existing schedule first.
-    await _plugin.cancel(999003);
-
-    // tz.local is never configured and defaults to UTC, so work out 8 AM from
-    // the device clock and convert, rather than building it in tz.local.
-    final DateTime now = DateTime.now();
-    DateTime localTime = DateTime(now.year, now.month, now.day, 8);
-    if (localTime.isBefore(now)) {
-      localTime = DateTime(now.year, now.month, now.day + 1, 8);
-    }
-    final tz.TZDateTime scheduledDate = tz.TZDateTime.from(localTime, tz.local);
-
-    Future<void> doSchedule(AndroidScheduleMode mode) async {
-      await _plugin.zonedSchedule(
-        999003,
-        '📅 Good morning!',
-        'Check your events and habits for today in Daymark.',
-        scheduledDate,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _kLiveChannel,
-            'Live Event Alerts',
-            importance: Importance.defaultImportance,
-            priority: Priority.defaultPriority,
-          ),
-          iOS: DarwinNotificationDetails(),
+    await _scheduleDaily(
+      _morningSummaryId,
+      '📅 Good morning!',
+      'Check your events and habits for today in Daymark.',
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _kLiveChannel,
+          'Live Event Alerts',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
         ),
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        androidScheduleMode: mode,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
-    }
-
-    try {
-      await doSchedule(AndroidScheduleMode.exactAllowWhileIdle);
-    } catch (e) {
-      if (e is PlatformException && e.code == 'exact_alarms_not_permitted') {
-        await doSchedule(AndroidScheduleMode.inexactAllowWhileIdle);
-      } else {
-        rethrow;
-      }
-    }
+        iOS: DarwinNotificationDetails(),
+      ),
+      hour: 8,
+      minute: 0,
+    );
   }
 
   int _notificationId(String eventId, int day) {
     return eventId.hashCode ^ day;
   }
+}
+
+class _Reminder {
+  const _Reminder({
+    required this.id,
+    required this.at,
+    required this.title,
+    required this.body,
+  });
+
+  final int id;
+  final DateTime at;
+  final String title;
+  final String body;
+
+  /// Stored with the scheduled notification to detect when it is outdated.
+  String get payload => '${at.toUtc().toIso8601String()}|$title';
 }

@@ -68,6 +68,39 @@ void main() {
     expect(next.isBefore(daysFromNow(0)), isFalse);
   });
 
+  test('occurrences match stepping through them one by one', () {
+    for (final EventRecurrence recurrence in EventRecurrence.values.skip(1)) {
+      for (final DateTime start in <DateTime>[
+        DateTime(2020, 1, 31, 15),
+        DateTime(2020, 2, 29),
+        DateTime(2021, 12, 30),
+      ]) {
+        final EventModel event = _event(date: start, recurrence: recurrence);
+        DateTime expected = DateTime(start.year, start.month, start.day);
+        for (int i = 0; i < 1500; i++) {
+          final DateTime day =
+              DateTime(start.year, start.month, start.day - 5 + i);
+          final DateTime actual = event.occurrenceOnOrAfter(day);
+          if (actual != expected) {
+            // Moves on only once the previous occurrence has passed.
+            expect(expected.isBefore(day), isTrue);
+            expect(actual.isBefore(day), isFalse);
+            final int gap = DateHelpers.daysBetween(expected, actual);
+            expect(
+              gap,
+              switch (recurrence) {
+                EventRecurrence.weekly => 7,
+                EventRecurrence.monthly => inInclusiveRange(28, 31),
+                _ => inInclusiveRange(365, 366),
+              },
+            );
+            expected = actual;
+          }
+        }
+      }
+    }
+  });
+
   test('consecutive days are always one day apart, across a whole year', () {
     for (int i = 0; i < 366; i++) {
       expect(

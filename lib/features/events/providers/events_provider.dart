@@ -38,6 +38,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
         _uuid = uuid,
         super(box.values.toList(growable: false)) {
     _listenBox();
+    _scheduleSideEffects(state);
   }
 
   final Box<EventModel> _box;
@@ -57,7 +58,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       // Events can also be removed by a sync, not only by deleteEvent.
       for (final EventModel removed
           in state.where((EventModel e) => !_box.containsKey(e.id))) {
-        _cancelNotifications(removed).ignore();
+        _notificationService.cancelLiveProgressNotification(removed.id).ignore();
       }
       state = list;
       _scheduleSideEffects(list);
@@ -79,15 +80,8 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       _homeWidgetService.pushEvents(list);
       // Update live "today's events" notification whenever events change.
       _notificationService.showLiveEventNotification(list).ignore();
+      _notificationService.syncEventReminders(list).ignore();
     });
-  }
-
-  Future<void> _cancelNotifications(EventModel event) async {
-    await _notificationService.cancelEventReminders(
-      event.id,
-      knownReminderDays: event.reminderDays,
-    );
-    await _notificationService.cancelLiveProgressNotification(event.id);
   }
 
   @override
@@ -141,30 +135,18 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       updatedAt: now,
     );
     await _syncService.syncEvent(event);
-    if (event.reminderDays.isNotEmpty && await _notificationService.hasNotificationPermission()) {
-      await _notificationService.scheduleEventReminders(event);
-    }
   }
 
   Future<void> updateEvent(EventModel event) async {
-    final EventModel updated = event.copyWith(updatedAt: DateTime.now());
-    // Cancel using the previously saved days: they may include custom values
-    // that the edit has just removed.
-    final EventModel? previous = _box.get(event.id);
-    if (previous != null) {
-      await _notificationService.cancelEventReminders(
-        event.id,
-        knownReminderDays: previous.reminderDays,
-      );
-    }
-    await _syncService.syncEvent(updated);
-    if (updated.reminderDays.isNotEmpty && await _notificationService.hasNotificationPermission()) {
-      await _notificationService.scheduleEventReminders(updated);
-    }
+    await _syncService.syncEvent(event.copyWith(updatedAt: DateTime.now()));
   }
 
+  /// Reminders are skipped while notifications are not allowed; call this once
+  /// they are.
+  Future<void> refreshReminders() =>
+      _notificationService.syncEventReminders(state);
+
   Future<void> deleteEvent(String id) async {
-    // The box listener cancels the event's notifications.
     await _syncService.deleteEvent(id);
   }
 
@@ -177,14 +159,9 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     );
   }
 
-  Future<void> importEvents(List<EventModel> events) async {
-    for (final EventModel imported in events) {
-      final EventModel? local = _box.get(imported.id);
-      if (local == null || imported.updatedAt.isAfter(local.updatedAt)) {
-        await _syncService.syncEvent(imported.copyWith(updatedAt: DateTime.now()));
-      }
-    }
-  }
+  /// Returns how many events were new or newer than the local copy.
+  Future<int> importEvents(List<EventModel> events) =>
+      _syncService.importEvents(events);
 }
 
 // PERFORMANCE OPTIMIZATION: Memoized insights provider
