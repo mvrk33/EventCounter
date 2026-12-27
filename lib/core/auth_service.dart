@@ -23,17 +23,17 @@ class AuthService {
   AuthService({FirebaseAuth? firebaseAuth, GoogleSignIn? googleSignIn})
       : _auth = firebaseAuth ??
             (Firebase.apps.isNotEmpty ? FirebaseAuth.instance : null),
-        // serverClientId must match the client_type:3 (Web client) OAuth ID
-        // from your google-services.json. This is required for Firebase Auth
-        // to receive a valid idToken on Android (prevents ApiException 10).
-        _googleSignIn = googleSignIn ??
-            GoogleSignIn(
-              scopes: <String>['email', 'profile'],
-              serverClientId: _googleServerClientId,
-            );
+        _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
 
   final FirebaseAuth? _auth;
   final GoogleSignIn _googleSignIn;
+
+  /// Must complete before any other call to [_googleSignIn], and run only once.
+  ///
+  /// serverClientId must match the client_type:3 (Web client) OAuth ID from your
+  /// google-services.json. Without it, Android returns no idToken for Firebase.
+  late final Future<void> _googleSignInReady =
+      _googleSignIn.initialize(serverClientId: _googleServerClientId);
 
   FirebaseAuth _requireAuth() {
     final FirebaseAuth? auth = _auth;
@@ -91,16 +91,13 @@ class AuthService {
     final FirebaseAuth auth = _requireAuth();
 
     try {
-      final GoogleSignInAccount? account = await _googleSignIn.signIn();
-      if (account == null) {
-        // User cancelled the sign-in flow.
-        return null;
-      }
-      final GoogleSignInAuthentication googleAuth = await account.authentication;
+      await _googleSignInReady;
+      final GoogleSignInAccount account = await _googleSignIn.authenticate();
+      final String? idToken = account.authentication.idToken;
 
       // idToken is null when the SHA-1 fingerprint is not registered in the
       // Firebase console or when google-services.json is misconfigured.
-      if (googleAuth.idToken == null) {
+      if (idToken == null) {
         await _googleSignIn.signOut();
         throw StateError(
           'Google Sign-In returned a null idToken. '
@@ -111,11 +108,8 @@ class AuthService {
         );
       }
 
-
-      final OAuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
+      final OAuthCredential credential =
+          GoogleAuthProvider.credential(idToken: idToken);
 
       final UserCredential userCredential =
           await auth.signInWithCredential(credential);
@@ -123,6 +117,12 @@ class AuthService {
           await _awaitAuthenticatedUser(expectedUid: userCredential.user?.uid);
       await _upsertProfile(user);
       return userCredential;
+    } on GoogleSignInException catch (e) {
+      debugPrint('Google Sign-In error: $e');
+      // Android also reports some setup mistakes, such as an unregistered
+      // signing key, as cancelled. The log line above tells them apart.
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      rethrow;
     } catch (e) {
       debugPrint('Google Sign-In error: $e');
       rethrow;
@@ -219,6 +219,7 @@ class AuthService {
     }
     await auth.signOut();
     try {
+      await _googleSignInReady;
       await _googleSignIn.signOut();
     } catch (_) {
       // Ignore provider-specific sign out failures; Firebase sign-out already completed.

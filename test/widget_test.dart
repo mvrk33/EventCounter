@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'package:daymark/app/app.dart';
 import 'package:daymark/app/router.dart';
@@ -41,6 +42,10 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('Test Home Ready'), findsOneWidget);
+
+    // Fonts load in the background and must not finish after the test.
+    await tester.runAsync(GoogleFonts.pendingFonts);
+    await tester.pump();
   });
 
   testWidgets('startup health: app does not get stuck on loading screen',
@@ -64,6 +69,10 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('Test Home Ready'), findsOneWidget);
+
+    // Fonts load in the background and must not finish after the test.
+    await tester.runAsync(GoogleFonts.pendingFonts);
+    await tester.pump();
   });
 }
 

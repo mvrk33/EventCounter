@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
@@ -63,6 +63,13 @@ class AppTheme {
       scaffoldBackgroundColor: scaffoldBg,
       shadowColor: Colors.black.withValues(alpha: dark ? 0.55 : 0.12),
       textTheme: textTheme,
+      // Not Android's predictive back: it would also act on the screens hidden
+      // behind the app lock and close them.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: ZoomPageTransitionsBuilder(),
+        },
+      ),
       // ── AppBar ──────────────────────────────────────────────────────────
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -79,7 +86,7 @@ class AppTheme {
         toolbarHeight: 64,
       ),
       // ── Cards ────────────────────────────────────────────────────────────
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
@@ -260,7 +267,8 @@ class AppTheme {
         actionTextColor: scheme.inversePrimary,
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
+        barrierColor: Colors.black54,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radiusLg)),
         elevation: 0,
         backgroundColor: scheme.surface,
@@ -273,6 +281,7 @@ class AppTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
+        modalBarrierColor: Colors.black54,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(_radiusXl)),
         ),
@@ -321,6 +330,11 @@ class AppTheme {
       seedColor: _lightSeed,
       brightness: Brightness.light,
     ).copyWith(
+      // Darker than the generated ones, for contrast on tinted backgrounds.
+      onPrimaryContainer: const Color(0xFF0B154B),
+      onSecondaryContainer: const Color(0xFF181A2C),
+      onTertiaryContainer: const Color(0xFF2D1228),
+      onErrorContainer: const Color(0xFF410002),
       surface: const Color(0xFFFFFFFF),
       surfaceContainerLow:     const Color(0xFFF0F1FA),
       surfaceContainerHighest: const Color(0xFFE3E4F4),

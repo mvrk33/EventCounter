@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -742,7 +742,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                           letterSpacing: -2,
                           height: 1.0,
                           // For the tail of a "y", which the mask does not reach.
-                          color: scheme.primary.withValues(alpha: 0.75),
+                          color: scheme.primary,
                         ),
                       ),
                     ),
@@ -1758,7 +1758,7 @@ class _EventWidgetConfigDialog extends ConsumerStatefulWidget {
 class _EventWidgetConfigDialogState
     extends ConsumerState<_EventWidgetConfigDialog> {
   static const MethodChannel _widgetChannel =
-      MethodChannel('event_counter/widget_actions');
+      MethodChannel('event_counter/app');
 
   late bool _transparent;
   late Color _bgColor;

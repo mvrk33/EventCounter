@@ -1,6 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -30,8 +30,8 @@ class LoginScreen extends ConsumerWidget {
             left: 0,
             right: 0,
             height: size.height * 0.62,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
@@ -134,17 +134,17 @@ class LoginScreen extends ConsumerWidget {
                         ),
                         const Spacer(flex: 1),
                         // Feature bullets
-                        _FeatureBullet(
+                        const _FeatureBullet(
                           emoji: '📅',
                           text: 'Countdown to events that matter',
                         ),
                         const SizedBox(height: 10),
-                        _FeatureBullet(
+                        const _FeatureBullet(
                           emoji: '🔥',
                           text: 'Build habits with streak tracking',
                         ),
                         const SizedBox(height: 10),
-                        _FeatureBullet(
+                        const _FeatureBullet(
                           emoji: '📱',
                           text: 'Live widgets on your home screen',
                         ),

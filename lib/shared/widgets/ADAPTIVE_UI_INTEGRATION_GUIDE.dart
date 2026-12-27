@@ -1,7 +1,11 @@
+// Documentation only, not used by the app.
+// ignore_for_file: file_names, unused_element
+
 /// Integration guide and examples for Liquid Glass & Adaptive UI
 ///
 /// This file demonstrates how to use the new adaptive UI system throughout the app.
 /// Delete this file after reviewing - it's for reference only.
+library;
 
 // ============================================================================
 // STEP 1: Basic Usage of Adaptive Containers

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -62,7 +62,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   void initState() {
     super.initState();
     _exportService = widget.exportService ?? const ExportService();
-    _shareFiles = widget.shareFiles ?? Share.shareXFiles;
+    _shareFiles = widget.shareFiles ??
+        (List<XFile> files) =>
+            SharePlus.instance.share(ShareParams(files: files));
     _syncRotationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -468,7 +470,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.info_outline_rounded,
                           iconColor: scheme.primary,
                           title: 'Version',
-                          subtitle: version == null ? 'DayMark' : 'DayMark v$version',
+                          subtitle: version == null
+                              ? 'Event Counter'
+                              : 'Event Counter v$version',
                         ),
                         _SettingsDivider(),
                         InkWell(
@@ -749,14 +753,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         return;
       }
       // Confirm identity once before enabling.
-      final bool confirmed = await localAuth.authenticate(
-        localizedReason: 'Confirm your identity to enable app lock',
-        options: const AuthenticationOptions(
-          biometricOnly: false,
-          stickyAuth: true,
-        ),
-      );
-      if (!confirmed) return;
+      try {
+        final bool confirmed = await localAuth.authenticate(
+          localizedReason: 'Confirm your identity to enable app lock',
+          persistAcrossBackgrounding: true,
+        );
+        if (!confirmed) return;
+      } on LocalAuthException catch (e) {
+        final bool cancelled = e.code == LocalAuthExceptionCode.userCanceled ||
+            e.code == LocalAuthExceptionCode.systemCanceled;
+        if (!cancelled && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text(
+                    'Could not confirm your identity. Check that a screen lock is set up.')),
+          );
+        }
+        return;
+      }
     }
 
     await pinSecurity.setAppLockEnabled(enabled);
@@ -774,7 +788,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final filename = file.path.split('/').last;
     showModalBottomSheet<void>(
       context: context,
-      builder: (BuildContext ctx) => Padding(
+      builder: (BuildContext ctx) => SafeArea(
+        top: false,
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -816,6 +832,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -824,39 +841,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       final String filename = sourceFile.path.split('/').last;
       final Uint8List bytes = await sourceFile.readAsBytes();
 
-      if (Platform.isAndroid || Platform.isIOS) {
-        final String? saved = await FilePicker.platform.saveFile(
-          dialogTitle: 'Save backup file',
-          fileName: filename,
-          bytes: bytes,
-        );
-        if (saved == null || saved.isEmpty) {
-          return;
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Saved backup: $filename')),
-          );
-        }
-        return;
-      }
-
-      final String? destinationPath = await FilePicker.platform.saveFile(
+      final Uri? saved = await FilePicker.saveFile(
         dialogTitle: 'Save backup file',
         fileName: filename,
+        bytes: bytes,
       );
-
-      if (destinationPath == null || destinationPath.isEmpty) {
-        return;
-      }
-
-      final File destinationFile = File(destinationPath);
-      await destinationFile.parent.create(recursive: true);
-      await destinationFile.writeAsBytes(bytes, flush: true);
-
-      if (mounted) {
+      if (saved != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved backup to: $destinationPath')),
+          SnackBar(content: Text('Saved backup: $filename')),
         );
       }
     } on PlatformException catch (e) {
@@ -887,9 +879,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('File path copied to clipboard'),
-        duration: const Duration(seconds: 2),
+      const SnackBar(
+        content: Text('File path copied to clipboard'),
+        duration: Duration(seconds: 2),
       ),
     );
   }

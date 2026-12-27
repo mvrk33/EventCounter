@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -13,10 +13,10 @@ class EventShareService {
     final File image = File('${dir.path}/event_counter_share.png');
     await image.writeAsBytes(pngBytes, flush: true);
 
-    await Share.shareXFiles(
-      <XFile>[XFile(image.path)],
+    await SharePlus.instance.share(ShareParams(
+      files: <XFile>[XFile(image.path)],
       text: 'Shared from Event Counter',
-    );
+    ));
   }
 
   Widget buildShareCard({

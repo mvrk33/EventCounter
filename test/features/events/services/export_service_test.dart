@@ -171,7 +171,7 @@ void main() {
     });
 
     test('parses CSV backup', () async {
-      final String csv =
+      const String csv =
           'id,title,date,category,color,emoji,notes,mode,countUnit,isPinned,reminderDays,createdAt,updatedAt\n'
           'e1,Birthday,2026-04-20T00:00:00.000,Personal,4280391411,🎂,Cake day,countdown,days,true,1|3,2026-04-01T10:00:00.000,2026-04-10T10:00:00.000\n';
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -218,7 +218,9 @@ class HabitsScreen extends ConsumerWidget {
       builder: (BuildContext context) {
         return Container(
           padding: EdgeInsets.fromLTRB(
-              20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 32),
+              20, 20, 20, MediaQuery.of(context).viewInsets.bottom +
+                  MediaQuery.paddingOf(context).bottom +
+                  32),
           decoration: BoxDecoration(
             color: scheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -340,7 +342,7 @@ class _NewHabitButton extends ConsumerWidget {
 }
 
 class _FormCard extends ConsumerWidget {
-  const _FormCard({required this.child, this.padding, super.key});
+  const _FormCard({required this.child, this.padding});
   final Widget child;
   final EdgeInsets? padding;
 

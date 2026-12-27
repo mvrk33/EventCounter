@@ -1,7 +1,7 @@
 // Material 3 Widget Examples
 // This file demonstrates how to use Material 3 components in Event Counter
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'material3_constants.dart';
 
 /// Example 1: Using Material 3 Colors

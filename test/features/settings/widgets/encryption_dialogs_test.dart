@@ -1,6 +1,6 @@
 import 'package:daymark/core/sync_service.dart';
 import 'package:daymark/features/settings/widgets/encryption_dialogs.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSync extends Fake implements SyncService {

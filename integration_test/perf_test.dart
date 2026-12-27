@@ -12,7 +12,7 @@ import 'package:daymark/features/events/screens/add_edit_event_screen.dart';
 import 'package:daymark/features/events/screens/home_screen.dart';
 import 'package:daymark/features/habits/models/habit_model.dart';
 import 'package:daymark/shared/theme/app_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

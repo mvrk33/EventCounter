@@ -18,6 +18,8 @@
 }
 -keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
 -keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
+# Class names are stored with scheduled reminders, so they must stay the same
+# between app versions, whatever the plugin's README says about rules.
 -keep class com.dexterous.flutterlocalnotifications.models.** { *; }
 
 # WorkManager (through home_widget) creates these by reflection.

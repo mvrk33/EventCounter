@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -80,6 +80,7 @@ class SyncService {
   // NOTE: the UID is part of the document path, so this only obscures payloads.
   // Access control comes from firestore.rules. Users who want real secrecy turn
   // on end-to-end encryption, below.
+  // Must never change: existing cloud backups could no longer be read.
   static const String _cloudSalt = 'daymark_cloud_v1';
 
   /// Returns the passphrase used to encrypt/decrypt cloud payloads for the
@@ -197,7 +198,7 @@ class SyncService {
       await _uploadWrappedKey(keyId, key, passphrase);
       await _saveKeyRecord(keyId, key, pending: false);
       // A full sync, so that ignored cloud items get encrypted as well.
-      return _synchronize();
+      return await _synchronize();
     } catch (error) {
       debugPrint('Enabling encryption failed: $error');
       return false;
@@ -284,7 +285,7 @@ class SyncService {
       await _removeEncryptionConfig();
       await _syncMetaBox?.delete(_keyRecordName);
       await _syncMetaBox?.put(_lockedFlagName, false);
-      return _pushAll();
+      return await _pushAll();
     } catch (error) {
       debugPrint('Resetting encryption failed: $error');
       return false;

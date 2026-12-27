@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/user_context_provider.dart';
 import '../theme/time_based_colors.dart';
@@ -269,7 +269,7 @@ class StressAdaptiveVisibility extends ConsumerWidget {
       opacity: shouldHide ? 0.0 : 1.0,
       duration: const Duration(milliseconds: 300),
       child: shouldHide
-        ? SizedBox.shrink()
+        ? const SizedBox.shrink()
         : child,
     );
   }

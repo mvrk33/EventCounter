@@ -15,18 +15,20 @@ import '../features/events/screens/home_screen.dart';
 /// Whether the user chose to continue without an account. Remembered, so that
 /// guests go straight to the board on the next launch.
 final StateProvider<bool> guestModeProvider = StateProvider<bool>((Ref ref) {
-  final Box<dynamic>? settings = Hive.isBoxOpen(HiveBoxes.settings)
-      ? Hive.box<dynamic>(HiveBoxes.settings)
-      : null;
-  ref.listenSelf((_, Object? isGuest) => settings?.put(_guestModeKey, isGuest));
-  return settings?.get(_guestModeKey) == true;
+  return _settings?.get(_guestModeKey) == true;
 });
 const String _guestModeKey = 'guest_mode';
+
+Box<dynamic>? get _settings => Hive.isBoxOpen(HiveBoxes.settings)
+    ? Hive.box<dynamic>(HiveBoxes.settings)
+    : null;
 
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   final AuthService auth = ref.read(authServiceProvider);
   final _GoRouterRefreshStream refresh = _GoRouterRefreshStream(auth.authStateChanges);
   ref.onDispose(refresh.dispose);
+  ref.listen<bool>(guestModeProvider,
+      (_, bool isGuest) => _settings?.put(_guestModeKey, isGuest));
   // Signing in ends guest mode, so that signing out leads to the login screen.
   final StreamSubscription<Object?> signIns =
       auth.authStateChanges.listen((Object? user) {

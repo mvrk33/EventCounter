@@ -1,7 +1,11 @@
+// Documentation only, not used by the app.
+// ignore_for_file: file_names, unused_element
+
 /// Example: Integrating Liquid Glass & Adaptive UI into HomeScreen
 ///
 /// This shows practical integration patterns you can apply throughout your app.
 /// Copy relevant sections into your actual screen files.
+library;
 
 /*
 // Add these imports to home_screen.dart
@@ -370,7 +374,7 @@ class _HomeScreenWithAdaptiveUIState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AdaptiveText(
-              'Daymark',
+              'Event Counter',
               baseStyle: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,

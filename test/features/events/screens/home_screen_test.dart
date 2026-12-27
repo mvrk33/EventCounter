@@ -4,9 +4,10 @@ import 'package:daymark/core/hive_boxes.dart';
 import 'package:daymark/features/events/models/event_model.dart';
 import 'package:daymark/features/events/screens/home_screen.dart';
 import 'package:daymark/features/habits/models/habit_model.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 void main() {
@@ -35,5 +36,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('No events yet'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    // Fonts load in the background and must not finish after the test.
+    await tester.runAsync(GoogleFonts.pendingFonts);
+    await tester.pump();
   });
 }

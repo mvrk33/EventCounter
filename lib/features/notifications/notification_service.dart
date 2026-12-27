@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -49,7 +50,7 @@ class NotificationService {
     const InitializationSettings settings =
         InitializationSettings(android: androidSettings, iOS: iosSettings);
 
-    await _plugin.initialize(settings);
+    await _plugin.initialize(settings: settings);
     _isInitialized = true;
   }
 
@@ -82,9 +83,18 @@ class NotificationService {
       return false;
     }
 
+    final bool hadRationale =
+        await Permission.notification.shouldShowRequestRationale;
     final PermissionStatus result = await Permission.notification.request();
     if (result.isGranted) {
       return true;
+    }
+    // Android only tells after asking that it no longer shows its dialog. If the
+    // user has just refused in the dialog, leave it at that.
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        result.isPermanentlyDenied) {
+      if (!hadRationale) await openAppSettings();
+      return false;
     }
 
     // Also request via the plugin for completeness.
@@ -165,7 +175,7 @@ class NotificationService {
       if (wanted[pending.id]?.payload == pending.payload) {
         scheduled.add(pending.id);
       } else {
-        await _plugin.cancel(pending.id);
+        await _plugin.cancel(id: pending.id);
       }
     }
     // Only the soonest ones; later ones are added as these pass.
@@ -185,18 +195,19 @@ class NotificationService {
           .where(scheduled.contains)
           .toList();
       for (final int id in furthest.reversed.take(excess)) {
-        await _plugin.cancel(id);
+        await _plugin.cancel(id: id);
       }
     }
 
     final AndroidScheduleMode mode = await _scheduleMode();
     for (final _Reminder reminder in missing) {
       await _plugin.zonedSchedule(
-        reminder.id,
-        reminder.title,
-        reminder.body,
-        tz.TZDateTime.from(reminder.at, tz.UTC),
-        NotificationDetails(
+        id: reminder.id,
+        title: reminder.title,
+        body: reminder.body,
+        scheduledDate: tz.TZDateTime.from(reminder.at, tz.UTC),
+        notificationDetails:
+        const NotificationDetails(
           android: AndroidNotificationDetails(
             _kEventChannel,
             'Event Reminders',
@@ -204,13 +215,11 @@ class NotificationService {
             importance: Importance.max,
             priority: Priority.high,
           ),
-          iOS: const DarwinNotificationDetails(
+          iOS: DarwinNotificationDetails(
             presentAlert: true,
             presentSound: true,
           ),
         ),
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         androidScheduleMode: mode,
         payload: reminder.payload,
       );
@@ -269,16 +278,30 @@ class NotificationService {
       at = DateTime(now.year, now.month, now.day + 1, hour, minute);
     }
     await _plugin.zonedSchedule(
-      id,
-      title,
-      body,
-      tz.TZDateTime.from(at, tz.UTC),
-      details,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      notificationDetails: details,
       androidScheduleMode: await _scheduleMode(),
       matchDateTimeComponents: DateTimeComponents.time,
     );
+  }
+
+  /// Gives a habit reminder from before the app was called Event Counter its new
+  /// text. Its time is only known to the plugin's own storage on Android.
+  Future<void> renameOldHabitReminder() async {
+    await _ensureInitialized();
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final bool isOld = (await _plugin.pendingNotificationRequests()).any(
+        (PendingNotificationRequest n) =>
+            n.id == _habitReminderId && n.title == 'Daymark Habit Reminder');
+    if (!isOld) return;
+    final int? minuteOfDay = await const MethodChannel('event_counter/app')
+        .invokeMethod<int>('scheduledMinuteOfDay', _habitReminderId);
+    if (minuteOfDay == null) return;
+    await scheduleDailyHabitReminder(
+        hour: minuteOfDay ~/ 60, minute: minuteOfDay % 60);
   }
 
   Future<void> scheduleDailyHabitReminder({required int hour, required int minute}) async {
@@ -289,8 +312,8 @@ class NotificationService {
 
     await _scheduleDaily(
       _habitReminderId,
-      'Daymark Habit Reminder',
-      'Open Daymark and check in your habits today.',
+      'Habit reminder',
+      'Open Event Counter and check in your habits today.',
       const NotificationDetails(
         android: AndroidNotificationDetails(
           _kHabitChannel,
@@ -325,7 +348,7 @@ class NotificationService {
       final List<ActiveNotification> active =
           await _plugin.getActiveNotifications();
       if (active.any((ActiveNotification n) => n.id == _todayEventsId)) {
-        await _plugin.cancel(_todayEventsId);
+        await _plugin.cancel(id: _todayEventsId);
       }
     } else {
       final String title = todayEvents.length == 1
@@ -336,10 +359,10 @@ class NotificationService {
           .join(' · ');
 
       await _plugin.show(
-        _todayEventsId,
-        title,
-        body,
-        NotificationDetails(
+        id: _todayEventsId,
+        title: title,
+        body: body,
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _kLiveChannel,
             'Live Event Alerts',
@@ -396,7 +419,7 @@ class NotificationService {
           : defaultTargetPlatform == TargetPlatform.android
               ? turnedOff.contains(id)
               : (active.payload ?? '').isEmpty;
-      if (isLive) await _plugin.cancel(id);
+      if (isLive) await _plugin.cancel(id: id);
     }
   }
 
@@ -440,10 +463,10 @@ class NotificationService {
     }
 
     await _plugin.show(
-      _liveProgressId(event.id),
-      '${event.emoji} ${event.title}',
-      subtitle,
-      NotificationDetails(
+      id: _liveProgressId(event.id),
+      title: '${event.emoji} ${event.title}',
+      body: subtitle,
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _kLiveChannel,
           'Live Event Alerts',
@@ -459,7 +482,7 @@ class NotificationService {
           styleInformation: BigTextStyleInformation(
             subtitle,
             contentTitle: '${event.emoji} ${event.title}',
-            summaryText: 'Daymark',
+            summaryText: 'Event Counter',
           ),
         ),
         iOS: const DarwinNotificationDetails(
@@ -475,7 +498,7 @@ class NotificationService {
   Future<void> cancelLiveProgressNotification(String eventId) async {
     await _ensureInitialized();
     if (!_isSupportedPlatform) return;
-    await _plugin.cancel(_liveProgressId(eventId));
+    await _plugin.cancel(id: _liveProgressId(eventId));
   }
 
   /// Returns the total period in days for the event's recurrence,
@@ -509,7 +532,7 @@ class NotificationService {
     await _scheduleDaily(
       _morningSummaryId,
       '📅 Good morning!',
-      'Check your events and habits for today in Daymark.',
+      'Check your events and habits for today in Event Counter.',
       const NotificationDetails(
         android: AndroidNotificationDetails(
           _kLiveChannel,

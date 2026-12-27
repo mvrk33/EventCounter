@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/user_context_provider.dart';
 
@@ -105,7 +105,7 @@ double getAdaptiveColorIntensity(UserContext context) {
 /// Get blur intensity based on stress and time of day
 double getAdaptiveBlurIntensity(UserContext context) {
   // REDUCED: Lowered base blur from 15.0 to 10.0 for significant performance gain
-  final baseBlur = 10.0;
+  const baseBlur = 10.0;
 
   // Increase blur under stress
   final stressMultiplier = context.stressLevel == UserStressLevel.high

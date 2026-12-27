@@ -140,24 +140,12 @@ class ExportService {
     PinSecurityService? security,
     String? passphraseForRestore,
   }) async {
-    final FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: FileType.any,
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) {
+    final PlatformFile? picked = await FilePicker.pickFile();
+    if (picked == null) {
       return const BackupData();
     }
-
-    final PlatformFile picked = result.files.single;
-    final String? path = picked.path;
-    final String raw;
-    if (picked.bytes != null) {
-      raw = utf8.decode(picked.bytes!, allowMalformed: true);
-    } else if (path != null && path.isNotEmpty) {
-      raw = await File(path).readAsString();
-    } else {
-      return const BackupData();
-    }
+    final String raw =
+        utf8.decode(await picked.readAsBytes(), allowMalformed: true);
 
     final BackupData parsed = await parseBackup(
       raw,

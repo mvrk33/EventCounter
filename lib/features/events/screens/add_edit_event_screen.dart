@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flex_color_picker/flex_color_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -1218,7 +1218,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     value: _liveNotification,
                     onChanged: (bool v) =>
                         setState(() => _liveNotification = v),
-                    activeColor: scheme.primary,
+                    activeThumbColor: scheme.primary,
                   ),
                 ],
               ),
@@ -1511,7 +1511,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   Switch.adaptive(
                     value: _requiresTravel,
                     onChanged: (v) => setState(() => _requiresTravel = v),
-                    activeColor: scheme.primary,
+                    activeThumbColor: scheme.primary,
                   ),
                 ],
               ),
@@ -1876,7 +1876,7 @@ class _SectionLabel extends StatelessWidget {
 }
 
 class _FormCard extends ConsumerWidget {
-  const _FormCard({required this.child, this.padding, super.key});
+  const _FormCard({required this.child, this.padding});
   final Widget child;
   final EdgeInsets? padding;
 

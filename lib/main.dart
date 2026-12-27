@@ -1,5 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -45,6 +45,7 @@ Future<void> main() async {
             container.read(notificationServiceProvider);
         await notifications.requestPermissionsOnFirstLaunch();
         await notifications.scheduleTodayEventsNotification();
+        await notifications.renameOldHabitReminder();
       } catch (e) {
         debugPrint('Post-frame notification setup failed: $e');
       }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,11 +39,13 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
     super.dispose();
   }
 
-  /// While locked, Back leaves the app instead of reaching hidden screens.
+  /// While locked, Back leaves the app instead of reaching hidden screens. The
+  /// app stays open in the background, so unsaved input is not lost.
   @override
   Future<bool> didPopRoute() async {
     if (!ref.read(appLockedProvider)) return false;
-    await SystemNavigator.pop();
+    await const MethodChannel('event_counter/app')
+        .invokeMethod<bool>('moveToBackground');
     return true;
   }
 
@@ -149,7 +151,7 @@ class _StartupFailureScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Daymark could not finish initialization. Please restart the app.',
+                'Event Counter could not finish initialization. Please restart the app.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),

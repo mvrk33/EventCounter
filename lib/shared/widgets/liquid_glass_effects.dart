@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/user_context_provider.dart';
 import '../theme/time_based_colors.dart';
@@ -40,7 +40,7 @@ class LiquidGlassEffectsPainter extends CustomPainter {
 
     final path = Path();
     final waveHeight = 8 * (0.5 + stressLevel);
-    final waveFrequency = 0.02;
+    const waveFrequency = 0.02;
 
     // Skip every other pixel for 50% fewer calculations
     const double step = 4.0;
@@ -86,9 +86,6 @@ class LiquidGlassEffectsPainter extends CustomPainter {
     // OPTIMIZATION: Reduced circle count from 3 to 2 when motion is low
     // Impact: ~25% reduction in paint overhead
     if (motionIntensity < 0.1) return;
-
-    final circlePaint = Paint()
-      ..color = primaryColor.withValues(alpha: 0.05 * motionIntensity);
 
     // Paint expanding circles based on motion (reduced from 3 to 2 for high frequency paints)
     final circleCount = motionIntensity > 0.5 ? 3 : 2;
@@ -371,11 +368,6 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color.withValues(alpha: 0.4 * intensity)
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-
     final center = Offset(size.width / 2, size.height / 2);
     final baseRadius = size.width / 3;
 

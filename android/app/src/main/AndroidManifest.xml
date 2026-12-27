@@ -43,8 +43,6 @@
                 tools:node="remove" />
         </provider>
 
-        <receiver android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver" android:exported="false" />
-
         <!-- Required for scheduled notifications to fire and to survive a reboot. -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"

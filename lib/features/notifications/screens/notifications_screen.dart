@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -105,7 +105,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                               ? 'Notifications are enabled ✓'
                               : _permissionStatus.isPermanentlyDenied
                                   ? 'Permanently denied – open Settings to enable'
-                                  : 'Allow Daymark to send reminders',
+                                  : 'Allow Event Counter to send reminders',
                           trailing: _loadingPermission
                               ? const SizedBox(
                                   width: 20,

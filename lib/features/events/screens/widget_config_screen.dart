@@ -1,5 +1,5 @@
 import 'package:flex_color_picker/flex_color_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -42,7 +42,7 @@ class WidgetConfigScreen extends ConsumerStatefulWidget {
 
 class _WidgetConfigScreenState extends ConsumerState<WidgetConfigScreen> {
   static const MethodChannel _widgetChannel =
-      MethodChannel('event_counter/widget_actions');
+      MethodChannel('event_counter/app');
   static const List<String> _countUnitOptions = <String>[
     'days',
     'months',

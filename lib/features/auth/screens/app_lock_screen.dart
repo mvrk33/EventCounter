@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -45,11 +46,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
       }
 
       final bool authenticated = await _auth.authenticate(
-        localizedReason: 'Authenticate to open Daymark',
-        options: const AuthenticationOptions(
-          biometricOnly: false,
-          stickyAuth: true,
-        ),
+        localizedReason: 'Authenticate to open Event Counter',
+        persistAcrossBackgrounding: true,
       );
 
       if (!mounted) return;
@@ -61,6 +59,23 @@ class _AppLockScreenState extends State<AppLockScreen> {
           _isAuthenticating = false;
         });
       }
+    } on LocalAuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = switch (e.code) {
+          LocalAuthExceptionCode.userCanceled ||
+          LocalAuthExceptionCode.systemCanceled =>
+            null,
+          LocalAuthExceptionCode.noCredentialsSet ||
+          LocalAuthExceptionCode.noBiometricsEnrolled =>
+            'Set up a screen lock in your phone settings, then try again.',
+          LocalAuthExceptionCode.temporaryLockout ||
+          LocalAuthExceptionCode.biometricLockout =>
+            'Too many attempts. Try again later.',
+          _ => 'Authentication failed. Please try again.',
+        };
+        _isAuthenticating = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -73,9 +88,11 @@ class _AppLockScreenState extends State<AppLockScreen> {
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
-    final size = MediaQuery.of(context).size;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Always a dark screen, whatever the theme.
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       body: Stack(
         children: [
           // ── Premium background ──────────────────────────────────────────
@@ -133,7 +150,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                     ),
                     const SizedBox(height: 40),
                     Text(
-                      'Daymark Protected',
+                      'Event Counter is locked',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
@@ -143,7 +160,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Your logs are encrypted and secured.\nPlease authenticate to continue.',
+                      'Unlock to see your events and habits.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 15,
@@ -208,6 +225,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
