@@ -133,7 +133,7 @@ class NotificationService {
     await _ensureInitialized();
     if (!_isSupportedPlatform) return;
 
-    await cancelEventReminders(event.id);
+    await cancelEventReminders(event.id, knownReminderDays: event.reminderDays);
 
     // Use next occurrence so yearly/monthly/weekly reminders are always correct.
     final DateTime nextDate = event.nextOccurrenceDate;
@@ -143,9 +143,9 @@ class NotificationService {
       final DateTime scheduleAt = DateTime(
         nextDate.year,
         nextDate.month,
-        nextDate.day,
+        nextDate.day - day,
         9,
-      ).subtract(Duration(days: day));
+      );
 
       if (scheduleAt.isBefore(DateTime.now())) {
         continue;
@@ -203,8 +203,6 @@ class NotificationService {
     for (final int day in knownReminderDays) {
       await _plugin.cancel(_notificationId(eventId, day));
     }
-    // Always cancel the live progress notification too.
-    await _plugin.cancel(_liveProgressId(eventId));
   }
 
   Future<void> scheduleDailyHabitReminder({required int hour, required int minute}) async {
@@ -443,12 +441,14 @@ class NotificationService {
     // Cancel any existing schedule first.
     await _plugin.cancel(999003);
 
-    final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
-    tz.TZDateTime scheduledDate =
-        tz.TZDateTime(tz.local, now.year, now.month, now.day, 8, 0);
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    // tz.local is never configured and defaults to UTC, so work out 8 AM from
+    // the device clock and convert, rather than building it in tz.local.
+    final DateTime now = DateTime.now();
+    DateTime localTime = DateTime(now.year, now.month, now.day, 8);
+    if (localTime.isBefore(now)) {
+      localTime = DateTime(now.year, now.month, now.day + 1, 8);
     }
+    final tz.TZDateTime scheduledDate = tz.TZDateTime.from(localTime, tz.local);
 
     Future<void> doSchedule(AndroidScheduleMode mode) async {
       await _plugin.zonedSchedule(

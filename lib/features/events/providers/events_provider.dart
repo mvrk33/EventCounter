@@ -135,6 +135,15 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
 
   Future<void> updateEvent(EventModel event) async {
     final EventModel updated = event.copyWith(updatedAt: DateTime.now());
+    // Cancel using the previously saved days: they may include custom values
+    // that the edit has just removed.
+    final EventModel? previous = _box.get(event.id);
+    if (previous != null) {
+      await _notificationService.cancelEventReminders(
+        event.id,
+        knownReminderDays: previous.reminderDays,
+      );
+    }
     await _syncService.syncEvent(updated);
     if (updated.reminderDays.isNotEmpty && await _notificationService.hasNotificationPermission()) {
       await _notificationService.scheduleEventReminders(updated);
