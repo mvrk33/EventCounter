@@ -547,7 +547,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           ),
         ),
         SizedBox(
-          height: isStressed ? 160 : 190,
+          // The frame, and text that grows with the user's text size.
+          height: 112 +
+              MediaQuery.textScalerOf(context).scale(isStressed ? 80 : 100),
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1474,6 +1476,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                   child: Center(
                     child: Text(
                       event.emoji,
+                      // Its box has a fixed size.
+                      textScaler: TextScaler.noScaling,
                       style: const TextStyle(fontSize: 32),
                     ),
                   ),

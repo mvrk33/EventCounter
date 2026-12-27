@@ -363,6 +363,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             child: Center(
               child: Text(
                 _emoji,
+                // Its box has a fixed size.
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontSize: 28,
                   fontFamily: 'sans-serif',
@@ -1210,6 +1212,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     avatar: Icon(Icons.add_rounded,
                         size: 18, color: scheme.primary),
                     label: const Text('Custom'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                     onPressed: () async {
                       final int? days = await _showCustomDayDialog(context);
                       if (days != null && days > 0) {
@@ -2126,6 +2130,8 @@ class _EmojiChip extends StatelessWidget {
         child: Center(
           child: Text(
             emoji,
+            // Its box has a fixed size.
+            textScaler: TextScaler.noScaling,
             style: TextStyle(
               fontSize: 20,
               fontFamily: 'sans-serif',

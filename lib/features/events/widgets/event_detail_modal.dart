@@ -147,6 +147,8 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                                       child: Center(
                                         child: Text(
                                           event.emoji,
+                                          // Its box has a fixed size.
+                                          textScaler: TextScaler.noScaling,
                                           style: const TextStyle(
                                             fontSize: 30,
                                             fontFamily: 'sans-serif',

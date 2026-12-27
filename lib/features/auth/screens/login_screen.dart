@@ -385,6 +385,8 @@ class _FeatureBullet extends StatelessWidget {
           child: Center(
             child: Text(
               emoji,
+              // Its box has a fixed size.
+              textScaler: TextScaler.noScaling,
               style: const TextStyle(
                 fontSize: 15,
                 fontFamily: 'sans-serif',

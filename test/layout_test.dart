@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:daymark/core/auth_service.dart';
 import 'package:daymark/core/hive_boxes.dart';
 import 'package:daymark/core/sync_service.dart';
+import 'package:daymark/core/user_context_provider.dart';
 import 'package:daymark/features/auth/screens/login_screen.dart';
 import 'package:daymark/features/auth/screens/restore_data_screen.dart';
 import 'package:daymark/features/events/models/event_model.dart';
@@ -17,6 +18,7 @@ import 'package:daymark/features/settings/screens/account_screen.dart';
 import 'package:daymark/features/settings/screens/settings_screen.dart';
 import 'package:daymark/shared/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,11 +73,11 @@ void main() {
       ('MaterialIcons', 'materialicons-regular.otf'),
     ]) {
       // The spelling of the file names differs between systems.
-      final File font = Directory(
-              '${_flutterRoot()}/bin/cache/artifacts/material_fonts')
-          .listSync()
-          .whereType<File>()
-          .firstWhere((File f) => f.path.toLowerCase().endsWith(file));
+      final File font =
+          Directory('${_flutterRoot()}/bin/cache/artifacts/material_fonts')
+              .listSync()
+              .whereType<File>()
+              .firstWhere((File f) => f.path.toLowerCase().endsWith(file));
       await (FontLoader(family)
             ..addFont(font
                 .readAsBytes()
@@ -94,6 +96,7 @@ void main() {
     final Box<dynamic> meta =
         await Hive.openBox<dynamic>(HiveBoxes.syncMeta, bytes: none);
     await events.putAll(<String, EventModel>{'trip': trip, 'old': old});
+    await habits.put('open', habit('open').copyWith(title: 'Walk'));
     await habits.put(
       'h',
       habit('h', checkIns: <DateTime>[now])
@@ -125,9 +128,15 @@ void main() {
     'habit sheet': () => const Material(child: HabitSheet()),
   };
 
-  for (final MapEntry<String, (Size, double)> phone in phones.entries) {
+  // Buttons are larger at rush hour.
+  for (final (int hour, MapEntry<String, (Size, double)> phone)
+      in <(int, MapEntry<String, (Size, double)>)>[
+    for (final int hour in <int>[12, 17])
+      for (final MapEntry<String, (Size, double)> phone in phones.entries)
+        (hour, phone),
+  ]) {
     for (final MapEntry<String, Widget Function()> screen in screens.entries) {
-      testWidgets('${screen.key} fits: ${phone.key}',
+      testWidgets('${screen.key} fits: ${phone.key}, $hour:00',
           (WidgetTester tester) async {
         final (Size size, double textScale) = phone.value;
         tester.view.physicalSize = size * 2;
@@ -148,17 +157,38 @@ void main() {
           overrides: <Override>[
             authServiceProvider.overrideWithValue(auth),
             syncServiceProvider.overrideWithValue(sync),
+            userContextProvider.overrideWith((_) => _FixedContext(hour)),
           ],
           child: MaterialApp(theme: AppTheme.light(), home: screen.value()),
         ));
         await tester.runAsync(GoogleFonts.pendingFonts);
+
+        /// Text in too small a space is cut off without an error.
+        void checkText() {
+          for (final RenderParagraph text in tester
+              .renderObjectList<RenderParagraph>(find.byType(RichText))) {
+            if (!text.hasSize || text.size.isEmpty) continue;
+            // For the width it was given, not the one it ended up with.
+            final double needed =
+                text.getMaxIntrinsicHeight(text.constraints.maxWidth);
+            if (needed > text.size.height + 1) {
+              problems.add('Cut off: ${text.text.toPlainText()}');
+            }
+          }
+        }
+
         await tester.pump(const Duration(seconds: 1));
+        // Texts that appeared meanwhile may have needed another font.
+        await tester.runAsync(GoogleFonts.pendingFonts);
+        await tester.pump();
+        checkText();
         // Lists only build what is visible.
         final Finder scrollables = find.byType(Scrollable);
         for (int i = 0; i < 4 && scrollables.evaluate().isNotEmpty; i++) {
           await tester.dragFrom(
               Offset(size.width / 2, size.height * 0.6), const Offset(0, -300));
           await tester.pump(const Duration(milliseconds: 400));
+          checkText();
         }
         await tester.runAsync(GoogleFonts.pendingFonts);
         await tester.pump();
@@ -168,6 +198,12 @@ void main() {
         expect(problems, isEmpty);
       });
     }
+  }
+}
+
+class _FixedContext extends UserContextNotifier {
+  _FixedContext(int hour) {
+    state = state.copyWith(currentTime: DateTime(2026, 1, 1, hour));
   }
 }
 

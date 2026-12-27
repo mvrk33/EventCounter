@@ -299,6 +299,8 @@ class _HabitCard extends ConsumerWidget {
                     child: Center(
                       child: Text(
                         habit.emoji,
+                        // Its box has a fixed size.
+                        textScaler: TextScaler.noScaling,
                         style: TextStyle(
                           fontSize: 28,
                           fontFamily: 'sans-serif',
@@ -376,9 +378,12 @@ class _HabitCard extends ConsumerWidget {
             // ── Check-in button ─────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: SizedBox(
-                width: double.infinity,
-                height: isStressed ? 64 : 52,
+              // Not a fixed height: the text and padding of the button vary.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: double.infinity,
+                  minHeight: isStressed ? 64 : 52,
+                ),
                 child: checkedToday
                     ? DecoratedBox(
                         decoration: BoxDecoration(
@@ -426,7 +431,9 @@ class _HabitCard extends ConsumerWidget {
                           children: [
                             Icon(Icons.add_task_rounded, size: 18),
                             SizedBox(width: 8),
-                            Text('Check in today'),
+                            Flexible(
+                                child: Text('Check in today',
+                                    textAlign: TextAlign.center)),
                           ],
                         ),
                       ),
@@ -470,13 +477,15 @@ class _StreakBadge extends StatelessWidget {
           Text(icon,
               style: const TextStyle(fontSize: 10, fontFamily: 'sans-serif')),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: color,
-              letterSpacing: 0.2,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: color,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
         ],
@@ -513,6 +522,8 @@ class _HabitSummaryBadge extends StatelessWidget {
           ),
           child: Center(
             child: Text(icon,
+                // Its box has a fixed size.
+                textScaler: TextScaler.noScaling,
                 style: const TextStyle(fontSize: 22, fontFamily: 'sans-serif')),
           ),
         ),
