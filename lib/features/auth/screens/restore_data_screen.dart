@@ -39,8 +39,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
       _skip = true;
       _backupSummaryFuture = Future<CloudBackupSummary>.value(
           const CloudBackupSummary(eventsCount: 0, habitsCount: 0));
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _finishAndSync());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _finishAndSync());
       return;
     }
     _backupSummaryFuture = sync.getCloudBackupSummary();
@@ -134,258 +133,283 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
         child: CustomScrollView(
           slivers: <Widget>[
             SliverPadding(
-          padding: const EdgeInsets.all(24),
-          sliver: SliverFillRemaining(
-            hasScrollBody: false,
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const Spacer(),
-              CircleAvatar(
-                radius: 48,
-                backgroundImage: user?.photoURL != null && user!.photoURL!.isNotEmpty
-                    ? NetworkImage(user.photoURL!)
-                    : null,
-                child: user?.photoURL == null || user!.photoURL!.isEmpty
-                    ? const Icon(Icons.person, size: 48)
-                    : null,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                user?.displayName ?? 'Welcome',
-                style: Theme.of(context).textTheme.headlineSmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                user?.email ?? '',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
+              padding: const EdgeInsets.all(24),
+              sliver: SliverFillRemaining(
+                hasScrollBody: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    const Spacer(),
+                    CircleAvatar(
+                      radius: 48,
+                      backgroundImage:
+                          user?.photoURL != null && user!.photoURL!.isNotEmpty
+                              ? NetworkImage(user.photoURL!)
+                              : null,
+                      child: user?.photoURL == null || user!.photoURL!.isEmpty
+                          ? const Icon(Icons.person, size: 48)
+                          : null,
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      user?.displayName ?? 'Welcome',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      user?.email ?? '',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 32),
 
-              // ── Decryption failure banner ──────────────────────────────
-              if (_decryptionFailed) ...[
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.red.withValues(alpha: 0.4)),
-                  ),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.lock_outline_rounded,
-                              color: Colors.red.shade300, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Cannot decrypt backup',
+                    // ── Decryption failure banner ──────────────────────────────
+                    if (_decryptionFailed) ...[
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: Colors.red.withValues(alpha: 0.4)),
+                        ),
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.lock_outline_rounded,
+                                    color: Colors.red.shade300, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Cannot decrypt backup',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.red.shade300,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Your cloud backup was encrypted with a key that only existed on '
+                              'the previous install. After reinstalling, that key is gone and '
+                              'those events cannot be recovered from cloud.',
                               style: Theme.of(context)
                                   .textTheme
-                                  .titleMedium
+                                  .bodySmall
                                   ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.red.shade300,
+                                    color: Colors.red.shade200,
                                   ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Your cloud backup was encrypted with a key that only existed on '
-                        'the previous install. After reinstalling, that key is gone and '
-                        'those events cannot be recovered from cloud.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.red.shade200,
+                            const SizedBox(height: 8),
+                            Text(
+                              'Going forward, your new data will sync normally. '
+                              'To protect future backups across reinstalls, export as CSV '
+                              'or use "Export as JSON" (now saved as plain JSON).',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Colors.red.shade100
+                                        .withValues(alpha: 0.8),
+                                  ),
                             ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Going forward, your new data will sync normally. '
-                        'To protect future backups across reinstalls, export as CSV '
-                        'or use "Export as JSON" (now saved as plain JSON).',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.red.shade100.withValues(alpha: 0.8),
-                            ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: _finishFlow,
+                        child: const Text('Start fresh (data already gone)'),
+                      ),
+                    ] else ...[
+                      // ── Normal backup summary + restore ────────────────────
+                      FutureBuilder<CloudBackupSummary>(
+                        future: _backupSummaryFuture,
+                        builder: (BuildContext context,
+                            AsyncSnapshot<CloudBackupSummary> snapshot) {
+                          final bool loading = snapshot.connectionState ==
+                              ConnectionState.waiting;
+                          final CloudBackupSummary summary = snapshot.data ??
+                              const CloudBackupSummary(
+                                  eventsCount: 0, habitsCount: 0);
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant,
+                                  ),
+                                ),
+                                padding: const EdgeInsets.all(16),
+                                child: loading
+                                    ? const Center(
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2))
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            summary.failed
+                                                ? '☁️ Could not check for a backup'
+                                                : summary.hasBackup
+                                                    ? '☁️ Cloud backup found'
+                                                    : '☁️ No cloud backup found',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                    fontWeight:
+                                                        FontWeight.w600),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            summary.failed
+                                                ? 'Check your connection and try again.'
+                                                : '${DateHelpers.plural(summary.eventsCount, 'event')} • '
+                                                    '${DateHelpers.plural(summary.habitsCount, 'habit')}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium,
+                                          ),
+                                          if (!summary.hasBackup &&
+                                              !summary.failed) ...<Widget>[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'No backup data exists in cloud for this account yet.',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                              ),
+                              const SizedBox(height: 24),
+                              FilledButton.icon(
+                                onPressed: _isRestoring || loading
+                                    ? null
+                                    : summary.failed
+                                        ? _retrySummary
+                                        : !summary.hasBackup
+                                            ? _finishAndSync
+                                            : () async {
+                                                final ScaffoldMessengerState
+                                                    messenger =
+                                                    ScaffoldMessenger.of(
+                                                        context);
+                                                setState(
+                                                    () => _isRestoring = true);
+                                                try {
+                                                  await sync
+                                                      .stopIgnoringOlderCloudData();
+                                                  RestoreResult result =
+                                                      await sync.restoreAll();
+                                                  if (result.locked) {
+                                                    if (!context.mounted ||
+                                                        !await showUnlockDialog(
+                                                            context, sync)) {
+                                                      return;
+                                                    }
+                                                    result =
+                                                        await sync.restoreAll();
+                                                  }
+                                                  if (result.failed) {
+                                                    messenger.showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                            'Could not reach your backup. Please try again.'),
+                                                      ),
+                                                    );
+                                                  } else if (result
+                                                      .isDecryptionFailure) {
+                                                    if (mounted) {
+                                                      setState(() =>
+                                                          _decryptionFailed =
+                                                              true);
+                                                    }
+                                                  } else {
+                                                    _finishAndSync();
+                                                  }
+                                                } finally {
+                                                  if (mounted) {
+                                                    setState(() =>
+                                                        _isRestoring = false);
+                                                  }
+                                                }
+                                              },
+                                icon: _isRestoring
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      )
+                                    : Icon(summary.failed
+                                        ? Icons.refresh_rounded
+                                        : summary.hasBackup
+                                            ? Icons.cloud_download_outlined
+                                            : Icons.arrow_forward_rounded),
+                                label: Text(
+                                  _isRestoring
+                                      ? 'Restoring...'
+                                      : summary.failed
+                                          ? 'Try again'
+                                          : summary.hasBackup
+                                              ? 'Restore backup'
+                                              : 'Continue',
+                                ),
+                              ),
+                              if (!loading &&
+                                  (summary.failed ||
+                                      summary.hasBackup)) ...<Widget>[
+                                const SizedBox(height: 12),
+                                TextButton(
+                                  onPressed: _isRestoring ? null : _leave,
+                                  child: const Text('Not now'),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                     ],
-                  ),
+                    const SizedBox(height: 12),
+                    if (!_decryptionFailed)
+                      OutlinedButton(
+                        onPressed: _isRestoring
+                            ? null
+                            : () async {
+                                if (!await _confirmStartFresh(sync) ||
+                                    !mounted) {
+                                  return;
+                                }
+                                setState(() => _isRestoring = true);
+                                await sync.startFresh();
+                                _finishFlow();
+                              },
+                        child: const Text('Start fresh'),
+                      ),
+                    const Spacer(),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _finishFlow,
-                  child: const Text('Start fresh (data already gone)'),
-                ),
-              ] else ...[
-                // ── Normal backup summary + restore ────────────────────
-                FutureBuilder<CloudBackupSummary>(
-                  future: _backupSummaryFuture,
-                  builder: (BuildContext context,
-                      AsyncSnapshot<CloudBackupSummary> snapshot) {
-                    final bool loading =
-                        snapshot.connectionState == ConnectionState.waiting;
-                    final CloudBackupSummary summary = snapshot.data ??
-                        const CloudBackupSummary(eventsCount: 0, habitsCount: 0);
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color:
-                                  Theme.of(context).colorScheme.outlineVariant,
-                            ),
-                          ),
-                          padding: const EdgeInsets.all(16),
-                          child: loading
-                              ? const Center(
-                                  child: CircularProgressIndicator(strokeWidth: 2))
-                              : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      summary.failed
-                                          ? '☁️ Could not check for a backup'
-                                          : summary.hasBackup
-                                              ? '☁️ Cloud backup found'
-                                              : '☁️ No cloud backup found',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                              fontWeight: FontWeight.w600),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      summary.failed
-                                          ? 'Check your connection and try again.'
-                                          : '${DateHelpers.plural(summary.eventsCount, 'event')} • '
-                                              '${DateHelpers.plural(summary.habitsCount, 'habit')}',
-                                      style:
-                                          Theme.of(context).textTheme.bodyMedium,
-                                    ),
-                                    if (!summary.hasBackup &&
-                                        !summary.failed) ...<Widget>[
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'No backup data exists in cloud for this account yet.',
-                                        style:
-                                            Theme.of(context).textTheme.labelSmall,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                        ),
-                        const SizedBox(height: 24),
-                        FilledButton.icon(
-                          onPressed: _isRestoring || loading
-                              ? null
-                              : summary.failed
-                              ? _retrySummary
-                              : !summary.hasBackup
-                              ? _finishAndSync
-                              : () async {
-                                  final ScaffoldMessengerState messenger =
-                                      ScaffoldMessenger.of(context);
-                                  setState(() => _isRestoring = true);
-                                  try {
-                                    await sync.stopIgnoringOlderCloudData();
-                                    RestoreResult result =
-                                        await sync.restoreAll();
-                                    if (result.locked) {
-                                      if (!context.mounted ||
-                                          !await showUnlockDialog(
-                                              context, sync)) {
-                                        return;
-                                      }
-                                      result =
-                                          await sync.restoreAll();
-                                    }
-                                    if (result.failed) {
-                                      messenger.showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                              'Could not reach your backup. Please try again.'),
-                                        ),
-                                      );
-                                    } else if (result.isDecryptionFailure) {
-                                      if (mounted) {
-                                        setState(
-                                            () => _decryptionFailed = true);
-                                      }
-                                    } else {
-                                      _finishAndSync();
-                                    }
-                                  } finally {
-                                    if (mounted) {
-                                      setState(() => _isRestoring = false);
-                                    }
-                                  }
-                                },
-                          icon: _isRestoring
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2),
-                                )
-                              : Icon(summary.failed
-                                  ? Icons.refresh_rounded
-                                  : summary.hasBackup
-                                      ? Icons.cloud_download_outlined
-                                      : Icons.arrow_forward_rounded),
-                          label: Text(
-                            _isRestoring
-                                ? 'Restoring...'
-                                : summary.failed
-                                    ? 'Try again'
-                                    : summary.hasBackup
-                                        ? 'Restore backup'
-                                        : 'Continue',
-                          ),
-                        ),
-                        if (!loading &&
-                            (summary.failed || summary.hasBackup)) ...<Widget>[
-                          const SizedBox(height: 12),
-                          TextButton(
-                            onPressed: _isRestoring ? null : _leave,
-                            child: const Text('Not now'),
-                          ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ],
-              const SizedBox(height: 12),
-              if (!_decryptionFailed)
-                OutlinedButton(
-                  onPressed: _isRestoring
-                      ? null
-                      : () async {
-                          if (!await _confirmStartFresh(sync) || !mounted) {
-                            return;
-                          }
-                          setState(() => _isRestoring = true);
-                          await sync.startFresh();
-                          _finishFlow();
-                        },
-                  child: const Text('Start fresh'),
-                ),
-              const Spacer(),
-            ],
-          ),
-          ),
+              ),
             ),
           ],
         ),

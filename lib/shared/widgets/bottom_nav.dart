@@ -22,61 +22,61 @@ class BottomNav extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(36),
           child: Container(
-              height: 76,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF1A1B28).withValues(alpha: 0.85)
-                    : Colors.white.withValues(alpha: 0.88),
-                borderRadius: BorderRadius.circular(36),
-                border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.12),
-                  width: 1.5,
+            height: 76,
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF1A1B28).withValues(alpha: 0.85)
+                  : Colors.white.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(36),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.12),
+                width: 1.5,
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.08),
+                  blurRadius: 40,
+                  offset: const Offset(0, 12),
                 ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.08),
-                    blurRadius: 40,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: <Widget>[
-                  _NavItem(
-                    icon: Icons.grid_view_outlined,
-                    selectedIcon: Icons.grid_view_rounded,
-                    label: 'Board',
-                    index: 0,
-                    currentIndex: currentIndex,
-                    onTap: onTap,
-                  ),
-                  _NavItem(
-                    icon: Icons.local_fire_department_outlined,
-                    selectedIcon: Icons.local_fire_department_rounded,
-                    label: 'Habits',
-                    index: 1,
-                    currentIndex: currentIndex,
-                    onTap: onTap,
-                  ),
-                  _CenterButton(onTap: () => onTap(2)),
-                  _NavItem(
-                    icon: Icons.notifications_none_rounded,
-                    selectedIcon: Icons.notifications_rounded,
-                    label: 'Inbox',
-                    index: 3,
-                    currentIndex: currentIndex,
-                    onTap: onTap,
-                  ),
-                  _NavItem(
-                    icon: Icons.settings_outlined,
-                    selectedIcon: Icons.settings_rounded,
-                    label: 'Settings',
-                    index: 4,
-                    currentIndex: currentIndex,
-                    onTap: onTap,
-                  ),
-                ],
-              ),
+              ],
+            ),
+            child: Row(
+              children: <Widget>[
+                _NavItem(
+                  icon: Icons.grid_view_outlined,
+                  selectedIcon: Icons.grid_view_rounded,
+                  label: 'Board',
+                  index: 0,
+                  currentIndex: currentIndex,
+                  onTap: onTap,
+                ),
+                _NavItem(
+                  icon: Icons.local_fire_department_outlined,
+                  selectedIcon: Icons.local_fire_department_rounded,
+                  label: 'Habits',
+                  index: 1,
+                  currentIndex: currentIndex,
+                  onTap: onTap,
+                ),
+                _CenterButton(onTap: () => onTap(2)),
+                _NavItem(
+                  icon: Icons.notifications_none_rounded,
+                  selectedIcon: Icons.notifications_rounded,
+                  label: 'Inbox',
+                  index: 3,
+                  currentIndex: currentIndex,
+                  onTap: onTap,
+                ),
+                _NavItem(
+                  icon: Icons.settings_outlined,
+                  selectedIcon: Icons.settings_rounded,
+                  label: 'Settings',
+                  index: 4,
+                  currentIndex: currentIndex,
+                  onTap: onTap,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -103,7 +103,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme   = Theme.of(context).colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final selected = currentIndex == index;
 
     return Expanded(
@@ -142,8 +142,8 @@ class _NavItem extends StatelessWidget {
               // The bar has a fixed height; the icons say the same.
               child: MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.2,
-                child: Text(label,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                child:
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ),
           ],

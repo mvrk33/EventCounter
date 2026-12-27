@@ -305,7 +305,8 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                             _InfoRow(
                               icon: Icons.access_time_rounded,
                               label: 'Est. Duration',
-                              value: '${event.duration!.inHours}h ${event.duration!.inMinutes % 60}m',
+                              value:
+                                  '${event.duration!.inHours}h ${event.duration!.inMinutes % 60}m',
                               iconColor: accentColor,
                             ),
                           _InfoRow(
@@ -369,27 +370,27 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                               Material(
                                 type: MaterialType.transparency,
                                 child: CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                visualDensity: VisualDensity.compact,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                activeColor: accentColor,
-                                value: event.checklistDone.contains(item),
-                                onChanged: (_) => ref
-                                    .read(eventsProvider.notifier)
-                                    .toggleChecklistItem(event, item),
-                                title: Text(
-                                  item,
-                                  style: event.checklistDone.contains(item)
-                                      ? TextStyle(
-                                          decoration:
-                                              TextDecoration.lineThrough,
-                                          color: scheme.onSurface
-                                              .withValues(alpha: 0.5),
-                                        )
-                                      : null,
+                                  contentPadding: EdgeInsets.zero,
+                                  visualDensity: VisualDensity.compact,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  activeColor: accentColor,
+                                  value: event.checklistDone.contains(item),
+                                  onChanged: (_) => ref
+                                      .read(eventsProvider.notifier)
+                                      .toggleChecklistItem(event, item),
+                                  title: Text(
+                                    item,
+                                    style: event.checklistDone.contains(item)
+                                        ? TextStyle(
+                                            decoration:
+                                                TextDecoration.lineThrough,
+                                            color: scheme.onSurface
+                                                .withValues(alpha: 0.5),
+                                          )
+                                        : null,
+                                  ),
                                 ),
-                              ),
                               ),
                           ],
                         ),

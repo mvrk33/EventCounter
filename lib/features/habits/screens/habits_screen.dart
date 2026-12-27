@@ -49,33 +49,33 @@ class HabitsScreen extends ConsumerWidget {
                       spacing: 12,
                       runSpacing: 12,
                       children: <Widget>[
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text('Habits',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -1.0,
-                                      )),
-                              const SizedBox(height: 2),
-                              Text(
-                                habits.isEmpty
-                                    ? 'Start tracking your streaks'
-                                    : '${habits.length} habit${habits.length == 1 ? '' : 's'} tracked',
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text('Habits',
                                 style: Theme.of(context)
                                     .textTheme
-                                    .bodyMedium
+                                    .headlineMedium
                                     ?.copyWith(
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.50),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ],
-                          ),
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -1.0,
+                                    )),
+                            const SizedBox(height: 2),
+                            Text(
+                              habits.isEmpty
+                                  ? 'Start tracking your streaks'
+                                  : '${habits.length} habit${habits.length == 1 ? '' : 's'} tracked',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: scheme.onSurface
+                                        .withValues(alpha: 0.50),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ],
+                        ),
                         _NewHabitButton(
                           onPressed: () => showHabitSheet(context),
                         ),
@@ -167,7 +167,9 @@ class HabitsScreen extends ConsumerWidget {
                                   color: Colors.orange.withValues(alpha: 0.14),
                                 ),
                               ),
-                              const Text('🔥', style: TextStyle(fontSize: 40, fontFamily: 'sans-serif')),
+                              const Text('🔥',
+                                  style: TextStyle(
+                                      fontSize: 40, fontFamily: 'sans-serif')),
                             ],
                           ),
                         ),
@@ -183,7 +185,10 @@ class HabitsScreen extends ConsumerWidget {
                         const SizedBox(height: 10),
                         Text(
                           'Tap "New habit" above to start\nyour first daily streak.',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(
                                 color: scheme.onSurface.withValues(alpha: 0.50),
                                 height: 1.55,
                               ),
@@ -305,10 +310,11 @@ class _HabitCard extends ConsumerWidget {
                       children: <Widget>[
                         Text(
                           habit.title,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.5,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.5,
+                                  ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -319,7 +325,8 @@ class _HabitCard extends ConsumerWidget {
                           children: <Widget>[
                             _StreakBadge(
                               icon: '🔥',
-                              label: '${habit.currentStreakOn(today)} day streak',
+                              label:
+                                  '${habit.currentStreakOn(today)} day streak',
                               color: Colors.orange,
                             ),
                             if (!isStressed)
@@ -391,8 +398,9 @@ class _HabitCard extends ConsumerWidget {
                         ),
                       )
                     : AdaptiveButton(
-                        onPressed: () =>
-                            ref.read(habitsProvider.notifier).checkInToday(habit),
+                        onPressed: () => ref
+                            .read(habitsProvider.notifier)
+                            .checkInToday(habit),
                         child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -439,7 +447,8 @@ class _StreakBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(icon, style: const TextStyle(fontSize: 10, fontFamily: 'sans-serif')),
+          Text(icon,
+              style: const TextStyle(fontSize: 10, fontFamily: 'sans-serif')),
           const SizedBox(width: 4),
           Text(
             label,
@@ -483,36 +492,37 @@ class _HabitSummaryBadge extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: Center(
-            child: Text(icon, style: const TextStyle(fontSize: 22, fontFamily: 'sans-serif')),
+            child: Text(icon,
+                style: const TextStyle(fontSize: 22, fontFamily: 'sans-serif')),
           ),
         ),
         const SizedBox(width: 12),
         Flexible(
           child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: color,
-                height: 1.1,
-                letterSpacing: -0.5,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                  height: 1.1,
+                  letterSpacing: -0.5,
+                ),
               ),
-            ),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: color.withValues(alpha: 0.6),
-                letterSpacing: 0.2,
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: color.withValues(alpha: 0.6),
+                  letterSpacing: 0.2,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ],
     );

@@ -283,7 +283,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           decoration: BoxDecoration(
             color: scheme.surface.withValues(alpha: 0.8),
             border: Border(
-              top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.3)),
+              top: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.3)),
             ),
           ),
           child: SafeArea(
@@ -356,7 +357,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                 style: TextStyle(
                   fontSize: 28,
                   fontFamily: 'sans-serif',
-                  color: scheme.brightness == Brightness.dark ? Colors.white : Colors.black87,
+                  color: scheme.brightness == Brightness.dark
+                      ? Colors.white
+                      : Colors.black87,
                 ),
               ),
             ),
@@ -396,7 +399,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     // Date hint text
     String dateHint = '';
     if (s.suggestedDate != null) {
-      final bool isToday = DateHelpers.sameDay(s.suggestedDate!, DateTime.now());
+      final bool isToday =
+          DateHelpers.sameDay(s.suggestedDate!, DateTime.now());
       final bool isTomorrow = DateHelpers.sameDay(
           s.suggestedDate!, DateTime.now().add(const Duration(days: 1)));
       if (isToday) {
@@ -455,7 +459,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                           style: TextStyle(
                             fontSize: 24,
                             fontFamily: 'sans-serif',
-                            color: scheme.brightness == Brightness.dark ? Colors.white : Colors.black87,
+                            color: scheme.brightness == Brightness.dark
+                                ? Colors.white
+                                : Colors.black87,
                           ),
                         ),
                       ),
@@ -493,7 +499,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                               ),
                             ),
                           ],
-                          if (s.suggestedMood != null || s.suggestedChecklist.isNotEmpty) ...[
+                          if (s.suggestedMood != null ||
+                              s.suggestedChecklist.isNotEmpty) ...[
                             const SizedBox(height: 2),
                             Row(
                               children: [
@@ -515,10 +522,16 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                                     ),
                                   ),
                                 ],
-                                if (s.suggestedMood != null && s.suggestedChecklist.isNotEmpty)
+                                if (s.suggestedMood != null &&
+                                    s.suggestedChecklist.isNotEmpty)
                                   Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                                    child: Text('•', style: TextStyle(color: accent.withValues(alpha: 0.4), fontSize: 10)),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6),
+                                    child: Text('•',
+                                        style: TextStyle(
+                                            color:
+                                                accent.withValues(alpha: 0.4),
+                                            fontSize: 10)),
                                   ),
                                 if (s.suggestedChecklist.isNotEmpty) ...[
                                   Icon(
@@ -642,8 +655,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                               secondaryLabels: s.secondaryLabels,
                               emojiAlternatives: <String>[
                                 s.emoji,
-                                ...s.emojiAlternatives.where(
-                                    (String x) => x != e),
+                                ...s.emojiAlternatives
+                                    .where((String x) => x != e),
                               ],
                               suggestedRecurrence: s.suggestedRecurrence,
                               suggestedReminderDays: s.suggestedReminderDays,
@@ -701,18 +714,18 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: accent.withValues(alpha: 0.5)),
+                      border: Border.all(color: accent.withValues(alpha: 0.5)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.help_outline_rounded, size: 14, color: accent),
+                        Icon(Icons.help_outline_rounded,
+                            size: 14, color: accent),
                         const SizedBox(width: 6),
                         Text(
                           option,
@@ -766,13 +779,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: accent.withValues(alpha: 0.3)),
+                      border: Border.all(color: accent.withValues(alpha: 0.3)),
                     ),
                     child: Text(
                       label,
@@ -901,27 +913,27 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
               child: MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.2,
                 child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    '${_date.day}',
-                    style: GoogleFonts.nunito(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: scheme.primary,
-                      height: 1.1,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      '${_date.day}',
+                      style: GoogleFonts.nunito(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: scheme.primary,
+                        height: 1.1,
+                      ),
                     ),
-                  ),
-                  Text(
-                    DateFormat('MMM').format(_date).toUpperCase(),
-                    style: GoogleFonts.nunito(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: scheme.primary,
-                      letterSpacing: 0.5,
+                    Text(
+                      DateFormat('MMM').format(_date).toUpperCase(),
+                      style: GoogleFonts.nunito(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.primary,
+                        letterSpacing: 0.5,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
                 ),
               ),
             ),
@@ -988,9 +1000,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
-                      color: selected
-                          ? scheme.primary
-                          : scheme.surface,
+                      color: selected ? scheme.primary : scheme.surface,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: selected
@@ -1054,9 +1064,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: selected
-                              ? scheme.primary
-                              : Colors.transparent,
+                          color: selected ? scheme.primary : Colors.transparent,
                           width: 1.5,
                         ),
                       ),
@@ -1138,7 +1146,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const _SectionLabel(icon: Icons.notifications_outlined, label: 'Reminders'),
+        const _SectionLabel(
+            icon: Icons.notifications_outlined, label: 'Reminders'),
         const SizedBox(height: 12),
         _FormCard(
           padding: const EdgeInsets.all(18),
@@ -1170,16 +1179,21 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                         side: BorderSide(
-                          color: sel ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.3),
+                          color: sel
+                              ? scheme.primary
+                              : scheme.outlineVariant.withValues(alpha: 0.3),
                           width: 1.5,
                         ),
                       ),
                       labelStyle: GoogleFonts.nunito(
-                        color: sel ? scheme.primary : scheme.onSurface.withValues(alpha: 0.8),
+                        color: sel
+                            ? scheme.primary
+                            : scheme.onSurface.withValues(alpha: 0.8),
                         fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
                         fontSize: 13,
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 4),
                     );
                   }),
                   // ── + Custom chip ────────────────────────────────────
@@ -1200,7 +1214,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     backgroundColor: scheme.surfaceContainerLow,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.3), width: 1.5),
+                      side: BorderSide(
+                          color: scheme.outlineVariant.withValues(alpha: 0.3),
+                          width: 1.5),
                     ),
                     labelStyle: GoogleFonts.nunito(
                         color: scheme.primary,
@@ -1268,7 +1284,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             ],
           ),
         ),
-        if (_notificationPermissionChecked && !_hasNotificationPermission) ...<Widget>[
+        if (_notificationPermissionChecked &&
+            !_hasNotificationPermission) ...<Widget>[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1362,7 +1379,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           filled: false,
           prefixIcon: Padding(
             padding: const EdgeInsets.only(bottom: 40),
-            child: Icon(Icons.notes_rounded, size: 22, color: scheme.primary.withValues(alpha: 0.6)),
+            child: Icon(Icons.notes_rounded,
+                size: 22, color: scheme.primary.withValues(alpha: 0.6)),
           ),
           alignLabelWithHint: true,
         ),
@@ -1374,7 +1392,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionLabel(icon: Icons.checklist_rounded, label: 'Preparation Checklist'),
+        const _SectionLabel(
+            icon: Icons.checklist_rounded, label: 'Preparation Checklist'),
         const SizedBox(height: 12),
         _FormCard(
           padding: const EdgeInsets.all(16),
@@ -1423,7 +1442,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
+                          icon: const Icon(Icons.remove_circle_outline_rounded,
+                              size: 20),
                           tooltip: 'Remove',
                           onPressed: () => setState(() {
                             _checklist.removeAt(index);
@@ -1476,7 +1496,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     color: scheme.primary.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.tune_rounded, size: 18, color: scheme.primary),
+                  child:
+                      Icon(Icons.tune_rounded, size: 18, color: scheme.primary),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -1519,7 +1540,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         // Smart Metadata (Mood, Travel, Duration)
-        const _SectionLabel(icon: Icons.auto_awesome_rounded, label: 'Smart Metadata'),
+        const _SectionLabel(
+            icon: Icons.auto_awesome_rounded, label: 'Smart Metadata'),
         const SizedBox(height: 12),
         _FormCard(
           padding: const EdgeInsets.all(16),
@@ -1528,10 +1550,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
               // Mood
               Row(
                 children: [
-                  Icon(Icons.mood_rounded, size: 20, color: scheme.primary.withValues(alpha: 0.6)),
+                  Icon(Icons.mood_rounded,
+                      size: 20, color: scheme.primary.withValues(alpha: 0.6)),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('Predicted Mood', style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
+                    child: Text('Predicted Mood',
+                        style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
                   ),
                   DropdownButton<String>(
                     value: _mood,
@@ -1540,7 +1564,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     items: ['High Energy', 'Low Energy'].map((String value) {
                       return DropdownMenuItem<String>(
                         value: value,
-                        child: Text(value, style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
+                        child: Text(value,
+                            style: GoogleFonts.nunito(
+                                fontWeight: FontWeight.w700)),
                       );
                     }).toList(),
                     onChanged: (v) => setState(() => _mood = v),
@@ -1556,14 +1582,21 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
               // Travel
               Row(
                 children: [
-                  Icon(Icons.commute_rounded, size: 20, color: scheme.primary.withValues(alpha: 0.6)),
+                  Icon(Icons.commute_rounded,
+                      size: 20, color: scheme.primary.withValues(alpha: 0.6)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Requires Travel', style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
-                        Text('Adds buffer time for transit', style: GoogleFonts.nunito(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.5))),
+                        Text('Requires Travel',
+                            style: GoogleFonts.nunito(
+                                fontWeight: FontWeight.w700)),
+                        Text('Adds buffer time for transit',
+                            style: GoogleFonts.nunito(
+                                fontSize: 11,
+                                color:
+                                    scheme.onSurface.withValues(alpha: 0.5))),
                       ],
                     ),
                   ),
@@ -1578,10 +1611,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
               // Duration
               Row(
                 children: [
-                  Icon(Icons.timer_rounded, size: 20, color: scheme.primary.withValues(alpha: 0.6)),
+                  Icon(Icons.timer_rounded,
+                      size: 20, color: scheme.primary.withValues(alpha: 0.6)),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('Est. Duration', style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
+                    child: Text('Est. Duration',
+                        style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
                   ),
                   TextButton(
                     onPressed: () async {
@@ -1595,7 +1630,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                       );
                       if (time != null) {
                         setState(() {
-                          _duration = Duration(hours: time.hour, minutes: time.minute);
+                          _duration =
+                              Duration(hours: time.hour, minutes: time.minute);
                         });
                       }
                     },
@@ -1618,7 +1654,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         ),
         const SizedBox(height: 24),
         // Category
-        const _SectionLabel(icon: Icons.label_outline_rounded, label: 'Category'),
+        const _SectionLabel(
+            icon: Icons.label_outline_rounded, label: 'Category'),
         const SizedBox(height: 12),
         _FormCard(
           padding: const EdgeInsets.all(16),
@@ -1644,12 +1681,16 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                   side: BorderSide(
-                    color: selected ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.3),
+                    color: selected
+                        ? scheme.primary
+                        : scheme.outlineVariant.withValues(alpha: 0.3),
                     width: 1.5,
                   ),
                 ),
                 labelStyle: GoogleFonts.nunito(
-                  color: selected ? Colors.white : scheme.onSurface.withValues(alpha: 0.8),
+                  color: selected
+                      ? Colors.white
+                      : scheme.onSurface.withValues(alpha: 0.8),
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -1659,7 +1700,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         ),
         const SizedBox(height: 24),
         // Emoji
-        const _SectionLabel(icon: Icons.emoji_emotions_outlined, label: 'Emoji'),
+        const _SectionLabel(
+            icon: Icons.emoji_emotions_outlined, label: 'Emoji'),
         const SizedBox(height: 12),
         _FormCard(
           padding: const EdgeInsets.all(16),
@@ -1687,7 +1729,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                               : scheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: selected ? Color(_color) : scheme.outlineVariant.withValues(alpha: 0.3),
+                            color: selected
+                                ? Color(_color)
+                                : scheme.outlineVariant.withValues(alpha: 0.3),
                             width: 2,
                           ),
                         ),
@@ -1698,7 +1742,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                               fontSize: 26,
                               fontFamily: 'sans-serif',
                               color: selected
-                                  ? (ThemeData.estimateBrightnessForColor(Color(_color)) == Brightness.dark
+                                  ? (ThemeData.estimateBrightnessForColor(
+                                              Color(_color)) ==
+                                          Brightness.dark
                                       ? Colors.white
                                       : Colors.black87)
                                   : scheme.onSurface.withValues(alpha: 0.7),
@@ -1760,7 +1806,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
                 ),
                 child: Text(
                   'Change',
@@ -1842,8 +1889,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           countUnit: _countUnit,
           recurrence: _recurrence,
           liveNotification: _liveNotification,
-          mode: EventModel.modeFor(_date, _recurrence,
-              countUp: _countUp),
+          mode: EventModel.modeFor(_date, _recurrence, countUp: _countUp),
           mood: () => _mood,
           checklist: _checklist,
           checklistDone: _checklist.where(_checklistDone.contains).toList(),
@@ -1894,7 +1940,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Notifications are still disabled. You can enable them in Alerts later.')),
+      const SnackBar(
+          content: Text(
+              'Notifications are still disabled. You can enable them in Alerts later.')),
     );
   }
 
@@ -1902,11 +1950,22 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   /// emoji bank import in this file.
   static String _categoryDefaultEmoji(String category) {
     const Map<String, String> defaults = <String, String>{
-      'Birthday': '🎂', 'Anniversary': '💑', 'Travel': '✈️',
-      'Health': '🩺', 'Fitness': '💪', 'Work': '💼',
-      'Finance': '💰', 'Education': '🎓', 'Personal': '⭐',
-      'Milestone': '🏆', 'Habit': '🔄', 'Home': '🏠',
-      'Vehicle': '🚗', 'Pet': '🐾', 'Food': '🍽️', 'Other': '🗓️',
+      'Birthday': '🎂',
+      'Anniversary': '💑',
+      'Travel': '✈️',
+      'Health': '🩺',
+      'Fitness': '💪',
+      'Work': '💼',
+      'Finance': '💰',
+      'Education': '🎓',
+      'Personal': '⭐',
+      'Milestone': '🏆',
+      'Habit': '🔄',
+      'Home': '🏠',
+      'Vehicle': '🚗',
+      'Pet': '🐾',
+      'Food': '🍽️',
+      'Other': '🗓️',
     };
     return defaults[category] ?? '🗓️';
   }
@@ -1952,7 +2011,7 @@ class _FormCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isStressed = ref.watch(userContextProvider
         .select((UserContext c) => c.stressLevel == UserStressLevel.high));
-    
+
     return LiquidGlassContainer(
       opacity: isStressed ? 0.12 : 0.08,
       child: Padding(
@@ -1992,15 +2051,19 @@ class _AddChecklistItemFieldState extends State<_AddChecklistItemField> {
         Expanded(
           child: TextField(
             controller: _controller,
-            style: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w700),
+            style:
+                GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w700),
             decoration: InputDecoration(
               hintText: 'Add a task...',
-              hintStyle: GoogleFonts.nunito(color: scheme.onSurface.withValues(alpha: 0.3)),
+              hintStyle: GoogleFonts.nunito(
+                  color: scheme.onSurface.withValues(alpha: 0.3)),
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                borderSide: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.5)),
               ),
             ),
             onSubmitted: (_) => _submit(),
@@ -2011,7 +2074,8 @@ class _AddChecklistItemFieldState extends State<_AddChecklistItemField> {
           onPressed: _submit,
           icon: const Icon(Icons.add_rounded),
           style: IconButton.styleFrom(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
       ],
@@ -2057,7 +2121,8 @@ class _EmojiChip extends StatelessWidget {
               fontSize: 20,
               fontFamily: 'sans-serif',
               color: selected
-                  ? (ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+                  ? (ThemeData.estimateBrightnessForColor(accent) ==
+                          Brightness.dark
                       ? Colors.white
                       : Colors.black87)
                   : (Theme.of(context).brightness == Brightness.dark

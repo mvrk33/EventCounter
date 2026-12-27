@@ -157,7 +157,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
   void _loadSettings() {
     if (!Hive.isBoxOpen(HiveBoxes.settings)) return;
     final box = Hive.box<dynamic>(HiveBoxes.settings);
-    
+
     // Card View
     final String? rawCardView = box.get(_homeCardViewSettingKey) as String?;
     if (rawCardView != null) {
@@ -235,7 +235,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     final filters = ref.watch(eventFiltersProvider);
 
     // PERFORMANCE OPTIMIZATION: Use select for stress level
-    final isStressed = ref.watch(userContextProvider.select((ctx) => ctx.stressLevel == UserStressLevel.high));
+    final isStressed = ref.watch(userContextProvider
+        .select((ctx) => ctx.stressLevel == UserStressLevel.high));
 
     // Sorted by date, so the upcoming events are everything from the first one
     // that is not in the past.
@@ -245,9 +246,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         ? const <DatedEvent>[]
         : events.sublist(firstUpcoming);
     final DateTime weekEnd = DateTime(today.year, today.month, today.day + 7);
-    final int thisWeekCount = upcoming
-        .takeWhile((DatedEvent e) => !e.next.isAfter(weekEnd))
-        .length;
+    final int thisWeekCount =
+        upcoming.takeWhile((DatedEvent e) => !e.next.isAfter(weekEnd)).length;
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -264,7 +264,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           ),
 
           // ── Dashboard Insights (Conditional) ────────────────────────
-          if (filters.searchQuery.isEmpty && filters.category == 'All' && !isStressed)
+          if (filters.searchQuery.isEmpty &&
+              filters.category == 'All' &&
+              !isStressed)
             SliverToBoxAdapter(
               key: const ValueKey<String>('insights'),
               child: _buildInsightDashboard(context, events, upcoming, habits),
@@ -298,7 +300,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
               duration: const Duration(milliseconds: 250),
               alignment: Alignment.topCenter,
               child: _filtersExpanded
-                  ? _buildFilterPanel(context, events.length, visibleEvents.length)
+                  ? _buildFilterPanel(
+                      context, events.length, visibleEvents.length)
                   : const SizedBox(width: double.infinity),
             ),
           ),
@@ -343,14 +346,16 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           mainAxisExtent: 110 + MediaQuery.textScalerOf(context).scale(115),
         ),
         delegate: SliverChildBuilderDelegate(
-          (context, index) => _buildModernGridEventCard(context, events[index].event, index),
+          (context, index) =>
+              _buildModernGridEventCard(context, events[index].event, index),
           childCount: events.length,
         ),
       ),
     );
   }
 
-  Widget _buildModernGridEventCard(BuildContext context, EventModel event, int index) {
+  Widget _buildModernGridEventCard(
+      BuildContext context, EventModel event, int index) {
     final EventCountUnit unit = DateHelpers.eventDisplayUnit(event);
     final int value = DateHelpers.eventCountValue(event, unit: unit);
 
@@ -415,22 +420,23 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                         ),
                         Flexible(
                           child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            event.category,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white.withValues(alpha: 0.9),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              event.category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white.withValues(alpha: 0.9),
+                              ),
                             ),
                           ),
-                        ),
                         ),
                       ],
                     ),
@@ -503,11 +509,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
-  Widget _buildInsightDashboard(
-      BuildContext context,
-      List<DatedEvent> events,
-      List<DatedEvent> upcoming,
-      List<HabitModel> habits) {
+  Widget _buildInsightDashboard(BuildContext context, List<DatedEvent> events,
+      List<DatedEvent> upcoming, List<HabitModel> habits) {
     final insights = _generateIntelligentInsights(events, upcoming, habits);
 
     if (insights.isEmpty) return const SizedBox.shrink();
@@ -515,7 +518,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     // OPTIMIZATION: Use select to watch only stressLevel instead of entire userContext
     // Prevents unnecessary rebuilds on motion/time updates
     final isStressed = ref.watch(
-      userContextProvider.select((ctx) => ctx.stressLevel == UserStressLevel.high),
+      userContextProvider
+          .select((ctx) => ctx.stressLevel == UserStressLevel.high),
     );
 
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
@@ -531,7 +535,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
-                  color: isDark ? Colors.white.withValues(alpha: 0.4) : Colors.black.withValues(alpha: 0.3),
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.4)
+                      : Colors.black.withValues(alpha: 0.3),
                   letterSpacing: 2.0,
                 ),
               ),
@@ -550,7 +556,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
             itemBuilder: (context, index) {
               final insight = insights[index];
               return Container(
-                width: MediaQuery.of(context).size.width * (isStressed ? 0.75 : 0.82),
+                width: MediaQuery.of(context).size.width *
+                    (isStressed ? 0.75 : 0.82),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                 child: _StaggeredAnimatedInsightCard(
                   insight: insight,
@@ -576,17 +583,16 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           margin: const EdgeInsets.only(left: 4),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: (isDark ? Colors.white : Colors.black).withValues(alpha: index == 0 ? 0.6 : 0.2),
+            color: (isDark ? Colors.white : Colors.black)
+                .withValues(alpha: index == 0 ? 0.6 : 0.2),
           ),
         ),
       ),
     );
   }
 
-  List<_DashboardInsight> _generateIntelligentInsights(
-      List<DatedEvent> events,
-      List<DatedEvent> upcoming,
-      List<HabitModel> habits) {
+  List<_DashboardInsight> _generateIntelligentInsights(List<DatedEvent> events,
+      List<DatedEvent> upcoming, List<HabitModel> habits) {
     final List<_DashboardInsight> insights = [];
     final today = ref.read(todayProvider);
 
@@ -599,7 +605,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         tag: 'COMING UP',
         icon: Icons.auto_awesome_rounded,
         title: next.title,
-        subtitle: diff == 0 ? 'Happening Today' : 'In ${DateHelpers.plural(diff, 'day')}',
+        subtitle: diff == 0
+            ? 'Happening Today'
+            : 'In ${DateHelpers.plural(diff, 'day')}',
         gradient: [const Color(0xFF6366F1), const Color(0xFF4338CA)],
         backgroundEmoji: next.emoji,
         width: 220,
@@ -646,7 +654,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           topHabit = h;
         }
       }
-      
+
       if (maxStreak >= 3) {
         insights.add(_DashboardInsight(
           tag: 'MOMENTUM',
@@ -686,7 +694,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         final String category = e.event.category;
         catCounts[category] = (catCounts[category] ?? 0) + 1;
       }
-      
+
       String? majorCat;
       int catMax = 0;
       catCounts.forEach((cat, count) {
@@ -713,11 +721,13 @@ class _BoardTabState extends ConsumerState<_BoardTab>
 
   // Removed _buildNextUpCard as it is replaced by _buildInsightDashboard
 
-  Widget _buildModernHeroHeader(BuildContext context, int thisWeekCount, int habitCount, int totalEvents) {
+  Widget _buildModernHeroHeader(BuildContext context, int thisWeekCount,
+      int habitCount, int totalEvents) {
     final scheme = Theme.of(context).colorScheme;
     final hour = DateTime.now().hour;
     final isStressed = ref.watch(
-      userContextProvider.select((ctx) => ctx.stressLevel == UserStressLevel.high),
+      userContextProvider
+          .select((ctx) => ctx.stressLevel == UserStressLevel.high),
     );
 
     final String greeting;
@@ -772,7 +782,10 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                     ShaderMask(
                       blendMode: BlendMode.srcIn,
                       shaderCallback: (bounds) => LinearGradient(
-                        colors: [scheme.primary, scheme.primary.withValues(alpha: 0.7)],
+                        colors: [
+                          scheme.primary,
+                          scheme.primary.withValues(alpha: 0.7)
+                        ],
                       ).createShader(bounds),
                       child: Text(
                         dayStr,
@@ -935,7 +948,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                 focusNode: _searchFocus,
                 onChanged: (String value) {
                   _searchDebounce?.cancel();
-                  _searchDebounce = Timer(const Duration(milliseconds: 120), () {
+                  _searchDebounce =
+                      Timer(const Duration(milliseconds: 120), () {
                     if (!mounted) return;
                     ref.read(eventFiltersProvider.notifier).update(
                           (s) => s.copyWith(searchQuery: value.trim()),
@@ -949,7 +963,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                   hintStyle: TextStyle(
                       color: scheme.onSurface.withValues(alpha: 0.3),
                       fontSize: 14),
-                  fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                  fillColor:
+                      scheme.surfaceContainerHighest.withValues(alpha: 0.4),
                   filled: true,
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -979,7 +994,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
             context,
             icon: Icons.tune_rounded,
             isSelected: _filtersExpanded,
-            onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
+            onPressed: () =>
+                setState(() => _filtersExpanded = !_filtersExpanded),
           ),
           const SizedBox(width: 6),
           _buildToolButton(
@@ -1029,7 +1045,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         onPressed: onPressed,
         icon: Icon(
           icon,
-          color: isSelected ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.6),
+          color: isSelected
+              ? scheme.onPrimary
+              : scheme.onSurface.withValues(alpha: 0.6),
         ),
       ),
     );
@@ -1046,7 +1064,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         decoration: BoxDecoration(
           color: scheme.surfaceContainerLow.withValues(alpha: 0.5),
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.1)),
+          border:
+              Border.all(color: scheme.outlineVariant.withValues(alpha: 0.1)),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1074,7 +1093,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                               selected ? FontWeight.w700 : FontWeight.w500,
                         ),
                         backgroundColor: scheme.surface,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
                         onSelected: (_) {
                           ref.read(eventFiltersProvider.notifier).update(
                                 (s) => s.copyWith(category: cat),
@@ -1103,17 +1123,21 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                     ),
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
                       decoration: BoxDecoration(
                         color: scheme.surface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.1)),
+                        border: Border.all(
+                            color:
+                                scheme.outlineVariant.withValues(alpha: 0.1)),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<EventSort>(
                           value: filters.sort,
                           isDense: true,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                              size: 18),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -1361,7 +1385,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: scheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
@@ -1404,7 +1429,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
-  Widget _buildModernEventTile(BuildContext context, EventModel event, int index) {
+  Widget _buildModernEventTile(
+      BuildContext context, EventModel event, int index) {
     final scheme = Theme.of(context).colorScheme;
     final EventCountUnit unit = DateHelpers.eventDisplayUnit(event);
     final int value = DateHelpers.eventCountValue(event, unit: unit);
@@ -1415,7 +1441,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
       index: index,
       from: const Offset(-20, 0),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 4 : 10),
+        padding:
+            EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 4 : 10),
         child: GestureDetector(
           onTap: () => _showEventDetail(context, event),
           child: Container(
@@ -1484,23 +1511,25 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                           Flexible(
                             flex: 0,
                             child: Container(
-                            constraints: const BoxConstraints(maxWidth: 90),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Color(event.color).withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              event.category,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: Color(event.color),
+                              constraints: const BoxConstraints(maxWidth: 90),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color:
+                                    Color(event.color).withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                event.category,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(event.color),
+                                ),
                               ),
                             ),
-                          ),
                           ),
                         ],
                       ),
@@ -1535,7 +1564,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                 const SizedBox(width: 12),
                 // Counter badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
@@ -1710,7 +1740,8 @@ class _LiveClockTextState extends State<_LiveClockText> {
 
   @override
   Widget build(BuildContext context) {
-    return Text(DateFormat('HH:mm').format(DateTime.now()), style: widget.style);
+    return Text(DateFormat('HH:mm').format(DateTime.now()),
+        style: widget.style);
   }
 }
 
@@ -1757,13 +1788,17 @@ class _ViewOptionIcon extends StatelessWidget {
           color: isSelected ? scheme.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isSelected ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.2),
+            color: isSelected
+                ? scheme.primary
+                : scheme.outlineVariant.withValues(alpha: 0.2),
           ),
         ),
         child: Icon(
           icon,
           size: 18,
-          color: isSelected ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.4),
+          color: isSelected
+              ? scheme.onPrimary
+              : scheme.onSurface.withValues(alpha: 0.4),
         ),
       ),
     );
@@ -1794,7 +1829,6 @@ class _DashboardInsight {
   final VoidCallback? onTap;
 }
 
-
 class _DashboardTag extends StatelessWidget {
   const _DashboardTag({required this.label, required this.icon});
 
@@ -1805,13 +1839,14 @@ class _DashboardTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Color contentColor = isDark ? Colors.white : Colors.black;
-    
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: contentColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: contentColor.withValues(alpha: 0.1), width: 1),
+        border:
+            Border.all(color: contentColor.withValues(alpha: 0.1), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1832,8 +1867,6 @@ class _DashboardTag extends StatelessWidget {
     );
   }
 }
-
-
 
 enum _HomeCardView {
   comfortable('Comfortable', Icons.view_agenda_rounded),
@@ -1944,8 +1977,8 @@ class _EventWidgetConfigDialogState
                   Text(
                     'Widget Preview',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                          fontWeight: FontWeight.w800,
+                        ),
                   ),
                   const Spacer(),
                   IconButton(
@@ -2003,7 +2036,9 @@ class _EventWidgetConfigDialogState
                               style: TextStyle(
                                 fontSize: 36,
                                 fontWeight: FontWeight.w900,
-                                color: _transparent ? scheme.onSurface : _textColor,
+                                color: _transparent
+                                    ? scheme.onSurface
+                                    : _textColor,
                                 height: 1.0,
                               ),
                             ),
@@ -2012,7 +2047,9 @@ class _EventWidgetConfigDialogState
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: (_transparent ? scheme.onSurface : _textColor)
+                                color: (_transparent
+                                        ? scheme.onSurface
+                                        : _textColor)
                                     .withValues(alpha: 0.7),
                               ),
                             ),
@@ -2024,7 +2061,9 @@ class _EventWidgetConfigDialogState
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
-                                    color: (_transparent ? scheme.onSurface : _textColor)
+                                    color: (_transparent
+                                            ? scheme.onSurface
+                                            : _textColor)
                                         .withValues(alpha: 0.8),
                                   ),
                                   maxLines: 1,
@@ -2113,7 +2152,8 @@ class _EventWidgetConfigDialogState
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w900,
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+            color:
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
             letterSpacing: 1.2,
           ),
         ),
@@ -2226,7 +2266,8 @@ class _GlassInsightCard extends ConsumerWidget {
           borderRadius: BorderRadius.circular(32),
           boxShadow: [
             BoxShadow(
-              color: insight.gradient.first.withValues(alpha: isDark ? 0.15 : 0.08),
+              color: insight.gradient.first
+                  .withValues(alpha: isDark ? 0.15 : 0.08),
               blurRadius: 20,
               offset: const Offset(0, 10),
             ),
@@ -2234,9 +2275,8 @@ class _GlassInsightCard extends ConsumerWidget {
         ),
         child: LiquidGlassContainer(
           borderRadius: 32,
-          opacity: isDark 
-              ? (isStressed ? 0.12 : 0.08)
-              : (isStressed ? 0.18 : 0.12),
+          opacity:
+              isDark ? (isStressed ? 0.12 : 0.08) : (isStressed ? 0.18 : 0.12),
           color: insight.gradient.first,
           child: Stack(
             children: [
@@ -2281,16 +2321,16 @@ class _GlassInsightCard extends ConsumerWidget {
                       child: Align(
                         alignment: Alignment.bottomLeft,
                         child: Text(
-                      insight.title,
-                      style: GoogleFonts.plusJakartaSans(
-                        color: contentColor.withValues(alpha: 0.95),
-                        fontSize: compact ? 22 : 26,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.0,
-                        height: 1.1,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                          insight.title,
+                          style: GoogleFonts.plusJakartaSans(
+                            color: contentColor.withValues(alpha: 0.95),
+                            fontSize: compact ? 22 : 26,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.0,
+                            height: 1.1,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
@@ -2343,8 +2383,8 @@ class _GlassInsightCard extends ConsumerWidget {
               Text(
                 insight.title,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+                      fontWeight: FontWeight.w800,
+                    ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
