@@ -17,7 +17,27 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # The version the app is developed with. Update both together.
+          flutter-version: 3.50.4
           cache: true
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The real files are not in the repository. These let the app compile but
+      # not connect to Firebase, and the signing key only exists for this run.
+      - name: Add placeholder configuration
+        run: |
+          cp .github/ci/firebase_options.dart lib/firebase_options.dart
+          cp .github/ci/google-services.json android/app/google-services.json
+          keytool -genkeypair -keystore android/ci.jks -alias ci \
+            -storepass ci-only-password -keypass ci-only-password \
+            -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI"
+          printf '%s\n' storeFile=ci.jks storePassword=ci-only-password \
+            keyAlias=ci keyPassword=ci-only-password > android/key.properties
 
       - name: Install dependencies
         run: flutter pub get
