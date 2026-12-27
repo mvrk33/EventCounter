@@ -1,8 +1,10 @@
 package com.mvrk.event_counter
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -12,8 +14,28 @@ import android.view.View
 import android.widget.RemoteViews
 import com.mvrk.event_counter.R
 import es.antonborri.home_widget.HomeWidgetPlugin
+import java.time.LocalDate
+import java.util.Calendar
 
 class EventCounterWidgetProvider : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_NEW_DAY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(
+                    ComponentName(context, EventCounterWidgetProvider::class.java)
+                )
+                if (ids.isNotEmpty()) onUpdate(context, manager, ids)
+            }
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        alarmManager(context).cancel(newDayIntent(context))
+    }
 
     override fun onUpdate(
         context: Context,
@@ -42,6 +64,8 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
                     editor.putBoolean(perKey(idStr, "show_title"), data.getBoolean(PENDING_SHOW_TITLE, true))
                     editor.putString(perKey(idStr, "text_color"), data.getString(PENDING_TEXT_COLOR, "#FFFFFFFF") ?: "#FFFFFFFF")
                     editor.putString(perKey(idStr, "event_mode"), "specific")
+                    editor.putString(perKey(idStr, "event_id"),   data.getString(PENDING_EVENT_ID, null))
+                    editor.putString(perKey(idStr, "schedule"),   data.getString(PENDING_SCHEDULE, null))
                     // Clear pending keys so the next widget addition starts fresh
                     clearPendingKeys(editor)
                     editor.apply()
@@ -55,6 +79,7 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
         if (idsChanged) {
             data.edit().putString(KNOWN_IDS_KEY, knownIds.joinToString(",")).apply()
         }
+        scheduleNewDay(context)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -67,7 +92,7 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
             knownIds.remove(idStr)
             listOf("title","count_num","count_unit","count_dir","emoji",
                    "transparent","bg_color","show_emoji","show_title",
-                   "text_color","event_mode").forEach { field ->
+                   "text_color","event_mode","event_id","schedule").forEach { field ->
                 editor.remove(perKey(idStr, field))
             }
         }
@@ -87,6 +112,9 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val KNOWN_IDS_KEY     = "known_widget_ids"
+        private const val ACTION_NEW_DAY     = "com.mvrk.event_counter.WIDGET_NEW_DAY"
+        private const val PENDING_EVENT_ID   = "pending_w_event_id"
+        private const val PENDING_SCHEDULE   = "pending_w_schedule"
         private const val PENDING_TITLE      = "pending_w_title"
         private const val PENDING_COUNT_NUM  = "pending_w_count_num"
         private const val PENDING_COUNT_UNIT = "pending_w_count_unit"
@@ -106,6 +134,8 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
         }
 
         private fun clearPendingKeys(editor: SharedPreferences.Editor) {
+            editor.remove(PENDING_EVENT_ID)
+            editor.remove(PENDING_SCHEDULE)
             editor.remove(PENDING_TITLE)
             editor.remove(PENDING_COUNT_NUM)
             editor.remove(PENDING_COUNT_UNIT)
@@ -118,6 +148,32 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
             editor.remove(PENDING_TEXT_COLOR)
         }
 
+        private fun alarmManager(context: Context) =
+            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        private fun newDayIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, EventCounterWidgetProvider::class.java).setAction(ACTION_NEW_DAY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        /**
+         * Redraw shortly after midnight. The alarm does not wake the phone: if it is asleep, the
+         * widget updates as soon as it is next used, which is when it can be seen.
+         */
+        private fun scheduleNewDay(context: Context) {
+            val midnight = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 5)
+                set(Calendar.MILLISECOND, 0)
+            }
+            alarmManager(context).setWindow(
+                AlarmManager.RTC, midnight.timeInMillis, 10 * 60 * 1000L, newDayIntent(context)
+            )
+        }
+
         /** Render a single widget instance, preferring per-widget keys, falling back to global. */
         fun updateWidget(
             context: Context,
@@ -128,8 +184,8 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
             val idStr = appWidgetId.toString()
             val hasPerWidget = data.contains(perKey(idStr, "title"))
 
-            val title: String; val countNum: Int; val countUnit: String
-            val countDir: String; val emoji: String; val transparent: Boolean
+            var title: String; var countNum: Int; var countUnit: String
+            var countDir: String; var emoji: String; val transparent: Boolean
             val bgColorStr: String; val showEmojiCfg: Boolean
             val showTitleCfg: Boolean; val textColorStr: String
 
@@ -158,12 +214,25 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
                 textColorStr = data.getString("w_text_color", "#FFFFFFFF") ?: "#FFFFFFFF"
             }
 
+            // The stored numbers are from the last time the app ran. Prefer counting from today,
+            // which is possible for all widgets the app has updated since schedules were added.
+            var isToday = countNum == 0
+            val schedule = data.getString(if (hasPerWidget) perKey(idStr, "schedule") else "w_schedule", null)
+            WidgetSchedule.countFor(schedule, countUnit, LocalDate.now())?.let {
+                title = it.title
+                emoji = it.emoji
+                countNum = it.number
+                countUnit = it.unit
+                countDir = it.direction
+                isToday = it.isToday
+            }
+
             val views = RemoteViews(context.packageName, R.layout.daymark_widget)
 
-            views.setTextViewText(R.id.widget_count_number, if (countNum == 0) "🎉" else "$countNum")
+            views.setTextViewText(R.id.widget_count_number, if (isToday) "🎉" else "$countNum")
             views.setTextViewText(
                 R.id.widget_count_label,
-                if (countNum == 0) "Today!" else "$countUnit $countDir"
+                if (isToday) "Today!" else "$countUnit $countDir"
             )
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_emoji, emoji)

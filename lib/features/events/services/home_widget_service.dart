@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:intl/intl.dart';
 
 import '../models/event_model.dart';
 import '../../../shared/utils/date_helpers.dart';
@@ -29,6 +32,11 @@ class WidgetKeys {
   // Tracks all active appWidgetIds (written by native side, read here to update per-widget data)
   static const String knownWidgetIds = 'known_widget_ids';
   // Pending keys — set before calling pinWidget so the next new widget absorbs them
+  /// Upcoming days as JSON, see [EventHomeWidgetService.buildSchedule].
+  static const String schedule = 'w_schedule';
+  static const String pendingSchedule = 'pending_w_schedule';
+  static const String pendingEventId = 'pending_w_event_id';
+
   static const String pendingTitle = 'pending_w_title';
   static const String pendingCountNum = 'pending_w_count_num';
   static const String pendingCountUnit = 'pending_w_count_unit';
@@ -117,6 +125,58 @@ class EventHomeWidgetService {
     );
   }
 
+  static const int _maxScheduleEntries = 60;
+
+  /// The days the widget will count down to, soonest first, as a JSON list of
+  /// {d: date, t: title, e: emoji}. The widget shows the first one that has not
+  /// passed, so it stays correct while the app is not opened. If everything has
+  /// passed, the list holds the most recent event to count up from.
+  static String buildSchedule(List<EventModel> events, DateTime today) {
+    final List<({DateTime day, EventModel event})> days =
+        <({DateTime day, EventModel event})>[];
+    ({DateTime day, EventModel event})? latestPast;
+    for (final EventModel event in events) {
+      final DateTime day = event.occurrenceOnOrAfter(today);
+      if (!day.isBefore(today)) {
+        days.add((day: day, event: event));
+      } else if (latestPast == null || day.isAfter(latestPast.day)) {
+        latestPast = (day: day, event: event);
+      }
+    }
+    int byDay(({DateTime day, EventModel event}) a,
+            ({DateTime day, EventModel event}) b) =>
+        a.day.compareTo(b.day);
+    days.sort(byDay);
+
+    // Add repeats, but none beyond the days that will be kept anyway.
+    final DateTime end = days.length >= _maxScheduleEntries
+        ? days[_maxScheduleEntries - 1].day
+        : DateTime(today.year + 5, today.month, today.day);
+    for (final (:day, :event) in days.toList()) {
+      if (event.recurrence == EventRecurrence.once) continue;
+      DateTime last = day;
+      for (int i = 1; i < _maxScheduleEntries; i++) {
+        last = event.occurrenceOnOrAfter(
+            DateTime(last.year, last.month, last.day + 1));
+        if (last.isAfter(end)) break;
+        days.add((day: last, event: event));
+      }
+    }
+    days.sort(byDay);
+    if (days.isEmpty && latestPast != null) days.add(latestPast);
+
+    return jsonEncode(<Map<String, String>>[
+      for (final (:day, :event) in days.take(_maxScheduleEntries))
+        <String, String>{
+          'd': DateFormat('yyyy-MM-dd', 'en_US').format(day),
+          't': event.title,
+          'e': event.emoji,
+        },
+    ]);
+  }
+
+  static DateTime _today() => DateHelpers.normalizeDay(DateTime.now());
+
   // ── Public API ────────────────────────────────────────────────────────────
 
   /// Write "pending" widget data so the very next new widget placement
@@ -134,6 +194,10 @@ class EventHomeWidgetService {
     try {
       final _DisplayData d = _computeDisplay(event, countUnit);
       await HomeWidget.saveWidgetData<String>(WidgetKeys.pendingTitle, d.title);
+      await HomeWidget.saveWidgetData<String>(
+          WidgetKeys.pendingEventId, event.id);
+      await HomeWidget.saveWidgetData<String>(WidgetKeys.pendingSchedule,
+          buildSchedule(<EventModel>[event], _today()));
       await HomeWidget.saveWidgetData<int>(
           WidgetKeys.pendingCountNum, d.countNum);
       await HomeWidget.saveWidgetData<String>(
@@ -174,7 +238,10 @@ class EventHomeWidgetService {
       if (_cachedEventMode == 'pinned') {
         target = events.where((EventModel e) => e.isPinned).firstOrNull;
       }
+      final EventModel? pinned = target;
       target ??= _nearestUpcoming(events);
+      final String schedule = buildSchedule(
+          pinned != null ? <EventModel>[pinned] : events, _today());
 
       final String title = target?.title ?? 'No events';
       final String emoji = target?.emoji ?? '🗓️';
@@ -192,6 +259,7 @@ class EventHomeWidgetService {
       // ── Batch 1: Write global w_* keys (backward-compat for un-tracked widgets) ──
       // All writes happen in parallel instead of sequentially (10x faster)
       final List<Future<void>> batch1 = <Future<void>>[
+        HomeWidget.saveWidgetData<String>(WidgetKeys.schedule, schedule),
         HomeWidget.saveWidgetData<String>(WidgetKeys.title, title),
         HomeWidget.saveWidgetData<int>(WidgetKeys.countNum, countNum),
         HomeWidget.saveWidgetData<String>(WidgetKeys.countUnit, countUnit),
@@ -216,10 +284,22 @@ class EventHomeWidgetService {
           final String mode =
               await HomeWidget.getWidgetData<String>('w_${id}_event_mode') ??
                   '';
-          if (mode == 'specific') continue; // preserve specific-event widgets
+          if (mode == 'specific') {
+            // Keeps its own look, but follows changes to its event.
+            final EventModel? own = await _eventOfWidget(id, events);
+            if (own != null) {
+              perWidgetWrites.addAll(<Future<void>>[
+                HomeWidget.saveWidgetData<String>('w_${id}_event_id', own.id),
+                HomeWidget.saveWidgetData<String>('w_${id}_schedule',
+                    buildSchedule(<EventModel>[own], _today())),
+              ]);
+            }
+            continue;
+          }
 
           // Batch all writes for this widget
           perWidgetWrites.addAll(<Future<void>>[
+            HomeWidget.saveWidgetData<String>('w_${id}_schedule', schedule),
             HomeWidget.saveWidgetData<String>('w_${id}_title', title),
             HomeWidget.saveWidgetData<int>('w_${id}_count_num', countNum),
             HomeWidget.saveWidgetData<String>('w_${id}_count_unit', countUnit),
@@ -246,6 +326,22 @@ class EventHomeWidgetService {
     } catch (_) {
       // Never let widget errors affect the main event flow.
     }
+  }
+
+  /// The event a single-event widget was made for. Widgets from before the id
+  /// was stored are matched by title, if only one event has it.
+  Future<EventModel?> _eventOfWidget(
+      String widgetId, List<EventModel> events) async {
+    final String? eventId =
+        await HomeWidget.getWidgetData<String>('w_${widgetId}_event_id');
+    if (eventId != null) {
+      return events.where((EventModel e) => e.id == eventId).firstOrNull;
+    }
+    final String? title =
+        await HomeWidget.getWidgetData<String>('w_${widgetId}_title');
+    final Iterable<EventModel> matches =
+        events.where((EventModel e) => e.title == title);
+    return matches.length == 1 ? matches.first : null;
   }
 
   EventModel? _nearestUpcoming(List<EventModel> events) {
