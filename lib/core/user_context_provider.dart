@@ -2,23 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-// Try to import sensors_plus, with graceful fallback
-late Stream<dynamic> _accelerometerEvents;
-late bool _sensorsAvailable = false;
-
-void _initSensorsIfAvailable() {
-  try {
-    // Dynamic import to handle unavailable platform gracefully
-    if (identical(0, 0.0)) {
-      // This will never execute, but allows us to defer import check
-    }
-    _sensorsAvailable = true;
-  } catch (e) {
-    _sensorsAvailable = false;
-    debugPrint('Sensors not available: $e');
-  }
-}
-
 enum UserStressLevel { low, medium, high }
 
 enum TimePeriod { night, earlyMorning, morning, afternoon, evening }
@@ -95,12 +78,9 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
         timePeriod: _calculateTimePeriod(now),
       );
     });
-    _initMotionSensor();
   }
 
   late final Timer _timer;
-  StreamSubscription<dynamic>? _accelerometerSubscription;
-  final List<double> _motionValues = [];
 
   static TimePeriod _calculateTimePeriod(DateTime time) {
     final hour = time.hour;
@@ -117,38 +97,6 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
     }
   }
 
-  void _initMotionSensor() {
-    try {
-      // Only attempt to use accelerometer if platform supports it
-      // This requires: flutter pub get
-      // If sensors_plus is not available, motion detection is disabled
-      if (_sensorsAvailable) {
-        // Uncomment after: flutter pub get
-        // _accelerometerSubscription = accelerometerEvents.listen((event) {
-        //   final magnitude = (event.x * event.x + event.y * event.y + event.z * event.z).toDouble();
-        //   _motionValues.add(magnitude);
-        //   if (_motionValues.length > 20) _motionValues.removeAt(0);
-        //   _analyzeMotion();
-        // });
-      }
-    } catch (e) {
-      debugPrint('Motion sensor initialization failed: $e');
-      // Gracefully continue without motion detection
-    }
-  }
-
-  void _analyzeMotion() {
-    if (_motionValues.isEmpty) return;
-    final avgMotion = _motionValues.reduce((a, b) => a + b) / _motionValues.length;
-    // Normalize motion intensity to 0-1 range (typical gravity = 9.8, so squaring gives 96+)
-    final intensity = (avgMotion - 81).clamp(0.0, 50.0) / 50.0; // gravity is ~81 when still
-
-    if ((intensity - state.motionIntensity).abs() > 0.1) {
-      state = state.copyWith(motionIntensity: intensity);
-    }
-  }
-
-  // ...existing code...
   @override
   void didChangePlatformBrightness() {
     final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
@@ -157,7 +105,6 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
     }
   }
 
-  // ...existing code...
   DateTime? _lastKeyPress;
   final List<double> _intervals = [];
 
@@ -205,7 +152,6 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer.cancel();
-    _accelerometerSubscription?.cancel();
     super.dispose();
   }
 }
