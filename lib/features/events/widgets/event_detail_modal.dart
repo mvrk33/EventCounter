@@ -19,9 +19,10 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
   @override
   Widget build(BuildContext context) {
     final EventModel event = _resolvedEvent();
-    final int value = DateHelpers.eventCountValue(event);
+    final int value = DateHelpers.eventCountValue(event,
+        unit: DateHelpers.eventDisplayUnit(event));
     final String countPhrase = DateHelpers.eventCountPhrase(event);
-    final bool isCountdown = event.mode == EventMode.countdown;
+    final bool isCountdown = DateHelpers.isCountingDown(event);
     final Color accentColor = Color(event.color);
     final scheme = Theme.of(context).colorScheme;
 
@@ -72,6 +73,11 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                           .read(eventsProvider.notifier)
                           .togglePinned(event);
                     },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.share_rounded),
+                    tooltip: 'Share event',
+                    onPressed: () => Navigator.of(context).pop('share'),
                   ),
                   IconButton(
                     icon: const Icon(Icons.edit_rounded),
@@ -182,7 +188,8 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  DateFormat('MMMM d, y').format(event.date),
+                                  DateFormat('MMMM d, y')
+                                      .format(DateHelpers.effectiveDate(event)),
                                   style: TextStyle(
                                     color: Colors.white.withValues(alpha: 0.72),
                                     fontSize: 13,

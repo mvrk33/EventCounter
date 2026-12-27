@@ -124,27 +124,32 @@ class EventModel {
   /// For one-time events returns [date] unchanged.
   DateTime get nextOccurrenceDate {
     if (recurrence == EventRecurrence.once) return date;
-    final DateTime today =
-        DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
     DateTime next = DateTime(date.year, date.month, date.day);
-    while (next.isBefore(today)) {
+    // Always step from the original date so a 31st (or Feb 29) that is clamped
+    // in a short month returns to its real day afterwards.
+    for (int i = 1; next.isBefore(today); i++) {
       switch (recurrence) {
         case EventRecurrence.yearly:
-          next = DateTime(next.year + 1, next.month, next.day);
+          next = _clampedDate(date.year + i, date.month, date.day);
           break;
         case EventRecurrence.monthly:
-          final int m = next.month == 12 ? 1 : next.month + 1;
-          final int y = next.month == 12 ? next.year + 1 : next.year;
-          next = DateTime(y, m, next.day);
+          next = _clampedDate(date.year, date.month + i, date.day);
           break;
         case EventRecurrence.weekly:
-          next = next.add(const Duration(days: 7));
+          next = DateTime(date.year, date.month, date.day + 7 * i);
           break;
         case EventRecurrence.once:
           return next;
       }
     }
     return next;
+  }
+
+  static DateTime _clampedDate(int year, int month, int day) {
+    final int lastDay = DateTime(year, month + 1, 0).day;
+    return DateTime(year, month, day <= lastDay ? day : lastDay);
   }
 
   /// Whether this recurring event fires today.

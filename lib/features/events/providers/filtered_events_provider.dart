@@ -62,14 +62,14 @@ final Provider<List<EventModel>> filteredEventsProvider =
     case EventSort.pinnedFirst:
       filtered.sort((EventModel a, EventModel b) {
         if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
-        return a.date.compareTo(b.date);
+        return a.nextOccurrenceDate.compareTo(b.nextOccurrenceDate);
       });
       break;
     case EventSort.nearest:
-      filtered.sort((EventModel a, EventModel b) => a.date.compareTo(b.date));
+      filtered.sort((EventModel a, EventModel b) => a.nextOccurrenceDate.compareTo(b.nextOccurrenceDate));
       break;
     case EventSort.farthest:
-      filtered.sort((EventModel a, EventModel b) => b.date.compareTo(a.date));
+      filtered.sort((EventModel a, EventModel b) => b.nextOccurrenceDate.compareTo(a.nextOccurrenceDate));
       break;
     case EventSort.recentlyUpdated:
       filtered.sort((EventModel a, EventModel b) => b.updatedAt.compareTo(a.updatedAt));

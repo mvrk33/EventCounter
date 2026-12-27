@@ -24,7 +24,6 @@ import '../providers/events_provider.dart';
 import '../providers/filtered_events_provider.dart';
 import '../services/event_share_service.dart';
 import '../services/home_widget_service.dart';
-import '../widgets/event_card_polished.dart';
 import '../widgets/event_detail_modal.dart';
 import 'add_edit_event_screen.dart';
 
@@ -194,7 +193,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      return d.difference(today).inDays <= 7 && !d.isBefore(today);
+      return DateHelpers.daysBetween(today, d) <= 7 && !d.isBefore(today);
     }).length;
 
     EventModel? nextUpEvent;
@@ -213,9 +212,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return RefreshIndicator(
       onRefresh: () async {
         final SyncService sync = ref.read(syncServiceProvider);
-        final messenger = ScaffoldMessenger.of(context);
-        await sync.restoreAll(messenger: messenger);
-        await sync.syncAll(messenger: messenger);
+        await sync.synchronize();
       },
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
@@ -300,8 +297,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildModernGridEventCard(BuildContext context, EventModel event, int index) {
-    final scheme = Theme.of(context).colorScheme;
-    final int value = DateHelpers.eventCountValue(event);
+    final EventCountUnit unit = DateHelpers.eventDisplayUnit(event);
+    final int value = DateHelpers.eventCountValue(event, unit: unit);
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -389,8 +386,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ],
                     ),
                     const Spacer(),
-                    Text(
-                      '$value',
+                    Text.rich(
+                      TextSpan(
+                        text: '$value',
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: ' ${DateHelpers.unitLabel(unit, value)}',
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ],
+                      ),
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 42,
                         fontWeight: FontWeight.w900,
@@ -413,7 +418,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Row(
                       children: [
                         Icon(
-                          event.mode == EventMode.countdown
+                          DateHelpers.isCountingDown(event)
                               ? Icons.schedule_rounded
                               : Icons.trending_up_rounded,
                           color: Colors.white.withValues(alpha: 0.7),
@@ -441,24 +446,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildGridEventTile(BuildContext context, EventModel event) {
-    return EventCardPolished(
-      event: event,
-      density: EventCardDensity.grid,
-      onTap: () => _showEventDetail(context, event),
-      onShare: () => _shareEvent(event),
-      onEdit: () {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => AddEditEventScreen(existing: event)),
-        );
-      },
-      onDelete: () {
-        ref.read(eventsProvider.notifier).deleteEvent(event.id);
-      },
-      onAddToHomeScreen: () => _addEventToHomeScreen(event),
     );
   }
 
@@ -559,7 +546,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         tag: 'COMING UP',
         icon: Icons.auto_awesome_rounded,
         title: next.title,
-        subtitle: diff == 0 ? 'Happening Today' : 'In $diff days',
+        subtitle: diff == 0 ? 'Happening Today' : 'In ${DateHelpers.plural(diff, 'day')}',
         gradient: [const Color(0xFF6366F1), const Color(0xFF4338CA)],
         backgroundEmoji: next.emoji,
         width: 220,
@@ -584,7 +571,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     });
 
-    if (busyDay != null && busyDay!.difference(today).inDays <= 14) {
+    if (busyDay != null && DateHelpers.daysBetween(today, busyDay!) <= 14) {
       final dayName = DateFormat('EEEE').format(busyDay!);
       insights.add(_DashboardInsight(
         tag: 'BUSY DAY',
@@ -856,125 +843,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
-      child: StreamBuilder(
-        stream: Stream.periodic(const Duration(minutes: 1)),
-        builder: (context, snapshot) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                DateFormat('HH:mm').format(DateTime.now()),
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: scheme.primary,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildGreetingHeader(
-      BuildContext context, int thisWeekCount, int habitCount) {
-    final hour = DateTime.now().hour;
-    // OPTIMIZATION: Use select to watch only stressLevel
-    final isStressed = ref.watch(
-      userContextProvider.select((ctx) => ctx.stressLevel == UserStressLevel.high),
-    );
-
-    final String greeting;
-    if (isStressed) {
-      greeting = 'Breathe deep';
-    } else if (hour < 5) {
-      greeting = 'Late hours';
-    } else if (hour < 12) {
-      greeting = 'Rise & shine';
-    } else if (hour < 17) {
-      greeting = 'Keep going';
-    } else {
-      greeting = 'Wind down';
-    }
-
-    final String dayStr = DateFormat('EEEE').format(DateTime.now());
-    final String dateStr = DateFormat('MMMM d').format(DateTime.now());
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 32, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$greeting,',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      dayStr,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 42,
-                        letterSpacing: -1.5,
-                        height: 1.0,
-                      ),
-                    ),
-                    Text(
-                      dateStr.toUpperCase(),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-                        letterSpacing: 2.0,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _buildLiveClock(context),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLiveClock(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.2),
+      child: _LiveClockText(
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
+          color: scheme.primary,
         ),
-      ),
-      child: StreamBuilder(
-        stream: Stream.periodic(const Duration(minutes: 1)),
-        builder: (context, snapshot) {
-          return Text(
-            DateFormat('HH:mm').format(DateTime.now()),
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          );
-        },
       ),
     );
   }
@@ -1359,13 +1233,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final soon = events.where((e) {
       final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      final diff = d.difference(today).inDays;
+      final diff = DateHelpers.daysBetween(today, d);
       return diff >= 0 && diff <= 7;
     }).toList();
 
     final later = events.where((e) {
       final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      final diff = d.difference(today).inDays;
+      final diff = DateHelpers.daysBetween(today, d);
       return diff > 7 || diff < 0;
     }).toList();
 
@@ -1408,7 +1282,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    '$count items',
+                    DateHelpers.plural(count, 'item'),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -1445,11 +1319,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildModernEventTile(BuildContext context, EventModel event, int index) {
     final scheme = Theme.of(context).colorScheme;
-    final int value = DateHelpers.eventCountValue(event);
-    final breakdown = DateHelpers.breakdownBetween(
-      event.mode == EventMode.countdown ? DateTime.now() : event.date,
-      event.mode == EventMode.countdown ? event.date : DateTime.now(),
-    );
+    final EventCountUnit unit = DateHelpers.eventDisplayUnit(event);
+    final int value = DateHelpers.eventCountValue(event, unit: unit);
+    final bool compact = _cardView == _HomeCardView.compact;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -1465,11 +1337,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 4 : 10),
         child: GestureDetector(
           onTap: () => _showEventDetail(context, event),
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(compact ? 8 : 16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               color: scheme.surfaceContainerLow,
@@ -1590,7 +1462,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                       Text(
-                        _getCountUnit(event),
+                        DateHelpers.unitLabel(unit, value),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 9,
                           fontWeight: FontWeight.w600,
@@ -1605,118 +1477,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  String _getCountUnit(EventModel event) {
-    if (event.mode == EventMode.countdown) {
-      return 'days';
-    } else {
-      final days = DateHelpers.daysBetween(event.date, DateTime.now());
-      if (days > 365) return 'years';
-      if (days > 30) return 'months';
-      return 'days';
-    }
-  }
-
-  List<Widget> _buildSectionedSlivers(
-      BuildContext context, List<EventModel> events) {
-    // Split events into 'Soon' (within 7 days) and 'Later'
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    
-    final soon = events.where((e) {
-      final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      final diff = d.difference(today).inDays;
-      return diff >= 0 && diff <= 7;
-    }).toList();
-    
-    final later = events.where((e) {
-      final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      final diff = d.difference(today).inDays;
-      return diff > 7 || diff < 0;
-    }).toList();
-
-    return <Widget>[
-      if (soon.isNotEmpty) ...[
-        _sectionHeader(context, 'UPCOMING SOON', soon.length),
-        _eventList(context, soon),
-      ],
-      if (later.isNotEmpty) ...[
-        _sectionHeader(context, 'ALL EVENTS', later.length),
-        _eventList(context, later),
-      ],
-    ];
-  }
-
-  Widget _sectionHeader(BuildContext context, String title, int count) {
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 32, 20, 12),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 3,
-              height: 14,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              title,
-              style: GoogleFonts.plusJakartaSans(
-                color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.4),
-                fontWeight: FontWeight.w900,
-                fontSize: 11,
-                letterSpacing: 2.0,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              '$count',
-              style: GoogleFonts.plusJakartaSans(
-                color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.2),
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _eventList(BuildContext context, List<EventModel> events) {
-    return SliverList(
-      delegate: SliverChildBuilderDelegate(
-        (BuildContext context, int index) =>
-            _buildEventTile(context, events[index]),
-        childCount: events.length,
-      ),
-    );
-  }
-
-  Widget _buildEventTile(BuildContext context, EventModel event) {
-    return EventCardPolished(
-      event: event,
-      density: _cardView == _HomeCardView.comfortable
-          ? EventCardDensity.comfortable
-          : EventCardDensity.compact,
-      onTap: () => _showEventDetail(context, event),
-      onShare: () => _shareEvent(event),
-      onEdit: () {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-              builder: (_) => AddEditEventScreen(existing: event)),
-        );
-      },
-      onDelete: () {
-        ref.read(eventsProvider.notifier).deleteEvent(event.id);
-      },
-      onAddToHomeScreen: () => _addEventToHomeScreen(event),
     );
   }
 
@@ -1736,6 +1496,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     } else if (result == 'delete' && mounted) {
       ref.read(eventsProvider.notifier).deleteEvent(event.id);
+    } else if (result == 'share' && mounted) {
+      await _shareEvent(event);
     } else if (result == 'add_widget' && mounted) {
       _addEventToHomeScreen(event);
     }
@@ -1778,6 +1540,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+/// Current time as HH:mm, refreshed as each minute starts.
+class _LiveClockText extends StatefulWidget {
+  const _LiveClockText({required this.style});
+
+  final TextStyle style;
+
+  @override
+  State<_LiveClockText> createState() => _LiveClockTextState();
+}
+
+class _LiveClockTextState extends State<_LiveClockText> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleTick();
+  }
+
+  void _scheduleTick() {
+    _timer = Timer(Duration(seconds: 60 - DateTime.now().second), () {
+      setState(() {});
+      _scheduleTick();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(DateFormat('HH:mm').format(DateTime.now()), style: widget.style);
+  }
+}
+
 class _SliverSearchDelegate extends SliverPersistentHeaderDelegate {
   _SliverSearchDelegate({required this.child});
   final Widget child;
@@ -1790,7 +1590,8 @@ class _SliverSearchDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return child;
+    // The child must fill the declared extent or the sliver fails to lay out.
+    return SizedBox(height: maxExtent, child: child);
   }
 
   @override
@@ -1984,7 +1785,9 @@ class _EventWidgetConfigDialogState
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final int value = DateHelpers.eventCountValue(widget.event);
+    final EventCountUnit unit = EventCountUnit.values.byName(_countUnit);
+    final int value =
+        DateHelpers.eventCountValue(widget.event, unit: unit).abs();
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -2069,7 +1872,7 @@ class _EventWidgetConfigDialogState
                               ),
                             ),
                             Text(
-                              _countUnit,
+                              DateHelpers.unitLabel(unit, value),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -2234,8 +2037,7 @@ class _StaggeredAnimatedInsightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final delay = Duration(milliseconds: 100 + index * 50);
-    final curve = Curves.easeInOut;
+    const curve = Curves.easeInOut;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),

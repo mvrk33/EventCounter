@@ -24,8 +24,9 @@ class DateHelpers {
   }
 
   static int daysBetween(DateTime from, DateTime to) {
-    final DateTime start = normalizeDay(from);
-    final DateTime end = normalizeDay(to);
+    // UTC days are always 24h, so DST changes cannot shorten the difference.
+    final DateTime start = DateTime.utc(from.year, from.month, from.day);
+    final DateTime end = DateTime.utc(to.year, to.month, to.day);
     return end.difference(start).inDays;
   }
 
@@ -91,25 +92,50 @@ class DateHelpers {
       cursor = next;
     }
 
-    final int days = target.difference(cursor).inDays;
+    final int days = daysBetween(cursor, target);
     return DateBreakdown(sign: sign, years: years, months: months, days: days);
   }
 
-  static int eventCountValue(EventModel event) {
+  /// The date an event counts towards (countdown) or from (count-up).
+  /// Recurring countdowns target their next occurrence, not the original date.
+  static DateTime effectiveDate(EventModel event) {
+    return event.mode == EventMode.countdown
+        ? event.nextOccurrenceDate
+        : event.date;
+  }
+
+  /// False once a one-time countdown has passed: it then counts up instead of
+  /// showing a negative number of days left.
+  static bool isCountingDown(EventModel event) {
+    return event.mode == EventMode.countdown &&
+        daysBetween(DateTime.now(), event.nextOccurrenceDate) >= 0;
+  }
+
+  static int eventCountValue(EventModel event, {EventCountUnit? unit}) {
     final DateBreakdown breakdown = _eventBreakdown(event);
 
-    switch (event.countUnit) {
+    switch (unit ?? event.countUnit) {
       case EventCountUnit.days:
-        return breakdown.sign *
-            daysBetween(
-              event.mode == EventMode.countdown ? DateTime.now() : event.date,
-              event.mode == EventMode.countdown ? event.date : DateTime.now(),
-            ).abs();
+        return breakdown.sign * _eventTotalDays(event);
       case EventCountUnit.months:
         return breakdown.sign * breakdown.totalMonths;
       case EventCountUnit.years:
         return breakdown.sign * breakdown.years;
     }
+  }
+
+  /// The unit to show next to a single count number: the event's own unit, or
+  /// the next smaller one while the count is still zero in that unit.
+  static EventCountUnit eventDisplayUnit(EventModel event) {
+    final DateBreakdown breakdown = _eventBreakdown(event);
+    EventCountUnit unit = event.countUnit;
+    if (unit == EventCountUnit.years && breakdown.years == 0) {
+      unit = EventCountUnit.months;
+    }
+    if (unit == EventCountUnit.months && breakdown.totalMonths == 0) {
+      unit = EventCountUnit.days;
+    }
+    return unit;
   }
 
   static String unitLabel(EventCountUnit unit, int value) {
@@ -124,9 +150,14 @@ class DateHelpers {
     }
   }
 
+  /// Formats [count] with [noun], adding an "s" unless the count is one.
+  static String plural(int count, String noun) {
+    return '$count $noun${count.abs() == 1 ? '' : 's'}';
+  }
+
   static String eventCountDescription(EventModel event) {
     final String phrase = eventCountPhrase(event);
-    final String suffix = event.mode == EventMode.countdown ? 'left' : 'since';
+    final String suffix = isCountingDown(event) ? 'left' : 'since';
     return '$phrase $suffix';
   }
 
@@ -136,40 +167,38 @@ class DateHelpers {
 
     switch (event.countUnit) {
       case EventCountUnit.days:
-        final int totalDays = daysBetween(
-          event.mode == EventMode.countdown ? DateTime.now() : event.date,
-          event.mode == EventMode.countdown ? event.date : DateTime.now(),
-        ).abs();
+        final int totalDays = _eventTotalDays(event);
         return '$sign$totalDays ${unitLabel(EventCountUnit.days, totalDays)}';
       case EventCountUnit.months:
-        final int months = breakdown.totalMonths;
-        final String monthPart =
-            '$months ${unitLabel(EventCountUnit.months, months)}';
-        if (breakdown.days == 0) {
-          return '$sign$monthPart';
-        }
-        return '$sign$monthPart ${breakdown.days} ${unitLabel(EventCountUnit.days, breakdown.days)}';
+        return '$sign${_joinParts(<(int, EventCountUnit)>[
+          (breakdown.totalMonths, EventCountUnit.months),
+          (breakdown.days, EventCountUnit.days),
+        ])}';
       case EventCountUnit.years:
-        final String yearsPart =
-            '${breakdown.years} ${unitLabel(EventCountUnit.years, breakdown.years)}';
-        final String monthsPart =
-            '${breakdown.months} ${unitLabel(EventCountUnit.months, breakdown.months)}';
-        final String daysPart =
-            '${breakdown.days} ${unitLabel(EventCountUnit.days, breakdown.days)}';
-        return '$sign$yearsPart $monthsPart $daysPart';
+        return '$sign${_joinParts(<(int, EventCountUnit)>[
+          (breakdown.years, EventCountUnit.years),
+          (breakdown.months, EventCountUnit.months),
+          (breakdown.days, EventCountUnit.days),
+        ])}';
     }
+  }
+
+  /// Joins the non-zero parts, e.g. "1 year 3 days"; "0 days" if all are zero.
+  static String _joinParts(List<(int, EventCountUnit)> parts) {
+    final String joined = parts
+        .where(((int, EventCountUnit) p) => p.$1 != 0)
+        .map(((int, EventCountUnit) p) => '${p.$1} ${unitLabel(p.$2, p.$1)}')
+        .join(' ');
+    return joined.isEmpty ? '0 days' : joined;
   }
 
   static String eventCountCompactDescription(EventModel event) {
     final DateBreakdown breakdown = _eventBreakdown(event);
     final String sign = breakdown.sign < 0 ? '-' : '';
-    final String suffix = event.mode == EventMode.countdown ? 'left' : 'since';
+    final String suffix = isCountingDown(event) ? 'left' : 'since';
     switch (event.countUnit) {
       case EventCountUnit.days:
-        final int totalDays = daysBetween(
-          event.mode == EventMode.countdown ? DateTime.now() : event.date,
-          event.mode == EventMode.countdown ? event.date : DateTime.now(),
-        ).abs();
+        final int totalDays = _eventTotalDays(event);
         return '$sign${totalDays}d $suffix';
       case EventCountUnit.months:
         return '$sign${breakdown.totalMonths}m ${breakdown.days}d $suffix';
@@ -182,16 +211,21 @@ class DateHelpers {
     final DateTime today = normalizeDay(DateTime.now());
     return List<DateTime>.generate(
       days,
-      (int i) => today.subtract(Duration(days: days - i - 1)),
+      (int i) => DateTime(today.year, today.month, today.day - (days - i - 1)),
       growable: false,
     );
   }
 
+  static int _eventTotalDays(EventModel event) {
+    return daysBetween(DateTime.now(), effectiveDate(event)).abs();
+  }
+
   static DateBreakdown _eventBreakdown(EventModel event) {
     final DateTime now = DateTime.now();
-    final DateTime from = event.mode == EventMode.countdown ? now : event.date;
-    final DateTime to = event.mode == EventMode.countdown ? event.date : now;
-    return breakdownBetween(from, to);
+    final DateTime date = effectiveDate(event);
+    return isCountingDown(event)
+        ? breakdownBetween(now, date)
+        : breakdownBetween(date, now);
   }
 
   static DateTime _addYearsClamped(DateTime date, int years) {
