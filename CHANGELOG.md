@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - Deleting an account no longer erases the backup when the account itself could not be deleted.
 - Changes made offline no longer replace newer ones from another device.
 - Importing a file with unreadable dates no longer moves events to today.
+- Importing a backup adds its habit check-ins to the ones already on the phone.
 - Editing a repeating event no longer turns its countdown into a count-up.
 - Streaks end on time, and the habit calendar shows the right weekdays.
 - Reminders work again after the app was force-stopped or moved to a new phone.
