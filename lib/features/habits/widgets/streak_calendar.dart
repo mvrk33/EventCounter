@@ -42,12 +42,13 @@ class StreakCalendar extends StatelessWidget {
         // Day-of-week header
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <String>['M', 'T', 'W', 'T', 'F', 'S', 'S']
+          // The last column is today, so the first weekday differs every day.
+          children: weeks.first
               .map(
-                (String d) => SizedBox(
-                  width: 28,
+                (DateTime day) => SizedBox(
+                  width: 32,
                   child: Text(
-                    d,
+                    'MTWTFSS'[day.weekday - 1],
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: scheme.onSurface.withValues(alpha: 0.35),

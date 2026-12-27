@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.1] - 2026-12-27
+
+### Added
+- On/off switches for the daily habit reminder and the morning reminder, which now show the chosen time.
+- A notice on the board when the cloud backup is paused, for example until you enter your passphrase.
+- A question before an event is deleted.
+- A link to the privacy policy on the login screen and in the settings.
+
+### Changed
+- After signing in with another account, the app asks what to do with the items already on the phone.
+- Deleting your account asks you to confirm that it is you, and can also remove the items on the phone.
+- Changes from other devices appear when you return to the app.
+- Repeating events get reminders for several dates ahead.
+- Google's phone backup no longer includes the key of end-to-end encrypted backups.
+
+### Fixed
+- Events and check-ins no longer move to another day after travelling to a different time zone.
+- Habit check-ins made on two devices are combined instead of one replacing the other.
+- Deleting an account no longer erases the backup when the account itself could not be deleted.
+- Changes made offline no longer replace newer ones from another device.
+- Importing a file with unreadable dates no longer moves events to today.
+- Editing a repeating event no longer turns its countdown into a count-up.
+- Streaks end on time, and the habit calendar shows the right weekdays.
+- Reminders work again after the app was force-stopped or moved to a new phone.
+- The alert for today's events no longer comes back each time the app is opened.
+- The light or dark theme is remembered.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

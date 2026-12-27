@@ -77,7 +77,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     final EventModel? e = widget.existing;
     _titleController = TextEditingController(text: e?.title ?? '');
     _notesController = TextEditingController(text: e?.notes ?? '');
-    _date = e?.date ?? DateTime.now().add(const Duration(days: 1));
+    final DateTime now = DateTime.now();
+    _date = e?.date ?? DateTime(now.year, now.month, now.day + 1);
     _category = e?.category ?? AppConstants.predefinedCategories.first;
     _color = e?.color ?? const Color(0xFF5E6AD2).toARGB32();
     _emoji = e?.emoji ?? '🗓️';
@@ -144,7 +145,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       _recurrence = s.suggestedRecurrence;
       _countUnit = s.suggestedCountUnit;
       if (s.suggestedDate != null) {
-        _date = s.suggestedDate!;
+        _date = DateHelpers.normalizeDay(s.suggestedDate!);
       }
       if (s.suggestedReminderDays.isNotEmpty) {
         _reminderDays = List<int>.from(s.suggestedReminderDays);
@@ -1762,6 +1763,10 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         duration: _duration,
       );
     } else {
+      final EventModel before = widget.existing!;
+      final bool wantsMore = (_liveNotification && !before.liveNotification) ||
+          _reminderDays.any((int day) => !before.reminderDays.contains(day));
+      if (wantsMore) await _requestNotificationsIfNeeded();
       await notifier.updateEvent(
         widget.existing!.copyWith(
           title: title,
@@ -1774,9 +1779,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           countUnit: _countUnit,
           recurrence: _recurrence,
           liveNotification: _liveNotification,
-          mode: _date.isAfter(DateTime.now())
-              ? EventMode.countdown
-              : EventMode.countup,
+          mode: EventModel.modeFor(_date, _recurrence,
+              existing: widget.existing),
           mood: _mood,
           checklist: _checklist,
           requiresTravel: _requiresTravel,
@@ -1802,7 +1806,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   }
 
   Future<void> _requestNotificationsIfNeeded() async {
-    if (_reminderDays.isEmpty) {
+    if (_reminderDays.isEmpty && !_liveNotification) {
       await _refreshNotificationPermissionState();
       return;
     }

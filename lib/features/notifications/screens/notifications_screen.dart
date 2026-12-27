@@ -16,7 +16,6 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     with WidgetsBindingObserver {
-  TimeOfDay _time = const TimeOfDay(hour: 20, minute: 0);
   PermissionStatus _permissionStatus = PermissionStatus.denied;
   bool _loadingPermission = true;
 
@@ -56,9 +55,32 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     }
   }
 
+  TimeOfDay? get _habitTime {
+    final int? minute =
+        ref.read(notificationServiceProvider).habitReminderMinute;
+    return minute == null
+        ? null
+        : TimeOfDay(hour: minute ~/ 60, minute: minute % 60);
+  }
+
+  Future<void> _pickHabitTime() async {
+    final TimeOfDay? selected = await showTimePicker(
+      context: context,
+      initialTime: _habitTime ?? const TimeOfDay(hour: 20, minute: 0),
+    );
+    if (selected != null) await _setHabitTime(selected);
+  }
+
+  Future<void> _setHabitTime(TimeOfDay? time) async {
+    await ref.read(notificationServiceProvider).setHabitReminder(
+        time == null ? null : time.hour * 60 + time.minute);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final notificationService = ref.read(notificationServiceProvider);
+    final TimeOfDay? habitTime = _habitTime;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -161,21 +183,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                         _NotifRow(
                           icon: Icons.wb_sunny_rounded,
                           iconColor: Colors.amber,
-                          title: 'Daily morning summary',
-                          subtitle: 'Get a notification at 8 AM with today\'s events',
-                          trailing: OutlinedButton(
-                            onPressed: _permissionStatus.isGranted
-                                ? () async {
+                          title: 'Daily morning reminder',
+                          subtitle: 'Every day at 8 AM',
+                          trailing: Switch(
+                            value: notificationService.isMorningReminderOn,
+                            onChanged: _permissionStatus.isGranted
+                                ? (bool on) async {
                                     await notificationService
-                                        .scheduleTodayEventsNotification();
+                                        .setMorningReminder(on);
+                                    if (mounted) setState(() {});
                                   }
                                 : null,
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text('Schedule', style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ),
                       ],
@@ -202,29 +220,27 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                           icon: Icons.alarm_rounded,
                           iconColor: Colors.orange,
                           title: 'Daily habit reminder',
-                          subtitle: 'Reminder at ${_time.format(context)}',
-                          trailing: OutlinedButton(
-                            onPressed: _permissionStatus.isGranted
-                                ? () async {
-                                    final TimeOfDay? selected = await showTimePicker(
-                                      context: context,
-                                      initialTime: _time,
-                                    );
-                                    if (selected == null) return;
-                                    setState(() => _time = selected);
-                                    await notificationService
-                                        .scheduleDailyHabitReminder(
-                                      hour: selected.hour,
-                                      minute: selected.minute,
-                                    );
-                                  }
-                                : null,
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                          subtitle: habitTime == null
+                              ? 'Off'
+                              : 'Every day at ${habitTime.format(context)}',
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              if (habitTime != null)
+                                TextButton(
+                                  onPressed: _permissionStatus.isGranted
+                                      ? _pickHabitTime
+                                      : null,
+                                  child: const Text('Change'),
+                                ),
+                              Switch(
+                                value: habitTime != null,
+                                onChanged: !_permissionStatus.isGranted
+                                    ? null
+                                    : (bool on) =>
+                                        on ? _pickHabitTime() : _setHabitTime(null),
                               ),
-                            ),
-                            child: const Text('Change', style: TextStyle(fontWeight: FontWeight.w700)),
+                            ],
                           ),
                         ),
                       ],

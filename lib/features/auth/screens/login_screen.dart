@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/auth_service.dart';
 import '../../../core/constants.dart';
 import '../../../app/router.dart';
+import '../../../shared/utils/links.dart';
 
 class LoginScreen extends ConsumerWidget {
   const LoginScreen({super.key});
@@ -296,7 +297,18 @@ class LoginScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          Center(
+                            child: TextButton(
+                              onPressed: () =>
+                                  openLink(context, privacyPolicyUrl),
+                              style: TextButton.styleFrom(
+                                foregroundColor:
+                                    Colors.white.withValues(alpha: 0.6),
+                              ),
+                              child: const Text('Privacy policy'),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
                         ],
                       ),
                     ),

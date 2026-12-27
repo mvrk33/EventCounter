@@ -8,6 +8,8 @@
 
 Event Counter is an offline-first day counter and habit tracker for Android and iOS. Track countdowns, count-ups, and daily streaks with local-first reliability and optional cloud backup.
 
+See the [privacy policy](https://mvrk33.github.io/EventCounter/privacy/) for what data the app uses.
+
 ## Offline-First Design
 - Primary storage is local Hive. The app works fully offline in guest mode.
 - Cloud backup is optional and enabled only when user signs in.

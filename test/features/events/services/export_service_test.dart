@@ -268,7 +268,7 @@ void main() {
 
     test('reports a damaged backup', () {
       expect(
-        service.parseBackup('{"events":[{"id":"e1","reminderDays":"x"}]}'),
+        service.parseBackup('{"events":[{"id":"e1","date":"2026-01-01","reminderDays":"x"}]}'),
         throwsFormatException,
       );
     });
@@ -338,5 +338,20 @@ void main() {
 
       expect(decrypted, isNull);
     });
+  });
+
+  test('dates rewritten by a spreadsheet are reported, not guessed', () async {
+    const ExportService service = ExportService();
+    final BackupData parsed = await service.parseBackup(
+        'type,id,title,date,checkIns,createdAt,updatedAt\n'
+        'event,ok,A,2026-05-01T00:00:00.000,,2026-01-01,1/2/2026 10:00\n'
+        'event,bad,B,5/1/2026,,2026-01-01,2026-01-01\n'
+        'habit,h,C,,1/2/2026,2026-01-01,2026-01-01\n');
+    expect(parsed.events.single.id, 'ok');
+    expect(parsed.events.single.date, DateTime(2026, 5));
+    // An unknown age must not win over the copy on this device.
+    expect(parsed.events.single.updatedAt, DateTime(1970));
+    expect(parsed.habits, isEmpty);
+    expect(parsed.unreadable, 2);
   });
 }

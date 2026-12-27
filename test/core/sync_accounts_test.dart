@@ -1,0 +1,301 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:daymark/core/sync_service.dart';
+import 'package:daymark/features/events/models/event_model.dart';
+import 'package:daymark/features/habits/models/habit_model.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_devices.dart';
+
+void main() {
+  useFakeDevices();
+
+  Future<List<String>> cloudIds(String uid, String kind) async =>
+      (await cloud.collection('users/$uid/$kind').get())
+          .docs
+          .map((d) => d.id)
+          .toList();
+
+  group('items of another account', () {
+    /// A phone that synced one event as user-1 and is now used by user-2.
+    Future<Device> switchedDevice() async {
+      final Device d = await newDevice();
+      await d.sync.syncEvent(event('private'));
+      await settle();
+      d.auth.uid = 'user-2';
+      return d;
+    }
+
+    test('are never uploaded without asking', () async {
+      final Device d = await switchedDevice();
+      expect(d.sync.hasOtherAccountData, isTrue);
+      expect(await d.sync.synchronize(), isFalse);
+      await d.sync.syncEvent(event('new'));
+      await d.sync.deleteEvent('private');
+      await settle();
+
+      expect(await cloudIds('user-2', 'events'), isEmpty);
+      expect((await cloudEvent('private')).containsKey('payload'), isTrue);
+    });
+
+    test('can be removed, and stay in the other account', () async {
+      final Device d = await switchedDevice();
+      await d.sync.removeOtherAccountData();
+      expect(d.sync.hasOtherAccountData, isFalse);
+      expect(await d.sync.synchronize(), isTrue);
+      expect(d.events.isEmpty, isTrue);
+      expect(await cloudIds('user-2', 'events'), isEmpty);
+
+      d.auth.uid = 'user-1';
+      expect(await d.sync.synchronize(), isTrue);
+      expect(d.events.keys, <String>['private']);
+    });
+
+    test('are not said to be backed up after the backup was cleared',
+        () async {
+      final Device d = await newDevice();
+      await d.sync.syncEvent(event('e1'));
+      await settle();
+      expect(d.sync.otherAccountHasUnsyncedChanges, isFalse);
+      await d.sync.clearCloudBackup();
+      expect(d.sync.otherAccountHasUnsyncedChanges, isTrue);
+      await d.sync.synchronize();
+      expect(d.sync.otherAccountHasUnsyncedChanges, isFalse);
+    });
+
+    test('can be added to the new account', () async {
+      final Device d = await switchedDevice();
+      await d.sync.adoptOtherAccountData();
+      expect(await d.sync.synchronize(), isTrue);
+      expect(await cloudIds('user-2', 'events'), <String>['private']);
+    });
+
+    test('are recognised in data from before 1.1.1', () async {
+      final Device d = await switchedDevice();
+      await d.meta.delete('local_owner_uid');
+      expect(d.sync.hasOtherAccountData, isFalse);
+      await d.meta.put('restore_screen_completed_user-1', true);
+      expect(d.sync.hasOtherAccountData, isTrue);
+    });
+
+    test('do not include what the new account adds to an empty phone',
+        () async {
+      final Device d = await newDevice();
+      d.auth.uid = 'user-2';
+      await d.sync.syncEvent(event('mine'));
+      expect(d.sync.hasOtherAccountData, isFalse);
+    });
+
+    test('do not include guest data', () async {
+      final Device d = await newDevice(synced: false);
+      d.auth.uid = null;
+      await d.sync.syncEvent(event('guest'));
+      d.auth.uid = 'user-2';
+      expect(d.sync.hasOtherAccountData, isFalse);
+      expect(await d.sync.synchronize(), isTrue);
+      expect(await cloudIds('user-2', 'events'), <String>['guest']);
+    });
+  });
+
+  group('deleting the account', () {
+    Future<Device> usedDevice() async {
+      final Device d = await newDevice();
+      await d.sync.syncEvent(event('e1'));
+      await d.sync.syncHabit(habit('h1'));
+      await d.sync.deleteEvent('gone');
+      await settle();
+      return d;
+    }
+
+    test('erases the cloud and keeps the phone as guest', () async {
+      final Device d = await usedDevice();
+      await d.sync.enableEncryption(passphrase);
+      await d.sync.deleteAccount(
+        removeLocalItems: false,
+        deleteUser: () async => d.auth.uid = null,
+      );
+      expect(await cloudIds('user-1', 'events'), isEmpty);
+      expect(await cloudIds('user-1', 'habits'), isEmpty);
+      expect(await cloudIds('user-1', 'profile'), isEmpty);
+      expect(d.events.keys, <String>['e1']);
+      expect(d.meta.keys.where((dynamic k) => '$k'.contains('user-1')), isEmpty);
+
+      d.auth.uid = 'user-2';
+      expect(d.sync.hasOtherAccountData, isFalse);
+    });
+
+    test('can also empty the phone', () async {
+      final Device d = await usedDevice();
+      await d.sync.deleteAccount(
+        removeLocalItems: true,
+        deleteUser: () async => d.auth.uid = null,
+      );
+      expect(d.sync.localItemCount, 0);
+    });
+
+    test('keeps encryption on if the account could not be deleted', () async {
+      final Device d = await usedDevice();
+      await d.sync.enableEncryption(passphrase);
+      await expectLater(
+        d.sync.deleteAccount(
+          removeLocalItems: true,
+          deleteUser: () async => throw StateError('refused'),
+        ),
+        throwsStateError,
+      );
+      expect(d.events.keys, <String>['e1']);
+      expect(await d.sync.synchronize(), isTrue);
+      expect(d.sync.encryptionStatus, CloudEncryptionStatus.on);
+      expect((await cloudEvent('e1'))['encVersion'], 3);
+    });
+  });
+
+  test('clearing the backup keeps deletion markers', () async {
+    final Device a = await newDevice();
+    final Device b = await newDevice();
+    await a.sync.syncEvent(event('e1'));
+    await settle();
+    await b.sync.synchronize();
+    await a.sync.deleteEvent('e1');
+    await a.sync.syncEvent(event('e2'));
+    await settle();
+
+    expect(await a.sync.clearCloudBackup(), isTrue);
+    expect(await cloudIds('user-1', 'events'), <String>['e1']);
+    await b.sync.synchronize();
+    expect(b.events.isEmpty, isTrue);
+    expect(a.events.keys, <String>['e2']);
+  });
+
+  group('habit check-ins', () {
+    final DateTime now = DateTime.now();
+    DateTime daysAgo(int n) => DateTime(now.year, now.month, now.day - n);
+
+    test('of two devices are combined', () async {
+      final Device a = await newDevice();
+      final Device b = await newDevice();
+      await a.sync
+          .syncHabit(habit('h1', checkIns: <DateTime>[daysAgo(2)]));
+      await settle();
+      await b.sync.synchronize();
+
+      Future<void> checkIn(Device d, int ago) async {
+        final h = d.habits.get('h1')!;
+        await d.sync.syncHabit(h
+            .withCheckIns(<DateTime>[...h.checkIns, daysAgo(ago)]).copyWith(
+                updatedAt: DateTime.now()));
+        await settle();
+      }
+
+      // Neither device has seen the other's check-in.
+      a.connectivity.online = false;
+      await checkIn(a, 1);
+      await checkIn(b, 0);
+      a.connectivity.online = true;
+      expect(await a.sync.synchronize(), isTrue);
+      expect(await b.sync.synchronize(), isTrue);
+      expect(await a.sync.synchronize(), isTrue);
+
+      for (final Device d in <Device>[a, b]) {
+        final h = d.habits.get('h1')!;
+        expect(h.checkIns, <DateTime>[daysAgo(2), daysAgo(1), daysAgo(0)]);
+        expect(h.currentStreak, 3);
+      }
+      expect(a.habits.get('h1')!.updatedAt.millisecondsSinceEpoch,
+          b.habits.get('h1')!.updatedAt.millisecondsSinceEpoch);
+    });
+
+    test('of an imported backup are added', () async {
+      final Device d = await newDevice();
+      final h = habit('h1', checkIns: <DateTime>[daysAgo(3), daysAgo(0)]);
+      await d.sync.syncHabit(h);
+      final old = h.withCheckIns(<DateTime>[daysAgo(3), daysAgo(2)]).copyWith(
+          updatedAt: DateTime(2020));
+      expect(await d.sync.importHabits(<HabitModel>[old]), 1);
+      expect(d.habits.get('h1')!.checkIns,
+          <DateTime>[daysAgo(3), daysAgo(2), daysAgo(0)]);
+      expect(await d.sync.importHabits(<HabitModel>[old]), 0);
+    });
+
+    test('are not merged when one device has them all', () async {
+      final Device a = await newDevice();
+      final Device b = await newDevice();
+      final h = habit('h1', checkIns: <DateTime>[daysAgo(1)]);
+      await a.sync.syncHabit(h);
+      await settle();
+      await b.sync.synchronize();
+      expect(b.habits.get('h1')!.updatedAt.millisecondsSinceEpoch,
+          h.updatedAt.millisecondsSinceEpoch);
+      expect(b.meta.get('pending_sync'), isFalse);
+    });
+  });
+
+  test('an offline edit does not replace a newer version', () async {
+    final Device a = await newDevice();
+    final Device b = await newDevice();
+    final EventModel original = event('e1');
+    await a.sync.syncEvent(original);
+    await settle();
+    await b.sync.synchronize();
+
+    a.connectivity.online = false;
+    await a.sync.syncEvent(original.copyWith(
+        title: 'Older', updatedAt: DateTime.now()));
+    await settle();
+    await b.sync.syncEvent(original.copyWith(
+        title: 'Newer',
+        updatedAt: DateTime.now().add(const Duration(seconds: 1))));
+    await settle();
+
+    a.connectivity.online = true;
+    await a.sync.markRestoreScreenCompleted();
+    await a.sync.refreshIfStale();
+    await b.sync.synchronize();
+    expect(a.events.get('e1')!.title, 'Newer');
+    expect(b.events.get('e1')!.title, 'Newer');
+  });
+
+  test('an item another device uploaded readable is encrypted', () async {
+    final Device a = await newDevice();
+    final Device b = await newDevice();
+    await a.sync.markRestoreScreenCompleted();
+    await a.sync.enableEncryption(passphrase);
+    // The other device has not heard of it yet.
+    await b.sync.syncEvent(event('e1'));
+    await settle();
+    expect((await cloudEvent('e1'))['encVersion'], 2);
+
+    await a.sync.restoreAll();
+    expect(a.meta.get('pending_sync'), isTrue);
+    await a.sync.refreshIfStale();
+    expect((await cloudEvent('e1'))['encVersion'], 3);
+  });
+
+  test('nothing is uploaded before the encryption settings are known',
+      () async {
+    final Device a = await newDevice();
+    await a.sync.enableEncryption(passphrase);
+    final Device b = await newDevice(synced: false);
+    await b.sync.syncEvent(event('e1'));
+    await settle();
+    expect(await cloudIds('user-1', 'events'), isEmpty);
+    expect(b.meta.get('pending_sync'), isTrue);
+  });
+
+  test('refreshing waits for the choice on the restore screen', () async {
+    final Device a = await newDevice();
+    await a.sync.syncEvent(event('e1'));
+    await settle();
+    final Device b = await newDevice(synced: false);
+    await b.sync.refreshIfStale();
+    expect(b.events.isEmpty, isTrue);
+    await b.sync.markRestoreScreenCompleted();
+    await b.sync.refreshIfStale();
+    expect(b.events.keys, <String>['e1']);
+    // Not again right away.
+    await cloud
+        .doc('users/user-1/events/e1')
+        .set(<String, dynamic>{'id': 'e1', 'deleted': true, 'updatedAt': Timestamp.now()});
+    await b.sync.refreshIfStale();
+    expect(b.events.keys, <String>['e1']);
+  });
+}

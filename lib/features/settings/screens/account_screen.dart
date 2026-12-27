@@ -9,6 +9,7 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
 import '../../auth/screens/restore_data_screen.dart';
+import '../widgets/delete_account_dialog.dart';
 import '../widgets/encryption_dialogs.dart';
 
 class AccountScreen extends ConsumerWidget {
@@ -165,7 +166,7 @@ class AccountScreen extends ConsumerWidget {
             _ActionButton(
               icon: Icons.delete_outline_rounded,
               label: 'Delete Account Permanently',
-              onTap: () => _confirmDelete(context, auth),
+              onTap: () => showDeleteAccountDialog(context, auth, sync),
               scheme: scheme,
               isDark: isDark,
               isDestructive: true,
@@ -341,42 +342,6 @@ class AccountScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _confirmDelete(BuildContext context, AuthService auth) async {
-    final bool? confirm = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Delete account?'),
-          content: const Text('This will remove cloud profile, events, habits, and your auth account.'),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirm != true) {
-      return;
-    }
-
-    try {
-      await auth.deleteAccount();
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete account: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _confirmClearCloudBackup(
     BuildContext context,
     SyncService sync,
@@ -387,8 +352,9 @@ class AccountScreen extends ConsumerWidget {
         return AlertDialog(
           title: const Text('Clear cloud backup?'),
           content: const Text(
-            'This deletes cloud events and habits only. '
-            'Your account and local data stay untouched.',
+            'This erases the events and habits in the cloud. Your account and '
+            'the items on your devices stay.\n\nWhile you are signed in, the '
+            'next full sync backs them up again.',
           ),
           actions: <Widget>[
             TextButton(

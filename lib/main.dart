@@ -44,8 +44,7 @@ Future<void> main() async {
         final NotificationService notifications =
             container.read(notificationServiceProvider);
         await notifications.requestPermissionsOnFirstLaunch();
-        await notifications.scheduleTodayEventsNotification();
-        await notifications.renameOldHabitReminder();
+        await notifications.scheduleDailyReminders();
       } catch (e) {
         debugPrint('Post-frame notification setup failed: $e');
       }
@@ -70,6 +69,20 @@ Future<void> _initializeLocalStorage() async {
     _openHiveBox<dynamic>(HiveBoxes.categories),
     _openHiveBox<dynamic>(HiveBoxes.syncMeta),
   ]);
+  await _fixStoredDays();
+}
+
+/// Versions before 1.1.1 stored dates in a form that shifts when the phone
+/// changes time zone. Saving everything once more stores them as plain days.
+Future<void> _fixStoredDays() async {
+  const String doneKey = 'days_stored_without_time_zone';
+  final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
+  if (settings.get(doneKey) == true) return;
+  final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+  final Box<HabitModel> habits = Hive.box<HabitModel>(HiveBoxes.habits);
+  await events.putAll(events.toMap());
+  await habits.putAll(habits.toMap());
+  await settings.put(doneKey, true);
 }
 
 Future<void> _initializeFirebase() async {

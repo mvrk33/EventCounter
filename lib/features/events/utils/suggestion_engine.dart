@@ -177,14 +177,14 @@ class SuggestionEngine {
     if (text.contains('today')) return today;
 
     // "tomorrow"
-    if (text.contains('tomorrow')) return today.add(const Duration(days: 1));
+    if (text.contains('tomorrow')) return DateTime(today.year, today.month, today.day + 1);
 
     // "in X days"
     final RegExp inDaysRegex = RegExp(r'in (\d+) days?');
     final Match? daysMatch = inDaysRegex.firstMatch(text);
     if (daysMatch != null) {
       final int days = int.tryParse(daysMatch.group(1)!) ?? 0;
-      return today.add(Duration(days: days));
+      return DateTime(today.year, today.month, today.day + days);
     }
 
     // "in X weeks"
@@ -192,7 +192,7 @@ class SuggestionEngine {
     final Match? weeksMatch = inWeeksRegex.firstMatch(text);
     if (weeksMatch != null) {
       final int weeks = int.tryParse(weeksMatch.group(1)!) ?? 0;
-      return today.add(Duration(days: weeks * 7));
+      return DateTime(today.year, today.month, today.day + weeks * 7);
     }
 
     // "in X months"
@@ -218,7 +218,7 @@ class SuggestionEngine {
       if (text.contains('next ${dayEntry.key}')) {
         int daysUntil = dayEntry.value - today.weekday;
         if (daysUntil <= 0) daysUntil += 7;
-        return today.add(Duration(days: daysUntil));
+        return DateTime(today.year, today.month, today.day + daysUntil);
       }
       if (text.contains('this ${dayEntry.key}') ||
           (text.contains(dayEntry.key) &&
@@ -226,7 +226,7 @@ class SuggestionEngine {
               !text.contains('next'))) {
         int daysUntil = dayEntry.value - today.weekday;
         if (daysUntil < 0) daysUntil += 7;
-        return today.add(Duration(days: daysUntil));
+        return DateTime(today.year, today.month, today.day + daysUntil);
       }
     }
 

@@ -46,7 +46,8 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       final bool isOnRestore = state.matchedLocation == '/restore';
 
       if (isSignedIn && isOnLogin) {
-        return ref.read(syncServiceProvider).hasCompletedRestoreScreen
+        final SyncService sync = ref.read(syncServiceProvider);
+        return sync.hasCompletedRestoreScreen && !sync.hasOtherAccountData
             ? '/home'
             : '/restore';
       }

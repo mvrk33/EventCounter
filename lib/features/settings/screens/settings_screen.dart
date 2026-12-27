@@ -5,16 +5,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth_service.dart';
 import '../../../core/pin_security_service.dart';
+import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
+import '../../../shared/utils/links.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../habits/providers/habits_provider.dart';
@@ -25,8 +27,12 @@ typedef ShareFilesCallback = Future<void> Function(List<XFile> files);
 
 final StateProvider<ThemeMode> themeModeProvider =
     StateProvider<ThemeMode>((Ref ref) {
-  return ThemeMode.system;
+  final dynamic saved = Hive.isBoxOpen(HiveBoxes.settings)
+      ? Hive.box<dynamic>(HiveBoxes.settings).get(_themeModeKey)
+      : null;
+  return ThemeMode.values.asNameMap()[saved] ?? ThemeMode.system;
 });
+const String _themeModeKey = 'theme_mode';
 
 final FutureProvider<String> _appVersionProvider =
     FutureProvider<String>((Ref ref) async {
@@ -56,7 +62,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   bool _isSyncingNow = false;
   late final AnimationController _syncRotationController;
 
-  static final Uri _githubUri = Uri.parse('https://github.com/mvrk33');
+  static const String _githubUrl = 'https://github.com/mvrk33';
 
   @override
   void initState() {
@@ -280,6 +286,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 selected: <ThemeMode>{mode},
                                 onSelectionChanged: (Set<ThemeMode> value) {
                                   ref.read(themeModeProvider.notifier).state = value.first;
+                                  Hive.box<dynamic>(HiveBoxes.settings)
+                                      .put(_themeModeKey, value.first.name);
                                 },
                                 segments: const <ButtonSegment<ThemeMode>>[
                                   ButtonSegment<ThemeMode>(
@@ -377,6 +385,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 final imported = await _exportService.importFromPicker(
                                   security: pinSecurity,
                                 );
+                                final String leftOut = imported.unreadable == 0
+                                    ? ''
+                                    : ' ${DateHelpers.plural(imported.unreadable, 'item')} left out '
+                                        'because a date could not be read. If you edited the '
+                                        'file, keep dates like 2026-12-31.';
+                                if (imported.isEmpty && leftOut.isNotEmpty) {
+                                  messenger.showSnackBar(SnackBar(
+                                      content: Text('Nothing imported.$leftOut')));
+                                  return;
+                                }
                                 if (imported.isEmpty) {
                                   messenger.showSnackBar(
                                     const SnackBar(
@@ -390,9 +408,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 unawaited(syncService.synchronize());
                                 messenger.showSnackBar(
                                   SnackBar(
-                                    content: Text(events + habits == 0
-                                        ? 'Everything in this backup is already here.'
-                                        : 'Imported ${_describeBackup(events, habits)}.'),
+                                    content: Text('${events + habits == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits)}.'}$leftOut'),
                                   ),
                                 );
                               } on FormatException catch (e) {
@@ -473,6 +489,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           subtitle: version == null
                               ? 'Event Counter'
                               : 'Event Counter v$version',
+                        ),
+                        _SettingsDivider(),
+                        InkWell(
+                          onTap: () => openLink(context, privacyPolicyUrl),
+                          child: _SettingsRow(
+                            icon: Icons.privacy_tip_outlined,
+                            iconColor: const Color(0xFF00796B),
+                            title: 'Privacy policy',
+                            subtitle: 'What data the app uses',
+                            trailing: Icon(Icons.arrow_outward_rounded,
+                                size: 14, color: scheme.onSurface.withValues(alpha: 0.3)),
+                          ),
                         ),
                         _SettingsDivider(),
                         InkWell(
@@ -628,17 +656,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     return '${d.month}/${d.day} ${d.hour}:${d.minute.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _openGithub() async {
-    final bool launched = await launchUrl(
-      _githubUri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to open GitHub link right now.')),
-      );
-    }
-  }
+  Future<void> _openGithub() => openLink(context, _githubUrl);
 
   void _handleDeveloperTap() {
     _developerTapReset?.cancel();

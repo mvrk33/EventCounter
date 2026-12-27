@@ -14,10 +14,15 @@ class BackupData {
   const BackupData({
     this.events = const <EventModel>[],
     this.habits = const <HabitModel>[],
+    this.unreadable = 0,
   });
 
   final List<EventModel> events;
   final List<HabitModel> habits;
+
+  /// Items that were left out because a date in them could not be read, for
+  /// example after a spreadsheet program changed how dates are written.
+  final int unreadable;
 
   bool get isEmpty => events.isEmpty && habits.isEmpty;
 }
@@ -81,7 +86,7 @@ class ExportService {
             ...h.toJson(),
             'type': _habitRow,
             'checkIns':
-                h.checkIns.map((DateTime d) => d.toIso8601String()).join('|'),
+                (h.toJson()['checkIns'] as List<String>).join('|'),
           }),
     ];
     return const ListToCsvConverter().convert(<List<dynamic>>[
@@ -175,7 +180,9 @@ class ExportService {
     try {
       final BackupData parsedFromJson = await _tryParseFromJson(raw,
           security: security, passphraseForRestore: passphraseForRestore);
-      return parsedFromJson.isEmpty ? _tryParseFromCsv(raw) : parsedFromJson;
+      return parsedFromJson.isEmpty && parsedFromJson.unreadable == 0
+          ? _tryParseFromCsv(raw)
+          : parsedFromJson;
     } on TypeError {
       throw const FormatException('This backup file is damaged.');
     }
@@ -194,7 +201,7 @@ class ExportService {
     }
 
     if (decoded is List<dynamic>) {
-      return BackupData(events: _eventsFrom(decoded));
+      return _backupFrom(decoded, const <dynamic>[]);
     }
 
     if (decoded is! Map) {
@@ -213,18 +220,14 @@ class ExportService {
     final dynamic eventsNode = map['events'] ?? map['data'] ?? map['items'];
     final dynamic habitsNode = map['habits'];
     if (eventsNode is List<dynamic> || habitsNode is List<dynamic>) {
-      return BackupData(
-        events: eventsNode is List<dynamic>
-            ? _eventsFrom(eventsNode)
-            : const <EventModel>[],
-        habits: habitsNode is List<dynamic>
-            ? _habitsFrom(habitsNode)
-            : const <HabitModel>[],
+      return _backupFrom(
+        eventsNode is List<dynamic> ? eventsNode : const <dynamic>[],
+        habitsNode is List<dynamic> ? habitsNode : const <dynamic>[],
       );
     }
 
     if (_looksLikeEventMap(map)) {
-      return BackupData(events: <EventModel>[EventModel.fromJson(map)]);
+      return _backupFrom(<dynamic>[map], const <dynamic>[]);
     }
 
     return const BackupData();
@@ -300,8 +303,8 @@ class ExportService {
       return const BackupData();
     }
 
-    final List<EventModel> events = <EventModel>[];
-    final List<HabitModel> habits = <HabitModel>[];
+    final List<Map<String, dynamic>> events = <Map<String, dynamic>>[];
+    final List<Map<String, dynamic>> habits = <Map<String, dynamic>>[];
     for (final List<dynamic> row in rows.skip(1)) {
       if (row.every((dynamic value) => value.toString().trim().isEmpty)) {
         continue;
@@ -323,7 +326,7 @@ class ExportService {
       }
       if (item['type'] == _habitRow) {
         item['checkIns'] = item['checkIns']?.toString().split('|');
-        habits.add(HabitModel.fromJson(item));
+        habits.add(item);
         continue;
       }
       for (final String column in <String>[
@@ -336,26 +339,40 @@ class ExportService {
       item['reminderDays'] =
           _parseReminderDays(item['reminderDays']?.toString() ?? '');
       item['checklist'] = _parseChecklist(item['checklist']?.toString());
-      events.add(EventModel.fromJson(item));
+      events.add(item);
     }
 
-    return BackupData(events: events, habits: habits);
+    return _backupFrom(events, habits);
   }
 
-  List<EventModel> _eventsFrom(List<dynamic> list) {
-    return list
+  /// Leaves out items with an unreadable date. Guessing one would move the event
+  /// or lose check-ins, and could replace a correct copy on this device.
+  BackupData _backupFrom(List<dynamic> events, List<dynamic> habits) {
+    final List<Map<String, dynamic>> eventMaps = events
         .whereType<Map>()
-        .map((Map<dynamic, dynamic> e) =>
-            EventModel.fromJson(_mapToStringDynamic(e)))
+        .map(_mapToStringDynamic)
         .toList(growable: false);
-  }
-
-  List<HabitModel> _habitsFrom(List<dynamic> list) {
-    return list
+    final List<Map<String, dynamic>> habitMaps = habits
         .whereType<Map>()
-        .map((Map<dynamic, dynamic> e) =>
-            HabitModel.fromJson(_mapToStringDynamic(e)))
+        .map(_mapToStringDynamic)
         .toList(growable: false);
+    final List<EventModel> readableEvents = eventMaps
+        .where((Map<String, dynamic> e) => EventModel.parseDay(e['date']) != null)
+        .map(EventModel.fromJson)
+        .toList(growable: false);
+    final List<HabitModel> readableHabits = habitMaps
+        .where((Map<String, dynamic> h) => ((h['checkIns'] as List?) ?? const [])
+            .every((dynamic day) => HabitModel.parseDay(day) != null))
+        .map(HabitModel.fromJson)
+        .toList(growable: false);
+    return BackupData(
+      events: readableEvents,
+      habits: readableHabits,
+      unreadable: eventMaps.length +
+          habitMaps.length -
+          readableEvents.length -
+          readableHabits.length,
+    );
   }
 
   bool _looksEncryptedPayload(Map<String, dynamic> decoded) {

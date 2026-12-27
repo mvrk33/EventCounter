@@ -8,6 +8,7 @@ import '../../../core/auth_service.dart';
 import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../settings/widgets/encryption_dialogs.dart';
+import '../widgets/other_account_choice.dart';
 
 class RestoreDataScreen extends ConsumerStatefulWidget {
   const RestoreDataScreen({super.key});
@@ -17,6 +18,7 @@ class RestoreDataScreen extends ConsumerStatefulWidget {
 }
 
 class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
+  bool _askAboutOtherAccount = false;
   bool _skip = false;
   bool _isRestoring = false;
   bool _decryptionFailed = false;
@@ -25,7 +27,13 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   @override
   void initState() {
     super.initState();
+    _start();
+  }
+
+  void _start() {
     final SyncService sync = ref.read(syncServiceProvider);
+    _askAboutOtherAccount = sync.hasOtherAccountData;
+    if (_askAboutOtherAccount) return;
     if (sync.hasCompletedRestoreScreen) {
       // Signed in again: nothing to ask, just sync and continue.
       _skip = true;
@@ -103,6 +111,18 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
     final auth = ref.read(authServiceProvider);
     final sync = ref.read(syncServiceProvider);
     final user = auth.currentUser;
+
+    if (_askAboutOtherAccount) {
+      return Scaffold(
+        body: SafeArea(
+          child: OtherAccountChoice(
+            sync: sync,
+            onDecided: () => setState(_start),
+            onLater: _leave,
+          ),
+        ),
+      );
+    }
 
     if (_skip) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -276,7 +296,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                   try {
                                     await sync.stopIgnoringOlderCloudData();
                                     RestoreResult result =
-                                        await sync.restoreAll(force: true);
+                                        await sync.restoreAll();
                                     if (result.locked) {
                                       if (!context.mounted ||
                                           !await showUnlockDialog(
@@ -284,7 +304,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                         return;
                                       }
                                       result =
-                                          await sync.restoreAll(force: true);
+                                          await sync.restoreAll();
                                     }
                                     if (result.failed) {
                                       messenger.showSnackBar(

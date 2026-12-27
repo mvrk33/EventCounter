@@ -8,11 +8,20 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/hive_boxes.dart';
 import '../../features/events/models/event_model.dart';
+import '../../shared/utils/date_helpers.dart';
 
 // Channel IDs
 const String _kEventChannel = 'event_counter_events';
 const String _kHabitChannel = 'event_counter_habits';
-const String _kLiveChannel = 'event_counter_live';
+const String _kProgressChannel = 'event_counter_progress';
+const String _kTodayChannel = 'event_counter_today';
+const String _kMorningChannel = 'event_counter_morning';
+
+/// Used for the last three together before 1.1.1. Android keeps the importance
+/// a channel was first created with, so silent progress could mute the others.
+const String _kOldLiveChannel = 'event_counter_live';
+
+const MethodChannel _appChannel = MethodChannel('event_counter/app');
 
 final Provider<NotificationService> notificationServiceProvider = Provider<NotificationService>(
   (Ref ref) => NotificationService(),
@@ -51,6 +60,10 @@ class NotificationService {
         InitializationSettings(android: androidSettings, iOS: iosSettings);
 
     await _plugin.initialize(settings: settings);
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.deleteNotificationChannel(channelId: _kOldLiveChannel);
     _isInitialized = true;
   }
 
@@ -157,13 +170,14 @@ class NotificationService {
     await _ensureInitialized();
     if (!_isSupportedPlatform || !await hasNotificationPermission()) return;
 
-    final List<_Reminder> upcoming = <_Reminder>[
+    final DateTime now = DateTime.now();
+    final List<EventReminder> upcoming = <EventReminder>[
       for (final EventModel event in events)
         for (final int day in event.reminderDays.toSet())
-          if (_nextReminder(event, day) case final _Reminder reminder) reminder,
-    ]..sort((_Reminder a, _Reminder b) => a.at.compareTo(b.at));
-    final Map<int, _Reminder> wanted = <int, _Reminder>{
-      for (final _Reminder reminder in upcoming) reminder.id: reminder,
+          ...eventReminders(event, day, now.subtract(_deliveryDelay)),
+    ]..sort((EventReminder a, EventReminder b) => a.at.compareTo(b.at));
+    final Map<int, EventReminder> wanted = <int, EventReminder>{
+      for (final EventReminder reminder in upcoming) reminder.id: reminder,
     };
 
     // Every change makes the plugin rewrite its whole list of scheduled
@@ -178,10 +192,19 @@ class NotificationService {
         await _plugin.cancel(id: pending.id);
       }
     }
+    if (scheduled.isNotEmpty && await _rearmScheduled()) {
+      // Those that were exact, when that is no longer allowed, get dropped.
+      scheduled.retainAll(<int>{
+        for (final PendingNotificationRequest pending
+            in await _plugin.pendingNotificationRequests())
+          pending.id,
+      });
+    }
     // Only the soonest ones; later ones are added as these pass.
-    final List<_Reminder> missing = wanted.values
+    final List<EventReminder> missing = wanted.values
         .take(_maxScheduledReminders)
-        .where((_Reminder reminder) => !scheduled.contains(reminder.id))
+        .where((EventReminder reminder) =>
+            !scheduled.contains(reminder.id) && reminder.at.isAfter(now))
         .toList();
     if (missing.isEmpty) return;
 
@@ -200,7 +223,7 @@ class NotificationService {
     }
 
     final AndroidScheduleMode mode = await _scheduleMode();
-    for (final _Reminder reminder in missing) {
+    for (final EventReminder reminder in missing) {
       await _plugin.zonedSchedule(
         id: reminder.id,
         title: reminder.title,
@@ -226,26 +249,28 @@ class NotificationService {
     }
   }
 
-  /// The next 9 AM reminder [daysBefore] days ahead of [event], if any is left.
-  _Reminder? _nextReminder(EventModel event, int daysBefore) {
-    final DateTime now = DateTime.now();
-    for (int skip = 0; skip <= 1; skip++) {
-      final DateTime day = event.occurrenceOnOrAfter(
-          DateTime(now.year, now.month, now.day + daysBefore + skip));
-      final DateTime at = DateTime(day.year, day.month, day.day - daysBefore, 9);
-      if (at.isAfter(now)) {
-        return _Reminder(
-          id: _notificationId(event.id, daysBefore),
-          at: at,
-          title: '${event.emoji} ${event.title}',
-          body: daysBefore == 0
-              ? '${event.emoji} Today is ${event.title}!'
-              : '${event.emoji} ${event.title} is in $daysBefore '
-                  'day${daysBefore == 1 ? '' : 's'}.',
-        );
-      }
+  /// Without permission for exact alarms, Android may deliver a notification
+  /// this much later. Until then it must not be replaced or cancelled.
+  static const Duration _deliveryDelay = Duration(hours: 2);
+
+  bool _hasRearmed = false;
+
+  /// The plugin's list of scheduled notifications can outlive the alarms behind
+  /// it, for example after a force stop or on a phone restored from a backup.
+  /// Sets the alarms again, once per start. Must run after outdated ones were
+  /// cancelled, or those would show up late.
+  /// Returns whether it did so now.
+  Future<bool> _rearmScheduled() async {
+    if (_hasRearmed || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
     }
-    return null;
+    _hasRearmed = true;
+    try {
+      await _appChannel.invokeMethod<void>('rearmNotifications');
+    } catch (e) {
+      debugPrint('Setting the alarms again failed: $e');
+    }
+    return true;
   }
 
   /// Exact alarms need a permission that newer Android versions do not grant by
@@ -288,28 +313,71 @@ class NotificationService {
     );
   }
 
-  /// Gives a habit reminder from before the app was called Event Counter its new
-  /// text. Its time is only known to the plugin's own storage on Android.
-  Future<void> renameOldHabitReminder() async {
-    await _ensureInitialized();
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    final bool isOld = (await _plugin.pendingNotificationRequests()).any(
-        (PendingNotificationRequest n) =>
-            n.id == _habitReminderId && n.title == 'Daymark Habit Reminder');
-    if (!isOld) return;
-    final int? minuteOfDay = await const MethodChannel('event_counter/app')
-        .invokeMethod<int>('scheduledMinuteOfDay', _habitReminderId);
-    if (minuteOfDay == null) return;
-    await scheduleDailyHabitReminder(
-        hour: minuteOfDay ~/ 60, minute: minuteOfDay % 60);
+  static const String _habitReminderKey = 'habit_reminder_minute';
+  static const String _morningKey = 'morning_reminder_on';
+
+  Box<dynamic> get _settings => Hive.box<dynamic>(HiveBoxes.settings);
+
+  /// When the daily habit reminder comes, in minutes after midnight, or null if
+  /// it is off.
+  int? get habitReminderMinute {
+    final int? minute = _settings.get(_habitReminderKey) as int?;
+    return minute == null || minute < 0 ? null : minute;
   }
 
-  Future<void> scheduleDailyHabitReminder({required int hour, required int minute}) async {
+  bool get isMorningReminderOn =>
+      _settings.get(_morningKey, defaultValue: true) == true;
+
+  /// Schedules the daily reminders that are on. Doing so at each start keeps
+  /// them on time after a change of time zone or daylight saving.
+  Future<void> scheduleDailyReminders() async {
     await _ensureInitialized();
-    if (!_isSupportedPlatform) {
-      return;
+    if (!_isSupportedPlatform) return;
+    if (!_settings.containsKey(_habitReminderKey)) {
+      // Versions before 1.1.1 kept the time only in the plugin's own storage.
+      final int? minute = defaultTargetPlatform == TargetPlatform.android
+          ? await _appChannel.invokeMethod<int>(
+              'scheduledMinuteOfDay', _habitReminderId)
+          : null;
+      await _settings.put(_habitReminderKey, minute ?? -1);
+    }
+    final Set<int> pending = <int>{
+      for (final PendingNotificationRequest request
+          in await _plugin.pendingNotificationRequests())
+        request.id,
+    };
+    bool mayStillCome(int id, int minuteOfDay) {
+      final DateTime now = DateTime.now();
+      final int late = now.hour * 60 + now.minute - minuteOfDay;
+      return pending.contains(id) &&
+          late >= 0 &&
+          late < _deliveryDelay.inMinutes;
     }
 
+    final int? habitMinute = habitReminderMinute;
+    if (habitMinute == null || !mayStillCome(_habitReminderId, habitMinute)) {
+      await _applyHabitReminder();
+    }
+    if (!isMorningReminderOn || !mayStillCome(_morningSummaryId, 8 * 60)) {
+      await _applyMorningReminder();
+    }
+  }
+
+  Future<void> setHabitReminder(int? minuteOfDay) async {
+    await _settings.put(_habitReminderKey, minuteOfDay ?? -1);
+    await _ensureInitialized();
+    if (_isSupportedPlatform) await _applyHabitReminder();
+  }
+
+  Future<void> setMorningReminder(bool on) async {
+    await _settings.put(_morningKey, on);
+    await _ensureInitialized();
+    if (_isSupportedPlatform) await _applyMorningReminder();
+  }
+
+  Future<void> _applyHabitReminder() async {
+    final int? minute = habitReminderMinute;
+    if (minute == null) return _plugin.cancel(id: _habitReminderId);
     await _scheduleDaily(
       _habitReminderId,
       'Habit reminder',
@@ -323,12 +391,40 @@ class NotificationService {
         ),
         iOS: DarwinNotificationDetails(),
       ),
-      hour: hour,
-      minute: minute,
+      hour: minute ~/ 60,
+      minute: minute % 60,
+    );
+  }
+
+  Future<void> _applyMorningReminder() async {
+    if (!isMorningReminderOn) return _plugin.cancel(id: _morningSummaryId);
+    await _scheduleDaily(
+      _morningSummaryId,
+      '📅 Good morning!',
+      'Check your events and habits for today in Event Counter.',
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _kMorningChannel,
+          'Morning Reminder',
+          channelDescription: 'A reminder every morning at 8',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+        iOS: DarwinNotificationDetails(),
+      ),
+      hour: 8,
+      minute: 0,
     );
   }
 
   // ── Live / Today's events notification ─────────────────────────────────────
+
+  static const String _todayShownKey = 'today_alert_shown';
+
+  /// Events without reminders stay quiet, and a reminder on the day itself
+  /// already says the same.
+  static bool wantsTodayAlert(EventModel event) =>
+      event.reminderDays.isNotEmpty && !event.reminderDays.contains(0);
 
   /// Shows a live notification listing today's events AND refreshes the
   /// ongoing progress notification for every event.
@@ -336,21 +432,27 @@ class NotificationService {
     await _ensureInitialized();
     if (!_isSupportedPlatform) return;
 
-    final DateTime today = DateTime.now();
-    final List<EventModel> todayEvents = allEvents.where((EventModel e) {
-      final DateTime next = e.nextOccurrenceDate;
-      return next.year == today.year &&
-          next.month == today.month &&
-          next.day == today.day;
-    }).toList();
+    final DateTime now = DateTime.now();
+    final List<EventModel> todayEvents = allEvents
+        .where((EventModel e) => e.isToday && wantsTodayAlert(e))
+        .toList();
+    // Once per event and day: not again at every start of the app.
+    final String day = DateTime(now.year, now.month, now.day).toIso8601String();
+    final List<dynamic> shown =
+        (_settings.get(_todayShownKey) as List<dynamic>?) ?? const <dynamic>[];
+    final bool sameDay = shown.isNotEmpty && shown.first == day;
+    final bool anyNew = todayEvents.any(
+        (EventModel e) => !sameDay || !shown.skip(1).contains(e.id));
+
+    final bool isShowing = (await _plugin.getActiveNotifications())
+        .any((ActiveNotification n) => n.id == _todayEventsId);
+    // Android updates one that is showing without alerting again.
+    final bool canUpdate =
+        isShowing && defaultTargetPlatform == TargetPlatform.android;
 
     if (todayEvents.isEmpty) {
-      final List<ActiveNotification> active =
-          await _plugin.getActiveNotifications();
-      if (active.any((ActiveNotification n) => n.id == _todayEventsId)) {
-        await _plugin.cancel(id: _todayEventsId);
-      }
-    } else {
+      if (isShowing) await _plugin.cancel(id: _todayEventsId);
+    } else if ((anyNew || canUpdate) && await hasNotificationPermission()) {
       final String title = todayEvents.length == 1
           ? '${todayEvents.first.emoji} ${todayEvents.first.title} is today!'
           : '${todayEvents.length} events happening today!';
@@ -364,8 +466,8 @@ class NotificationService {
         body: body,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            _kLiveChannel,
-            'Live Event Alerts',
+            _kTodayChannel,
+            "Today's Events",
             channelDescription: 'Notifies you when events are happening today',
             importance: Importance.high,
             priority: Priority.high,
@@ -379,6 +481,8 @@ class NotificationService {
           ),
         ),
       );
+      await _settings.put(_todayShownKey,
+          <String>[day, ...todayEvents.map((EventModel e) => e.id)]);
     }
 
     // Refresh the persistent progress notification for every event.
@@ -415,7 +519,7 @@ class NotificationService {
       // Only Android 8 and later report the channel, and only iOS the payload,
       // which reminders have.
       final bool isLive = active.channelId != null
-          ? active.channelId == _kLiveChannel
+          ? active.channelId == _kProgressChannel
           : defaultTargetPlatform == TargetPlatform.android
               ? turnedOff.contains(id)
               : (active.payload ?? '').isEmpty;
@@ -426,20 +530,14 @@ class NotificationService {
   Future<void> _postLiveProgressNotification(EventModel event) async {
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
-    final DateTime nextDate = DateTime(
-      event.nextOccurrenceDate.year,
-      event.nextOccurrenceDate.month,
-      event.nextOccurrenceDate.day,
-    );
-
-    final int daysUntil = nextDate.difference(today).inDays;
+    final int daysUntil = DateHelpers.daysBetween(today, event.nextOccurrenceDate);
 
     // Compute progress (0–100).
     int progress = 0;
     int maxProgress = 100;
     String subtitle;
 
-    if (event.mode == EventMode.countdown || daysUntil >= 0) {
+    if (daysUntil >= 0) {
       // Countdown: progress fills as the day approaches.
       final int totalDays = _periodDays(event);
       if (totalDays > 0) {
@@ -457,8 +555,7 @@ class NotificationService {
       }
     } else {
       // Count-up: days since the event.
-      final int daysSince = today.difference(nextDate).inDays.abs();
-      subtitle = '$daysSince days ago';
+      subtitle = '${DateHelpers.plural(-daysUntil, 'day')} ago';
       progress = 100; // already passed
     }
 
@@ -468,8 +565,8 @@ class NotificationService {
       body: subtitle,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          _kLiveChannel,
-          'Live Event Alerts',
+          _kProgressChannel,
+          'Live Progress',
           channelDescription: 'Ongoing countdown progress for your events',
           importance: Importance.low,   // low = no sound/heads-up, stays in shade
           priority: Priority.low,
@@ -513,10 +610,8 @@ class NotificationService {
         return 365;
       case EventRecurrence.once:
         // For a one-time event, use days from creation to event date.
-        final int total = event.date
-            .difference(event.createdAt)
-            .inDays
-            .abs();
+        final int total =
+            DateHelpers.daysBetween(event.createdAt, event.date).abs();
         return total > 0 ? total : 1;
     }
   }
@@ -524,36 +619,45 @@ class NotificationService {
   int _liveProgressId(String eventId) =>
       (eventId.hashCode & 0x7FFFFF) + 500000;
 
-  /// Schedules a daily morning notification (8 AM) summarising today's events.
-  Future<void> scheduleTodayEventsNotification() async {
-    await _ensureInitialized();
-    if (!_isSupportedPlatform) return;
-
-    await _scheduleDaily(
-      _morningSummaryId,
-      '📅 Good morning!',
-      'Check your events and habits for today in Event Counter.',
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          _kLiveChannel,
-          'Live Event Alerts',
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-        ),
-        iOS: DarwinNotificationDetails(),
-      ),
-      hour: 8,
-      minute: 0,
-    );
-  }
-
-  int _notificationId(String eventId, int day) {
-    return eventId.hashCode ^ day;
-  }
 }
 
-class _Reminder {
-  const _Reminder({
+/// The 9 AM reminders [daysBefore] days ahead of [event] that are still to come.
+/// Repeating events get several, as new ones are only added when the app runs.
+List<EventReminder> eventReminders(
+    EventModel event, int daysBefore, DateTime now) {
+  final int count = switch (event.recurrence) {
+    EventRecurrence.once => 1,
+    EventRecurrence.weekly => 5,
+    EventRecurrence.monthly => 3,
+    EventRecurrence.yearly => 2,
+  };
+  final List<EventReminder> reminders = <EventReminder>[];
+  DateTime from = DateTime(now.year, now.month, now.day + daysBefore);
+  // One more than needed, as today's may have passed already.
+  for (int i = 0; i <= count && reminders.length < count; i++) {
+    final DateTime day = event.occurrenceOnOrAfter(from);
+    final DateTime at = DateTime(day.year, day.month, day.day - daysBefore, 9);
+    if (at.isAfter(now)) {
+      reminders.add(EventReminder(
+        id: '${event.id}|$daysBefore|${at.year}-${at.month}-${at.day}'
+                .hashCode &
+            0x7FFFFFFF,
+        at: at,
+        title: '${event.emoji} ${event.title}',
+        body: daysBefore == 0
+            ? '${event.emoji} Today is ${event.title}!'
+            : '${event.emoji} ${event.title} is in '
+                '${DateHelpers.plural(daysBefore, 'day')}.',
+      ));
+    }
+    if (event.recurrence == EventRecurrence.once) break;
+    from = DateTime(day.year, day.month, day.day + 1);
+  }
+  return reminders;
+}
+
+class EventReminder {
+  const EventReminder({
     required this.id,
     required this.at,
     required this.title,

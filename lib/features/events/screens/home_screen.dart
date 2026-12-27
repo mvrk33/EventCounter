@@ -14,12 +14,15 @@ import '../../../core/sync_service.dart';
 import '../../../core/user_context_provider.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/bottom_nav.dart';
+import '../../../shared/widgets/confirm_delete.dart';
 import '../../../shared/widgets/liquid_glass.dart';
+import '../../auth/screens/restore_data_screen.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../habits/screens/habits_screen.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../../settings/screens/settings_screen.dart';
+import '../../settings/widgets/encryption_dialogs.dart';
 import '../models/event_model.dart';
 import '../providers/events_provider.dart';
 import '../providers/filtered_events_provider.dart';
@@ -178,11 +181,35 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     if (!auth.isSignedIn || !mounted) return;
     setState(() => _isSyncing = true);
     try {
-      await ref.read(syncServiceProvider).restoreAll();
+      await ref.read(syncServiceProvider).refreshIfStale();
     } catch (_) {
       // Silently ignore — events already in local Hive remain visible.
     } finally {
       if (mounted) setState(() => _isSyncing = false);
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (!ref.read(authServiceProvider).isSignedIn) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final SyncService sync = ref.read(syncServiceProvider);
+    // The banner above the search explains the other reasons.
+    if (!await sync.synchronize() && !_isSyncPaused(sync)) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Could not sync. Check your connection.')));
+    }
+  }
+
+  static bool _isSyncPaused(SyncService sync) =>
+      sync.hasOtherAccountData ||
+      sync.encryptionStatus == CloudEncryptionStatus.locked;
+
+  Future<void> _resolvePausedSync(SyncService sync) async {
+    if (sync.hasOtherAccountData) {
+      await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(builder: (_) => const RestoreDataScreen()));
+    } else if (await showUnlockDialog(context, sync)) {
+      await sync.synchronize();
     }
   }
 
@@ -223,10 +250,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         .length;
 
     return RefreshIndicator(
-      onRefresh: () async {
-        final SyncService sync = ref.read(syncServiceProvider);
-        await sync.synchronize();
-      },
+      onRefresh: _refresh,
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: <Widget>[
@@ -252,6 +276,11 @@ class _BoardTabState extends ConsumerState<_BoardTab>
               key: const ValueKey<String>('sync'),
               child: _buildSyncBanner(context),
             ),
+
+          SliverToBoxAdapter(
+            key: const ValueKey<String>('sync-paused'),
+            child: _buildSyncPausedBanner(context),
+          ),
 
           // ── Integrated Search & Tool Bar ────────────────────────────
           SliverPersistentHeader(
@@ -601,8 +630,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
       HabitModel? topHabit;
       int maxStreak = 0;
       for (final h in habits) {
-        if (h.currentStreak > maxStreak) {
-          maxStreak = h.currentStreak;
+        final int streak = h.currentStreakOn(DateTime.now());
+        if (streak > maxStreak) {
+          maxStreak = streak;
           topHabit = h;
         }
       }
@@ -1138,6 +1168,37 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
+  /// Stays until sync works again: without it, a phone could go without backup
+  /// for months unnoticed.
+  Widget _buildSyncPausedBanner(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final SyncService sync = ref.read(syncServiceProvider);
+    return ValueListenableBuilder<Box<dynamic>>(
+      valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
+      builder: (_, __, ___) => !_isSyncPaused(sync)
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Material(
+                color: scheme.errorContainer,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: Icon(Icons.cloud_off_rounded,
+                      color: scheme.onErrorContainer),
+                  title: const Text('Cloud backup paused'),
+                  subtitle: Text(sync.hasOtherAccountData
+                      ? 'This phone has items from another account. Tap to '
+                          'choose what happens to them.'
+                      : 'Tap to enter your passphrase.'),
+                  textColor: scheme.onErrorContainer,
+                  onTap: () => _resolvePausedSync(sync),
+                ),
+              ),
+            ),
+    );
+  }
+
   Widget _buildSyncBanner(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -1494,8 +1555,11 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         MaterialPageRoute<void>(
             builder: (_) => AddEditEventScreen(existing: event)),
       );
-    } else if (result == 'delete' && mounted) {
-      ref.read(eventsProvider.notifier).deleteEvent(event.id);
+    } else if (result == 'delete' && context.mounted) {
+      if (await confirmDelete(context, kind: 'event', title: event.title) &&
+          mounted) {
+        await ref.read(eventsProvider.notifier).deleteEvent(event.id);
+      }
     } else if (result == 'share' && mounted) {
       await _shareEvent(event);
     } else if (result == 'add_widget' && mounted) {

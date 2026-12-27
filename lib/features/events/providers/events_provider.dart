@@ -10,18 +10,22 @@ import '../../../core/sync_service.dart';
 import '../../notifications/notification_service.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
+import 'filtered_events_provider.dart';
 
 final Provider<Uuid> uuidProvider = Provider<Uuid>((Ref ref) => const Uuid());
 
 final StateNotifierProvider<EventsNotifier, List<EventModel>> eventsProvider =
     StateNotifierProvider<EventsNotifier, List<EventModel>>((Ref ref) {
-  return EventsNotifier(
+  final EventsNotifier notifier = EventsNotifier(
     box: Hive.box<EventModel>(HiveBoxes.events),
     syncService: ref.read(syncServiceProvider),
     notificationService: ref.read(notificationServiceProvider),
     homeWidgetService: EventHomeWidgetService(),
     uuid: ref.read(uuidProvider),
   );
+  // Notifications count days too.
+  ref.listen<DateTime>(todayProvider, (_, __) => notifier.refreshDay());
+  return notifier;
 });
 
 class EventsNotifier extends StateNotifier<List<EventModel>> {
@@ -71,6 +75,12 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     _boxListenable.addListener(_boxListener!);
   }
 
+  /// Updates notifications and the widget after the date has changed.
+  void refreshDay() {
+    _lastSideEffectsHash = 0;
+    _scheduleSideEffects(state, const Duration(milliseconds: 250));
+  }
+
   void _scheduleSideEffects(List<EventModel> list, Duration delay) {
     final int sideEffectsHash = Object.hashAll(
       list.map((EventModel e) => Object.hash(e.id, e.updatedAt.millisecondsSinceEpoch)),
@@ -118,7 +128,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     Duration? duration,
   }) async {
     final DateTime now = DateTime.now();
-    final EventMode mode = date.isAfter(now) ? EventMode.countdown : EventMode.countup;
+    final EventMode mode = EventModel.modeFor(date, recurrence);
     final EventModel event = EventModel(
       id: _uuid.v4(),
       title: title.trim(),

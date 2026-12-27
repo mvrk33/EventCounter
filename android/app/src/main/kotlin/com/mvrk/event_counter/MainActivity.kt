@@ -3,7 +3,10 @@ package com.mvrk.event_counter
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.util.Log
+import com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,6 +16,7 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.concurrent.thread
 
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -25,10 +29,25 @@ class MainActivity : FlutterFragmentActivity() {
             when (call.method) {
                 "pinWidget" -> result.success(requestPinWidget(this))
                 "scheduledMinuteOfDay" -> result.success(scheduledMinuteOfDay(call.arguments as Int))
+                "rearmNotifications" -> rearmNotifications { result.success(null) }
                 "moveToBackground" -> result.success(moveTaskToBack(true))
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * Sets the alarms of all scheduled notifications again, as the plugin does after an update.
+     * In the background, because there can be hundreds.
+     */
+    private fun rearmNotifications(done: () -> Unit) = thread {
+        try {
+            ScheduledNotificationBootReceiver()
+                .onReceive(applicationContext, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        } catch (e: RuntimeException) {
+            Log.w("EventCounter", "Setting the alarms again failed", e)
+        }
+        runOnUiThread(done)
     }
 
     /** The local time of day of a daily notification, from flutter_local_notifications' storage. */

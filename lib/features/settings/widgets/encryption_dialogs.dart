@@ -61,7 +61,8 @@ Future<void> _showSetPassphraseDialog(
           ? 'Your devices that are already unlocked stay unlocked.'
           : 'Your events and habits will be encrypted before they leave this '
               'device. Nobody can recover a forgotten passphrase, so keep it '
-              'somewhere safe. Update the app on your other devices first.',
+              'somewhere safe. Update the app on your other devices first. They '
+              'stop syncing until you enter the passphrase there.',
       actionLabel: isChange ? 'Change' : 'Turn on',
       confirm: true,
       onSubmit: (String passphrase) async {

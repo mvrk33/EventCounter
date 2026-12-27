@@ -86,30 +86,32 @@ class AuthService {
     return currentUser;
   }
 
+  Future<OAuthCredential> _googleCredential() async {
+    await _googleSignInReady;
+    final GoogleSignInAccount account = await _googleSignIn.authenticate();
+    final String? idToken = account.authentication.idToken;
+
+    // idToken is null when the SHA-1 fingerprint is not registered in the
+    // Firebase console or when google-services.json is misconfigured.
+    if (idToken == null) {
+      await _googleSignIn.signOut();
+      throw StateError(
+        'Google Sign-In returned a null idToken. '
+        'Make sure the SHA-1 certificate fingerprint is registered in the '
+        'Firebase console and that google-services.json is up to date. '
+        'Error: DEVELOPER_ERROR typically means certificate SHA-1 mismatch. '
+        'Debug keystore: ~/.android/debug.keystore',
+      );
+    }
+    return GoogleAuthProvider.credential(idToken: idToken);
+  }
+
   // Starts Google OAuth and signs into Firebase when available.
   Future<UserCredential?> signInWithGoogle() async {
     final FirebaseAuth auth = _requireAuth();
 
     try {
-      await _googleSignInReady;
-      final GoogleSignInAccount account = await _googleSignIn.authenticate();
-      final String? idToken = account.authentication.idToken;
-
-      // idToken is null when the SHA-1 fingerprint is not registered in the
-      // Firebase console or when google-services.json is misconfigured.
-      if (idToken == null) {
-        await _googleSignIn.signOut();
-        throw StateError(
-          'Google Sign-In returned a null idToken. '
-          'Make sure the SHA-1 certificate fingerprint is registered in the '
-          'Firebase console and that google-services.json is up to date. '
-          'Error: DEVELOPER_ERROR typically means certificate SHA-1 mismatch. '
-          'Debug keystore: ~/.android/debug.keystore',
-        );
-      }
-
-      final OAuthCredential credential =
-          GoogleAuthProvider.credential(idToken: idToken);
+      final OAuthCredential credential = await _googleCredential();
 
       final UserCredential userCredential =
           await auth.signInWithCredential(credential);
@@ -178,10 +180,7 @@ class AuthService {
     await auth.sendPasswordResetEmail(email: email.trim());
   }
 
-  // Uses Apple credential with Firebase OAuth provider.
-  Future<UserCredential?> signInWithApple() async {
-    final FirebaseAuth auth = _requireAuth();
-
+  Future<OAuthCredential> _appleCredential() async {
     final bool appleAvailable = await SignInWithApple.isAvailable();
     if (!appleAvailable) {
       throw StateError('Apple Sign-In is only available on supported Apple platforms.');
@@ -199,10 +198,16 @@ class AuthService {
     }
 
     final OAuthProvider provider = OAuthProvider('apple.com');
-    final OAuthCredential credential = provider.credential(
+    return provider.credential(
       idToken: appleCredential.identityToken,
       accessToken: appleCredential.authorizationCode,
     );
+  }
+
+  // Uses Apple credential with Firebase OAuth provider.
+  Future<UserCredential?> signInWithApple() async {
+    final FirebaseAuth auth = _requireAuth();
+    final OAuthCredential credential = await _appleCredential();
 
     final UserCredential userCredential =
         await auth.signInWithCredential(credential);
@@ -226,44 +231,48 @@ class AuthService {
     }
   }
 
-  // Deletes cloud data first, then deletes the auth user.
-  Future<void> deleteAccount() async {
-    final FirebaseAuth? auth = _auth;
-    if (!_firebaseReady || auth == null) {
-      return;
+  Set<String> get _providers => <String>{
+        for (final UserInfo info in currentUser?.providerData ?? <UserInfo>[])
+          info.providerId,
+      };
+
+  /// Whether [confirmIdentity] needs the account's password.
+  bool get confirmsWithPassword =>
+      !_providers.contains('google.com') && !_providers.contains('apple.com');
+
+  /// Signs in once more, which Firebase requires shortly before an account can
+  /// be deleted. Returns false if the user cancelled.
+  Future<bool> confirmIdentity({String? password}) async {
+    final User user = _requireAuth().currentUser!;
+    try {
+      final AuthCredential credential = _providers.contains('google.com')
+          ? await _googleCredential()
+          : _providers.contains('apple.com')
+              ? await _appleCredential()
+              : EmailAuthProvider.credential(
+                  email: user.email!, password: password ?? '');
+      await user.reauthenticateWithCredential(credential);
+      return true;
+    } on GoogleSignInException catch (e) {
+      debugPrint('Google Sign-In error: $e');
+      if (e.code == GoogleSignInExceptionCode.canceled) return false;
+      rethrow;
+    } on SignInWithAppleAuthorizationException catch (e) {
+      if (e.code == AuthorizationErrorCode.canceled) return false;
+      rethrow;
     }
+  }
 
-    final User? user = auth.currentUser;
-    if (user == null) {
-      return;
+  /// Deletes only the sign-in itself; SyncService.deleteAccount also erases the
+  /// data and must be used instead.
+  Future<void> deleteUser() async {
+    await _requireAuth().currentUser!.delete();
+    try {
+      await signOut();
+    } catch (e) {
+      // The account is gone, and Firebase has already signed out.
+      debugPrint('Sign-out after deletion failed: $e');
     }
-
-    final FirebaseFirestore firestore = FirebaseFirestore.instance;
-    final WriteBatch batch = firestore.batch();
-
-    final CollectionReference<Map<String, dynamic>> eventsRef =
-        firestore.collection('users').doc(user.uid).collection('events');
-    final CollectionReference<Map<String, dynamic>> habitsRef =
-        firestore.collection('users').doc(user.uid).collection('habits');
-    final CollectionReference<Map<String, dynamic>> profileRef =
-        firestore.collection('users').doc(user.uid).collection('profile');
-
-    final QuerySnapshot<Map<String, dynamic>> events = await eventsRef.get();
-    final QuerySnapshot<Map<String, dynamic>> habits = await habitsRef.get();
-    final QuerySnapshot<Map<String, dynamic>> profiles = await profileRef.get();
-
-    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in events.docs) {
-      batch.delete(doc.reference);
-    }
-    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in habits.docs) {
-      batch.delete(doc.reference);
-    }
-    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc in profiles.docs) {
-      batch.delete(doc.reference);
-    }
-
-    await batch.commit();
-    await user.delete();
   }
 
   Future<void> _upsertProfile(User? user) async {

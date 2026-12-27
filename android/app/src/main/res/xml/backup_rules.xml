@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier, see data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="root" path="app_flutter/sync_meta_box.hive" />
+    <exclude domain="root" path="app_flutter/sync_meta_box.hivec" />
+</full-backup-content>

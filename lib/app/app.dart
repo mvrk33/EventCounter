@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +26,8 @@ class EventCounterApp extends ConsumerStatefulWidget {
 
 class _EventCounterAppState extends ConsumerState<EventCounterApp>
     with WidgetsBindingObserver {
+  StreamSubscription<void>? _connection;
+
   @override
   void initState() {
     super.initState();
@@ -35,6 +39,7 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
 
   @override
   void dispose() {
+    _connection?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -52,8 +57,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Returns right away unless something still has to be uploaded.
-      ref.read(syncServiceProvider).replayPendingSync().ignore();
+      // Returns right away if that was done a moment ago.
+      ref.read(syncServiceProvider).refreshIfStale().ignore();
     }
     // Lock the app when it goes to background if app lock is enabled.
     if (state == AppLifecycleState.paused ||
@@ -69,6 +74,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
   Future<void> _initializeApp() async {
     try {
       final SyncService sync = ref.read(syncServiceProvider);
+      _connection = sync.onConnected
+          .listen((_) => sync.refreshIfStale().ignore(), onError: (_) {});
       await sync.replayPendingSync();
     } catch (e) {
       // Silently handle initialization errors

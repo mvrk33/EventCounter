@@ -80,23 +80,14 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   // Adds one daily check-in and recomputes streak counters.
   Future<void> checkInToday(HabitModel habit) async {
     final DateTime today = DateHelpers.normalizeDay(DateTime.now());
-    final Set<DateTime> normalized = habit.checkIns.map(DateHelpers.normalizeDay).toSet();
-    if (normalized.any((DateTime d) => DateHelpers.sameDay(d, today))) {
+    // The latest copy: a sync may have added check-ins since [habit] was shown.
+    final HabitModel latest = _box.get(habit.id) ?? habit;
+    if (latest.checkIns.any((DateTime d) => DateHelpers.sameDay(d, today))) {
       return;
     }
-    normalized.add(today);
-
-    final List<DateTime> sorted = normalized.toList()..sort();
-    final int current = _computeCurrentStreak(sorted);
-    final int longest = _computeLongestStreak(sorted);
-
     await _syncService.syncHabit(
-      habit.copyWith(
-        checkIns: sorted,
-        currentStreak: current,
-        longestStreak: longest,
-        updatedAt: DateTime.now(),
-      ),
+      latest.withCheckIns(<DateTime>[...latest.checkIns, today]).copyWith(
+          updatedAt: DateTime.now()),
     );
   }
 
@@ -106,50 +97,5 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
 
   Future<void> deleteHabit(String id) async {
     await _syncService.deleteHabit(id);
-  }
-
-  int _computeCurrentStreak(List<DateTime> checkIns) {
-    if (checkIns.isEmpty) {
-      return 0;
-    }
-
-    final DateTime today = DateHelpers.normalizeDay(DateTime.now());
-    final DateTime yesterday = DateTime(today.year, today.month, today.day - 1);
-    final DateTime last = DateHelpers.normalizeDay(checkIns.last);
-
-    if (!DateHelpers.sameDay(last, today) && !DateHelpers.sameDay(last, yesterday)) {
-      return 0;
-    }
-
-    int streak = 1;
-    for (int i = checkIns.length - 1; i > 0; i--) {
-      if (DateHelpers.daysBetween(checkIns[i - 1], checkIns[i]) == 1) {
-        streak++;
-      } else {
-        break;
-      }
-    }
-    return streak;
-  }
-
-  int _computeLongestStreak(List<DateTime> checkIns) {
-    if (checkIns.isEmpty) {
-      return 0;
-    }
-
-    int longest = 1;
-    int current = 1;
-    for (int i = 1; i < checkIns.length; i++) {
-      final int diff = DateHelpers.daysBetween(checkIns[i - 1], checkIns[i]);
-      if (diff == 1) {
-        current++;
-      } else if (diff > 1) {
-        current = 1;
-      }
-      if (current > longest) {
-        longest = current;
-      }
-    }
-    return longest;
   }
 }

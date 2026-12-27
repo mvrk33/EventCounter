@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../features/events/models/event_model.dart';
 import '../features/habits/models/habit_model.dart';
+import '../shared/utils/calendar_day.dart';
 import 'auth_service.dart';
 import 'hive_boxes.dart';
 import 'pin_security_service.dart';
@@ -147,6 +148,7 @@ class SyncService {
     final Map<String, dynamic>? config =
         (snapshot.data()?[_encryptionField] as Map?)?.cast<String, dynamic>();
     final Map<String, dynamic>? record = _keyRecord;
+    _encryptionCheckedFor = _authService.currentUser!.uid;
 
     if (config == null) {
       // Turned off on another device, unless we are just turning it on.
@@ -254,7 +256,7 @@ class SyncService {
   Future<bool> _disableEncryption() async {
     // Ignored items must be rewritten too: without the key they would be lost.
     final RestoreResult pulled =
-        await _restoreAll(force: true, rewriteIgnored: true);
+        await _restoreAll(rewriteIgnored: true);
     if (!_canCloudSync() || pulled.failed || pulled.locked) return false;
     final List<int>? key = _dataKey;
     if (key == null) return true;
@@ -410,7 +412,7 @@ class SyncService {
 
   String _restoreScreenCompletedKeyForCurrentUser() {
     final String uid = _authService.currentUser?.uid ?? 'guest';
-    return 'restore_screen_completed_$uid';
+    return '$_restoreDonePrefix$uid';
   }
 
   /// Check if the user has already seen and completed the restore screen.
@@ -426,6 +428,79 @@ class SyncService {
     await _syncMetaBox.put(_restoreScreenCompletedKeyForCurrentUser(), true);
   }
 
+  // ── Whose data is on this device ──────────────────────────────────────────
+  // Set once local data has been synced with an account. Without an owner the
+  // items were made as a guest and join whichever account signs in first.
+
+  static const String _ownerName = 'local_owner_uid';
+  static const String _restoreDonePrefix = 'restore_screen_completed_';
+
+  String? get _localOwner {
+    final String? owner = _syncMetaBox?.get(_ownerName) as String?;
+    if (owner != null || lastSyncedAt == null) return owner;
+    // Versions before 1.1.1 did not store it. If only one account has ever been
+    // used here, synced data must be from that one.
+    final List<String> accounts = <String>[
+      for (final dynamic key in _syncMetaBox!.keys)
+        if (key is String &&
+            key.startsWith(_restoreDonePrefix) &&
+            key != '${_restoreDonePrefix}guest')
+          key.substring(_restoreDonePrefix.length),
+    ];
+    return accounts.length == 1 ? accounts.single : null;
+  }
+
+  /// True while this device holds items of an account other than the one signed
+  /// in. Nothing is synced until the user has decided what happens to them.
+  bool get hasOtherAccountData {
+    final String? uid = _authService.currentUser?.uid;
+    final String? owner = _localOwner;
+    return uid != null && owner != null && owner != uid && localItemCount > 0;
+  }
+
+  /// Set while the cloud backup is known to lack this device's items.
+  static const String _cloudClearedName = 'cloud_backup_cleared';
+
+  /// Whether the other account's cloud backup is known to be incomplete.
+  bool get otherAccountHasUnsyncedChanges =>
+      _hasPendingSync || _syncMetaBox?.get(_cloudClearedName) == true;
+
+  /// Removes the other account's items from this device only.
+  Future<void> removeOtherAccountData() => _exclusive(() async {
+        if (!hasOtherAccountData) return;
+        await _clearLocalData();
+        await _takeOver();
+      });
+
+  /// Moves the other account's items into the account that is signed in.
+  Future<void> adoptOtherAccountData() => _exclusive(() async {
+        if (!hasOtherAccountData) return;
+        await _takeOver();
+        await _enqueuePendingSync();
+      });
+
+  Future<void> _takeOver() async {
+    // These are about the previous account's cloud data.
+    await _syncMetaBox?.deleteAll(
+        <String>[
+          _deletedEvents,
+          _deletedHabits,
+          _cloudClearedName,
+          'last_synced_at',
+        ]);
+    await _syncMetaBox?.put('pending_sync', false);
+    await _syncMetaBox?.put(_ownerName, _authService.currentUser!.uid);
+  }
+
+  /// With no items left there is nothing to ask. Must run before new items are
+  /// saved, or they would seem to be the previous account's.
+  Future<void> _takeOverIfEmpty() async {
+    final String? uid = _authService.currentUser?.uid;
+    final String? owner = _localOwner;
+    if (uid == null || owner == null || owner == uid) return;
+    if (localItemCount == 0) await _takeOver();
+  }
+
   // ── Local data management ─────────────────────────────────────────────────
 
   int get localItemCount =>
@@ -439,7 +514,10 @@ class SyncService {
     // First, so that a pull already in progress notices and stops.
     await _syncMetaBox?.put(
         _freshStartName, DateTime.now().toUtc().toIso8601String());
-    await _exclusive(_clearLocalData);
+    await _exclusive(() async {
+      await _clearLocalData();
+      if (_authService.isSignedIn) await _takeOverIfEmpty();
+    });
   }
 
   Future<void> _clearLocalData() async {
@@ -454,6 +532,8 @@ class SyncService {
     }
   }
 
+  /// Erases the backup in the cloud. Items on this device are kept, and are
+  /// uploaded again when something here changes.
   Future<bool> clearCloudBackup() => _exclusive(_clearCloudBackup);
 
   Future<bool> _clearCloudBackup() async {
@@ -462,19 +542,99 @@ class SyncService {
       return false;
     }
     try {
-      final String uid = _authService.currentUser!.uid;
-      final eventsSnapshot = await _firestore!
-          .collection('users').doc(uid).collection('events').get();
-      final habitsSnapshot = await _firestore
-          .collection('users').doc(uid).collection('habits').get();
-      await _deleteDocsInBatches(eventsSnapshot.docs.map((d) => d.reference));
-      await _deleteDocsInBatches(habitsSnapshot.docs.map((d) => d.reference));
-      await _setLastSyncedNow();
+      await _deleteCloudItems(_authService.currentUser!.uid,
+          // Without the markers, other devices would upload deleted items again.
+          keepDeletionMarkers: true);
+      await _syncMetaBox?.put(_cloudClearedName, true);
       return true;
     } catch (error) {
       debugPrint('Failed to clear cloud backup: $error');
       return false;
     }
+  }
+
+  Future<void> _deleteCloudItems(String uid,
+      {required bool keepDeletionMarkers}) async {
+    for (final String name in <String>['events', 'habits']) {
+      // From the server: offline, a cache would make this seem to succeed.
+      final snapshot = await _firestore!
+          .collection('users').doc(uid).collection(name)
+          .get(const GetOptions(source: Source.server))
+          .timeout(_cloudTimeout);
+      await _deleteDocsInBatches(snapshot.docs
+          .where((doc) => !keepDeletionMarkers || _isNotDeleted(doc))
+          .map((doc) => doc.reference));
+    }
+  }
+
+  // ── Deleting the account ──────────────────────────────────────────────────
+
+  bool _isDeletingAccount = false;
+
+  /// Erases the account's cloud data, then the account itself with
+  /// [deleteUser]. The user must have confirmed their identity just before, or
+  /// Firebase refuses the second step. Throws if anything could not be deleted.
+  ///
+  /// Items on this device stay as guest data unless [removeLocalItems] is set.
+  Future<void> deleteAccount({
+    required bool removeLocalItems,
+    required Future<void> Function() deleteUser,
+  }) =>
+      _exclusive(() async {
+        final String uid = _authService.currentUser!.uid;
+        // Edits made meanwhile must not be uploaded again.
+        _isDeletingAccount = true;
+        try {
+          await _deleteCloudItems(uid, keepDeletionMarkers: false);
+          final DocumentReference<Map<String, dynamic>> profile = _profileDoc();
+          final Map<String, dynamic>? profileData = (await profile
+                  .get(const GetOptions(source: Source.server))
+                  .timeout(_cloudTimeout))
+              .data();
+          try {
+            await profile.delete().timeout(_cloudTimeout);
+            await deleteUser();
+          } catch (_) {
+            // The account still exists. Without its encryption settings, the
+            // next sync would upload everything readable. After a timeout the
+            // deletion may still be waiting, and this follows it.
+            if (profileData != null) {
+              await profile
+                  .set(profileData)
+                  .timeout(_cloudTimeout)
+                  .catchError((Object e) => debugPrint('Profile not restored: $e'));
+            }
+            rethrow;
+          }
+          await _forgetAccount(uid, removeLocalItems: removeLocalItems);
+        } catch (_) {
+          // Part of the backup may be gone, so upload everything again.
+          await _enqueuePendingSync();
+          rethrow;
+        } finally {
+          _isDeletingAccount = false;
+        }
+      });
+
+  Future<void> _forgetAccount(String uid,
+      {required bool removeLocalItems}) async {
+    final bool ownsLocalItems = _localOwner == null || _localOwner == uid;
+    await _syncMetaBox?.deleteAll(<String>[
+      'e2e_key_$uid',
+      'e2e_locked_$uid',
+      'fresh_start_$uid',
+      '$_restoreDonePrefix$uid',
+    ]);
+    if (!ownsLocalItems && !removeLocalItems) return;
+    if (removeLocalItems) await _clearLocalData();
+    await _syncMetaBox?.deleteAll(<String>[
+      _ownerName,
+      _deletedEvents,
+      _deletedHabits,
+      _cloudClearedName,
+      'last_synced_at',
+      'pending_sync',
+    ]);
   }
 
   Future<CloudBackupSummary> getCloudBackupSummary() async {
@@ -519,7 +679,7 @@ class SyncService {
     if (!_canCloudSync()) {
       return false;
     }
-    final RestoreResult pulled = await _restoreAll(force: true);
+    final RestoreResult pulled = await _restoreAll();
     // Pushing without a successful pull could overwrite newer cloud data.
     if (pulled.failed || pulled.locked) {
       await _enqueuePendingSync();
@@ -601,6 +761,7 @@ class SyncService {
         return false;
       }
       await _syncMetaBox?.put('pending_sync', false);
+      await _syncMetaBox?.delete(_cloudClearedName);
       await _setLastSyncedNow();
       return true;
     } catch (error) {
@@ -611,27 +772,44 @@ class SyncService {
     }
   }
 
-  /// Set [force] for user-initiated restores so they are never throttled.
-  Future<RestoreResult> restoreAll({bool force = false}) =>
-      _exclusive(() => _restoreAll(force: force));
+  /// Fires when there is a connection again, which is the time to upload what
+  /// was changed without one.
+  Stream<void> get onConnected => _connectivity.onConnectivityChanged.where(
+      (List<ConnectivityResult> r) =>
+          r.any((ConnectivityResult e) => e != ConnectivityResult.none));
 
-  Future<RestoreResult> _restoreAll({
-    bool force = false,
-    bool rewriteIgnored = false,
-  }) async {
+  static const Duration _refreshInterval = Duration(minutes: 5);
+  ({String uid, DateTime at})? _lastPull;
+
+  /// Fetches changes from other devices, unless that was done a moment ago, and
+  /// uploads what is still waiting. For when the app is opened.
+  Future<void> refreshIfStale() async {
+    final String? uid = _authService.currentUser?.uid;
+    // Not before the user has chosen what to do with local and cloud data.
+    if (uid == null || !hasCompletedRestoreScreen) return;
+    if (_hasPendingSync) return replayPendingSync();
+    if (_pulledRecently(uid) || await _isOffline()) return;
+    await _exclusive(() async {
+      if (_pulledRecently(uid)) return;
+      final RestoreResult pulled = await _restoreAll();
+      if (!pulled.failed && !pulled.locked && _hasPendingSync) await _pushAll();
+    });
+  }
+
+  bool _pulledRecently(String uid) {
+    final ({String uid, DateTime at})? last = _lastPull;
+    if (last == null || last.uid != uid) return false;
+    // Negative if the clock was set back.
+    final Duration age = DateTime.now().difference(last.at);
+    return !age.isNegative && age < _refreshInterval;
+  }
+
+  Future<RestoreResult> restoreAll() => _exclusive(_restoreAll);
+
+  Future<RestoreResult> _restoreAll({bool rewriteIgnored = false}) async {
+    await _takeOverIfEmpty();
     if (!_canCloudSync() || _eventsBox == null || _habitsBox == null) {
       return const RestoreResult(restored: 0, decryptionFailures: 0);
-    }
-
-    // OPTIMIZATION: Skip if synced recently (within 30 seconds)
-    // This prevents excessive re-syncing during app startup sequence
-    final DateTime? lastSync = lastSyncedAt;
-    if (!force && lastSync != null) {
-      final Duration timeSinceSync = DateTime.now().difference(lastSync);
-      if (timeSinceSync.inSeconds < 30) {
-        debugPrint('Restore skipped: synced ${timeSinceSync.inSeconds}s ago');
-        return const RestoreResult(restored: 0, decryptionFailures: 0);
-      }
     }
 
     try {
@@ -649,10 +827,14 @@ class SyncService {
             restored: 0, decryptionFailures: 0, locked: true);
       }
 
+      // From here on this device's items and the account's are the same set.
+      await _syncMetaBox?.put(_ownerName, uid);
+
       // Fetch both collections in parallel
       final results = await Future.wait([
-        _firestore!.collection('users').doc(uid).collection('events').get(),
-        _firestore.collection('users').doc(uid).collection('habits').get(),
+        for (final String name in <String>['events', 'habits'])
+          _firestore!.collection('users').doc(uid).collection(name)
+              .get(const GetOptions(source: Source.server)),
       ]).timeout(_cloudTimeout);
       final eventsSnapshot = results[0];
       final habitsSnapshot = results[1];
@@ -660,6 +842,7 @@ class SyncService {
       // OPTIMIZATION: Batch write events instead of individual puts (10x faster)
       final Map<String, DateTime> deletedEvents = _localDeletions(_deletedEvents);
       final Map<String, EventModel> eventsToWrite = {};
+      final Map<String, EventModel?> eventsBefore = {};
       for (final doc in eventsSnapshot.docs) {
         final remoteData = doc.data();
         if (await _applyDeletion<EventModel>(remoteData, _eventsBox,
@@ -688,6 +871,7 @@ class SyncService {
           continue;
         }
         eventsToWrite[remoteEvent.id] = remoteEvent;
+        eventsBefore[remoteEvent.id] = local;
         restoredEvents++;
       }
 
@@ -696,6 +880,8 @@ class SyncService {
       _localDeletions(_deletedEvents).forEach((String id, DateTime at) {
         if (deletedEvents[id] != at) eventsToWrite.remove(id);
       });
+      final bool eventsChanged =
+          _dropEditedMeanwhile(eventsToWrite, eventsBefore, _eventsBox);
       if (_freshStartAt != freshStartAt) {
         return const RestoreResult(
             restored: 0, decryptionFailures: 0, failed: true);
@@ -708,6 +894,8 @@ class SyncService {
       // OPTIMIZATION: Batch write habits instead of individual puts (10x faster)
       final Map<String, DateTime> deletedHabits = _localDeletions(_deletedHabits);
       final Map<String, HabitModel> habitsToWrite = {};
+      final Map<String, HabitModel?> habitsBefore = {};
+      bool mergedAny = false;
       for (final doc in habitsSnapshot.docs) {
         final remoteData = doc.data();
         if (await _applyDeletion<HabitModel>(remoteData, _habitsBox,
@@ -727,15 +915,26 @@ class SyncService {
         _rememberCloudVersion(doc);
         final HabitModel? local = _habitsBox.get(remoteData['id']);
         if (local != null &&
-            !_isNewer(_cloudTime(remoteData), local.updatedAt)) {
+            _cloudTime(remoteData)?.millisecondsSinceEpoch ==
+                local.updatedAt.millisecondsSinceEpoch) {
           continue;
         }
         final HabitModel? remoteHabit = await _habitFromCloud(remoteData);
         if (remoteHabit == null) {
-          if ((remoteData['encrypted'] as bool?) == true) skippedEncrypted++;
+          // A newer local copy replaces it anyway.
+          if ((remoteData['encrypted'] as bool?) == true &&
+              (local == null ||
+                  _isNewer(_cloudTime(remoteData), local.updatedAt))) {
+            skippedEncrypted++;
+          }
           continue;
         }
-        habitsToWrite[remoteHabit.id] = remoteHabit;
+        final HabitModel merged =
+            local == null ? remoteHabit : _mergeHabits(local, remoteHabit);
+        if (identical(merged, local)) continue;
+        habitsToWrite[remoteHabit.id] = merged;
+        habitsBefore[remoteHabit.id] = local;
+        if (!identical(merged, remoteHabit)) mergedAny = true;
         restoredHabits++;
       }
 
@@ -744,6 +943,8 @@ class SyncService {
       _localDeletions(_deletedHabits).forEach((String id, DateTime at) {
         if (deletedHabits[id] != at) habitsToWrite.remove(id);
       });
+      final bool habitsChanged =
+          _dropEditedMeanwhile(habitsToWrite, habitsBefore, _habitsBox);
       if (_freshStartAt != freshStartAt) {
         return const RestoreResult(
             restored: 0, decryptionFailures: 0, failed: true);
@@ -753,6 +954,14 @@ class SyncService {
         await _forgetDeletions(_deletedHabits, habitsToWrite.keys);
       }
 
+      if (mergedAny || _hasOutdatedEncryption(uid)) await _enqueuePendingSync();
+      if (eventsChanged || habitsChanged) {
+        // The next sync compares the edited items again.
+        await _enqueuePendingSync();
+        return const RestoreResult(
+            restored: 0, decryptionFailures: 0, failed: true);
+      }
+      _lastPull = (uid: uid, at: DateTime.now());
       await _setLastSyncedNow();
       return RestoreResult(
           restored: restoredEvents + restoredHabits, decryptionFailures: skippedEncrypted);
@@ -764,10 +973,53 @@ class SyncService {
     }
   }
 
+  /// Whether the cloud holds a current item that was not encrypted the way the
+  /// account now requires, as another device had not heard of the change yet.
+  bool _hasOutdatedEncryption(String uid) {
+    bool isOutdated(
+        DocumentReference<Map<String, dynamic>> doc, DateTime updatedAt) {
+      return _cloudVersions[doc.path]?.updatedAt ==
+              updatedAt.millisecondsSinceEpoch &&
+          !_isUpToDate(doc, updatedAt);
+    }
+
+    return _eventsBox!.values
+            .any((EventModel e) => isOutdated(_eventDoc(uid, e.id), e.updatedAt)) ||
+        _habitsBox!.values
+            .any((HabitModel h) => isOutdated(_habitDoc(uid, h.id), h.updatedAt));
+  }
+
+  /// The newer version of a habit, with the check-ins of both: two devices may
+  /// each have checked in on a different day. Returns [local] or [remote] itself
+  /// if that one already has them all.
+  HabitModel _mergeHabits(HabitModel local, HabitModel remote) {
+    final HabitModel newer =
+        _isNewer(remote.updatedAt, local.updatedAt) ? remote : local;
+    final Set<DateTime> known = newer.checkIns.map(CalendarDay.of).toSet();
+    final Set<DateTime> all = <DateTime>{
+      ...known,
+      ...local.checkIns.map(CalendarDay.of),
+      ...remote.checkIns.map(CalendarDay.of),
+    };
+    if (all.length == known.length) return newer;
+    return newer.withCheckIns(all).copyWith(updatedAt: DateTime.now());
+  }
+
+  /// Keeps a pull from replacing items the user changed while it was running.
+  /// Returns true if there were any.
+  bool _dropEditedMeanwhile<T>(
+      Map<String, T> toWrite, Map<String, T?> before, Box<T> box) {
+    final int count = toWrite.length;
+    toWrite.removeWhere(
+        (String id, T _) => !identical(box.get(id), before[id]));
+    return toWrite.length != count;
+  }
+
   Future<void> syncEvent(EventModel event) async {
+    await _takeOverIfEmpty();
     if (_eventsBox != null) await _eventsBox.put(event.id, event);
     await _forgetDeletions(_deletedEvents, <String>[event.id]);
-    if (!_canWriteItems()) { await _enqueuePendingSync(); return; }
+    if (!await _canWriteItems()) { await _enqueuePendingSync(); return; }
     final payload = await _eventCloudPayload(event);
     if (payload == null) { await _enqueuePendingSync(); return; }
     _writeInBackground(_eventDoc(_authService.currentUser!.uid, event.id)
@@ -775,9 +1027,10 @@ class SyncService {
   }
 
   Future<void> syncHabit(HabitModel habit) async {
+    await _takeOverIfEmpty();
     if (_habitsBox != null) await _habitsBox.put(habit.id, habit);
     await _forgetDeletions(_deletedHabits, <String>[habit.id]);
-    if (!_canWriteItems()) { await _enqueuePendingSync(); return; }
+    if (!await _canWriteItems()) { await _enqueuePendingSync(); return; }
     final payload = await _habitCloudPayload(habit);
     if (payload == null) { await _enqueuePendingSync(); return; }
     _writeInBackground(_habitDoc(_authService.currentUser!.uid, habit.id)
@@ -789,7 +1042,7 @@ class SyncService {
     final DateTime now = DateTime.now();
     await _saveLocalDeletions(_deletedEvents,
         <String, DateTime>{..._localDeletions(_deletedEvents), id: now});
-    if (!_canWriteItems()) { await _enqueuePendingSync(); return; }
+    if (!await _canWriteItems()) { await _enqueuePendingSync(); return; }
     _writeInBackground(
       _eventDoc(_authService.currentUser!.uid, id)
           .set(_deletionMarker(id, now))
@@ -802,7 +1055,7 @@ class SyncService {
     final DateTime now = DateTime.now();
     await _saveLocalDeletions(_deletedHabits,
         <String, DateTime>{..._localDeletions(_deletedHabits), id: now});
-    if (!_canWriteItems()) { await _enqueuePendingSync(); return; }
+    if (!await _canWriteItems()) { await _enqueuePendingSync(); return; }
     _writeInBackground(
       _habitDoc(_authService.currentUser!.uid, id)
           .set(_deletionMarker(id, now))
@@ -840,6 +1093,7 @@ class SyncService {
         updatedAtOf: (HabitModel h) => h.updatedAt,
         fromCloud: _habitFromCloud,
         markEdited: (HabitModel h) => h.copyWith(updatedAt: DateTime.now()),
+        merge: _mergeHabits,
       );
 
   Future<int> _importItems<T>(
@@ -851,7 +1105,9 @@ class SyncService {
     required DateTime Function(T) updatedAtOf,
     required Future<T?> Function(Map<String, dynamic>) fromCloud,
     required T Function(T) markEdited,
+    T Function(T local, T imported)? merge,
   }) async {
+    await _takeOverIfEmpty();
     // After a fresh start the cloud may hold newer versions that this device
     // does not know about, and which the import must not overwrite.
     final bool checkCloud = ignoresOlderCloudData && _canCloudSync();
@@ -862,14 +1118,20 @@ class SyncService {
     for (final T item in items) {
       final String id = idOf(item);
       final T? local = toSave[id] ?? box.get(id);
-      if (local != null && !updatedAtOf(item).isAfter(updatedAtOf(local))) {
+      if (local != null) {
+        final T merged = merge != null
+            ? merge(local, item)
+            : updatedAtOf(item).isAfter(updatedAtOf(local))
+                ? item
+                : local;
+        if (!identical(merged, local)) toSave[id] = markEdited(merged);
         continue;
       }
       final Map<String, dynamic>? remote = cloud?[id];
       final bool remoteIsNewer = remote != null &&
           remote['deleted'] != true &&
           _isNewer(_cloudTime(remote), updatedAtOf(item));
-      if (!checkCloud || local != null || (cloud != null && !remoteIsNewer)) {
+      if (!checkCloud || (cloud != null && !remoteIsNewer)) {
         toSave[id] = markEdited(item);
         continue;
       }
@@ -1056,11 +1318,37 @@ class SyncService {
   // ── Private helpers ───────────────────────────────────────────────────────
 
   bool _canCloudSync() =>
-      !_cloudSyncBlocked && _firestore != null && _authService.isSignedIn;
+      !_cloudSyncBlocked &&
+      !_isDeletingAccount &&
+      _firestore != null &&
+      _authService.isSignedIn &&
+      !hasOtherAccountData;
 
-  /// While locked, an upload would bypass the account's encryption.
-  bool _canWriteItems() =>
-      _canCloudSync() && encryptionStatus != CloudEncryptionStatus.locked;
+  /// Whether a single item may be uploaded right away. While locked, or before
+  /// the account's encryption is known, that could make private data readable.
+  /// While offline, the upload would wait and could then replace a newer
+  /// version from another device; a full sync compares them first.
+  Future<bool> _canWriteItems() async {
+    if (!_canCloudSync() ||
+        _encryptionCheckedFor != _authService.currentUser!.uid ||
+        encryptionStatus == CloudEncryptionStatus.locked) {
+      return false;
+    }
+    return !await _isOffline();
+  }
+
+  Future<bool> _isOffline() async {
+    try {
+      final List<ConnectivityResult> results =
+          await _connectivity.checkConnectivity();
+      return results.every((ConnectivityResult r) => r == ConnectivityResult.none);
+    } catch (_) {
+      return false; // Unknown, so just try.
+    }
+  }
+
+  /// The account whose encryption settings were read since the app started.
+  String? _encryptionCheckedFor;
 
   void _disableCloudSyncIfDatabaseMissing(Object error) {
     if (error is! FirebaseException) return;
@@ -1109,7 +1397,7 @@ class SyncService {
       for (int j = i; j < end; j++) {
         batch.delete(list[j]);
       }
-      await batch.commit();
+      await batch.commit().timeout(_cloudTimeout);
     }
   }
 

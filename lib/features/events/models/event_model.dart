@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../../../shared/utils/calendar_day.dart';
+
 enum EventMode { countdown, countup }
 
 enum EventCountUnit { days, months, years }
@@ -119,6 +121,25 @@ class EventModel {
 
   /// Predicted length of the event.
   final Duration? duration;
+
+  /// Whether an event counts down or up. Repeating events count down to their
+  /// next occurrence, even though their first date passes. An [existing] one
+  /// keeps its direction as long as its date and repetition stay the same.
+  static EventMode modeFor(
+    DateTime date,
+    EventRecurrence recurrence, {
+    EventModel? existing,
+  }) {
+    if (recurrence == EventRecurrence.once) {
+      return date.isAfter(DateTime.now())
+          ? EventMode.countdown
+          : EventMode.countup;
+    }
+    final bool unchanged = existing != null &&
+        existing.recurrence == recurrence &&
+        CalendarDay.of(existing.date) == CalendarDay.of(date);
+    return unchanged ? existing.mode : EventMode.countdown;
+  }
 
   /// For recurring events returns the next future occurrence of this date.
   /// For one-time events returns [date] unchanged.
@@ -269,7 +290,7 @@ class EventModel {
     return <String, dynamic>{
       EventFields.id: id,
       EventFields.title: title,
-      EventFields.date: date.toIso8601String(),
+      EventFields.date: CalendarDay.of(date).toIso8601String(),
       EventFields.category: category,
       EventFields.color: color,
       EventFields.emoji: emoji,
@@ -278,8 +299,9 @@ class EventModel {
       EventFields.reminderDays: reminderDays,
       EventFields.countUnit: countUnit.name,
       EventFields.isPinned: isPinned,
-      EventFields.createdAt: createdAt.toIso8601String(),
-      EventFields.updatedAt: updatedAt.toIso8601String(),
+      // In UTC, so that a file can be read in another time zone.
+      EventFields.createdAt: createdAt.toUtc().toIso8601String(),
+      EventFields.updatedAt: updatedAt.toUtc().toIso8601String(),
       EventFields.recurrence: recurrence.name,
       EventFields.liveNotification: liveNotification,
       EventFields.mood: mood,
@@ -298,7 +320,7 @@ class EventModel {
     return EventModel(
       id: (map[EventFields.id] ?? '').toString(),
       title: (map[EventFields.title] ?? '').toString(),
-      date: _parseDate(map[EventFields.date]),
+      date: parseDay(map[EventFields.date]) ?? CalendarDay.of(DateTime.now()),
       category: (map[EventFields.category] ?? 'Other').toString(),
       color: (map[EventFields.color] as int?) ?? 0xFF2196F3,
       emoji: (map[EventFields.emoji] ?? '🗓️').toString(),
@@ -309,8 +331,9 @@ class EventModel {
           .toList(growable: false),
       countUnit: _parseCountUnit(map[EventFields.countUnit]),
       isPinned: (map[EventFields.isPinned] as bool?) ?? false,
-      createdAt: _parseDate(map[EventFields.createdAt]),
-      updatedAt: _parseDate(map[EventFields.updatedAt]),
+      createdAt: _parseMoment(map[EventFields.createdAt]) ?? DateTime.now(),
+      // An unknown age must never replace a newer copy.
+      updatedAt: _parseMoment(map[EventFields.updatedAt]) ?? DateTime(1970),
       recurrence: _parseRecurrence(map[EventFields.recurrence]),
       liveNotification: (map[EventFields.liveNotification] as bool?) ?? false,
       mood: map[EventFields.mood]?.toString(),
@@ -332,13 +355,17 @@ class EventModel {
   factory EventModel.fromJson(Map<String, dynamic> json) =>
       EventModel.fromMap(json);
 
-  static DateTime _parseDate(dynamic value) {
+  /// The calendar day in a stored value, or null if it cannot be read.
+  static DateTime? parseDay(dynamic value) {
+    if (value is DateTime) return CalendarDay.of(value);
+    if (value is Timestamp) return CalendarDay.of(value.toDate());
+    return value is String ? CalendarDay.tryParse(value) : null;
+  }
+
+  static DateTime? _parseMoment(dynamic value) {
     if (value is DateTime) return value;
     if (value is Timestamp) return value.toDate();
-    if (value is String && value.isNotEmpty) {
-      return DateTime.tryParse(value) ?? DateTime.now();
-    }
-    return DateTime.now();
+    return value is String ? DateTime.tryParse(value)?.toLocal() : null;
   }
 
   static EventMode _parseMode(dynamic value) {
@@ -378,7 +405,7 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
     return EventModel(
       id: fields[0] as String,
       title: fields[1] as String,
-      date: fields[2] as DateTime,
+      date: CalendarDay.fromStorage(fields[2] as DateTime),
       category: fields[3] as String,
       color: fields[4] as int,
       emoji: fields[5] as String,
@@ -416,7 +443,7 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       ..writeByte(1)
       ..write(obj.title)
       ..writeByte(2)
-      ..write(obj.date)
+      ..write(CalendarDay.toStorage(obj.date))
       ..writeByte(3)
       ..write(obj.category)
       ..writeByte(4)

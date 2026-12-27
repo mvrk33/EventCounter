@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../../shared/widgets/confirm_delete.dart';
 import '../../../shared/widgets/liquid_glass.dart';
 import '../../../core/user_context_provider.dart';
+import '../../events/providers/filtered_events_provider.dart';
 import '../models/habit_model.dart';
 import '../providers/habits_provider.dart';
 import '../widgets/streak_calendar.dart';
@@ -21,9 +23,10 @@ class HabitsScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Compute totals
-    final int activeStreaks = habits.where((h) => h.currentStreak > 0).length;
+    final DateTime today = ref.watch(todayProvider);
+    final int activeStreaks =
+        habits.where((h) => h.currentStreakOn(today) > 0).length;
     final int checkedToday = habits.where((h) {
-      final today = DateHelpers.normalizeDay(DateTime.now());
       return h.checkIns.any((d) => DateHelpers.sameDay(d, today));
     }).length;
 
@@ -373,7 +376,9 @@ class _HabitCard extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final Color habitColor = Color(habit.color);
-    final bool checkedToday = _isCheckedToday();
+    final DateTime today = ref.watch(todayProvider);
+    final bool checkedToday =
+        habit.checkIns.any((DateTime d) => DateHelpers.sameDay(d, today));
 
     return LiquidGlassContainer(
       color: habitColor,
@@ -442,7 +447,7 @@ class _HabitCard extends ConsumerWidget {
                           children: <Widget>[
                             _StreakBadge(
                               icon: '🔥',
-                              label: '${habit.currentStreak} day streak',
+                              label: '${habit.currentStreakOn(today)} day streak',
                               color: Colors.orange,
                             ),
                             if (!isStressed) ...[
@@ -529,31 +534,8 @@ class _HabitCard extends ConsumerWidget {
     );
   }
 
-  bool _isCheckedToday() {
-    final DateTime today = DateHelpers.normalizeDay(DateTime.now());
-    return habit.checkIns.any((DateTime d) => DateHelpers.sameDay(d, today));
-  }
-
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final bool? confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Delete habit?'),
-        content: Text('Delete "${habit.title}"? This cannot be undone.'),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirm == true) {
+    if (await confirmDelete(context, kind: 'habit', title: habit.title)) {
       ref.read(habitsProvider.notifier).deleteHabit(habit.id);
     }
   }
