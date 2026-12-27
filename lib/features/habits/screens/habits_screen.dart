@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/confirm_delete.dart';
@@ -9,6 +8,7 @@ import '../../../core/user_context_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../models/habit_model.dart';
 import '../providers/habits_provider.dart';
+import '../widgets/habit_sheet.dart';
 import '../widgets/streak_calendar.dart';
 
 class HabitsScreen extends ConsumerWidget {
@@ -74,7 +74,7 @@ class HabitsScreen extends ConsumerWidget {
                           ),
                         ),
                         _NewHabitButton(
-                          onPressed: () => _showAddHabitDialog(context, ref),
+                          onPressed: () => showHabitSheet(context),
                         ),
                       ],
                     ),
@@ -207,119 +207,6 @@ class HabitsScreen extends ConsumerWidget {
       ),
     );
   }
-
-  Future<void> _showAddHabitDialog(BuildContext context, WidgetRef ref) async {
-    final TextEditingController titleController = TextEditingController();
-    final TextEditingController emojiController =
-        TextEditingController(text: '✅');
-    final scheme = Theme.of(context).colorScheme;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext context) {
-        return Container(
-          padding: EdgeInsets.fromLTRB(
-              20, 20, 20, MediaQuery.of(context).viewInsets.bottom +
-                  MediaQuery.paddingOf(context).bottom +
-                  32),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 24),
-                  decoration: BoxDecoration(
-                    color: scheme.onSurface.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Text(
-                'New Habit',
-                style: GoogleFonts.nunito(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 24),
-              _FormCard(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: TextField(
-                  controller: titleController,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: GoogleFonts.nunito(
-                      fontSize: 18, fontWeight: FontWeight.w700),
-                  decoration: InputDecoration(
-                    hintText: 'Habit name (e.g. Read 20 mins)',
-                    hintStyle: GoogleFonts.nunito(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface.withValues(alpha: 0.3),
-                    ),
-                    border: InputBorder.none,
-                    prefixIcon: Icon(Icons.local_fire_department_rounded,
-                        color: scheme.primary),
-                  ),
-                  autofocus: true,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _FormCard(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: TextField(
-                  controller: emojiController,
-                  style: GoogleFonts.nunito(
-                      fontSize: 18, fontWeight: FontWeight.w700),
-                  decoration: InputDecoration(
-                    hintText: 'Emoji',
-                    hintStyle: GoogleFonts.nunito(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface.withValues(alpha: 0.3),
-                    ),
-                    border: InputBorder.none,
-                    prefixIcon: Icon(Icons.emoji_emotions_outlined,
-                        color: scheme.primary),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 32),
-              AdaptiveButton(
-                onPressed: () async {
-                  final String title = titleController.text.trim();
-                  if (title.isEmpty) return;
-                  await ref.read(habitsProvider.notifier).addHabit(
-                        title: title,
-                        color: Colors.orange.toARGB32(),
-                        emoji: emojiController.text.trim().isEmpty
-                            ? '✅'
-                            : emojiController.text.trim(),
-                      );
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.add_task_rounded),
-                    SizedBox(width: 12),
-                    Text('Create Habit'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 }
 
 // ── Shared Helpers ──────────────────────────────────────────────────────────
@@ -339,26 +226,6 @@ class _NewHabitButton extends ConsumerWidget {
           SizedBox(width: 8),
           Text('New habit'),
         ],
-      ),
-    );
-  }
-}
-
-class _FormCard extends ConsumerWidget {
-  const _FormCard({required this.child, this.padding});
-  final Widget child;
-  final EdgeInsets? padding;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isStressed = ref.watch(userContextProvider
-        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
-
-    return LiquidGlassContainer(
-      opacity: isStressed ? 0.12 : 0.08,
-      child: Padding(
-        padding: padding ?? const EdgeInsets.all(16),
-        child: child,
       ),
     );
   }
@@ -463,14 +330,21 @@ class _HabitCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  // Delete button
-                  IconButton(
-                    onPressed: () => _confirmDelete(context, ref),
+                  PopupMenuButton<String>(
+                    tooltip: 'Options for ${habit.title}',
                     icon: Icon(
                       Icons.more_vert_rounded,
-                      color: scheme.onSurface.withValues(alpha: 0.3),
+                      color: scheme.onSurface.withValues(alpha: 0.6),
                       size: 22,
                     ),
+                    onSelected: (String choice) => choice == 'edit'
+                        ? showHabitSheet(context, existing: habit)
+                        : _confirmDelete(context, ref),
+                    itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem<String>(
+                          value: 'delete', child: Text('Delete')),
+                    ],
                   ),
                 ],
               ),
@@ -491,26 +365,25 @@ class _HabitCard extends ConsumerWidget {
                 width: double.infinity,
                 height: isStressed ? 64 : 52,
                 child: checkedToday
-                    ? Container(
-                        decoration: BoxDecoration(
-                          color: Colors.green.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(16),
-                          border:
-                              Border.all(color: Colors.green.withValues(alpha: 0.2)),
+                    ? OutlinedButton(
+                        onPressed: () =>
+                            ref.read(habitsProvider.notifier).undoToday(habit),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: isDark
+                              ? Colors.green.shade300
+                              : Colors.green.shade800,
+                          backgroundColor: Colors.green.withValues(alpha: 0.1),
+                          side: BorderSide(
+                              color: Colors.green.withValues(alpha: 0.3)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.check_circle_rounded,
-                                color: Colors.green, size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Completed today',
-                              style: TextStyle(
-                                color: Colors.green.shade700,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                        child: const Row(
+                          children: <Widget>[
+                            Icon(Icons.check_circle_rounded, size: 20),
+                            SizedBox(width: 8),
+                            Expanded(child: Text('Completed today')),
+                            Text('Undo'),
                           ],
                         ),
                       )

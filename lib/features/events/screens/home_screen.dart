@@ -430,6 +430,11 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                       ],
                     ),
                     const Spacer(),
+                    if (event.isPinned)
+                      const Icon(Icons.push_pin_rounded,
+                          size: 16,
+                          color: Colors.white,
+                          semanticLabel: 'Pinned'),
                     Text.rich(
                       TextSpan(
                         text: '$value',
@@ -1300,24 +1305,31 @@ class _BoardTabState extends ConsumerState<_BoardTab>
 
   List<Widget> _buildModernSectionedSlivers(
       BuildContext context, List<DatedEvent> events) {
-    // Split events into 'Soon' (within 7 days) and 'Later'
-    final today = ref.watch(todayProvider);
-    final weekEnd = DateTime(today.year, today.month, today.day + 7);
-    final soon = <EventModel>[];
-    final later = <EventModel>[];
-    for (final (:event, :next) in events) {
-      (next.isBefore(today) || next.isAfter(weekEnd) ? later : soon).add(event);
+    final EventSort sort =
+        ref.watch(eventFiltersProvider.select((EventFilters f) => f.sort));
+    if (sort != EventSort.nearest) {
+      // Sections would break up any other order.
+      return <Widget>[
+        _buildModernSectionHeader(
+            context, 'all', sort.label.toUpperCase(), events.length),
+        _buildModernEventList(context, 'all',
+            events.map((DatedEvent e) => e.event).toList(growable: false)),
+      ];
     }
-
+    final DateTime today = ref.watch(todayProvider);
+    final Map<BoardSection, List<EventModel>> sections =
+        <BoardSection, List<EventModel>>{};
+    for (final DatedEvent item in events) {
+      (sections[boardSectionOf(item, today)] ??= <EventModel>[])
+          .add(item.event);
+    }
     return <Widget>[
-      if (soon.isNotEmpty) ...[
-        _buildModernSectionHeader(context, 'soon', '⏰ COMING SOON', soon.length),
-        _buildModernEventList(context, 'soon', soon),
-      ],
-      if (later.isNotEmpty) ...[
-        _buildModernSectionHeader(context, 'later', '📅 UPCOMING EVENTS', later.length),
-        _buildModernEventList(context, 'later', later),
-      ],
+      for (final BoardSection section in BoardSection.values)
+        if (sections[section] case final List<EventModel> list) ...<Widget>[
+          _buildModernSectionHeader(
+              context, section.name, section.title, list.length),
+          _buildModernEventList(context, section.name, list),
+        ],
     ];
   }
 
@@ -1443,6 +1455,14 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          if (event.isPinned)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(Icons.push_pin_rounded,
+                                  size: 14,
+                                  color: scheme.primary,
+                                  semanticLabel: 'Pinned'),
+                            ),
                           Expanded(
                             child: Text(
                               event.title,

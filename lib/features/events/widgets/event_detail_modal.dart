@@ -348,32 +348,46 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                                 Icon(Icons.checklist_rounded,
                                     color: accentColor, size: 18),
                                 const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Preparation Checklist',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(color: accentColor),
+                                  ),
+                                ),
                                 Text(
-                                  'Preparation Checklist',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(color: accentColor),
+                                  '${event.checklist.where(event.checklistDone.contains).length}'
+                                  '/${event.checklist.length}',
+                                  style: Theme.of(context).textTheme.labelLarge,
                                 ),
                               ],
                             ),
                             const SizedBox(height: 12),
-                            ...event.checklist.map((item) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.check_circle_outline_rounded,
-                                          size: 16, color: accentColor.withValues(alpha: 0.6)),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          item,
-                                          style: Theme.of(context).textTheme.bodyMedium,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                )),
+                            for (final String item in event.checklist)
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                activeColor: accentColor,
+                                value: event.checklistDone.contains(item),
+                                onChanged: (_) => ref
+                                    .read(eventsProvider.notifier)
+                                    .toggleChecklistItem(event, item),
+                                title: Text(
+                                  item,
+                                  style: event.checklistDone.contains(item)
+                                      ? TextStyle(
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                          color: scheme.onSurface
+                                              .withValues(alpha: 0.5),
+                                        )
+                                      : null,
+                                ),
+                              ),
                           ],
                         ),
                       ),

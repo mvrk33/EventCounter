@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../events/providers/events_provider.dart';
-import '../../../shared/utils/date_helpers.dart';
 import '../models/habit_model.dart';
 
 final StateNotifierProvider<HabitsNotifier, List<HabitModel>> habitsProvider =
@@ -77,18 +76,34 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     await _syncService.syncHabit(habit);
   }
 
-  // Adds one daily check-in and recomputes streak counters.
-  Future<void> checkInToday(HabitModel habit) async {
-    final DateTime today = DateHelpers.normalizeDay(DateTime.now());
-    // The latest copy: a sync may have added check-ins since [habit] was shown.
-    final HabitModel latest = _box.get(habit.id) ?? habit;
-    if (latest.checkIns.any((DateTime d) => DateHelpers.sameDay(d, today))) {
-      return;
-    }
-    await _syncService.syncHabit(
-      latest.withCheckIns(<DateTime>[...latest.checkIns, today]).copyWith(
-          updatedAt: DateTime.now()),
-    );
+  /// The latest copy: a sync may have changed [habit] since it was shown.
+  HabitModel _latest(HabitModel habit) => _box.get(habit.id) ?? habit;
+
+  Future<void> checkInToday(HabitModel habit) => _setToday(habit, true);
+
+  /// Takes back today's check-in, on the user's other devices as well.
+  Future<void> undoToday(HabitModel habit) => _setToday(habit, false);
+
+  Future<void> _setToday(HabitModel habit, bool checked) async {
+    final HabitModel latest = _latest(habit);
+    final DateTime now = DateTime.now();
+    if (latest.isCheckedOn(now) == checked) return;
+    await _syncService
+        .syncHabit(latest.toggled(now).copyWith(updatedAt: now));
+  }
+
+  Future<void> editHabit(
+    HabitModel habit, {
+    required String title,
+    required int color,
+    required String emoji,
+  }) async {
+    await _syncService.syncHabit(_latest(habit).copyWith(
+      title: title.trim(),
+      color: color,
+      emoji: emoji,
+      updatedAt: DateTime.now(),
+    ));
   }
 
   /// Returns how many habits were new or newer than the local copy.

@@ -11,7 +11,6 @@ import 'package:uuid/uuid.dart';
 
 import '../features/events/models/event_model.dart';
 import '../features/habits/models/habit_model.dart';
-import '../shared/utils/calendar_day.dart';
 import 'auth_service.dart';
 import 'hive_boxes.dart';
 import 'pin_security_service.dart';
@@ -995,14 +994,11 @@ class SyncService {
   HabitModel _mergeHabits(HabitModel local, HabitModel remote) {
     final HabitModel newer =
         _isNewer(remote.updatedAt, local.updatedAt) ? remote : local;
-    final Set<DateTime> known = newer.checkIns.map(CalendarDay.of).toSet();
-    final Set<DateTime> all = <DateTime>{
-      ...known,
-      ...local.checkIns.map(CalendarDay.of),
-      ...remote.checkIns.map(CalendarDay.of),
-    };
-    if (all.length == known.length) return newer;
-    return newer.withCheckIns(all).copyWith(updatedAt: DateTime.now());
+    final HabitModel merged =
+        newer.mergedWith(identical(newer, local) ? remote : local);
+    return identical(merged, newer)
+        ? newer
+        : merged.copyWith(updatedAt: DateTime.now());
   }
 
   /// Keeps a pull from replacing items the user changed while it was running.

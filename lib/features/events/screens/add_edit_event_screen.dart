@@ -34,11 +34,15 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   late List<int> _reminderDays;
   late EventCountUnit _countUnit;
   late EventRecurrence _recurrence;
+
+  /// For repeating events that have started, see [EventModel.modeFor].
+  late bool _countUp;
   late bool _liveNotification;
 
   // New Smart Fields
   late String? _mood;
   late List<String> _checklist;
+  late Set<String> _checklistDone;
   late bool _requiresTravel;
   late String? _visualTheme;
   late Duration? _duration;
@@ -85,10 +89,14 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     _reminderDays = List<int>.from(e?.reminderDays ?? <int>[0, 1]);
     _countUnit = e?.countUnit ?? EventCountUnit.days;
     _recurrence = e?.recurrence ?? EventRecurrence.once;
+    _countUp = e != null &&
+        e.recurrence != EventRecurrence.once &&
+        e.mode == EventMode.countup;
     _liveNotification = e?.liveNotification ?? false;
 
     _mood = e?.mood;
     _checklist = List<String>.from(e?.checklist ?? <String>[]);
+    _checklistDone = <String>{...?e?.checklistDone};
     _requiresTravel = e?.requiresTravel ?? false;
     _visualTheme = e?.visualTheme;
     _duration = e?.duration;
@@ -142,7 +150,11 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       _category = s.primaryCategory;
       _emoji = s.emoji;
       _color = s.primaryColor;
-      _recurrence = s.suggestedRecurrence;
+      final bool editing = widget.existing != null;
+      // A suggestion fills gaps; it does not undo what was set before.
+      if (!editing || _recurrence == EventRecurrence.once) {
+        _recurrence = s.suggestedRecurrence;
+      }
       _countUnit = s.suggestedCountUnit;
       if (s.suggestedDate != null) {
         _date = DateHelpers.normalizeDay(s.suggestedDate!);
@@ -152,11 +164,11 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       }
 
       // ── Apply New Smart Fields ──────────────────────────────────
-      _mood = s.suggestedMood;
-      _checklist = List<String>.from(s.suggestedChecklist);
+      if (!editing || _mood == null) _mood = s.suggestedMood;
+      _checklist = <String>{..._checklist, ...s.suggestedChecklist}.toList();
       _requiresTravel = s.requiresTravel;
       _visualTheme = s.suggestedVisualTheme;
-      _duration = s.suggestedDuration;
+      if (!editing || _duration == null) _duration = s.suggestedDuration;
 
       // ── Apply Cleaned Title ──────────────────────────────────────
       if (s.cleanedTitle != null) {
@@ -1080,6 +1092,28 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             }).toList(growable: false),
           ),
         ),
+        if (_recurrence != EventRecurrence.once &&
+            !_date.isAfter(DateTime.now())) ...<Widget>[
+          const SizedBox(height: 12),
+          SegmentedButton<bool>(
+            segments: const <ButtonSegment<bool>>[
+              ButtonSegment<bool>(value: false, label: Text('Until next')),
+              ButtonSegment<bool>(value: true, label: Text('Since first')),
+            ],
+            selected: <bool>{_countUp},
+            onSelectionChanged: (Set<bool> value) =>
+                setState(() => _countUp = value.first),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(
+              _countUp
+                  ? 'Counts the time since the first date.'
+                  : 'Counts down to the next date.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1358,8 +1392,18 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: [
-                        Icon(Icons.circle_outlined, size: 20, color: scheme.primary.withValues(alpha: 0.5)),
-                        const SizedBox(width: 12),
+                        Checkbox(
+                          value: _checklistDone.contains(item),
+                          semanticLabel: item,
+                          onChanged: (bool? done) => setState(() {
+                            if (done ?? false) {
+                              _checklistDone.add(item);
+                            } else {
+                              _checklistDone.remove(item);
+                            }
+                          }),
+                        ),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             item,
@@ -1372,7 +1416,11 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
-                          onPressed: () => setState(() => _checklist.removeAt(index)),
+                          tooltip: 'Remove',
+                          onPressed: () => setState(() {
+                            _checklist.removeAt(index);
+                            _checklistDone.remove(item);
+                          }),
                           color: scheme.error.withValues(alpha: 0.7),
                         ),
                       ],
@@ -1382,6 +1430,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
               const Divider(height: 24),
               _AddChecklistItemField(
                 onAdd: (newItem) {
+                  // Items are told apart by their text.
+                  if (_checklist.contains(newItem)) return;
                   setState(() {
                     _checklist.add(newItem);
                   });
@@ -1719,10 +1769,13 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   // ── Actions ──────────────────────────────────────────────────────────────
 
   Future<void> _pickDate() async {
+    // An imported event may lie outside these.
+    final DateTime first = DateTime(1900);
+    final DateTime last = DateTime(2100);
     final DateTime? value = await showDatePicker(
       context: context,
-      firstDate: DateTime(1970),
-      lastDate: DateTime(2100),
+      firstDate: _date.isBefore(first) ? _date : first,
+      lastDate: _date.isAfter(last) ? _date : last,
       initialDate: _date,
     );
     if (value != null) setState(() => _date = value);
@@ -1755,9 +1808,11 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         reminderDays: _reminderDays,
         countUnit: _countUnit,
         recurrence: _recurrence,
+        countUp: _countUp,
         liveNotification: _liveNotification,
         mood: _mood,
         checklist: _checklist,
+        checklistDone: _checklist.where(_checklistDone.contains).toList(),
         requiresTravel: _requiresTravel,
         visualTheme: _visualTheme,
         duration: _duration,
@@ -1780,12 +1835,13 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           recurrence: _recurrence,
           liveNotification: _liveNotification,
           mode: EventModel.modeFor(_date, _recurrence,
-              existing: widget.existing),
-          mood: _mood,
+              countUp: _countUp),
+          mood: () => _mood,
           checklist: _checklist,
+          checklistDone: _checklist.where(_checklistDone.contains).toList(),
           requiresTravel: _requiresTravel,
-          visualTheme: _visualTheme,
-          duration: _duration,
+          visualTheme: () => _visualTheme,
+          duration: () => _duration,
         ),
       );
     }

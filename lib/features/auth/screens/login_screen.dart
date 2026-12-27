@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +8,7 @@ import '../../../core/auth_service.dart';
 import '../../../core/constants.dart';
 import '../../../app/router.dart';
 import '../../../shared/utils/links.dart';
+import '../widgets/email_auth_dialog.dart';
 
 class LoginScreen extends ConsumerWidget {
   const LoginScreen({super.key});
@@ -221,7 +221,11 @@ class LoginScreen extends ConsumerWidget {
                             iconWidget: const Icon(Icons.email_outlined, size: 20),
                             isPrimary: false,
                             onPressed: () async {
-                              await _signInWithEmailPassword(context, authService);
+                              if (await showEmailAuthDialog(
+                                      context, authService) &&
+                                  context.mounted) {
+                                context.go('/restore');
+                              }
                             },
                           ),
                           if (supportsAppleSignIn) ...[
@@ -320,85 +324,6 @@ class LoginScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _signInWithEmailPassword(BuildContext context, AuthService authService) async {
-    final TextEditingController emailController = TextEditingController();
-    final TextEditingController passwordController = TextEditingController();
-
-    final bool? submit = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Sign in with Email'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Sign in'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (submit != true) {
-      emailController.dispose();
-      passwordController.dispose();
-      return;
-    }
-
-    final String email = emailController.text.trim();
-    final String password = passwordController.text;
-    emailController.dispose();
-    passwordController.dispose();
-
-    if (email.isEmpty || password.isEmpty) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Email and password are required.')),
-        );
-      }
-      return;
-    }
-
-    try {
-      await authService.signInWithEmailPassword(email: email, password: password);
-      if (!context.mounted) return;
-      context.go('/restore');
-    } on FirebaseAuthException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Email sign-in failed: ${e.message ?? e.code}')),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Email sign-in failed: $e')),
-        );
-      }
-    }
   }
 }
 

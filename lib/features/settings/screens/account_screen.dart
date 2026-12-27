@@ -9,6 +9,7 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
 import '../../auth/screens/restore_data_screen.dart';
+import '../../auth/widgets/email_auth_dialog.dart';
 import '../widgets/delete_account_dialog.dart';
 import '../widgets/encryption_dialogs.dart';
 
@@ -136,11 +137,8 @@ class AccountScreen extends ConsumerWidget {
             _ActionButton(
               icon: Icons.email_outlined,
               label: 'Sign in with Email',
-              onTap: () => _showEmailAuthDialog(
-                context: context,
-                auth: auth,
-                createAccount: false,
-              ),
+              onTap: () =>
+                  _emailAuthAndSync(context, auth, EmailAuthMode.signIn),
               scheme: scheme,
               isDark: isDark,
             ),
@@ -148,11 +146,8 @@ class AccountScreen extends ConsumerWidget {
             _ActionButton(
               icon: Icons.person_add_alt_1_rounded,
               label: 'Create Account',
-              onTap: () => _showEmailAuthDialog(
-                context: context,
-                auth: auth,
-                createAccount: true,
-              ),
+              onTap: () => _emailAuthAndSync(
+                  context, auth, EmailAuthMode.createAccount),
               scheme: scheme,
               isDark: isDark,
             ),
@@ -239,106 +234,13 @@ class AccountScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _showEmailAuthDialog({
-    required BuildContext context,
-    required AuthService auth,
-    required bool createAccount,
-  }) async {
-    final TextEditingController emailController = TextEditingController();
-    final TextEditingController passwordController = TextEditingController();
-    final TextEditingController nameController = TextEditingController();
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-
-    final bool? submit = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: Text(createAccount ? 'Create account' : 'Sign in with email'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (createAccount)
-                TextField(
-                  controller: nameController,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Name (optional)'),
-                ),
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
-              ),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(createAccount ? 'Create' : 'Sign in'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (submit != true) {
-      emailController.dispose();
-      passwordController.dispose();
-      nameController.dispose();
-      return;
-    }
-
-    final String email = emailController.text.trim();
-    final String password = passwordController.text;
-    final String name = nameController.text.trim();
-    emailController.dispose();
-    passwordController.dispose();
-    nameController.dispose();
-
-    if (email.isEmpty || password.isEmpty) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Email and password are required.')),
+  Future<void> _emailAuthAndSync(
+      BuildContext context, AuthService auth, EmailAuthMode mode) async {
+    if (await showEmailAuthDialog(context, auth, mode: mode) &&
+        context.mounted) {
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(builder: (_) => const RestoreDataScreen()),
       );
-      return;
-    }
-
-    try {
-      if (createAccount) {
-        await auth.createAccountWithEmailPassword(
-          email: email,
-          password: password,
-          displayName: name.isEmpty ? null : name,
-        );
-      } else {
-        await auth.signInWithEmailPassword(email: email, password: password);
-      }
-
-      if (context.mounted) {
-        await Navigator.of(context).push<bool>(
-          MaterialPageRoute<bool>(builder: (_) => const RestoreDataScreen()),
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      if (context.mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Auth failed: ${e.message ?? e.code}')),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Auth failed: $e')),
-        );
-      }
     }
   }
 

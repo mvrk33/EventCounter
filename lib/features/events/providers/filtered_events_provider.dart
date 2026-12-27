@@ -6,7 +6,6 @@ import '../models/event_model.dart';
 import 'events_provider.dart';
 
 enum EventSort {
-  pinnedFirst('Pinned First'),
   nearest('Nearest'),
   farthest('Farthest'),
   recentlyUpdated('Recently Updated'),
@@ -73,6 +72,24 @@ final Provider<List<DatedEvent>> datedEventsProvider =
   ]..sort((DatedEvent a, DatedEvent b) => a.next.compareTo(b.next));
 });
 
+/// The parts of the board while it is sorted by date.
+enum BoardSection {
+  pinned('📌 PINNED'),
+  soon('⏰ COMING SOON'),
+  later('📅 UPCOMING EVENTS'),
+  past('🕰️ PAST EVENTS');
+
+  const BoardSection(this.title);
+  final String title;
+}
+
+BoardSection boardSectionOf(DatedEvent item, DateTime today) {
+  if (item.event.isPinned) return BoardSection.pinned;
+  if (item.next.isBefore(today)) return BoardSection.past;
+  final DateTime weekEnd = DateTime(today.year, today.month, today.day + 7);
+  return item.next.isAfter(weekEnd) ? BoardSection.later : BoardSection.soon;
+}
+
 final Provider<List<DatedEvent>> filteredEventsProvider =
     Provider<List<DatedEvent>>((Ref ref) {
   final List<DatedEvent> events = ref.watch(datedEventsProvider);
@@ -92,14 +109,21 @@ final Provider<List<DatedEvent>> filteredEventsProvider =
     return haystack.contains(query);
   }).toList();
 
-  // Already sorted by next occurrence.
   switch (sort) {
     case EventSort.nearest:
-      return filtered;
-    case EventSort.pinnedFirst:
+      // Already sorted by next occurrence.
+      final DateTime today = ref.watch(todayProvider);
+      final Map<BoardSection, List<DatedEvent>> sections =
+          <BoardSection, List<DatedEvent>>{};
+      for (final DatedEvent e in filtered) {
+        (sections[boardSectionOf(e, today)] ??= <DatedEvent>[]).add(e);
+      }
       return <DatedEvent>[
-        ...filtered.where((DatedEvent e) => e.event.isPinned),
-        ...filtered.where((DatedEvent e) => !e.event.isPinned),
+        ...?sections[BoardSection.pinned],
+        ...?sections[BoardSection.soon],
+        ...?sections[BoardSection.later],
+        // The most recent first.
+        ...?sections[BoardSection.past]?.reversed,
       ];
     case EventSort.farthest:
       return filtered.reversed.toList();

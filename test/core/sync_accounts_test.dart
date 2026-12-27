@@ -216,6 +216,42 @@ void main() {
       expect(await d.sync.importHabits(<HabitModel>[old]), 0);
     });
 
+    test('that were undone do not come back from another device', () async {
+      final Device a = await newDevice();
+      final Device b = await newDevice();
+      await a.sync.syncHabit(
+          habit('h1', checkIns: <DateTime>[daysAgo(1), daysAgo(0)]));
+      await settle();
+      await b.sync.synchronize();
+
+      // One device undoes today, while the other changes something else later.
+      a.connectivity.online = false;
+      await a.sync.syncHabit(a.habits
+          .get('h1')!
+          .toggled(now)
+          .copyWith(updatedAt: DateTime.now()));
+      await b.sync.syncHabit(b.habits.get('h1')!.copyWith(
+          title: 'Renamed',
+          updatedAt: DateTime.now().add(const Duration(seconds: 1))));
+      await settle();
+      a.connectivity.online = true;
+      expect(await a.sync.synchronize(), isTrue);
+      expect(await b.sync.synchronize(), isTrue);
+      for (final Device d in <Device>[a, b]) {
+        expect(d.habits.get('h1')!.checkIns, <DateTime>[daysAgo(1)]);
+        expect(d.habits.get('h1')!.title, 'Renamed');
+      }
+
+      // Checking in again wins over the earlier undo.
+      await b.sync.syncHabit(b.habits
+          .get('h1')!
+          .toggled(now)
+          .copyWith(updatedAt: DateTime.now().add(const Duration(seconds: 5))));
+      await settle();
+      await a.sync.synchronize();
+      expect(a.habits.get('h1')!.checkIns.length, 2);
+    });
+
     test('are not merged when one device has them all', () async {
       final Device a = await newDevice();
       final Device b = await newDevice();

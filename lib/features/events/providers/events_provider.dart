@@ -120,15 +120,17 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     required List<int> reminderDays,
     required EventCountUnit countUnit,
     EventRecurrence recurrence = EventRecurrence.once,
+    bool countUp = false,
     bool liveNotification = false,
     String? mood,
     List<String> checklist = const <String>[],
+    List<String> checklistDone = const <String>[],
     bool requiresTravel = false,
     String? visualTheme,
     Duration? duration,
   }) async {
     final DateTime now = DateTime.now();
-    final EventMode mode = EventModel.modeFor(date, recurrence);
+    final EventMode mode = EventModel.modeFor(date, recurrence, countUp: countUp);
     final EventModel event = EventModel(
       id: _uuid.v4(),
       title: title.trim(),
@@ -144,6 +146,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       liveNotification: liveNotification,
       mood: mood,
       checklist: checklist,
+      checklistDone: checklistDone,
       requiresTravel: requiresTravel,
       visualTheme: visualTheme,
       duration: duration,
@@ -164,6 +167,16 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
 
   Future<void> deleteEvent(String id) async {
     await _syncService.deleteEvent(id);
+  }
+
+  Future<void> toggleChecklistItem(EventModel event, String item) async {
+    final EventModel latest = _box.get(event.id) ?? event;
+    final bool done = latest.checklistDone.contains(item);
+    await updateEvent(latest.copyWith(checklistDone: <String>[
+      for (final String other in latest.checklistDone)
+        if (other != item) other,
+      if (!done) item,
+    ]));
   }
 
   Future<void> togglePinned(EventModel event) async {

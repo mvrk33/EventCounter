@@ -61,6 +61,7 @@ class EventFields {
   static const String liveNotification = 'liveNotification';
   static const String mood = 'mood';
   static const String checklist = 'checklist';
+  static const String checklistDone = 'checklistDone';
   static const String requiresTravel = 'requiresTravel';
   static const String visualTheme = 'visualTheme';
   static const String durationMinutes = 'durationMinutes';
@@ -85,6 +86,7 @@ class EventModel {
     this.liveNotification = false,
     this.mood,
     this.checklist = const <String>[],
+    this.checklistDone = const <String>[],
     this.requiresTravel = false,
     this.visualTheme,
     this.duration,
@@ -113,6 +115,10 @@ class EventModel {
   /// A list of tasks recommended for this type of event.
   final List<String> checklist;
 
+  /// The items of [checklist] that are ticked off. By text, as items have no id
+  /// and can be removed from the middle.
+  final List<String> checklistDone;
+
   /// Whether this event likely requires travel time.
   final bool requiresTravel;
 
@@ -122,23 +128,21 @@ class EventModel {
   /// Predicted length of the event.
   final Duration? duration;
 
-  /// Whether an event counts down or up. Repeating events count down to their
-  /// next occurrence, even though their first date passes. An [existing] one
-  /// keeps its direction as long as its date and repetition stay the same.
+  /// Whether an event counts down or up. One-time events follow their date. For
+  /// repeating ones it is a choice: down to the next occurrence, or, once they
+  /// have started, up from the first with [countUp].
   static EventMode modeFor(
     DateTime date,
     EventRecurrence recurrence, {
-    EventModel? existing,
+    bool countUp = false,
   }) {
+    final DateTime now = DateTime.now();
     if (recurrence == EventRecurrence.once) {
-      return date.isAfter(DateTime.now())
-          ? EventMode.countdown
-          : EventMode.countup;
+      return date.isAfter(now) ? EventMode.countdown : EventMode.countup;
     }
-    final bool unchanged = existing != null &&
-        existing.recurrence == recurrence &&
-        CalendarDay.of(existing.date) == CalendarDay.of(date);
-    return unchanged ? existing.mode : EventMode.countdown;
+    return countUp && !date.isAfter(now)
+        ? EventMode.countup
+        : EventMode.countdown;
   }
 
   /// For recurring events returns the next future occurrence of this date.
@@ -190,6 +194,7 @@ class EventModel {
     return t.year == now.year && t.month == now.month && t.day == now.day;
   }
 
+  /// The function parameters are for values that can also be set to null.
   EventModel copyWith({
     String? id,
     String? title,
@@ -206,11 +211,12 @@ class EventModel {
     DateTime? updatedAt,
     EventRecurrence? recurrence,
     bool? liveNotification,
-    String? mood,
+    String? Function()? mood,
     List<String>? checklist,
+    List<String>? checklistDone,
     bool? requiresTravel,
-    String? visualTheme,
-    Duration? duration,
+    String? Function()? visualTheme,
+    Duration? Function()? duration,
   }) {
     return EventModel(
       id: id ?? this.id,
@@ -228,11 +234,12 @@ class EventModel {
       updatedAt: updatedAt ?? this.updatedAt,
       recurrence: recurrence ?? this.recurrence,
       liveNotification: liveNotification ?? this.liveNotification,
-      mood: mood ?? this.mood,
+      mood: mood != null ? mood() : this.mood,
       checklist: checklist ?? this.checklist,
+      checklistDone: checklistDone ?? this.checklistDone,
       requiresTravel: requiresTravel ?? this.requiresTravel,
-      visualTheme: visualTheme ?? this.visualTheme,
-      duration: duration ?? this.duration,
+      visualTheme: visualTheme != null ? visualTheme() : this.visualTheme,
+      duration: duration != null ? duration() : this.duration,
     );
   }
 
@@ -255,6 +262,7 @@ class EventModel {
       EventFields.liveNotification: liveNotification,
       EventFields.mood: mood,
       EventFields.checklist: checklist,
+      EventFields.checklistDone: checklistDone,
       EventFields.requiresTravel: requiresTravel,
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
@@ -280,6 +288,7 @@ class EventModel {
       EventFields.liveNotification: liveNotification,
       EventFields.mood: mood,
       EventFields.checklist: checklist,
+      EventFields.checklistDone: checklistDone,
       EventFields.requiresTravel: requiresTravel,
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
@@ -306,6 +315,7 @@ class EventModel {
       EventFields.liveNotification: liveNotification,
       EventFields.mood: mood,
       EventFields.checklist: checklist,
+      EventFields.checklistDone: checklistDone,
       EventFields.requiresTravel: requiresTravel,
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
@@ -337,10 +347,8 @@ class EventModel {
       recurrence: _parseRecurrence(map[EventFields.recurrence]),
       liveNotification: (map[EventFields.liveNotification] as bool?) ?? false,
       mood: map[EventFields.mood]?.toString(),
-      checklist: (map[EventFields.checklist] as List<dynamic>?)
-              ?.map((dynamic e) => e.toString())
-              .toList() ??
-          const <String>[],
+      checklist: _parseStrings(map[EventFields.checklist]),
+      checklistDone: _parseStrings(map[EventFields.checklistDone]),
       requiresTravel: (map[EventFields.requiresTravel] as bool?) ?? false,
       visualTheme: map[EventFields.visualTheme]?.toString(),
       duration: map[EventFields.durationMinutes] != null
@@ -361,6 +369,11 @@ class EventModel {
     if (value is Timestamp) return CalendarDay.of(value.toDate());
     return value is String ? CalendarDay.tryParse(value) : null;
   }
+
+  static List<String> _parseStrings(dynamic value) => <String>[
+        for (final dynamic item in (value as List<dynamic>?) ?? <dynamic>[])
+          item.toString(),
+      ];
 
   static DateTime? _parseMoment(dynamic value) {
     if (value is DateTime) return value;
@@ -431,13 +444,16 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       duration: fields[19] == null
           ? null
           : Duration(minutes: fields[19] as int),
+      // field 20 added in 1.2.0
+      checklistDone:
+          (fields[20] as List?)?.cast<String>() ?? const <String>[],
     );
   }
 
   @override
   void write(BinaryWriter writer, EventModel obj) {
     writer
-      ..writeByte(20) // total fields
+      ..writeByte(21) // total fields
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -477,6 +493,8 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       ..writeByte(18)
       ..write(obj.visualTheme)
       ..writeByte(19)
-      ..write(obj.duration?.inMinutes);
+      ..write(obj.duration?.inMinutes)
+      ..writeByte(20)
+      ..write(obj.checklistDone);
   }
 }

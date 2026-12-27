@@ -6,14 +6,6 @@ void main() {
   final DateTime past = DateTime(now.year - 30, 5, 5);
   final DateTime future = DateTime(now.year + 1, 5, 5);
 
-  EventModel saved(DateTime date, String recurrence, String mode) =>
-      EventModel.fromMap(<String, dynamic>{
-        'id': 'e',
-        'date': date.toIso8601String(),
-        'recurrence': recurrence,
-        'mode': mode,
-      });
-
   test('one-time events follow their date', () {
     expect(EventModel.modeFor(past, EventRecurrence.once), EventMode.countup);
     expect(
@@ -25,18 +17,22 @@ void main() {
         EventModel.modeFor(past, EventRecurrence.yearly), EventMode.countdown);
   });
 
-  test('editing something else keeps the direction', () {
-    for (final EventMode mode in EventMode.values) {
-      expect(
-        EventModel.modeFor(past, EventRecurrence.yearly,
-            existing: saved(past, 'yearly', mode.name)),
-        mode,
-      );
-    }
-    expect(
-      EventModel.modeFor(past, EventRecurrence.yearly,
-          existing: saved(past, 'once', 'countup')),
-      EventMode.countdown,
-    );
+  test('repeating events can count up once they have started', () {
+    EventMode mode(DateTime date) =>
+        EventModel.modeFor(date, EventRecurrence.yearly, countUp: true);
+    expect(mode(past), EventMode.countup);
+    expect(mode(future), EventMode.countdown);
+  });
+
+  test('values can be cleared', () {
+    final EventModel event = EventModel.fromMap(<String, dynamic>{
+      'id': 'e',
+      'date': '2026-01-01',
+      'mood': 'High Energy',
+      'durationMinutes': 90,
+    });
+    expect(event.copyWith(title: 'x').mood, 'High Energy');
+    expect(event.copyWith(mood: () => null).mood, isNull);
+    expect(event.copyWith(duration: () => null).duration, isNull);
   });
 }

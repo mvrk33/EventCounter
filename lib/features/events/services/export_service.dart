@@ -48,10 +48,12 @@ class ExportService {
     'liveNotification',
     'mood',
     'checklist',
+    'checklistDone',
     'requiresTravel',
     'visualTheme',
     'durationMinutes',
     'checkIns',
+    'undone',
     'currentStreak',
     'longestStreak',
     'createdAt',
@@ -81,10 +83,13 @@ class ExportService {
             'reminderDays': e.reminderDays.join('|'),
             // Free text, so it needs an encoding that survives any character.
             'checklist': e.checklist.isEmpty ? '' : jsonEncode(e.checklist),
+            'checklistDone':
+                e.checklistDone.isEmpty ? '' : jsonEncode(e.checklistDone),
           }),
       ...data.habits.map((HabitModel h) => <String, dynamic>{
             ...h.toJson(),
             'type': _habitRow,
+            'undone': h.undone.isEmpty ? '' : jsonEncode(h.undone),
             'checkIns':
                 (h.toJson()['checkIns'] as List<String>).join('|'),
           }),
@@ -326,6 +331,7 @@ class ExportService {
       }
       if (item['type'] == _habitRow) {
         item['checkIns'] = item['checkIns']?.toString().split('|');
+        item['undone'] = _parseMap(item['undone']?.toString());
         habits.add(item);
         continue;
       }
@@ -339,6 +345,8 @@ class ExportService {
       item['reminderDays'] =
           _parseReminderDays(item['reminderDays']?.toString() ?? '');
       item['checklist'] = _parseChecklist(item['checklist']?.toString());
+      item['checklistDone'] =
+          _parseChecklist(item['checklistDone']?.toString());
       events.add(item);
     }
 
@@ -434,6 +442,16 @@ class ExportService {
       return decoded is List ? decoded : <dynamic>[raw];
     } on FormatException {
       return <dynamic>[raw];
+    }
+  }
+
+  Map<dynamic, dynamic>? _parseMap(String? raw) {
+    if (raw == null) return null;
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      return decoded is Map ? decoded : null;
+    } on FormatException {
+      return null;
     }
   }
 

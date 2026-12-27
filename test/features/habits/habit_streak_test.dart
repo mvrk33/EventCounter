@@ -30,6 +30,23 @@ void main() {
     expect(habit(<DateTime>[]).currentStreakOn(DateTime(2026, 1, 9)), 0);
   });
 
+  test('undoing and checking in again', () {
+    final DateTime day = DateTime(2026, 1, 9);
+    final HabitModel checked = habit(<DateTime>[day]);
+    final HabitModel undone = checked.toggled(day);
+    expect(undone.checkIns, isEmpty);
+    expect(undone.longestStreak, 0);
+    expect(checked.mergedWith(undone).checkIns, isEmpty);
+    expect(undone.mergedWith(checked), same(undone));
+
+    final HabitModel again = undone.toggled(day);
+    expect(again.checkIns, <DateTime>[day]);
+    expect(undone.mergedWith(again).checkIns, <DateTime>[day]);
+    // Saving and loading keeps it.
+    expect(HabitModel.fromJson(undone.toJson()).mergedWith(checked).checkIns,
+        isEmpty);
+  });
+
   test('unreadable check-ins do not become today', () {
     final HabitModel h = HabitModel.fromMap(<String, dynamic>{
       'id': 'h',
