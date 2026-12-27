@@ -20,6 +20,9 @@ import '../../../shared/utils/links.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../habits/providers/habits_provider.dart';
+import '../../looks/look.dart';
+import '../../looks/look_picker.dart';
+import '../../notifications/screens/notifications_screen.dart';
 import '../widgets/encryption_dialogs.dart';
 import 'account_screen.dart';
 
@@ -116,15 +119,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         children: [
                           Text(
                             'Settings',
-                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: -1,
                                 ),
                           ),
                           Text(
                             'Preferences & account management',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurface.withValues(alpha: 0.65),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color:
+                                      scheme.onSurface.withValues(alpha: 0.65),
                                   fontWeight: FontWeight.w500,
                                 ),
                           ),
@@ -137,7 +147,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         color: scheme.primaryContainer.withValues(alpha: 0.4),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.settings_outlined, color: scheme.primary, size: 24),
+                      child: Icon(Icons.settings_outlined,
+                          color: scheme.primary, size: 24),
                     ),
                   ],
                 ),
@@ -168,7 +179,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => const AccountScreen()),
+                          MaterialPageRoute<void>(
+                              builder: (_) => const AccountScreen()),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(20),
@@ -178,7 +190,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 padding: const EdgeInsets.all(3),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: scheme.primary.withValues(alpha: 0.2)),
+                                  border: Border.all(
+                                      color: scheme.primary
+                                          .withValues(alpha: 0.2)),
                                 ),
                                 child: CircleAvatar(
                                   radius: 30,
@@ -191,10 +205,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                           user!.photoURL!.isEmpty
                                       ? Text(
                                           user?.displayName?.isNotEmpty == true
-                                              ? user!.displayName![0].toUpperCase()
+                                              ? user!.displayName![0]
+                                                  .toUpperCase()
                                               : '👤',
                                           style: TextStyle(
-                                            fontSize: user?.displayName?.isNotEmpty == true ? 24 : 26,
+                                            fontSize:
+                                                user?.displayName?.isNotEmpty ==
+                                                        true
+                                                    ? 24
+                                                    : 26,
                                             fontWeight: FontWeight.bold,
                                             color: scheme.onPrimaryContainer,
                                             fontFamily: 'sans-serif',
@@ -210,7 +229,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                   children: <Widget>[
                                     Text(
                                       user?.displayName ?? 'Guest User',
-                                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
                                             color: scheme.onSurface,
                                             fontWeight: FontWeight.w800,
                                             letterSpacing: -0.5,
@@ -218,9 +240,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      isSignedIn ? user.email ?? 'Signed in' : 'Local only — tap to sign in',
-                                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                            color: scheme.onSurface.withValues(alpha: 0.65),
+                                      isSignedIn
+                                          ? user.email ?? 'Signed in'
+                                          : 'Local only — tap to sign in',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurface
+                                                .withValues(alpha: 0.65),
                                             fontWeight: FontWeight.w500,
                                           ),
                                     ),
@@ -228,14 +256,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 ),
                               ),
                               Icon(Icons.arrow_forward_ios_rounded,
-                                  size: 16, color: scheme.onSurface.withValues(alpha: 0.65)),
+                                  size: 16,
+                                  color:
+                                      scheme.onSurface.withValues(alpha: 0.65)),
                             ],
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 24),
-                    
+
                     const _SectionHeader(label: 'CLOUD SYNC'),
                     const SizedBox(height: 12),
                     _SettingsGroup(
@@ -260,11 +290,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ],
                     ),
                     const SizedBox(height: 24),
-    
-                    const _SectionHeader(label: 'APPEARANCE'),
+
+                    const _SectionHeader(label: 'LOOK'),
                     const SizedBox(height: 12),
                     _SettingsGroup(
                       children: <Widget>[
+                        const LookPicker(),
+                        _SettingsDivider(),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                           child: Row(
@@ -276,8 +308,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  'Theme Mode',
-                                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                  'Light or dark',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(
                                         fontWeight: FontWeight.w700,
                                       ),
                                 ),
@@ -285,28 +320,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               SegmentedButton<ThemeMode>(
                                 selected: <ThemeMode>{mode},
                                 onSelectionChanged: (Set<ThemeMode> value) {
-                                  ref.read(themeModeProvider.notifier).state = value.first;
+                                  ref.read(themeModeProvider.notifier).state =
+                                      value.first;
                                   Hive.box<dynamic>(HiveBoxes.settings)
                                       .put(_themeModeKey, value.first.name);
                                 },
                                 segments: const <ButtonSegment<ThemeMode>>[
                                   ButtonSegment<ThemeMode>(
                                     value: ThemeMode.light,
-                                    icon: Icon(Icons.light_mode_rounded, size: 16),
+                                    icon: Icon(Icons.light_mode_rounded,
+                                        size: 16),
                                   ),
                                   ButtonSegment<ThemeMode>(
                                     value: ThemeMode.system,
-                                    icon: Icon(Icons.brightness_auto_rounded, size: 16),
+                                    icon: Icon(Icons.brightness_auto_rounded,
+                                        size: 16),
                                   ),
                                   ButtonSegment<ThemeMode>(
                                     value: ThemeMode.dark,
-                                    icon: Icon(Icons.dark_mode_rounded, size: 16),
+                                    icon:
+                                        Icon(Icons.dark_mode_rounded, size: 16),
                                   ),
                                 ],
                                 showSelectedIcon: false,
                                 style: SegmentedButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
                                 ),
                               ),
                             ],
@@ -315,7 +355,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ],
                     ),
                     const SizedBox(height: 24),
-    
+
+                    // The classic design has a tab for these.
+                    if (ref.watch(lookProvider).views != null) ...<Widget>[
+                      const _SectionHeader(label: 'REMINDERS'),
+                      const SizedBox(height: 12),
+                      _SettingsGroup(
+                        children: <Widget>[
+                          InkWell(
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const NotificationsScreen()),
+                            ),
+                            child: _SettingsRow(
+                              icon: Icons.notifications_rounded,
+                              iconColor: scheme.primary,
+                              title: 'Reminders',
+                              subtitle: 'Habits, mornings and permission',
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                    ],
                     const _SectionHeader(label: 'DATA MANAGEMENT'),
                     const SizedBox(height: 12),
                     _SettingsGroup(
@@ -324,16 +387,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.upload_file_rounded,
                           iconColor: const Color(0xFF1E88E5),
                           title: 'Export as JSON',
-                          subtitle: _describeBackup(backup.events.length, backup.habits.length),
+                          subtitle: _describeBackup(
+                              backup.events.length, backup.habits.length),
                           trailing: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: backup.isEmpty
                                 ? null
                                 : () async {
-                                    final file = await _exportService.exportJson(
+                                    final file =
+                                        await _exportService.exportJson(
                                       backup,
                                       security: pinSecurity,
                                     );
@@ -352,12 +418,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           trailing: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: backup.isEmpty
                                 ? null
                                 : () async {
-                                    final file = await _exportService.exportCsv(backup);
+                                    final file =
+                                        await _exportService.exportCsv(backup);
                                     if (!context.mounted) return;
                                     _showExportOptions(context, file);
                                   },
@@ -373,16 +441,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           trailing: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: () async {
                               // Read up front: this screen can be gone by the time
                               // the picker or the import finishes.
-                              final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-                              final EventsNotifier eventsNotifier = ref.read(eventsProvider.notifier);
-                              final HabitsNotifier habitsNotifier = ref.read(habitsProvider.notifier);
+                              final ScaffoldMessengerState messenger =
+                                  ScaffoldMessenger.of(context);
+                              final EventsNotifier eventsNotifier =
+                                  ref.read(eventsProvider.notifier);
+                              final HabitsNotifier habitsNotifier =
+                                  ref.read(habitsProvider.notifier);
                               try {
-                                final imported = await _exportService.importFromPicker(
+                                final imported =
+                                    await _exportService.importFromPicker(
                                   security: pinSecurity,
                                 );
                                 final String leftOut = imported.unreadable == 0
@@ -392,7 +465,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                         'file, keep dates like 2026-12-31.';
                                 if (imported.isEmpty && leftOut.isNotEmpty) {
                                   messenger.showSnackBar(SnackBar(
-                                      content: Text('Nothing imported.$leftOut')));
+                                      content:
+                                          Text('Nothing imported.$leftOut')));
                                   return;
                                 }
                                 if (imported.isEmpty) {
@@ -403,12 +477,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                   );
                                   return;
                                 }
-                                final int events = await eventsNotifier.importEvents(imported.events);
-                                final int habits = await habitsNotifier.importHabits(imported.habits);
+                                final int events = await eventsNotifier
+                                    .importEvents(imported.events);
+                                final int habits = await habitsNotifier
+                                    .importHabits(imported.habits);
                                 unawaited(syncService.synchronize());
                                 messenger.showSnackBar(
                                   SnackBar(
-                                    content: Text('${events + habits == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits)}.'}$leftOut'),
+                                    content: Text(
+                                        '${events + habits == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits)}.'}$leftOut'),
                                   ),
                                 );
                               } on FormatException catch (e) {
@@ -423,7 +500,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ],
                     ),
                     const SizedBox(height: 24),
-    
+
                     const _SectionHeader(label: 'SECURITY'),
                     const SizedBox(height: 12),
                     _SettingsGroup(
@@ -447,13 +524,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               : OutlinedButton(
                                   style: OutlinedButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
                                   ),
                                   onPressed: () async {
-                                    await showEncryptionDialog(context, syncService);
+                                    await showEncryptionDialog(
+                                        context, syncService);
                                     if (mounted) setState(() {});
                                   },
-                                  child: Text(switch (syncService.encryptionStatus) {
+                                  child: Text(
+                                      switch (syncService.encryptionStatus) {
                                     CloudEncryptionStatus.off => 'Turn on',
                                     CloudEncryptionStatus.on => 'Manage',
                                     CloudEncryptionStatus.locked => 'Unlock',
@@ -477,7 +558,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ],
                     ),
                     const SizedBox(height: 24),
-    
+
                     const _SectionHeader(label: 'ABOUT'),
                     const SizedBox(height: 12),
                     _SettingsGroup(
@@ -499,7 +580,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             title: 'Privacy policy',
                             subtitle: 'What data the app uses',
                             trailing: Icon(Icons.arrow_outward_rounded,
-                                size: 14, color: scheme.onSurface.withValues(alpha: 0.65)),
+                                size: 14,
+                                color:
+                                    scheme.onSurface.withValues(alpha: 0.65)),
                           ),
                         ),
                         _SettingsDivider(),
@@ -511,7 +594,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             title: 'Open Source',
                             subtitle: 'View on GitHub',
                             trailing: Icon(Icons.arrow_outward_rounded,
-                                size: 14, color: scheme.onSurface.withValues(alpha: 0.65)),
+                                size: 14,
+                                color:
+                                    scheme.onSurface.withValues(alpha: 0.65)),
                           ),
                         ),
                         _SettingsDivider(),
@@ -524,7 +609,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             title: 'Developer',
                             subtitle: 'Venkata Rajesh Murala',
                             trailing: Icon(Icons.favorite_rounded,
-                                size: 14, color: Colors.red.withValues(alpha: 0.4)),
+                                size: 14,
+                                color: Colors.red.withValues(alpha: 0.4)),
                           ),
                         ),
                       ],
@@ -538,8 +624,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ),
       ),
     );
-
-
   }
 
   Future<void> _runSyncNow(SyncService syncService) async {
@@ -726,7 +810,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             onPressed: () {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Haptic feedback calibration initialized...')),
+                const SnackBar(
+                    content:
+                        Text('Haptic feedback calibration initialized...')),
               );
               HapticFeedback.heavyImpact();
             },
@@ -744,9 +830,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         children: [
           Icon(icon, size: 14, color: Colors.grey),
           const SizedBox(width: 8),
-          Text('$label:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+          Text('$label:',
+              style:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
           const SizedBox(width: 4),
-          Text(value, style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+          Text(value,
+              style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
         ],
       ),
     );
@@ -798,7 +887,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(enabled ? 'App lock enabled.' : 'App lock disabled.')),
+            content:
+                Text(enabled ? 'App lock enabled.' : 'App lock disabled.')),
       );
     }
   }
@@ -811,47 +901,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       builder: (BuildContext ctx) => SafeArea(
         top: false,
         child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                'Export: $filename',
-                style: Theme.of(context).textTheme.titleMedium,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  'Export: $filename',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_rounded),
-              title: const Text('Share'),
-              subtitle: const Text('Send via email, messaging, etc.'),
-              onTap: () async {
-                Navigator.of(ctx).pop();
-                await _shareFiles(<XFile>[XFile(file.path)]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.save_rounded),
-              title: const Text('Save to device'),
-              subtitle: const Text('Choose where to save this backup file'),
-              onTap: () async {
-                Navigator.of(ctx).pop();
-                await _saveToDevice(file);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: const Text('Copy file path'),
-              subtitle: const Text('Copy to clipboard'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _copyToClipboard(file.path);
-              },
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.share_rounded),
+                title: const Text('Share'),
+                subtitle: const Text('Send via email, messaging, etc.'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _shareFiles(<XFile>[XFile(file.path)]);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.save_rounded),
+                title: const Text('Save to device'),
+                subtitle: const Text('Choose where to save this backup file'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _saveToDevice(file);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: const Text('Copy file path'),
+                subtitle: const Text('Copy to clipboard'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _copyToClipboard(file.path);
+                },
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

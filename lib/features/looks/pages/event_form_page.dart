@@ -1,0 +1,642 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/constants.dart';
+import '../../../shared/utils/date_helpers.dart';
+import '../../events/models/event_model.dart';
+import '../../events/models/suggestion_result.dart';
+import '../../events/providers/events_provider.dart';
+import '../../events/utils/suggestion_engine.dart';
+import '../../notifications/notification_service.dart';
+import '../look.dart';
+import '../look_views.dart';
+import 'event_page.dart';
+import 'look_home.dart';
+
+/// Colours that work in every look, with white text on them.
+const List<int> eventColors = <int>[
+  0xFFC42F45, 0xFFB24A00, 0xFF8A5A00, 0xFF2F7A36, //
+  0xFF0A6F6A, 0xFF0B6078, 0xFF1C5FB8, 0xFF1E2A78,
+  0xFF6A45B0, 0xFFA8327D, 0xFF6B4A3F, 0xFF4A5468,
+];
+
+/// Creates an event, or edits [existing]: name and date first, the rest folded.
+class EventFormPage extends ConsumerStatefulWidget {
+  const EventFormPage({super.key, this.existing});
+
+  final EventModel? existing;
+
+  @override
+  ConsumerState<EventFormPage> createState() => _EventFormPageState();
+}
+
+class _EventFormPageState extends ConsumerState<EventFormPage> {
+  static const List<int> _reminderChoices = <int>[0, 1, 3, 7, 14, 30];
+
+  late final TextEditingController _title =
+      TextEditingController(text: widget.existing?.title);
+  late final TextEditingController _notes =
+      TextEditingController(text: widget.existing?.notes);
+  late final TextEditingController _emoji =
+      TextEditingController(text: _draft.emoji);
+
+  /// The event as it would be saved, apart from the texts.
+  late EventModel _draft;
+  late final EventModel _start;
+  late bool _countUp;
+
+  /// What the user picked is never replaced by a suggestion.
+  final Set<String> _touched = <String>{};
+  List<String> _offeredItems = const <String>[];
+  bool _showsReminders = false;
+  bool _showsMore = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final DateTime now = DateTime.now();
+    final EventModel? existing = widget.existing;
+    _draft = existing ??
+        EventModel(
+          id: '',
+          title: '',
+          date: DateTime(now.year, now.month, now.day + 7),
+          category: 'Other',
+          color: eventColors[7],
+          emoji: '⭐',
+          notes: '',
+          mode: EventMode.countdown,
+          reminderDays: const <int>[0, 1],
+          countUnit: EventCountUnit.days,
+          createdAt: now,
+          updatedAt: now,
+        );
+    _start = _draft;
+    _countUp = existing != null &&
+        existing.recurrence != EventRecurrence.once &&
+        existing.mode == EventMode.countup;
+    if (existing != null) {
+      _touched.addAll(<String>['emoji', 'color', 'category', 'repeat', 'date']);
+    }
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _notes.dispose();
+    _emoji.dispose();
+    super.dispose();
+  }
+
+  void _change(String field, EventModel draft) => setState(() {
+        _touched.add(field);
+        _draft = draft;
+      });
+
+  EventModel get _event => _draft.copyWith(
+        title: _title.text.trim(),
+        notes: _notes.text.trim(),
+        mode: EventModel.modeFor(_draft.date, _draft.recurrence,
+            countUp: _countUp),
+        checklistDone: _draft.checklistDone
+            .where(_draft.checklist.contains)
+            .toList(growable: false),
+      );
+
+  bool get _isChanged {
+    String contents(EventModel e) => (e.toJson()
+          ..remove(EventFields.updatedAt)
+          ..remove(EventFields.mode))
+        .toString();
+    return contents(_event) != contents(_start) ||
+        (widget.existing != null && _event.mode != _start.mode);
+  }
+
+  void _onTitle(String title) {
+    final SuggestionResult? s = SuggestionEngine.analyze(title);
+    setState(() {
+      _error = null;
+      _offeredItems = s?.suggestedChecklist ?? const <String>[];
+      final EventModel plain = _start;
+      if (!_touched.contains('emoji')) {
+        _draft = _draft.copyWith(emoji: s?.emoji ?? plain.emoji);
+        _emoji.text = _draft.emoji;
+      }
+      if (!_touched.contains('color')) {
+        _draft = _draft.copyWith(color: _nearest(s?.primaryColor));
+      }
+      if (!_touched.contains('category')) {
+        _draft = _draft.copyWith(category: s?.primaryCategory ?? 'Other');
+      }
+      if (!_touched.contains('repeat')) {
+        _draft = _draft.copyWith(
+            recurrence: s?.suggestedRecurrence ?? EventRecurrence.once);
+      }
+      if (!_touched.contains('date') && s?.suggestedDate != null) {
+        _draft =
+            _draft.copyWith(date: DateHelpers.normalizeDay(s!.suggestedDate!));
+      }
+    });
+  }
+
+  /// The colour of the form that comes closest to a suggested one.
+  static int _nearest(int? color) {
+    if (color == null) return eventColors[7];
+    final Color wanted = Color(color);
+    double distance(int other) {
+      final Color c = Color(other);
+      double square(double x) => x * x;
+      return square(c.r - wanted.r) +
+          square(c.g - wanted.g) +
+          square(c.b - wanted.b);
+    }
+
+    return eventColors
+        .reduce((int a, int b) => distance(a) <= distance(b) ? a : b);
+  }
+
+  Future<void> _pickDate() async {
+    // An imported event may lie outside these.
+    final DateTime first = DateTime(1900);
+    final DateTime last = DateTime(2100);
+    final DateTime date = _draft.date;
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      firstDate: date.isBefore(first) ? date : first,
+      lastDate: date.isAfter(last) ? date : last,
+      initialDate: date,
+    );
+    if (picked != null) _change('date', _draft.copyWith(date: picked));
+  }
+
+  Future<void> _close() async {
+    if (_isChanged) {
+      final bool? discard = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) => AlertDialog(
+          title: Text(widget.existing == null
+              ? 'Discard this event?'
+              : 'Discard your changes?'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      if (discard != true) return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final EventModel event = _event;
+    if (event.title.isEmpty) {
+      setState(() => _error = 'Give it a name first, like "Paris trip".');
+      return;
+    }
+    _saving = true;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NavigatorState navigator = Navigator.of(context);
+    final EventsNotifier events = ref.read(eventsProvider.notifier);
+    final EventModel? before = widget.existing;
+    final bool wantsNotifications = before == null
+        ? event.reminderDays.isNotEmpty || event.liveNotification
+        : (event.liveNotification && !before.liveNotification) ||
+            event.reminderDays
+                .any((int day) => !before.reminderDays.contains(day));
+    if (wantsNotifications) {
+      final NotificationService notifications =
+          ref.read(notificationServiceProvider);
+      try {
+        if (!await notifications.hasNotificationPermission()) {
+          await notifications.requestPermissions();
+        }
+      } on PlatformException catch (e) {
+        debugPrint('Asking for notifications failed: $e');
+      }
+    }
+    if (before == null) {
+      await events.addEvent(
+        title: event.title,
+        date: event.date,
+        category: event.category,
+        color: event.color,
+        emoji: event.emoji,
+        notes: event.notes,
+        reminderDays: event.reminderDays,
+        countUnit: event.countUnit,
+        recurrence: event.recurrence,
+        countUp: _countUp,
+        liveNotification: event.liveNotification,
+        checklist: event.checklist,
+      );
+      messenger.showSnackBar(SnackBar(
+          content: Text('${event.title}: ${EventCount.of(event).sentence}')));
+    } else {
+      await events.updateEvent(event);
+    }
+    navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final LookViews? views = ref.watch(lookProvider).views;
+    if (views == null) return const SizedBox.shrink();
+    final EventModel event = _event;
+    final Color color = views.pageColor(context, LookPage.form, event: event);
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, _) {
+        if (!didPop) _close();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: barStyleOn(color),
+        child: Scaffold(
+          backgroundColor: color,
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 16),
+            children: <Widget>[
+              views.formHeader(
+                context,
+                event,
+                close: IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: _close,
+                ),
+              ),
+              LookSection(
+                title: 'Name',
+                child: TextField(
+                  controller: _title,
+                  autofocus: widget.existing == null,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: _onTitle,
+                  decoration: InputDecoration(
+                      hintText: 'What are you counting to?', errorText: _error),
+                ),
+              ),
+              LookSection(title: 'When', child: _when(event)),
+              LookSection(title: 'Repeat', child: _repeat(event)),
+              _Fold(
+                title: 'Reminders',
+                summary: reminderText(event.reminderDays),
+                isOpen: _showsReminders,
+                onTap: () => setState(() => _showsReminders = !_showsReminders),
+                child: _reminders(event),
+              ),
+              _Fold(
+                title: 'More options',
+                summary: 'Look, to do list, notes',
+                isOpen: _showsMore,
+                onTap: () => setState(() => _showsMore = !_showsMore),
+                child: _more(event),
+              ),
+            ],
+          ),
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              child: FilledButton(
+                onPressed: _save,
+                child: Text(widget.existing == null ? 'Save event' : 'Save'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _choice(String label, bool selected, VoidCallback onTap) =>
+      LookChoice(label: label, selected: selected, onTap: onTap);
+
+  Widget _when(EventModel event) {
+    final DateTime now = DateTime.now();
+    final DateTime lastOfNext = DateTime(now.year, now.month + 2, 0);
+    final Map<String, DateTime> quick = <String, DateTime>{
+      'Tomorrow': DateTime(now.year, now.month, now.day + 1),
+      'In a week': DateTime(now.year, now.month, now.day + 7),
+      'In a month': DateTime(now.year, now.month + 1,
+          now.day > lastOfNext.day ? lastOfNext.day : now.day),
+    };
+    final bool isQuick =
+        quick.values.any((DateTime d) => DateHelpers.sameDay(d, event.date));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          for (final MapEntry<String, DateTime> d in quick.entries)
+            _choice(d.key, DateHelpers.sameDay(d.value, event.date),
+                () => _change('date', _draft.copyWith(date: d.value))),
+          _choice('Pick a date', !isQuick, _pickDate),
+        ]),
+        const SizedBox(height: 10),
+        Text('${longDate(event.date)}, ${EventCount.of(event).sentence}'),
+      ],
+    );
+  }
+
+  Widget _repeat(EventModel event) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          for (final (String label, EventRecurrence r)
+              in const <(String, EventRecurrence)>[
+            ('Once', EventRecurrence.once),
+            ('Weekly', EventRecurrence.weekly),
+            ('Monthly', EventRecurrence.monthly),
+            ('Yearly', EventRecurrence.yearly),
+          ])
+            _choice(label, event.recurrence == r,
+                () => _change('repeat', _draft.copyWith(recurrence: r))),
+        ]),
+        if (event.recurrence != EventRecurrence.once &&
+            !event.date.isAfter(DateTime.now())) ...<Widget>[
+          const SizedBox(height: 14),
+          const Text('Show'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+            _choice('Days until the next one', !_countUp,
+                () => setState(() => _countUp = false)),
+            _choice('Days since the first one', _countUp,
+                () => setState(() => _countUp = true)),
+          ]),
+        ],
+      ],
+    );
+  }
+
+  Widget _reminders(EventModel event) {
+    final List<int> days =
+        <int>{..._reminderChoices, ...event.reminderDays}.toList()..sort();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          for (final int day in days)
+            _choice(
+              day == 0
+                  ? 'On the day'
+                  : '${DateHelpers.plural(day, 'day')} before',
+              event.reminderDays.contains(day),
+              () => _change(
+                'reminders',
+                _draft.copyWith(reminderDays: <int>[
+                  for (final int other in event.reminderDays)
+                    if (other != day) other,
+                  if (!event.reminderDays.contains(day)) day,
+                ]),
+              ),
+            ),
+        ]),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Keep in my notifications'),
+          subtitle: const Text('Shows the count all the time'),
+          value: event.liveNotification,
+          onChanged: (bool on) =>
+              _change('live', _draft.copyWith(liveNotification: on)),
+        ),
+      ],
+    );
+  }
+
+  Widget _more(EventModel event) {
+    final List<String> categories = <String>{
+      ...AppConstants.predefinedCategories,
+      event.category,
+    }.toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        TextField(
+          controller: _emoji,
+          decoration: const InputDecoration(labelText: 'Emoji'),
+          onChanged: (String text) {
+            if (text.trim().isNotEmpty) {
+              _change('emoji', _draft.copyWith(emoji: text.trim()));
+            }
+          },
+        ),
+        const SizedBox(height: 14),
+        const Text('Colour'),
+        const SizedBox(height: 6),
+        Wrap(spacing: 4, runSpacing: 4, children: <Widget>[
+          for (final int color in <int>{...eventColors, event.color})
+            Semantics(
+              button: true,
+              selected: color == event.color,
+              label: 'Colour ${eventColors.indexOf(color) + 1}',
+              child: InkResponse(
+                onTap: () => _change('color', _draft.copyWith(color: color)),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: CircleAvatar(
+                      radius: 18,
+                      backgroundColor: Color(color),
+                      child: color == event.color
+                          ? const Icon(Icons.check_rounded, color: Colors.white)
+                          : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          initialValue: event.category,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Category'),
+          items: <DropdownMenuItem<String>>[
+            for (final String category in categories)
+              DropdownMenuItem<String>(value: category, child: Text(category)),
+          ],
+          onChanged: (String? category) => _change(
+              'category', _draft.copyWith(category: category ?? 'Other')),
+        ),
+        const SizedBox(height: 14),
+        const Text('Count in'),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          for (final (String label, EventCountUnit unit)
+              in const <(String, EventCountUnit)>[
+            ('Days', EventCountUnit.days),
+            ('Months', EventCountUnit.months),
+            ('Years', EventCountUnit.years),
+          ])
+            _choice(label, event.countUnit == unit,
+                () => _change('unit', _draft.copyWith(countUnit: unit))),
+        ]),
+        if (_offeredItems
+            .any((String item) => !event.checklist.contains(item))) ...<Widget>[
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () => _change(
+              'checklist',
+              _draft.copyWith(
+                  checklist:
+                      <String>{...event.checklist, ..._offeredItems}.toList()),
+            ),
+            icon: const Icon(Icons.playlist_add_rounded),
+            label: Text('Add ${_offeredItems.join(', ')}',
+                textAlign: TextAlign.center),
+          ),
+        ],
+        if (event.checklist.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 14),
+          const Text('To do list'),
+          for (final String item in event.checklist)
+            Row(children: <Widget>[
+              Expanded(child: Text(item)),
+              IconButton(
+                tooltip: 'Remove $item',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => _change(
+                  'checklist',
+                  _draft.copyWith(checklist: <String>[
+                    for (final String other in event.checklist)
+                      if (other != item) other,
+                  ]),
+                ),
+              ),
+            ]),
+        ],
+        const SizedBox(height: 14),
+        TextField(
+          controller: _notes,
+          minLines: 2,
+          maxLines: 6,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Notes'),
+        ),
+      ],
+    );
+  }
+}
+
+/// One of several choices, at least 48 high.
+class LookChoice extends StatelessWidget {
+  const LookChoice({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final BorderRadius radius = BorderRadius.circular(style.buttonRadius);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? style.accent : style.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: style.outline == BorderSide.none
+              ? BorderSide(color: selected ? style.accent : style.line)
+              : style.outline,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: RoundedRectangleBorder(borderRadius: radius),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    label,
+                    style: style.body(
+                      textStyle: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? style.onAccent : style.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Fold extends StatelessWidget {
+  const _Fold({
+    required this.title,
+    required this.summary,
+    required this.isOpen,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String title;
+  final String summary;
+  final bool isOpen;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      decoration: style.cardBox,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Semantics(
+              expanded: isOpen,
+              child: ListTile(
+                title: Text(title,
+                    style: style.heading(
+                        textStyle: TextStyle(fontSize: 18, color: style.ink))),
+                subtitle: Text(summary,
+                    style: style.body(
+                        textStyle: TextStyle(fontSize: 15, color: style.dim))),
+                trailing: Icon(isOpen
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded),
+                onTap: onTap,
+              ),
+            ),
+            if (isOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: child,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

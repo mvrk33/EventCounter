@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/pin_security_service.dart';
 import '../core/sync_service.dart';
 import '../features/auth/screens/app_lock_screen.dart';
+import '../features/looks/look.dart';
 import '../features/settings/screens/settings_screen.dart';
 import '../shared/theme/app_theme.dart';
 import 'router.dart';
@@ -86,6 +87,7 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     final bool isLocked = ref.watch(appLockedProvider);
+    final AppLook look = ref.watch(lookProvider);
 
     if (widget.startupError != null) {
       return MaterialApp(
@@ -102,8 +104,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
 
     return MaterialApp.router(
       title: 'Event Counter',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: look.theme(Brightness.light),
+      darkTheme: look.theme(Brightness.dark),
       themeMode: themeMode,
       routerConfig: router,
       debugShowCheckedModeBanner: false,

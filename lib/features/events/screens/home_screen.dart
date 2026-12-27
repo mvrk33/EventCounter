@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
-import 'package:screenshot/screenshot.dart';
 import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/constants.dart';
@@ -16,19 +15,18 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/bottom_nav.dart';
 import '../../../shared/widgets/confirm_delete.dart';
 import '../../../shared/widgets/liquid_glass.dart';
-import '../../auth/screens/restore_data_screen.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../habits/screens/habits_screen.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../../settings/screens/settings_screen.dart';
-import '../../settings/widgets/encryption_dialogs.dart';
+import '../../settings/widgets/sync_paused_banner.dart';
 import '../models/event_model.dart';
 import '../providers/events_provider.dart';
 import '../providers/filtered_events_provider.dart';
-import '../services/event_share_service.dart';
-import '../services/home_widget_service.dart';
+import '../services/event_actions.dart';
 import '../widgets/event_detail_modal.dart';
+import '../widgets/event_widget_dialog.dart';
 import 'add_edit_event_screen.dart';
 
 final StateProvider<BoardViewMode> boardViewProvider =
@@ -133,8 +131,6 @@ class _BoardTabState extends ConsumerState<_BoardTab>
   static const String _homeCardViewSettingKey = 'home_card_view_v1';
   static const String _boardViewModeSettingKey = 'board_view_mode_v1';
 
-  final ScreenshotController _screenshotController = ScreenshotController();
-  final EventShareService _eventShareService = const EventShareService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   Timer? _searchDebounce;
@@ -193,22 +189,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final SyncService sync = ref.read(syncServiceProvider);
     // The banner above the search explains the other reasons.
-    if (!await sync.synchronize() && !_isSyncPaused(sync)) {
+    if (!await sync.synchronize() && !SyncPausedBanner.isPaused(sync)) {
       messenger.showSnackBar(const SnackBar(
           content: Text('Could not sync. Check your connection.')));
-    }
-  }
-
-  static bool _isSyncPaused(SyncService sync) =>
-      sync.hasOtherAccountData ||
-      sync.encryptionStatus == CloudEncryptionStatus.locked;
-
-  Future<void> _resolvePausedSync(SyncService sync) async {
-    if (sync.hasOtherAccountData) {
-      await Navigator.of(context).push<bool>(
-          MaterialPageRoute<bool>(builder: (_) => const RestoreDataScreen()));
-    } else if (await showUnlockDialog(context, sync)) {
-      await sync.synchronize();
     }
   }
 
@@ -280,7 +263,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
 
           SliverToBoxAdapter(
             key: const ValueKey<String>('sync-paused'),
-            child: _buildSyncPausedBanner(context),
+            child: const SyncPausedBanner(),
           ),
 
           // ── Integrated Search & Tool Bar ────────────────────────────
@@ -1203,37 +1186,6 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
-  /// Stays until sync works again: without it, a phone could go without backup
-  /// for months unnoticed.
-  Widget _buildSyncPausedBanner(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final SyncService sync = ref.read(syncServiceProvider);
-    return ValueListenableBuilder<Box<dynamic>>(
-      valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
-      builder: (_, __, ___) => !_isSyncPaused(sync)
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Material(
-                color: scheme.errorContainer,
-                borderRadius: BorderRadius.circular(14),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: Icon(Icons.cloud_off_rounded,
-                      color: scheme.onErrorContainer),
-                  title: const Text('Cloud backup paused'),
-                  subtitle: Text(sync.hasOtherAccountData
-                      ? 'This phone has items from another account. Tap to '
-                          'choose what happens to them.'
-                      : 'Tap to enter your passphrase.'),
-                  textColor: scheme.onErrorContainer,
-                  onTap: () => _resolvePausedSync(sync),
-                ),
-              ),
-            ),
-    );
-  }
-
   Widget _buildSyncBanner(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -1634,28 +1586,10 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         await ref.read(eventsProvider.notifier).deleteEvent(event.id);
       }
     } else if (result == 'share') {
-      await _shareEvent(latest);
+      await shareEvent(latest);
     } else if (result == 'add_widget') {
       _addEventToHomeScreen(latest);
     }
-  }
-
-  Future<void> _shareEvent(EventModel event) async {
-    await GoogleFonts.pendingFonts();
-    final bytes = await _screenshotController.captureFromWidget(
-      _eventShareService.buildShareCard(
-        emoji: event.emoji,
-        title: event.title,
-        subtitle:
-            '${event.category} • ${DateHelpers.eventCountDescription(event)}',
-        color: Color(event.color),
-      ),
-      // The default waits a full second.
-      delay: const Duration(milliseconds: 20),
-      pixelRatio: 1,
-      targetSize: const Size(1080, 1350),
-    );
-    await _eventShareService.shareCardImage(bytes);
   }
 
   Future<void> _addEventToHomeScreen(EventModel event) async {
@@ -1663,7 +1597,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     if (!mounted) return;
     showDialog<void>(
       context: context,
-      builder: (BuildContext context) => _EventWidgetConfigDialog(event: event),
+      builder: (BuildContext context) => EventWidgetDialog(event: event),
     );
   }
 
@@ -1885,328 +1819,6 @@ enum _HomeCardView {
 }
 
 // Per-event widget size selection and configuration dialog
-class _EventWidgetConfigDialog extends ConsumerStatefulWidget {
-  const _EventWidgetConfigDialog({required this.event});
-
-  final EventModel event;
-
-  @override
-  ConsumerState<_EventWidgetConfigDialog> createState() =>
-      _EventWidgetConfigDialogState();
-}
-
-class _EventWidgetConfigDialogState
-    extends ConsumerState<_EventWidgetConfigDialog> {
-  static const MethodChannel _widgetChannel =
-      MethodChannel('event_counter/app');
-
-  late bool _transparent;
-  late Color _bgColor;
-  late Color _textColor;
-  late bool _showEmoji;
-  late bool _showTitle;
-  late String _countUnit;
-
-  @override
-  void initState() {
-    super.initState();
-    _transparent = false;
-    _bgColor = Color(widget.event.color).withValues(alpha: 0.8);
-    _textColor = Colors.white;
-    _showEmoji = true;
-    _showTitle = true;
-    _countUnit = 'days';
-  }
-
-  Future<void> _pinEventWidget() async {
-    try {
-      // Write pending widget data so the new widget slot picks up this event
-      await EventHomeWidgetService().pushPendingEventWidget(
-        event: widget.event,
-        transparent: _transparent,
-        bgColor: _bgColor,
-        textColor: _textColor,
-        showEmoji: _showEmoji,
-        showTitle: _showTitle,
-        countUnit: _countUnit,
-      );
-
-      // Attempt to pin the widget
-      final bool result =
-          (await _widgetChannel.invokeMethod<bool>('pinWidget')) ?? false;
-
-      if (!mounted) return;
-
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result
-                ? 'Widget created! Choose where to place it on your home screen.'
-                : 'Widget configured. Add it from your launcher widgets list.',
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Widget configured. Add it from your launcher.'),
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final EventCountUnit unit = EventCountUnit.values.byName(_countUnit);
-    final int value =
-        DateHelpers.eventCountValue(widget.event, unit: unit).abs();
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(20),
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(28),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: [
-                  Text(
-                    'Widget Preview',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // Live preview - styled like a real widget
-              Center(
-                child: Container(
-                  width: 150,
-                  height: 150,
-                  decoration: BoxDecoration(
-                    color: _transparent
-                        ? scheme.surfaceContainerHighest.withValues(alpha: 0.3)
-                        : _bgColor,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: <BoxShadow>[
-                      if (!_transparent)
-                        BoxShadow(
-                          color: _bgColor.withValues(alpha: 0.3),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                    ],
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        right: -15,
-                        top: -15,
-                        child: Container(
-                          width: 70,
-                          height: 70,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withValues(alpha: 0.1),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            if (_showEmoji)
-                              Text(
-                                widget.event.emoji,
-                                style: const TextStyle(fontSize: 36),
-                              ),
-                            Text(
-                              '$value',
-                              style: TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w900,
-                                color: _transparent
-                                    ? scheme.onSurface
-                                    : _textColor,
-                                height: 1.0,
-                              ),
-                            ),
-                            Text(
-                              DateHelpers.unitLabel(unit, value),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: (_transparent
-                                        ? scheme.onSurface
-                                        : _textColor)
-                                    .withValues(alpha: 0.7),
-                              ),
-                            ),
-                            if (_showTitle)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Text(
-                                  widget.event.title,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: (_transparent
-                                            ? scheme.onSurface
-                                            : _textColor)
-                                        .withValues(alpha: 0.8),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              _buildConfigSection(
-                context,
-                'OPTIONS',
-                Column(
-                  children: [
-                    _ConfigToggle(
-                      label: 'Show emoji',
-                      value: _showEmoji,
-                      onChanged: (v) => setState(() => _showEmoji = v),
-                    ),
-                    _ConfigToggle(
-                      label: 'Show event name',
-                      value: _showTitle,
-                      onChanged: (v) => setState(() => _showTitle = v),
-                    ),
-                    _ConfigToggle(
-                      label: 'Transparent background',
-                      value: _transparent,
-                      onChanged: (v) => setState(() => _transparent = v),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              _buildConfigSection(
-                context,
-                'COUNT UNIT',
-                Wrap(
-                  spacing: 8,
-                  children: <String>['days', 'months', 'years'].map((String u) {
-                    final bool selected = _countUnit == u;
-                    return ChoiceChip(
-                      label: Text(u[0].toUpperCase() + u.substring(1)),
-                      selected: selected,
-                      onSelected: (_) => setState(() => _countUnit = u),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton.icon(
-                  onPressed: _pinEventWidget,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_to_home_screen_rounded),
-                  label: const Text(
-                    'Add Widget',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildConfigSection(BuildContext context, String title, Widget child) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 8),
-        child,
-      ],
-    );
-  }
-}
-
-class _ConfigToggle extends StatelessWidget {
-  const _ConfigToggle({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-        child: Row(
-          children: [
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            const Spacer(),
-            Switch(
-              value: value,
-              onChanged: onChanged,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _StaggeredAnimatedInsightCard extends StatelessWidget {
   const _StaggeredAnimatedInsightCard({
     required this.insight,

@@ -10,7 +10,7 @@ import '../core/hive_boxes.dart';
 import '../core/sync_service.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/restore_data_screen.dart';
-import '../features/events/screens/home_screen.dart';
+import '../features/looks/pages/look_home.dart';
 
 /// Whether the user chose to continue without an account. Remembered, so that
 /// guests go straight to the board on the next launch.
@@ -69,7 +69,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       ),
       GoRoute(
         path: '/home',
-        builder: (context, state) => const HomeScreen(),
+        builder: (context, state) => const LookHome(),
       ),
       GoRoute(
         path: '/restore',

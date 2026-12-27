@@ -56,7 +56,8 @@ class AppTheme {
     );
   }
 
-  static ThemeData _build(ColorScheme scheme, Color scaffoldBg, {bool dark = false}) {
+  static ThemeData build(ColorScheme scheme, Color scaffoldBg,
+      {bool dark = false}) {
     final textTheme = _buildTextTheme(scheme.onSurface);
     return ThemeData(
       useMaterial3: true,
@@ -343,7 +344,7 @@ class AppTheme {
       surfaceContainerLow:     const Color(0xFFF0F1FA),
       surfaceContainerHighest: const Color(0xFFE3E4F4),
     );
-    return _build(scheme, const Color(0xFFF3F4FB));
+    return build(scheme, const Color(0xFFF3F4FB));
   }
 
   // Built once: a new but equal theme would still animate the whole app.
@@ -360,6 +361,6 @@ class AppTheme {
       surfaceContainerLow:     const Color(0xFF242535),
       surfaceContainerHighest: const Color(0xFF2C2D40),
     );
-    return _build(scheme, const Color(0xFF12131F), dark: true);
+    return build(scheme, const Color(0xFF12131F), dark: true);
   }
 }

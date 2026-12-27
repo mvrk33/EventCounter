@@ -85,6 +85,12 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   /// Takes back today's check-in, on the user's other devices as well.
   Future<void> undoToday(HabitModel habit) => _setToday(habit, false);
 
+  /// Corrects a day, for example one that was forgotten.
+  Future<void> toggleDay(HabitModel habit, DateTime day) async {
+    await _syncService.syncHabit(
+        _latest(habit).toggled(day).copyWith(updatedAt: DateTime.now()));
+  }
+
   Future<void> _setToday(HabitModel habit, bool checked) async {
     final HabitModel latest = _latest(habit);
     final DateTime now = DateTime.now();
