@@ -54,6 +54,11 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     _boxListener = () {
       final List<EventModel> list = _box.values.toList(growable: false)
         ..sort((EventModel a, EventModel b) => a.date.compareTo(b.date));
+      // Events can also be removed by a sync, not only by deleteEvent.
+      for (final EventModel removed
+          in state.where((EventModel e) => !_box.containsKey(e.id))) {
+        _cancelNotifications(removed).ignore();
+      }
       state = list;
       _scheduleSideEffects(list);
     };
@@ -75,6 +80,14 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       // Update live "today's events" notification whenever events change.
       _notificationService.showLiveEventNotification(list).ignore();
     });
+  }
+
+  Future<void> _cancelNotifications(EventModel event) async {
+    await _notificationService.cancelEventReminders(
+      event.id,
+      knownReminderDays: event.reminderDays,
+    );
+    await _notificationService.cancelLiveProgressNotification(event.id);
   }
 
   @override
@@ -151,12 +164,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
   }
 
   Future<void> deleteEvent(String id) async {
-    final EventModel? event = _box.get(id);
-    await _notificationService.cancelEventReminders(
-      id,
-      knownReminderDays: event?.reminderDays ?? const <int>[0, 1, 2, 3, 7, 14, 30],
-    );
-    await _notificationService.cancelLiveProgressNotification(id);
+    // The box listener cancels the event's notifications.
     await _syncService.deleteEvent(id);
   }
 
