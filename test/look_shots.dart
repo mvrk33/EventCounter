@@ -51,7 +51,19 @@ void main() {
           await load('MaterialIcons', f.path);
         }
       }
-      await load('Segoe UI Emoji', 'C:/Windows/Fonts/seguiemj.ttf');
+      // google_fonts falls back to the plain family name, which is not loaded
+      // otherwise. A phone finds its own emoji there; here they need a font.
+      for (final String family in <String>[
+        'Segoe UI Emoji',
+        'BagelFatOne',
+        'Caprasimo',
+        'Figtree',
+        'Fredoka',
+        'Nunito',
+        'PlusJakartaSans',
+      ]) {
+        await load(family, 'C:/Windows/Fonts/seguiemj.ttf');
+      }
       Hive.registerAdapter(EventModelAdapter());
       Hive.registerAdapter(HabitModelAdapter());
       final Uint8List none = Uint8List(0);
