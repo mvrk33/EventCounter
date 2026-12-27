@@ -1,4 +1,4 @@
-import 'package:daymark/features/habits/models/habit_model.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

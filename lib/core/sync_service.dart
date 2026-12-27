@@ -81,6 +81,7 @@ class SyncService {
   // Access control comes from firestore.rules. Users who want real secrecy turn
   // on end-to-end encryption, below.
   // Must never change: existing cloud backups could no longer be read.
+  // That is why it still has the first name of the app.
   static const String _cloudSalt = 'daymark_cloud_v1';
 
   /// Returns the passphrase used to encrypt/decrypt cloud payloads for the

@@ -269,7 +269,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 isToday = it.isToday
             }
 
-            val views = RemoteViews(context.packageName, R.layout.daymark_widget)
+            val views = RemoteViews(context.packageName, R.layout.event_counter_widget)
 
             views.setTextViewText(
                 R.id.widget_count_number,

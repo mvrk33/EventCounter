@@ -73,7 +73,7 @@ The [setup guide](docs/setup.md) covers the rest: accounts and sync, Google sign
 
 ## Working on the code
 
-The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/packages/hive) for storage on the phone, and Firebase for accounts and sync. The Dart package is called `daymark`, the app's first name.
+The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/packages/hive) for storage on the phone, and Firebase for accounts and sync. The Dart package is called `event_counter`.
 
 | Folder | What is in it |
 | --- | --- |

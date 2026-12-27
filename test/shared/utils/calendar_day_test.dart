@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/habits/models/habit_model.dart';
-import 'package:daymark/shared/utils/calendar_day.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/shared/utils/calendar_day.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -45,7 +45,8 @@ void main() {
   });
 
   test('survives local storage', () async {
-    final Directory dir = await Directory.systemTemp.createTemp('daymark_day');
+    final Directory dir =
+        await Directory.systemTemp.createTemp('event_counter_day');
     Hive.init(dir.path);
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());

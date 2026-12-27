@@ -73,7 +73,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/daymark_widget_info" />
+                android:resource="@xml/event_counter_widget_info" />
         </receiver>
         <!-- The same widget in a size that has room for the title. -->
         <receiver

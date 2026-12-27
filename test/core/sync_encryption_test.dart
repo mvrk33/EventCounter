@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:daymark/core/sync_service.dart';
+import 'package:event_counter/core/sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_devices.dart';

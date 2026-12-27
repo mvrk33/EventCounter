@@ -5,13 +5,13 @@
 import 'dart:io';
 import 'dart:ui';
 
-import 'package:daymark/core/hive_boxes.dart';
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/events/providers/filtered_events_provider.dart';
-import 'package:daymark/features/events/screens/add_edit_event_screen.dart';
-import 'package:daymark/features/events/screens/home_screen.dart';
-import 'package:daymark/features/habits/models/habit_model.dart';
-import 'package:daymark/shared/theme/app_theme.dart';
+import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
+import 'package:event_counter/features/events/screens/add_edit_event_screen.dart';
+import 'package:event_counter/features/events/screens/home_screen.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/shared/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

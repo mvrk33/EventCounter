@@ -1,5 +1,5 @@
-import 'package:daymark/core/sync_service.dart';
-import 'package:daymark/features/settings/widgets/encryption_dialogs.dart';
+import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/settings/widgets/encryption_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

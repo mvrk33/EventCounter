@@ -12,7 +12,7 @@ val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 val hasReleaseSigning = keystorePropertiesFile.exists()
 val enableCodeShrinking =
-    (project.findProperty("daymark.release.enableCodeShrinking") as String?)
+    (project.findProperty("eventCounter.release.enableCodeShrinking") as String?)
         ?.toBooleanStrictOrNull()
         ?: false
 

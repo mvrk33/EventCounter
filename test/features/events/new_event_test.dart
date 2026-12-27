@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:daymark/core/hive_boxes.dart';
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/events/models/suggestion_result.dart';
-import 'package:daymark/features/events/screens/add_edit_event_screen.dart';
-import 'package:daymark/features/events/utils/suggestion_engine.dart';
+import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/models/suggestion_result.dart';
+import 'package:event_counter/features/events/screens/add_edit_event_screen.dart';
+import 'package:event_counter/features/events/utils/suggestion_engine.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';

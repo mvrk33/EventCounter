@@ -1,7 +1,7 @@
-import 'package:daymark/core/sync_service.dart';
-import 'package:daymark/features/auth/widgets/other_account_choice.dart';
-import 'package:daymark/features/habits/widgets/streak_calendar.dart';
-import 'package:daymark/features/settings/widgets/delete_account_dialog.dart';
+import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/auth/widgets/other_account_choice.dart';
+import 'package:event_counter/features/habits/widgets/streak_calendar.dart';
+import 'package:event_counter/features/settings/widgets/delete_account_dialog.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';

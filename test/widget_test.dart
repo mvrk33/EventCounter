@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:daymark/app/app.dart';
-import 'package:daymark/app/router.dart';
-import 'package:daymark/core/sync_service.dart';
+import 'package:event_counter/app/app.dart';
+import 'package:event_counter/app/router.dart';
+import 'package:event_counter/core/sync_service.dart';
 
 void main() {
   GoRouter buildTestRouter() {

@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:daymark/core/hive_boxes.dart';
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/events/screens/home_screen.dart';
-import 'package:daymark/features/habits/models/habit_model.dart';
+import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/screens/home_screen.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +15,7 @@ void main() {
       (WidgetTester tester) async {
     late Directory dir;
     await tester.runAsync(() async {
-      dir = await Directory.systemTemp.createTemp('daymark_test');
+      dir = await Directory.systemTemp.createTemp('event_counter_test');
       Hive.init(dir.path);
       Hive.registerAdapter(EventModelAdapter());
       Hive.registerAdapter(HabitModelAdapter());

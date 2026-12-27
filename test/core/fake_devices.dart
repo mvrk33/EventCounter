@@ -1,11 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:daymark/core/auth_service.dart';
-import 'package:daymark/core/pin_security_service.dart';
-import 'package:daymark/core/sync_service.dart';
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/habits/models/habit_model.dart';
+import 'package:event_counter/core/auth_service.dart';
+import 'package:event_counter/core/pin_security_service.dart';
+import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';

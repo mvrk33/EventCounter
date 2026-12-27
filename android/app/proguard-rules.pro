@@ -1,4 +1,4 @@
-# Daymark release rules.
+# Event Counter release rules.
 # Keep this file minimal and additive. Most plugins bring their own rules; the
 # ones below are missing from their libraries.
 

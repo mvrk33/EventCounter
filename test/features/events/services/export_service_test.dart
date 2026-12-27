@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:daymark/core/pin_security_service.dart';
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/events/services/export_service.dart';
-import 'package:daymark/features/habits/models/habit_model.dart';
+import 'package:event_counter/core/pin_security_service.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/services/export_service.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakePinSecurityService extends PinSecurityService {

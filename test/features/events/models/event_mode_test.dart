@@ -1,4 +1,4 @@
-import 'package:daymark/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

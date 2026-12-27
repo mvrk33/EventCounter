@@ -8,7 +8,7 @@
 PRODUCT_NAME = Event Counter
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.daymark.daymark
+PRODUCT_BUNDLE_IDENTIFIER = com.mvrk.eventCounter
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.daymark. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 com.mvrk. All rights reserved.

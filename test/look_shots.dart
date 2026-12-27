@@ -3,16 +3,16 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:daymark/core/auth_service.dart';
-import 'package:daymark/core/hive_boxes.dart';
-import 'package:daymark/core/sync_service.dart';
-import 'package:daymark/features/events/models/event_model.dart';
-import 'package:daymark/features/habits/models/habit_model.dart';
-import 'package:daymark/features/looks/look.dart';
-import 'package:daymark/features/looks/pages/event_form_page.dart';
-import 'package:daymark/features/looks/pages/event_page.dart';
-import 'package:daymark/features/looks/pages/habit_page.dart';
-import 'package:daymark/features/looks/pages/look_home.dart';
+import 'package:event_counter/core/auth_service.dart';
+import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/pages/event_form_page.dart';
+import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

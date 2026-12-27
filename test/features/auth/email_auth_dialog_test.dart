@@ -1,4 +1,4 @@
-import 'package:daymark/features/auth/widgets/email_auth_dialog.dart';
+import 'package:event_counter/features/auth/widgets/email_auth_dialog.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
