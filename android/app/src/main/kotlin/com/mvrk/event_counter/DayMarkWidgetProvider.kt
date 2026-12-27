@@ -12,29 +12,31 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import com.mvrk.event_counter.R
 import es.antonborri.home_widget.HomeWidgetPlugin
 import java.time.LocalDate
 import java.util.Calendar
 
-class EventCounterWidgetProvider : AppWidgetProvider() {
+/** Offered separately in the launcher, with a larger default size. */
+class EventCounterLargeWidgetProvider : EventCounterWidgetProvider()
+
+open class EventCounterWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_NEW_DAY, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(
-                    ComponentName(context, EventCounterWidgetProvider::class.java)
-                )
-                if (ids.isNotEmpty()) onUpdate(context, manager, ids)
+                val ids = allWidgetIds(context)
+                if (ids.isNotEmpty()) refresh(context, ids)
             }
         }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        alarmManager(context).cancel(newDayIntent(context))
+        // Called for each size separately.
+        if (allWidgetIds(context).isEmpty()) {
+            alarmManager(context).cancel(newDayIntent(context))
+        }
     }
 
     override fun onUpdate(
@@ -126,6 +128,24 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
         private const val PENDING_SHOW_TITLE = "pending_w_show_title"
         private const val PENDING_TEXT_COLOR = "pending_w_text_color"
 
+        const val DEFAULT_COLOR = "#CC5E6AD2"
+
+        private fun allWidgetIds(context: Context): IntArray {
+            val manager = AppWidgetManager.getInstance(context)
+            return manager.getAppWidgetIds(
+                ComponentName(context, EventCounterWidgetProvider::class.java)
+            ) + manager.getAppWidgetIds(
+                ComponentName(context, EventCounterLargeWidgetProvider::class.java)
+            )
+        }
+
+        /** Whether the app has just set up a widget for an event, which is still to be placed. */
+        fun hasPendingEvent(context: Context) =
+            HomeWidgetPlugin.getData(context).contains(PENDING_TITLE)
+
+        fun refresh(context: Context, ids: IntArray) =
+            EventCounterWidgetProvider().onUpdate(context, AppWidgetManager.getInstance(context), ids)
+
         private fun perKey(widgetId: String, field: String) = "w_${widgetId}_$field"
 
         private fun getKnownWidgetIds(data: SharedPreferences): MutableSet<String> {
@@ -216,9 +236,12 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
 
             // The stored numbers are from the last time the app ran. Prefer counting from today,
             // which is possible for all widgets the app has updated since schedules were added.
-            var isToday = countNum == 0
             val schedule = data.getString(if (hasPerWidget) perKey(idStr, "schedule") else "w_schedule", null)
-            WidgetSchedule.countFor(schedule, countUnit, LocalDate.now())?.let {
+            val count = WidgetSchedule.countFor(schedule, countUnit, LocalDate.now())
+            // Before the app has run, or when there is nothing to count.
+            val isEmpty = count == null && (schedule != null || !data.contains("w_title"))
+            var isToday = countNum == 0
+            count?.let {
                 title = it.title
                 emoji = it.emoji
                 countNum = it.number
@@ -229,10 +252,15 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.daymark_widget)
 
-            views.setTextViewText(R.id.widget_count_number, if (isToday) "🎉" else "$countNum")
+            views.setTextViewText(
+                R.id.widget_count_number,
+                if (isEmpty) "🗓️" else if (isToday) "🎉" else "$countNum"
+            )
             views.setTextViewText(
                 R.id.widget_count_label,
-                if (isToday) "Today!" else "$countUnit $countDir"
+                if (isEmpty) context.getString(R.string.widget_no_events)
+                else if (isToday) context.getString(R.string.widget_today)
+                else "$countUnit $countDir"
             )
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_emoji, emoji)
@@ -244,13 +272,16 @@ class EventCounterWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_emoji,        textColor)
 
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-            val isSmall = minW < 130 || minH < 120
-            val isTiny  = minW < 110 || minH < 90
+            // In portrait a widget has the minimum width and the maximum height.
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
+            val hasTitle = showTitleCfg && !isEmpty && width >= 100 && height >= 100
+            // The title tells more, so the emoji gives way first.
+            val hasEmoji = showEmojiCfg && !isEmpty && width >= 100 &&
+                height >= if (hasTitle) 150 else 110
 
-            views.setViewVisibility(R.id.widget_emoji, if (showEmojiCfg && !isTiny)  View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_title, if (showTitleCfg && !isSmall) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_emoji, if (hasEmoji) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_title, if (hasTitle) View.VISIBLE else View.GONE)
 
             if (transparent) {
                 views.setInt(R.id.widget_card, "setBackgroundColor", Color.TRANSPARENT)

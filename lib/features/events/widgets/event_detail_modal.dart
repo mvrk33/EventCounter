@@ -366,7 +366,9 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                             ),
                             const SizedBox(height: 12),
                             for (final String item in event.checklist)
-                              CheckboxListTile(
+                              Material(
+                                type: MaterialType.transparency,
+                                child: CheckboxListTile(
                                 contentPadding: EdgeInsets.zero,
                                 visualDensity: VisualDensity.compact,
                                 controlAffinity:
@@ -387,6 +389,7 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                                         )
                                       : null,
                                 ),
+                              ),
                               ),
                           ],
                         ),
@@ -530,10 +533,13 @@ class _InfoRow extends StatelessWidget {
                       color: scheme.onSurface.withValues(alpha: 0.65),
                     ),
               ),
-              const Spacer(),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleSmall,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
             ],
           ),

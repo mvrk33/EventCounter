@@ -70,6 +70,34 @@ void main() {
     expect(days.first, startsWith('2026-12-27'));
   });
 
+  test('counts up from the first date where that was chosen', () {
+    final EventModel wedding =
+        _event('wedding', DateTime(2020, 5, 1), EventRecurrence.yearly)
+            .copyWith(mode: EventMode.countup);
+    expect(schedule(<EventModel>[wedding]), <String>['2020-05-01 wedding']);
+    // It is never the next event.
+    expect(
+      schedule(<EventModel>[wedding, _event('trip', DateTime(2027, 6, 1))]),
+      <String>['2027-06-01 trip'],
+    );
+  });
+
+  test('lists the events to choose from, past ones last', () {
+    final List<dynamic> list = jsonDecode(EventHomeWidgetService.buildEventList(
+      <EventModel>[
+        _event('old', DateTime(2020)),
+        _event('recent', DateTime(2026, 12, 1)),
+        _event('weekly', DateTime(2026, 1, 1), EventRecurrence.weekly),
+        _event('today', today),
+      ],
+      today,
+    )) as List<dynamic>;
+    expect(list.map((dynamic e) => e['i']),
+        <String>['today', 'weekly', 'recent', 'old']);
+    expect(list[1]['s'], hasLength(12));
+    expect(list[1]['c'], 0x2196F3);
+  });
+
   test('keeps the most recent event when everything has passed', () {
     expect(
       schedule(<EventModel>[

@@ -77,7 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
             return false
         }
         val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
-        val provider = ComponentName(context, EventCounterWidgetProvider::class.java)
+        val provider = ComponentName(context, EventCounterLargeWidgetProvider::class.java)
 
         if (!appWidgetManager.isRequestPinAppWidgetSupported) {
             return false

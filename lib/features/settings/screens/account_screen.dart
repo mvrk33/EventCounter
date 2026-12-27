@@ -729,14 +729,16 @@ class _ActionButtonState extends State<_ActionButton> {
           children: [
             Icon(widget.icon, size: 22, color: fgColor),
             const SizedBox(width: 14),
-            Text(
-              widget.label,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: fgColor,
-                fontWeight: FontWeight.w600,
+            Expanded(
+              child: Text(
+                widget.label,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: fgColor,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Icon(Icons.arrow_forward_rounded, size: 20, color: fgColor.withValues(alpha: 0.5)),
           ],
         ),

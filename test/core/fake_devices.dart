@@ -16,6 +16,15 @@ class _FakeUser extends Fake implements User {
 
   @override
   final String uid;
+
+  @override
+  String? get displayName => 'Alexandria Papadopoulou';
+
+  @override
+  String? get email => 'alexandria.papadopoulou@example.com';
+
+  @override
+  String? get photoURL => null;
 }
 
 class FakeAuth extends AuthService {
@@ -56,6 +65,9 @@ late FakeFirebaseFirestore cloud;
 
 int _boxCount = 0;
 
+/// Starts with an empty cloud.
+void useCloud() => cloud = FakeFirebaseFirestore();
+
 /// Call at the start of main().
 void useFakeDevices() {
   setUpAll(() {
@@ -65,7 +77,7 @@ void useFakeDevices() {
 
   tearDownAll(Hive.close);
 
-  setUp(() => cloud = FakeFirebaseFirestore());
+  setUp(useCloud);
 }
 
 /// In memory: files cannot be written inside a widget test.

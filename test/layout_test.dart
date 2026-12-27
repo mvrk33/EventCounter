@@ -1,0 +1,176 @@
+import 'dart:io';
+
+import 'package:daymark/core/auth_service.dart';
+import 'package:daymark/core/hive_boxes.dart';
+import 'package:daymark/core/sync_service.dart';
+import 'package:daymark/features/auth/screens/login_screen.dart';
+import 'package:daymark/features/auth/screens/restore_data_screen.dart';
+import 'package:daymark/features/events/models/event_model.dart';
+import 'package:daymark/features/events/screens/add_edit_event_screen.dart';
+import 'package:daymark/features/events/screens/home_screen.dart';
+import 'package:daymark/features/events/widgets/event_detail_modal.dart';
+import 'package:daymark/features/habits/models/habit_model.dart';
+import 'package:daymark/features/habits/screens/habits_screen.dart';
+import 'package:daymark/features/habits/widgets/habit_sheet.dart';
+import 'package:daymark/features/notifications/screens/notifications_screen.dart';
+import 'package:daymark/features/settings/screens/account_screen.dart';
+import 'package:daymark/features/settings/screens/settings_screen.dart';
+import 'package:daymark/shared/theme/app_theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/fake_devices.dart';
+
+/// Shows each screen on small phones, turned sideways and with large text, and
+/// fails if anything does not fit.
+void main() {
+  const Map<String, (Size, double)> phones = <String, (Size, double)>{
+    'small phone': (Size(360, 640), 1),
+    'landscape': (Size(720, 340), 1),
+    'large text': (Size(360, 740), 2),
+  };
+
+  final DateTime now = DateTime.now();
+  final EventModel trip = EventModel.fromMap(<String, dynamic>{
+    'id': 'trip',
+    'title': 'A summer trip to Copenhagen with the whole family',
+    'date': DateTime(now.year, now.month, now.day + 3).toIso8601String(),
+    'category': 'Anniversary',
+    'emoji': '✈️',
+    'countUnit': 'years',
+    'recurrence': 'yearly',
+    'checklist': <String>['Passport and travel insurance papers', 'Charger'],
+    'checklistDone': <String>['Charger'],
+    'notes': 'Book the train early.',
+    'mood': 'High Energy',
+    'durationMinutes': 150,
+    'isPinned': true,
+    'reminderDays': <int>[0, 1, 7, 30],
+  });
+  final EventModel old = trip.copyWith(
+    id: 'old',
+    title: 'Quit smoking',
+    date: DateTime(1961, 2, 28),
+    recurrence: EventRecurrence.once,
+    mode: EventMode.countup,
+    isPinned: false,
+  );
+
+  late FakeAuth auth;
+  late SyncService sync;
+
+  setUpAll(() async {
+    // The real fonts: the one for tests is much wider.
+    for (final (String family, String file) in <(String, String)>[
+      ('Roboto', 'roboto-regular.ttf'),
+      ('MaterialIcons', 'materialicons-regular.otf'),
+    ]) {
+      // The spelling of the file names differs between systems.
+      final File font = Directory(
+              '${_flutterRoot()}/bin/cache/artifacts/material_fonts')
+          .listSync()
+          .whereType<File>()
+          .firstWhere((File f) => f.path.toLowerCase().endsWith(file));
+      await (FontLoader(family)
+            ..addFont(font
+                .readAsBytes()
+                .then((Uint8List b) => b.buffer.asByteData())))
+          .load();
+    }
+    Hive.registerAdapter(EventModelAdapter());
+    Hive.registerAdapter(HabitModelAdapter());
+    final Uint8List none = Uint8List(0);
+    final Box<EventModel> events =
+        await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
+    final Box<HabitModel> habits =
+        await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
+    await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
+    await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);
+    final Box<dynamic> meta =
+        await Hive.openBox<dynamic>(HiveBoxes.syncMeta, bytes: none);
+    await events.putAll(<String, EventModel>{'trip': trip, 'old': old});
+    await habits.put(
+      'h',
+      habit('h', checkIns: <DateTime>[now])
+          .copyWith(title: 'Read twenty pages of a good book'),
+    );
+    useCloud();
+    auth = FakeAuth();
+    sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
+  });
+
+  tearDownAll(Hive.close);
+
+  final Map<String, Widget Function()> screens = <String, Widget Function()>{
+    'login': LoginScreen.new,
+    'restore': RestoreDataScreen.new,
+    'board': HomeScreen.new,
+    'board as grid': () => ProviderScope(
+          overrides: <Override>[
+            boardViewProvider.overrideWith((_) => BoardViewMode.grid),
+          ],
+          child: const HomeScreen(),
+        ),
+    'habits': HabitsScreen.new,
+    'alerts': NotificationsScreen.new,
+    'settings': SettingsScreen.new,
+    'account': AccountScreen.new,
+    'event editor': () => AddEditEventScreen(existing: trip),
+    'event details': () => Material(child: EventDetailModal(event: trip)),
+    'habit sheet': () => const Material(child: HabitSheet()),
+  };
+
+  for (final MapEntry<String, (Size, double)> phone in phones.entries) {
+    for (final MapEntry<String, Widget Function()> screen in screens.entries) {
+      testWidgets('${screen.key} fits: ${phone.key}',
+          (WidgetTester tester) async {
+        final (Size size, double textScale) = phone.value;
+        tester.view.physicalSize = size * 2;
+        tester.view.devicePixelRatio = 2;
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final Set<String> problems = <String>{};
+        final FlutterExceptionHandler? report = FlutterError.onError;
+        FlutterError.onError = (FlutterErrorDetails details) {
+          final RegExpMatch? where =
+              RegExp(r'lib/(\S+\.dart:\d+)').firstMatch('$details');
+          problems.add('${details.exceptionAsString().split('\n').first} '
+              '(${where?[1] ?? 'unknown'})');
+        };
+        await tester.pumpWidget(ProviderScope(
+          overrides: <Override>[
+            authServiceProvider.overrideWithValue(auth),
+            syncServiceProvider.overrideWithValue(sync),
+          ],
+          child: MaterialApp(theme: AppTheme.light(), home: screen.value()),
+        ));
+        await tester.runAsync(GoogleFonts.pendingFonts);
+        await tester.pump(const Duration(seconds: 1));
+        // Lists only build what is visible.
+        final Finder scrollables = find.byType(Scrollable);
+        for (int i = 0; i < 4 && scrollables.evaluate().isNotEmpty; i++) {
+          await tester.dragFrom(
+              Offset(size.width / 2, size.height * 0.6), const Offset(0, -300));
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        await tester.runAsync(GoogleFonts.pendingFonts);
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
+        FlutterError.onError = report;
+        expect(problems, isEmpty);
+      });
+    }
+  }
+}
+
+String _flutterRoot() =>
+    Platform.environment['FLUTTER_ROOT'] ??
+    File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;

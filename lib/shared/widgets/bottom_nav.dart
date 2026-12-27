@@ -139,7 +139,12 @@ class _NavItem extends StatelessWidget {
                         : scheme.onSurface.withValues(alpha: 0.40),
                     fontSize: selected ? 11 : 10,
                   ),
-              child: Text(label),
+              // The bar has a fixed height; the icons say the same.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.2,
+                child: Text(label,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
             ),
           ],
         ),

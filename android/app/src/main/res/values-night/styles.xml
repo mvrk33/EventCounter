@@ -19,4 +19,6 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- The list for choosing what a widget shows. -->
+    <style name="WidgetConfigTheme" parent="@android:style/Theme.Material.Dialog.MinWidth" />
 </resources>

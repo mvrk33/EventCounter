@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Event Counter - countdown your next event</string>
+    <string name="widget_description">Counts the days to or since an event</string>
+    <string name="widget_small">Event Counter, small</string>
+    <string name="widget_large">Event Counter, large</string>
+    <string name="widget_choose">What should the widget show?</string>
+    <string name="widget_next_event">⏭️ Next event</string>
+    <string name="widget_next_event_detail">Moves on by itself</string>
+    <string name="widget_pinned_event">📌 Pinned event</string>
+    <string name="widget_pinned_event_detail">The next of your pinned events</string>
+    <string name="widget_locked">To choose one event, open it in the app and tap Widget. Your events are not listed here because the app is locked.</string>
+    <string name="widget_today">Today!</string>
+    <string name="widget_no_events">No events</string>
 </resources>
-

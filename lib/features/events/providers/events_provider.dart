@@ -6,6 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/hive_boxes.dart';
+import '../../../core/pin_security_service.dart';
 import '../../../core/sync_service.dart';
 import '../../notifications/notification_service.dart';
 import '../models/event_model.dart';
@@ -20,11 +21,13 @@ final StateNotifierProvider<EventsNotifier, List<EventModel>> eventsProvider =
     box: Hive.box<EventModel>(HiveBoxes.events),
     syncService: ref.read(syncServiceProvider),
     notificationService: ref.read(notificationServiceProvider),
-    homeWidgetService: EventHomeWidgetService(),
+    homeWidgetService: EventHomeWidgetService(
+        hideEventList: () =>
+            ref.read(pinSecurityServiceProvider).isAppLockEnabled),
     uuid: ref.read(uuidProvider),
   );
   // Notifications count days too.
-  ref.listen<DateTime>(todayProvider, (_, __) => notifier.refreshDay());
+  ref.listen<DateTime>(todayProvider, (_, __) => notifier.refreshOutsideViews());
   return notifier;
 });
 
@@ -75,8 +78,9 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     _boxListenable.addListener(_boxListener!);
   }
 
-  /// Updates notifications and the widget after the date has changed.
-  void refreshDay() {
+  /// Updates notifications and the widget although no event has changed, for
+  /// example because the date has.
+  void refreshOutsideViews() {
     _lastSideEffectsHash = 0;
     _scheduleSideEffects(state, const Duration(milliseconds: 250));
   }

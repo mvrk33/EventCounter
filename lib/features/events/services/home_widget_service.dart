@@ -34,6 +34,11 @@ class WidgetKeys {
   // Pending keys — set before calling pinWidget so the next new widget absorbs them
   /// Upcoming days as JSON, see [EventHomeWidgetService.buildSchedule].
   static const String schedule = 'w_schedule';
+  static const String pinnedSchedule = 'w_schedule_pinned';
+
+  /// See [EventHomeWidgetService.buildEventList].
+  static const String events = 'w_events';
+  static const String eventsHidden = 'w_events_hidden';
   static const String pendingSchedule = 'pending_w_schedule';
   static const String pendingEventId = 'pending_w_event_id';
 
@@ -50,9 +55,13 @@ class WidgetKeys {
 }
 
 class EventHomeWidgetService {
-  EventHomeWidgetService() {
+  EventHomeWidgetService({bool Function()? hideEventList})
+      : _hideEventList = hideEventList ?? (() => false) {
     _initCachedConfig();
   }
+
+  /// Whether the app is locked. The home screen must not list its events then.
+  final bool Function() _hideEventList;
 
   // Cache to avoid repeated HomeWidget reads
   late String _cachedEventMode;
@@ -131,12 +140,20 @@ class EventHomeWidgetService {
   /// {d: date, t: title, e: emoji}. The widget shows the first one that has not
   /// passed, so it stays correct while the app is not opened. If everything has
   /// passed, the list holds the most recent event to count up from.
-  static String buildSchedule(List<EventModel> events, DateTime today) {
+  static String buildSchedule(List<EventModel> events, DateTime today) =>
+      jsonEncode(_scheduleEntries(events, today, _maxScheduleEntries));
+
+  static List<Map<String, String>> _scheduleEntries(
+      List<EventModel> events, DateTime today, int maxEntries) {
     final List<({DateTime day, EventModel event})> days =
         <({DateTime day, EventModel event})>[];
     ({DateTime day, EventModel event})? latestPast;
     for (final EventModel event in events) {
-      final DateTime day = event.occurrenceOnOrAfter(today);
+      final bool countsUp = event.recurrence != EventRecurrence.once &&
+          event.mode == EventMode.countup;
+      final DateTime day = countsUp
+          ? DateHelpers.normalizeDay(event.date)
+          : event.occurrenceOnOrAfter(today);
       if (!day.isBefore(today)) {
         days.add((day: day, event: event));
       } else if (latestPast == null || day.isAfter(latestPast.day)) {
@@ -149,13 +166,13 @@ class EventHomeWidgetService {
     days.sort(byDay);
 
     // Add repeats, but none beyond the days that will be kept anyway.
-    final DateTime end = days.length >= _maxScheduleEntries
-        ? days[_maxScheduleEntries - 1].day
+    final DateTime end = days.length >= maxEntries
+        ? days[maxEntries - 1].day
         : DateTime(today.year + 5, today.month, today.day);
     for (final (:day, :event) in days.toList()) {
       if (event.recurrence == EventRecurrence.once) continue;
       DateTime last = day;
-      for (int i = 1; i < _maxScheduleEntries; i++) {
+      for (int i = 1; i < maxEntries; i++) {
         last = event.occurrenceOnOrAfter(
             DateTime(last.year, last.month, last.day + 1));
         if (last.isAfter(end)) break;
@@ -165,12 +182,40 @@ class EventHomeWidgetService {
     days.sort(byDay);
     if (days.isEmpty && latestPast != null) days.add(latestPast);
 
-    return jsonEncode(<Map<String, String>>[
-      for (final (:day, :event) in days.take(_maxScheduleEntries))
+    return <Map<String, String>>[
+      for (final (:day, :event) in days.take(maxEntries))
         <String, String>{
           'd': DateFormat('yyyy-MM-dd', 'en_US').format(day),
           't': event.title,
           'e': event.emoji,
+        },
+    ];
+  }
+
+  static const int _maxListedEvents = 100;
+
+  /// The events to choose from when adding a widget, as a JSON list of {i: id,
+  /// t: title, e: emoji, c: color, s: schedule}. The schedules are short, as the
+  /// app stores the full one for a chosen event when it next runs.
+  static String buildEventList(List<EventModel> events, DateTime today) {
+    final List<({DateTime day, EventModel event})> sorted =
+        <({DateTime day, EventModel event})>[
+      for (final EventModel event in events)
+        (day: event.occurrenceOnOrAfter(today), event: event),
+    ]..sort((({DateTime day, EventModel event}) a,
+              ({DateTime day, EventModel event}) b) {
+            final bool aPast = a.day.isBefore(today);
+            if (aPast != b.day.isBefore(today)) return aPast ? 1 : -1;
+            return aPast ? b.day.compareTo(a.day) : a.day.compareTo(b.day);
+          });
+    return jsonEncode(<Map<String, dynamic>>[
+      for (final (day: _, :event) in sorted.take(_maxListedEvents))
+        <String, dynamic>{
+          'i': event.id,
+          't': event.title,
+          'e': event.emoji,
+          'c': event.color & 0xFFFFFF,
+          's': _scheduleEntries(<EventModel>[event], today, 12),
         },
     ]);
   }
@@ -243,6 +288,10 @@ class EventHomeWidgetService {
       final String schedule = buildSchedule(
           pinned != null ? <EventModel>[pinned] : events, _today());
 
+      final String pinnedSchedule = buildSchedule(
+          events.where((EventModel e) => e.isPinned).toList(), _today());
+      final bool hideList = _hideEventList();
+
       final String title = target?.title ?? 'No events';
       final String emoji = target?.emoji ?? '🗓️';
       int countNum = 0;
@@ -260,6 +309,11 @@ class EventHomeWidgetService {
       // All writes happen in parallel instead of sequentially (10x faster)
       final List<Future<void>> batch1 = <Future<void>>[
         HomeWidget.saveWidgetData<String>(WidgetKeys.schedule, schedule),
+        HomeWidget.saveWidgetData<String>(
+            WidgetKeys.pinnedSchedule, pinnedSchedule),
+        HomeWidget.saveWidgetData<bool>(WidgetKeys.eventsHidden, hideList),
+        HomeWidget.saveWidgetData<String>(WidgetKeys.events,
+            hideList ? null : buildEventList(events, _today())),
         HomeWidget.saveWidgetData<String>(WidgetKeys.title, title),
         HomeWidget.saveWidgetData<int>(WidgetKeys.countNum, countNum),
         HomeWidget.saveWidgetData<String>(WidgetKeys.countUnit, countUnit),
@@ -293,13 +347,19 @@ class EventHomeWidgetService {
                 HomeWidget.saveWidgetData<String>('w_${id}_schedule',
                     buildSchedule(<EventModel>[own], _today())),
               ]);
+            } else {
+              // Deleted: better empty than counting on.
+              perWidgetWrites.add(HomeWidget.saveWidgetData<String>(
+                  'w_${id}_schedule', '[]'));
             }
             continue;
           }
+          final bool showsPinned = mode == 'pinned';
 
           // Batch all writes for this widget
           perWidgetWrites.addAll(<Future<void>>[
-            HomeWidget.saveWidgetData<String>('w_${id}_schedule', schedule),
+            HomeWidget.saveWidgetData<String>('w_${id}_schedule',
+                showsPinned ? pinnedSchedule : schedule),
             HomeWidget.saveWidgetData<String>('w_${id}_title', title),
             HomeWidget.saveWidgetData<int>('w_${id}_count_num', countNum),
             HomeWidget.saveWidgetData<String>('w_${id}_count_unit', countUnit),
@@ -310,7 +370,8 @@ class EventHomeWidgetService {
             HomeWidget.saveWidgetData<bool>('w_${id}_show_emoji', _cachedShowEmoji),
             HomeWidget.saveWidgetData<bool>('w_${id}_show_title', _cachedShowTitle),
             HomeWidget.saveWidgetData<String>('w_${id}_text_color', _cachedTextColor),
-            HomeWidget.saveWidgetData<String>('w_${id}_event_mode', _cachedEventMode),
+            HomeWidget.saveWidgetData<String>('w_${id}_event_mode',
+                showsPinned ? 'pinned' : _cachedEventMode),
           ]);
         }
         if (perWidgetWrites.isNotEmpty) {
@@ -323,6 +384,8 @@ class EventHomeWidgetService {
         androidName: 'EventCounterWidgetProvider',
         iOSName: 'EventCounterWidget',
       );
+      await HomeWidget.updateWidget(
+          androidName: 'EventCounterLargeWidgetProvider');
     } catch (_) {
       // Never let widget errors affect the main event flow.
     }

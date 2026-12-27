@@ -294,8 +294,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                 children: [
                   Icon(editing ? Icons.check_rounded : Icons.add_rounded),
                   const SizedBox(width: 10),
-                  Text(
-                    editing ? 'Update Event' : 'Create Event',
+                  Flexible(
+                    child: Text(
+                      editing ? 'Update Event' : 'Create Event',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -893,7 +897,10 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   width: 1,
                 ),
               ),
-              child: Column(
+              // Repeats the date next to it, so it may stay small.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.2,
+                child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Text(
@@ -915,6 +922,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     ),
                   ),
                 ],
+                ),
               ),
             ),
             const SizedBox(width: 16),

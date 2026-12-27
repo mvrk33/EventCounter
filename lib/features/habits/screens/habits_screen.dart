@@ -42,10 +42,14 @@ class HabitsScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     // Title row
-                    Row(
+                    // The button moves below the title if the text is large.
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 12,
                       children: <Widget>[
-                        Expanded(
-                          child: Column(
+                          Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text('Habits',
@@ -72,7 +76,6 @@ class HabitsScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        ),
                         _NewHabitButton(
                           onPressed: () => showHabitSheet(context),
                         ),
@@ -224,7 +227,7 @@ class _NewHabitButton extends ConsumerWidget {
         children: [
           Icon(Icons.add_rounded, size: 18),
           SizedBox(width: 8),
-          Text('New habit'),
+          Flexible(child: Text('New habit')),
         ],
       ),
     );
@@ -310,21 +313,21 @@ class _HabitCard extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 8),
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
                           children: <Widget>[
                             _StreakBadge(
                               icon: '🔥',
                               label: '${habit.currentStreakOn(today)} day streak',
                               color: Colors.orange,
                             ),
-                            if (!isStressed) ...[
-                              const SizedBox(width: 8),
+                            if (!isStressed)
                               _StreakBadge(
                                 icon: '🏆',
                                 label: '${habit.longestStreak} best',
                                 color: Colors.amber.shade800,
                               ),
-                            ],
                           ],
                         ),
                       ],
@@ -484,7 +487,8 @@ class _HabitSummaryBadge extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
+        Flexible(
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
@@ -508,6 +512,7 @@ class _HabitSummaryBadge extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ],
     );

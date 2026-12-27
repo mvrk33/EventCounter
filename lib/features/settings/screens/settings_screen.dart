@@ -792,6 +792,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
 
     await pinSecurity.setAppLockEnabled(enabled);
+    // The widget's list of events is only for an app without a lock.
+    ref.read(eventsProvider.notifier).refreshOutsideViews();
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(

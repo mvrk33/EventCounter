@@ -69,7 +69,12 @@ class LoginScreen extends ConsumerWidget {
           ),
           // ── Full content ────────────────────────────────────────────────
           SafeArea(
-            child: Column(
+            // Fills the screen, and scrolls where it is too small.
+            child: CustomScrollView(
+              slivers: <Widget>[
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Column(
               children: [
                 // ── Top hero section ──────────────────────────────────────
                 Expanded(
@@ -100,13 +105,15 @@ class LoginScreen extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(width: 14),
-                            Text(
+                            Flexible(
+                              child: Text(
                               AppConstants.appName,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 26,
                                 fontWeight: FontWeight.w800,
                                 color: Colors.white,
                                 letterSpacing: -0.5,
+                              ),
                               ),
                             ),
                           ],
@@ -169,7 +176,7 @@ class LoginScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    child: SingleChildScrollView(
+                    child: Padding(
                       padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -319,6 +326,9 @@ class LoginScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -355,12 +365,14 @@ class _FeatureBullet extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        Text(
-          text,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: Colors.white.withValues(alpha: 0.80),
+        Expanded(
+          child: Text(
+            text,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.80),
+            ),
           ),
         ),
       ],
@@ -385,8 +397,8 @@ class _PremiumAuthButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isPrimary) {
-      return SizedBox(
-        height: 54,
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
         child: FilledButton(
           onPressed: onPressed,
           style: FilledButton.styleFrom(
@@ -401,14 +413,14 @@ class _PremiumAuthButton extends StatelessWidget {
             children: [
               iconWidget,
               const SizedBox(width: 10),
-              Text(label),
+              Flexible(child: Text(label, textAlign: TextAlign.center)),
             ],
           ),
         ),
       );
     }
-    return SizedBox(
-      height: 54,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 54),
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
@@ -426,7 +438,7 @@ class _PremiumAuthButton extends StatelessWidget {
               child: iconWidget,
             ),
             const SizedBox(width: 10),
-            Text(label),
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
           ],
         ),
       ),

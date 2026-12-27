@@ -130,9 +130,14 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        // Centred, and scrolls where the screen is too small.
+        child: CustomScrollView(
+          slivers: <Widget>[
+            SliverPadding(
           padding: const EdgeInsets.all(24),
-          child: Column(
+          sliver: SliverFillRemaining(
+            hasScrollBody: false,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               const Spacer(),
@@ -380,6 +385,9 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
               const Spacer(),
             ],
           ),
+          ),
+            ),
+          ],
         ),
       ),
     );

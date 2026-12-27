@@ -335,11 +335,12 @@ class _BoardTabState extends ConsumerState<_BoardTab>
       key: const ValueKey<String>('grid'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 260,
           mainAxisSpacing: 14,
           crossAxisSpacing: 14,
-          childAspectRatio: 0.8,
+          // Fixed parts, and text that grows with the user's text size.
+          mainAxisExtent: 110 + MediaQuery.textScalerOf(context).scale(115),
         ),
         delegate: SliverChildBuilderDelegate(
           (context, index) => _buildModernGridEventCard(context, events[index].event, index),
@@ -412,7 +413,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                             style: const TextStyle(fontSize: 24),
                           ),
                         ),
-                        Container(
+                        Flexible(
+                          child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.25),
@@ -420,12 +422,15 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                           ),
                           child: Text(
                             event.category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: Colors.white.withValues(alpha: 0.9),
                             ),
                           ),
+                        ),
                         ),
                       ],
                     ),
@@ -1475,7 +1480,11 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Container(
+                          const SizedBox(width: 6),
+                          Flexible(
+                            flex: 0,
+                            child: Container(
+                            constraints: const BoxConstraints(maxWidth: 90),
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
                               color: Color(event.color).withValues(alpha: 0.1),
@@ -1483,12 +1492,15 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                             ),
                             child: Text(
                               event.category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                                 color: Color(event.color),
                               ),
                             ),
+                          ),
                           ),
                         ],
                       ),
@@ -1503,12 +1515,16 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                             color: scheme.onSurface.withValues(alpha: 0.5),
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            DateHelpers.eventCountDescription(event),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: scheme.onSurface.withValues(alpha: 0.5),
+                          Expanded(
+                            child: Text(
+                              DateHelpers.eventCountDescription(event),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: scheme.onSurface.withValues(alpha: 0.5),
+                              ),
                             ),
                           ),
                         ],
@@ -2260,8 +2276,11 @@ class _GlassInsightCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _DashboardTag(label: insight.tag, icon: insight.icon),
-                    const Spacer(),
-                    Text(
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Text(
                       insight.title,
                       style: GoogleFonts.plusJakartaSans(
                         color: contentColor.withValues(alpha: 0.95),
@@ -2272,6 +2291,8 @@ class _GlassInsightCard extends ConsumerWidget {
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Row(
