@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- Checklist items can be ticked off, in the event and while editing it.
+- Widgets ask which event to show: the next one, a pinned one or one you choose. Hold a widget to change it later.
+- A larger widget with the emoji and the title of the event.
+- "Forgot password?" sends a link for choosing a new one, and accounts can be created on the login screen.
+- Habits can be renamed and get a color, and today's check-in can be undone.
+- Repeating events that have started can count the time since the first date.
+- Dates from 1900 on, for older birthdays and anniversaries.
+
+### Changed
+- The board shows pinned events first and past events in their own section, the most recent first.
+- Other sort orders are shown as one list, without sections.
+- A suggestion adds to your checklist instead of replacing it.
+
+### Fixed
+- Every screen fits on small phones, in landscape and with large text.
+- The text on the "Check in today" button is no longer cut off in the morning and early evening.
+- Removing the mood or duration of an event now works.
+- A widget without events says "No events" instead of "Today!".
+- Double taps no longer create a habit twice.
+
 ## [1.1.1] - 2026-12-27
 
 ### Added
