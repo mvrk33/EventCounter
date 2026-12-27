@@ -206,16 +206,24 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                           onPressed: _isRestoring || loading || !summary.hasBackup
                               ? null
                               : () async {
+                                  final ScaffoldMessengerState messenger =
+                                      ScaffoldMessenger.of(context);
                                   setState(() => _isRestoring = true);
                                   try {
                                     await sync.setAutoRestoreEnabled(true);
                                     if (!context.mounted) return;
                                     final RestoreResult result =
                                         await sync.restoreAll(
-                                      messenger:
-                                          ScaffoldMessenger.of(context),
+                                      force: true,
                                     );
-                                    if (result.isDecryptionFailure) {
+                                    if (result.failed) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                              'Could not reach your backup. Please try again.'),
+                                        ),
+                                      );
+                                    } else if (result.isDecryptionFailure) {
                                       if (mounted) {
                                         setState(
                                             () => _decryptionFailed = true);
@@ -257,9 +265,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                       ? null
                       : () async {
                           await sync.setAutoRestoreEnabled(false);
-                          await sync.startFreshLocalData(
-                            messenger: ScaffoldMessenger.of(context),
-                          );
+                          await sync.startFreshLocalData();
                           _finishFlow();
                         },
                   child: const Text('Start fresh'),

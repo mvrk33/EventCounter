@@ -59,9 +59,16 @@ class SyncService {
   final Connectivity _connectivity;
   bool _cloudSyncBlocked = false;
 
+  // Firestore rejects batches of more than 500 writes.
+  static const int _maxWritesPerBatch = 450;
+  static const Duration _cloudTimeout = Duration(seconds: 30);
+
   // ── Passphrase-based cloud encryption ─────────────────────────────────────
   // Derived from the user's UID so it's stable across reinstalls and devices.
   // Salt is a constant app-specific string — no per-device secret needed.
+  // NOTE: the UID is part of the document path, so this only obscures payloads.
+  // Access control comes from firestore.rules; real end-to-end encryption would
+  // need a secret that only the user knows.
   static const String _cloudSalt = 'daymark_cloud_v1';
 
   /// Returns the passphrase used to encrypt/decrypt cloud payloads for the
@@ -175,55 +182,81 @@ class SyncService {
 
   // ── Sync / Restore ────────────────────────────────────────────────────────
 
-  Future<void> synchronize({ScaffoldMessengerState? messenger}) async {
+  /// Pulls then pushes. Returns false if either half failed.
+  Future<bool> synchronize({ScaffoldMessengerState? messenger}) async {
     if (!_canCloudSync()) {
-      return;
+      return false;
     }
-    try {
-      await restoreAll(messenger: null);
-      await syncAll(messenger: null);
-    } catch (error) {
-      debugPrint('Full synchronization failed: $error');
+    final RestoreResult pulled = await restoreAll(force: true);
+    // Pushing without a successful pull could overwrite newer cloud data.
+    if (pulled.failed) {
+      return false;
     }
+    return syncAll();
   }
 
-  Future<void> syncAll({ScaffoldMessengerState? messenger}) async {
+  /// Pushes all local data. Returns true only if everything was uploaded;
+  /// otherwise a retry is queued.
+  Future<bool> syncAll({ScaffoldMessengerState? messenger}) async {
     if (!_canCloudSync()) {
-      return;
+      return false;
     }
     if (_eventsBox == null || _habitsBox == null) {
-      return;
+      return false;
     }
     try {
-      final WriteBatch batch = _firestore!.batch();
       final String uid = _authService.currentUser!.uid;
+      final List<(DocumentReference<Map<String, dynamic>>, Map<String, dynamic>)>
+          writes = [];
+      bool skippedAny = false;
 
-      for (final EventModel event in _eventsBox.values) {
+      for (final EventModel event in _eventsBox.values.toList()) {
         final Map<String, dynamic>? payload = await _eventCloudPayload(event);
         if (payload == null) {
-          return;
+          skippedAny = true;
+          continue;
         }
-        batch.set(_eventDoc(uid, event.id), payload, SetOptions(merge: true));
+        writes.add((_eventDoc(uid, event.id), payload));
       }
 
-      for (final HabitModel habit in _habitsBox.values) {
+      for (final HabitModel habit in _habitsBox.values.toList()) {
         final Map<String, dynamic>? payload = await _habitCloudPayload(habit);
         if (payload == null) {
-          return;
+          skippedAny = true;
+          continue;
         }
-        batch.set(_habitDoc(uid, habit.id), payload, SetOptions(merge: true));
+        writes.add((_habitDoc(uid, habit.id), payload));
       }
 
-      await batch.commit();
+      for (int i = 0; i < writes.length; i += _maxWritesPerBatch) {
+        final WriteBatch batch = _firestore!.batch();
+        for (final (doc, payload) in writes.skip(i).take(_maxWritesPerBatch)) {
+          batch.set(doc, payload, SetOptions(merge: true));
+        }
+        // Offline commits never complete, so give up and retry later.
+        await batch.commit().timeout(_cloudTimeout);
+      }
+
+      if (skippedAny) {
+        await _enqueuePendingSync();
+        return false;
+      }
+      await _syncMetaBox?.put('pending_sync', false);
       await _setLastSyncedNow();
+      return true;
     } catch (error) {
       debugPrint('Sync all failed: $error');
-      _disableCloudSyncIfDatabaseMissing(error);
       await _enqueuePendingSync();
+      _disableCloudSyncIfDatabaseMissing(error);
+      return false;
     }
   }
 
-  Future<RestoreResult> restoreAll({ScaffoldMessengerState? messenger}) async {
+  /// Set [force] for user-initiated restores so they are never throttled.
+  Future<RestoreResult> restoreAll({
+    ScaffoldMessengerState? messenger,
+    bool force = false,
+  }) async {
     if (!_canCloudSync() || _eventsBox == null || _habitsBox == null) {
       return const RestoreResult(restored: 0, decryptionFailures: 0);
     }
@@ -231,7 +264,7 @@ class SyncService {
     // OPTIMIZATION: Skip if synced recently (within 30 seconds)
     // This prevents excessive re-syncing during app startup sequence
     final DateTime? lastSync = lastSyncedAt;
-    if (lastSync != null) {
+    if (!force && lastSync != null) {
       final Duration timeSinceSync = DateTime.now().difference(lastSync);
       if (timeSinceSync.inSeconds < 30) {
         debugPrint('Restore skipped: synced ${timeSinceSync.inSeconds}s ago');
@@ -249,7 +282,7 @@ class SyncService {
       final results = await Future.wait([
         _firestore!.collection('users').doc(uid).collection('events').get(),
         _firestore.collection('users').doc(uid).collection('habits').get(),
-      ]);
+      ]).timeout(_cloudTimeout);
       final eventsSnapshot = results[0];
       final habitsSnapshot = results[1];
 
@@ -301,7 +334,8 @@ class SyncService {
     } catch (error) {
       debugPrint('Restore all failed: $error');
       _disableCloudSyncIfDatabaseMissing(error);
-      return const RestoreResult(restored: 0, decryptionFailures: 0);
+      return const RestoreResult(
+          restored: 0, decryptionFailures: 0, failed: true);
     }
   }
 
@@ -310,9 +344,8 @@ class SyncService {
     if (!_canCloudSync()) { await _enqueuePendingSync(); return; }
     final payload = await _eventCloudPayload(event);
     if (payload == null) { await _enqueuePendingSync(); return; }
-    await _eventDoc(_authService.currentUser!.uid, event.id)
-        .set(payload, SetOptions(merge: true));
-    await _setLastSyncedNow();
+    _writeInBackground(_eventDoc(_authService.currentUser!.uid, event.id)
+        .set(payload, SetOptions(merge: true)));
   }
 
   Future<void> syncHabit(HabitModel habit) async {
@@ -320,23 +353,22 @@ class SyncService {
     if (!_canCloudSync()) { await _enqueuePendingSync(); return; }
     final payload = await _habitCloudPayload(habit);
     if (payload == null) { await _enqueuePendingSync(); return; }
-    await _habitDoc(_authService.currentUser!.uid, habit.id)
-        .set(payload, SetOptions(merge: true));
-    await _setLastSyncedNow();
+    _writeInBackground(_habitDoc(_authService.currentUser!.uid, habit.id)
+        .set(payload, SetOptions(merge: true)));
   }
 
   Future<void> deleteEvent(String id) async {
     if (_eventsBox != null) await _eventsBox.delete(id);
     if (!_canCloudSync()) { await _enqueuePendingSync(); return; }
-    await _eventDoc(_authService.currentUser!.uid, id).delete();
-    await _setLastSyncedNow();
+    _writeInBackground(
+        _eventDoc(_authService.currentUser!.uid, id).delete());
   }
 
   Future<void> deleteHabit(String id) async {
     if (_habitsBox != null) await _habitsBox.delete(id);
     if (!_canCloudSync()) { await _enqueuePendingSync(); return; }
-    await _habitDoc(_authService.currentUser!.uid, id).delete();
-    await _setLastSyncedNow();
+    _writeInBackground(
+        _habitDoc(_authService.currentUser!.uid, id).delete());
   }
 
   Future<void> replayPendingSync() async {
@@ -345,8 +377,8 @@ class SyncService {
     final connectivity = await _connectivity.checkConnectivity();
     if (connectivity.every((e) => e == ConnectivityResult.none)) return;
     try {
+      // syncAll clears the pending flag itself, and only on success.
       await syncAll();
-      await _syncMetaBox?.put('pending_sync', false);
     } catch (e) {
       debugPrint('Pending sync replay failed: $e');
     }
@@ -469,6 +501,16 @@ class SyncService {
     }
   }
 
+  /// Firestore writes only complete once the server responds, so awaiting them
+  /// would block the UI while offline. Firestore queues them; failures are
+  /// flagged for the next full sync.
+  void _writeInBackground(Future<void> write) {
+    unawaited(write.then((_) => _setLastSyncedNow()).catchError((Object error) {
+      debugPrint('Cloud write failed: $error');
+      return _enqueuePendingSync();
+    }));
+  }
+
   Future<void> _setLastSyncedNow() async {
     await _syncMetaBox?.put(
         'last_synced_at', DateTime.now().toUtc().toIso8601String());
@@ -487,11 +529,10 @@ class SyncService {
   Future<void> _deleteDocsInBatches(
     Iterable<DocumentReference<Map<String, dynamic>>> refs,
   ) async {
-    const int maxWritesPerBatch = 450;
     final list = refs.toList();
-    for (int i = 0; i < list.length; i += maxWritesPerBatch) {
+    for (int i = 0; i < list.length; i += _maxWritesPerBatch) {
       final int end =
-          (i + maxWritesPerBatch < list.length) ? i + maxWritesPerBatch : list.length;
+          (i + _maxWritesPerBatch < list.length) ? i + _maxWritesPerBatch : list.length;
       final WriteBatch batch = _firestore!.batch();
       for (int j = i; j < end; j++) {
         batch.delete(list[j]);
@@ -500,7 +541,6 @@ class SyncService {
     }
   }
 
-  // ...existing code...
 }
 
 // ── Data classes ───────────────────────────────────────────────────────────
@@ -521,10 +561,14 @@ class RestoreResult {
   const RestoreResult({
     required this.restored,
     required this.decryptionFailures,
+    this.failed = false,
   });
 
   final int restored;
   final int decryptionFailures;
+
+  /// True when the cloud could not be read at all.
+  final bool failed;
 
   /// True when cloud had data but NONE could be decrypted.
   bool get isDecryptionFailure => decryptionFailures > 0 && restored == 0;

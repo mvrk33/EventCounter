@@ -57,7 +57,7 @@ class BottomNav extends StatelessWidget {
                   _NavItem(
                     icon: Icons.local_fire_department_outlined,
                     selectedIcon: Icons.local_fire_department_rounded,
-                    label: 'Streaks',
+                    label: 'Habits',
                     index: 1,
                     currentIndex: currentIndex,
                     onTap: onTap,
@@ -72,9 +72,9 @@ class BottomNav extends StatelessWidget {
                     onTap: onTap,
                   ),
                   _NavItem(
-                    icon: Icons.person_outline_rounded,
-                    selectedIcon: Icons.person_rounded,
-                    label: 'Profile',
+                    icon: Icons.settings_outlined,
+                    selectedIcon: Icons.settings_rounded,
+                    label: 'Settings',
                     index: 4,
                     currentIndex: currentIndex,
                     onTap: onTap,

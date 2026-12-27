@@ -7,12 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth_service.dart';
 import '../../../core/pin_security_service.dart';
 import '../../../core/sync_service.dart';
+import '../../../shared/utils/date_helpers.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import 'account_screen.dart';
@@ -22,6 +24,11 @@ typedef ShareFilesCallback = Future<void> Function(List<XFile> files);
 final StateProvider<ThemeMode> themeModeProvider =
     StateProvider<ThemeMode>((Ref ref) {
   return ThemeMode.system;
+});
+
+final FutureProvider<String> _appVersionProvider =
+    FutureProvider<String>((Ref ref) async {
+  return (await PackageInfo.fromPlatform()).version;
 });
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -73,6 +80,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final AsyncValue<User?> authState = ref.watch(authStateChangesProvider);
     final SyncService syncService = ref.read(syncServiceProvider);
     final events = ref.watch(eventsProvider);
+    final String? version = ref.watch(_appVersionProvider).valueOrNull;
     final PinSecurityService pinSecurity = ref.read(pinSecurityServiceProvider);
     final scheme = Theme.of(context).colorScheme;
     final user = authState.value;
@@ -301,7 +309,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.upload_file_rounded,
                           iconColor: const Color(0xFF1E88E5),
                           title: 'Export as JSON',
-                          subtitle: '${events.length} events found',
+                          subtitle: '${DateHelpers.plural(events.length, 'event')} found',
                           trailing: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
@@ -314,7 +322,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                       events,
                                       security: pinSecurity,
                                     );
-                                    if (!mounted) return;
+                                    if (!context.mounted) return;
                                     _showExportOptions(context, file);
                                   },
                             child: const Text('Export'),
@@ -335,7 +343,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 ? null
                                 : () async {
                                     final file = await _exportService.exportEventsCsv(events);
-                                    if (!mounted) return;
+                                    if (!context.mounted) return;
                                     _showExportOptions(context, file);
                                   },
                             child: const Text('Export'),
@@ -369,7 +377,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 await ref.read(eventsProvider.notifier).importEvents(imported);
                                 if (!mounted) return;
                                 messenger.showSnackBar(
-                                  SnackBar(content: Text('Imported ${imported.length} events.')),
+                                  SnackBar(content: Text('Imported ${DateHelpers.plural(imported.length, 'event')}.')),
                                 );
                               } on FormatException catch (e) {
                                 messenger.showSnackBar(
@@ -392,7 +400,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.lock_rounded,
                           iconColor: const Color(0xFF5E35B1),
                           title: 'Data Encryption',
-                          subtitle: 'AES-256 always active',
+                          subtitle: 'Basic protection for cloud and JSON backups',
                           trailing: Icon(Icons.verified_user_rounded,
                               color: Colors.green.withValues(alpha: 0.8), size: 20),
                         ),
@@ -422,7 +430,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.info_outline_rounded,
                           iconColor: scheme.primary,
                           title: 'Version',
-                          subtitle: 'DayMark v1.1.0-gold',
+                          subtitle: version == null ? 'DayMark' : 'DayMark v$version',
                         ),
                         _SettingsDivider(),
                         InkWell(
@@ -475,15 +483,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     _syncRotationController.repeat();
 
     try {
-      await syncService.synchronize(messenger: ScaffoldMessenger.of(context));
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+      final bool synced = await syncService.synchronize();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(synced
+              ? 'Everything is synced.'
+              : 'Sync failed. Check your connection and try again.'),
+        ),
+      );
     } finally {
-      if (!mounted) {
-        return;
+      if (mounted) {
+        _syncRotationController.stop();
+        setState(() {
+          _isSyncingNow = false;
+        });
       }
-      _syncRotationController.stop();
-      setState(() {
-        _isSyncingNow = false;
-      });
     }
   }
 

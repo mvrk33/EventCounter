@@ -905,7 +905,7 @@ class _SyncButtonState extends State<_SyncButton> with SingleTickerProviderState
 
     try {
       // Sync without messenger to disable snackbar notifications
-      await widget.sync.syncAll(messenger: null);
+      await widget.sync.synchronize();
     } finally {
       if (mounted) {
         _rotationController.stop();
