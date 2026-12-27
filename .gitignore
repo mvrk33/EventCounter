@@ -29,12 +29,3 @@ build_log.txt
 .env
 .env.*
 *.env
-
-# Docs: ignore all Markdown except the main README
-*.md
-!README.md
-
-VERIFICATION_REPORT.md
-WIDGET_TESTING_CHECKLIST.md
-WIDGET_REFACTOR_SUMMARY.md
-WIDGET_IMPLEMENTATION_GUIDE.md

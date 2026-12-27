@@ -1,0 +1,67 @@
+# Setup
+
+How to connect the app to your own Firebase project and build it. For a first run, start with [Building the app](../README.md#building-the-app) in the README.
+
+## Accounts and sync
+
+1. In the Firebase console, open Authentication and enable the providers you want: Google, Apple, Email/Password.
+2. Create a Firestore database in production mode.
+3. Publish [firestore.rules](../firestore.rules), which let each account read and write only its own data:
+
+   ```bash
+   firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
+   ```
+
+## Google sign-in on Android
+
+Google only accepts sign-ins from apps whose signing key it knows. Debug and release builds are signed with different keys, so add the SHA-1 fingerprint of each one you use.
+
+1. Show the fingerprint of the debug key:
+
+   ```bash
+   keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
+   ```
+
+   In PowerShell, write `$env:USERPROFILE\.android\debug.keystore` for the path. For the release key, use the path and alias of your own keystore and leave out `-storepass`; keytool then asks for the password.
+2. In the Firebase console, open Project settings, choose the Android app and add the fingerprint.
+3. Download `google-services.json` again and put it in `android/app/`.
+4. In [lib/core/auth_service.dart](../lib/core/auth_service.dart), replace `_googleServerClientId` with the web client ID of your project. It is in `google-services.json`, in the entry with `"client_type": 3`.
+
+If signing in fails and the log shows `DEVELOPER_ERROR`, the fingerprint of the build you are running is missing or the package name is different. A new fingerprint can take a few minutes to work.
+
+## Android release build
+
+Release builds must be signed.
+
+1. Copy [android/key.properties.example](../android/key.properties.example) to `android/key.properties` and fill in the details of your keystore.
+2. Build the APK:
+
+   ```bash
+   flutter build apk --release
+   ```
+
+Keep the keystore and `key.properties` out of version control, and keep a backup: Android only installs an update that is signed with the same key.
+
+## iOS
+
+Releases are for Android only so far. The iOS project is included and targets iOS 15 or newer, but it has no home-screen widget. To build it, in Xcode:
+
+- choose your own team and bundle ID
+- add the Sign in with Apple capability
+- replace the Google URL scheme in `ios/Runner/Info.plist` with the reversed client ID from your `GoogleService-Info.plist`
+- add `NSFaceIDUsageDescription` to `Info.plist`, which Face ID needs for the app lock
+
+## Icons and screenshots
+
+The app icon and splash screen are made from `assets/branding/app_logo.png`:
+
+```bash
+dart run flutter_launcher_icons
+dart run flutter_native_splash:create
+```
+
+The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `calendar`, `scenes` or `stickers`. Emoji only appear on Windows, whose emoji font is used:
+
+```bash
+flutter test test/look_shots.dart --dart-define=LOOK=calendar --dart-define=OUT=C:/some/folder
+```

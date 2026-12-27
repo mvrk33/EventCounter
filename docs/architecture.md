@@ -1,0 +1,57 @@
+# How the app works
+
+For anyone changing the code. The details are in comments next to the code; this page says where to look and which rules to keep.
+
+## The main idea
+
+The phone holds the data, and the cloud holds a copy. Every change is saved in [Hive](https://pub.dev/packages/hive) first and shown right away. Uploading comes after that and may fail or wait without the user noticing. Without an account, nothing is uploaded.
+
+The screens read their data from [Riverpod](https://riverpod.dev) providers. The two main ones are in `events_provider.dart` and `habits_provider.dart`.
+
+| Hive box | What is in it |
+| --- | --- |
+| `events_box`, `habits_box` | Events and habits |
+| `settings_box` | Settings, including the look and the app lock |
+| `categories_box` | Nothing at the moment |
+| `sync_meta_box` | What sync has to remember, such as deletions that still need uploading |
+
+## Dates
+
+An event or check-in belongs to a calendar day, not to a moment. Always go through [calendar_day.dart](../lib/shared/utils/calendar_day.dart) when you store or read one. Otherwise it can move to another day when the user travels.
+
+`updatedAt` is different: it is a moment, and sync uses it to tell which version is newer.
+
+## Sync
+
+All of it is in [sync_service.dart](../lib/core/sync_service.dart).
+
+- **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
+- **Conflicts:** the version changed last wins. Check-ins of a habit are combined from both versions.
+- **Deletions:** a deleted item leaves a marker in the cloud. Without it, another device would upload the item again. An edit made after the deletion wins.
+- **Offline:** changes are uploaded by the next full sync once there is a connection.
+- **Changing accounts:** if the phone holds items of another account, nothing is synced until the user decides what happens to them.
+
+## Encryption
+
+Cloud data is always stored encrypted with AES-256-GCM, but there are two very different cases:
+
+- **By default**, the key is derived from the user's account ID, which is also part of the storage path. This hides the content from a casual look and nothing more. What protects the data is [firestore.rules](../firestore.rules).
+- **With end-to-end encryption**, a random key encrypts the data. The cloud only stores that key locked with the user's passphrase, using PBKDF2 with 600,000 rounds. The passphrase never leaves the phone and cannot be recovered. Item IDs and times of change stay readable.
+
+The constants for the default key must never change, or existing backups could no longer be read.
+
+## Looks
+
+A look changes how the app is drawn, not what it can do. Classic has its own screens. The others share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart).
+
+To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1.
+
+## Reminders
+
+[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs.
+
+## Home-screen widgets
+
+Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves a list of coming days for each widget, and the Kotlin code in `android/app/src/main/kotlin` counts from it. This keeps the number right even if the app is not opened for a long time.
+
+While the app lock is on, the list of events to choose from is not shared with the home screen.

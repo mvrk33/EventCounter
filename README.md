@@ -69,43 +69,7 @@ cp .github/ci/firebase_options.dart lib/firebase_options.dart
 cp .github/ci/google-services.json android/app/google-services.json
 ```
 
-<details>
-<summary><b>Setting up sign-in and sync</b></summary>
-
-1. Under Authentication, enable the providers you want: Google, Apple, Email/Password.
-2. For Google on Android, add the SHA-1 fingerprint of your signing key to the Android app in Firebase. Then replace `_googleServerClientId` in [lib/core/auth_service.dart](lib/core/auth_service.dart) with the web client ID of your project.
-3. Create a Firestore database in production mode and publish [firestore.rules](firestore.rules), which let each account read and write only its own data:
-
-   ```bash
-   firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
-   ```
-
-</details>
-
-<details>
-<summary><b>Android release build</b></summary>
-
-Release builds must be signed. Copy [android/key.properties.example](android/key.properties.example) to `android/key.properties`, fill in the details of your keystore, and run:
-
-```bash
-flutter build apk --release
-```
-
-Keep the keystore and `key.properties` out of version control.
-
-</details>
-
-<details>
-<summary><b>iOS</b></summary>
-
-Releases are for Android only so far. The iOS project is included and targets iOS 15 or newer, but it has no home-screen widget. To build it, in Xcode:
-
-- choose your own team and bundle ID
-- add the Sign in with Apple capability
-- replace the Google URL scheme in `ios/Runner/Info.plist` with the reversed client ID from your `GoogleService-Info.plist`
-- add `NSFaceIDUsageDescription` to `Info.plist`, which Face ID needs for the app lock
-
-</details>
+The [setup guide](docs/setup.md) covers the rest: accounts and sync, Google sign-in, signed release builds and iOS.
 
 ## Working on the code
 
@@ -119,30 +83,14 @@ The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/
 | `lib/shared` | Theme, date helpers and common widgets |
 | `test` | Unit and widget tests |
 
+[How the app works](docs/architecture.md) explains sync, encryption, dates, looks and widgets, and the rules to keep when changing them.
+
 Before you open a pull request, run the checks that also run on GitHub:
 
 ```bash
 flutter analyze
 flutter test
 ```
-
-<details>
-<summary><b>Updating icons and screenshots</b></summary>
-
-The app icon and splash screen are made from `assets/branding/app_logo.png`:
-
-```bash
-dart run flutter_launcher_icons
-dart run flutter_native_splash:create
-```
-
-The screenshots are drawn from the real screens with sample data. The folder must exist, and `LOOK` is `calendar`, `scenes` or `stickers`. Emoji only appear on Windows, whose emoji font is used:
-
-```bash
-flutter test test/look_shots.dart --dart-define=LOOK=calendar --dart-define=OUT=C:/some/folder
-```
-
-</details>
 
 ## Contributing
 
