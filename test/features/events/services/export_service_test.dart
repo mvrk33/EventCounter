@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:daymark/core/pin_security_service.dart';
+import 'package:daymark/features/events/models/event_model.dart';
 import 'package:daymark/features/events/services/export_service.dart';
+import 'package:daymark/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakePinSecurityService extends PinSecurityService {
@@ -88,10 +90,10 @@ void main() {
     test('parses plain JSON list backup', () async {
       final String raw = jsonEncode(<Map<String, dynamic>>[sampleEventJson()]);
 
-      final parsed = await service.parseEventsFromBackupRaw(raw);
+      final parsed = await service.parseBackup(raw);
 
-      expect(parsed, hasLength(1));
-      expect(parsed.first.title, 'Birthday');
+      expect(parsed.events, hasLength(1));
+      expect(parsed.events.first.title, 'Birthday');
     });
 
     test('parses encrypted JSON wrapper backup', () async {
@@ -109,10 +111,10 @@ void main() {
       });
 
       final parsed =
-          await service.parseEventsFromBackupRaw(raw, security: security);
+          await service.parseBackup(raw, security: security);
 
-      expect(parsed, hasLength(1));
-      expect(parsed.first.id, 'e1');
+      expect(parsed.events, hasLength(1));
+      expect(parsed.events.first.id, 'e1');
     });
 
     test('parses passphrase-encrypted JSON backup', () async {
@@ -132,14 +134,14 @@ void main() {
         },
       });
 
-      final parsed = await service.parseEventsFromBackupRaw(
+      final parsed = await service.parseBackup(
         raw,
         security: security,
         passphraseForRestore: 'correct_pass',
       );
 
-      expect(parsed, hasLength(1));
-      expect(parsed.first.id, 'e1');
+      expect(parsed.events, hasLength(1));
+      expect(parsed.events.first.id, 'e1');
     });
 
     test('rejects passphrase-encrypted backup with wrong passphrase', () async {
@@ -159,13 +161,13 @@ void main() {
         },
       });
 
-      final parsed = await service.parseEventsFromBackupRaw(
+      final parsed = await service.parseBackup(
         raw,
         security: security,
         passphraseForRestore: 'wrong_pass',
       );
 
-      expect(parsed, isEmpty);
+      expect(parsed.isEmpty, isTrue);
     });
 
     test('parses CSV backup', () async {
@@ -173,11 +175,102 @@ void main() {
           'id,title,date,category,color,emoji,notes,mode,countUnit,isPinned,reminderDays,createdAt,updatedAt\n'
           'e1,Birthday,2026-04-20T00:00:00.000,Personal,4280391411,🎂,Cake day,countdown,days,true,1|3,2026-04-01T10:00:00.000,2026-04-10T10:00:00.000\n';
 
-      final parsed = await service.parseEventsFromBackupRaw(csv);
+      final parsed = await service.parseBackup(csv);
 
-      expect(parsed, hasLength(1));
-      expect(parsed.first.reminderDays, <int>[1, 3]);
-      expect(parsed.first.isPinned, isTrue);
+      expect(parsed.events, hasLength(1));
+      expect(parsed.events.first.reminderDays, <int>[1, 3]);
+      expect(parsed.events.first.isPinned, isTrue);
+    });
+
+    final EventModel fullEvent = EventModel(
+      id: 'e1',
+      title: '007',
+      date: DateTime(2020, 2, 29),
+      category: 'Birthday',
+      color: 0xFF2196F3,
+      emoji: '🎂',
+      notes: 'Line one, with "quotes"\nLine two',
+      mode: EventMode.countup,
+      reminderDays: const <int>[0, 10],
+      countUnit: EventCountUnit.years,
+      isPinned: true,
+      createdAt: DateTime(2020),
+      updatedAt: DateTime(2021, 1, 1, 10, 30),
+      recurrence: EventRecurrence.yearly,
+      liveNotification: true,
+      mood: 'High Energy',
+      checklist: const <String>['Cake | candles', 'Call, then "sing"'],
+      requiresTravel: true,
+      visualTheme: 'party',
+      duration: const Duration(minutes: 90),
+    );
+    final EventModel plainEvent = EventModel(
+      id: 'e2',
+      title: 'Plain',
+      date: DateTime(2030),
+      category: 'Other',
+      color: 0xFF000000,
+      emoji: '📌',
+      notes: '',
+      mode: EventMode.countdown,
+      reminderDays: const <int>[],
+      countUnit: EventCountUnit.days,
+      createdAt: DateTime(2020),
+      updatedAt: DateTime(2021),
+    );
+    HabitModel habit(String id, List<DateTime> checkIns) => HabitModel(
+          id: id,
+          title: 'Read',
+          color: 0xFF4CAF50,
+          emoji: '📚',
+          checkIns: checkIns,
+          currentStreak: checkIns.length,
+          longestStreak: 5,
+          createdAt: DateTime(2020),
+          updatedAt: DateTime(2021),
+        );
+    final BackupData full = BackupData(
+      events: <EventModel>[fullEvent, plainEvent],
+      habits: <HabitModel>[
+        habit('h1', <DateTime>[DateTime(2021, 1, 1), DateTime(2021, 1, 2)]),
+        habit('h2', <DateTime>[]),
+      ],
+    );
+
+    for (final (String name, String Function(BackupData) build)
+        in <(String, String Function(BackupData))>[
+      ('JSON', service.buildJson),
+      ('CSV', service.buildCsv),
+    ]) {
+      test('$name export restores every field of events and habits', () async {
+        final BackupData parsed = await service.parseBackup(build(full));
+
+        expect(parsed.events.map((EventModel e) => e.toJson()),
+            full.events.map((EventModel e) => e.toJson()));
+        expect(parsed.habits.map((HabitModel h) => h.toJson()),
+            full.habits.map((HabitModel h) => h.toJson()));
+      });
+
+      test('$name export works with habits only', () async {
+        final BackupData parsed = await service
+            .parseBackup(build(BackupData(habits: full.habits)));
+
+        expect(parsed.events, isEmpty);
+        expect(parsed.habits, hasLength(2));
+      });
+    }
+
+    test('CSV quotes a lone carriage return', () {
+      final BackupData data = BackupData(
+          events: <EventModel>[plainEvent.copyWith(notes: 'one\rtwo')]);
+      expect(service.buildCsv(data), contains('"one\rtwo"'));
+    });
+
+    test('reports a damaged backup', () {
+      expect(
+        service.parseBackup('{"events":[{"id":"e1","reminderDays":"x"}]}'),
+        throwsFormatException,
+      );
     });
   });
 

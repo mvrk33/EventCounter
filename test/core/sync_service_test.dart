@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:daymark/core/auth_service.dart';
 import 'package:daymark/core/pin_security_service.dart';
@@ -169,6 +170,141 @@ void main() {
 
       expect(a.events.get('e1')?.title, 'Edited later');
       expect((await cloudEvent('e1'))['deleted'], isNot(true));
+    });
+  });
+
+  test('compares cloud items by their document time', () async {
+    final _Device a = await newDevice();
+    final _Device b = await newDevice();
+    await a.sync.syncEvent(event('e1'));
+    await settle();
+    // As if written by a phone whose clock shows an earlier local time.
+    final DateTime later = DateTime.now().add(const Duration(hours: 1));
+    await cloud
+        .doc('users/user-1/events/e1')
+        .update(<String, dynamic>{'updatedAt': Timestamp.fromDate(later)});
+    await b.sync.synchronize();
+    expect(b.events.get('e1')?.updatedAt.isAtSameMomentAs(later), isTrue);
+  });
+
+  test('imported items without an id get their own', () async {
+    final _Device a = await newDevice();
+    expect(
+        await a.sync.importEvents(<EventModel>[event(''), event('')]), 2);
+    expect(await a.sync.importHabits(<HabitModel>[habit('')]), 1);
+    expect(a.events.length, 2);
+    expect(a.events.containsKey(''), isFalse);
+    expect(await a.sync.synchronize(), isTrue);
+  });
+
+  group('start fresh', () {
+    test('keeps old cloud data away until it is asked for', () async {
+      final _Device a = await newDevice();
+      final _Device b = await newDevice();
+      await a.sync.syncEvent(event('old'));
+      await a.sync.syncHabit(habit('old'));
+      await settle();
+      await b.sync.synchronize();
+
+      await b.sync.startFresh();
+      await b.sync.syncEvent(event('new'));
+      await settle();
+      expect(await b.sync.synchronize(), isTrue);
+      expect(b.events.keys, <String>['new']);
+      expect(b.habits.isEmpty, isTrue);
+
+      // Other devices keep everything, and later changes still arrive.
+      expect(await a.sync.synchronize(), isTrue);
+      expect(a.events.keys, containsAll(<String>['old', 'new']));
+      await a.sync.syncEvent(event('later'));
+      await settle();
+      await b.sync.synchronize();
+      expect(b.events.keys, containsAll(<String>['new', 'later']));
+      expect(b.events.containsKey('old'), isFalse);
+
+      expect(b.sync.ignoresOlderCloudData, isTrue);
+      await b.sync.stopIgnoringOlderCloudData();
+      expect(await b.sync.synchronize(), isTrue);
+      expect(b.events.containsKey('old'), isTrue);
+      expect(b.habits.containsKey('old'), isTrue);
+    });
+
+    test('does not turn a pending deletion into one of a newer edit', () async {
+      final _Device a = await newDevice();
+      final _Device b = await newDevice();
+      await a.sync.syncEvent(event('e1'));
+      await settle();
+      await b.sync.synchronize();
+      b.auth.signedIn = false;
+      await b.sync.deleteEvent('e1');
+      await settle();
+      await a.sync.syncEvent(event('e1', title: 'Edited later'));
+      await settle();
+
+      b.auth.signedIn = true;
+      await b.sync.startFresh();
+      expect(await b.sync.synchronize(), isTrue);
+      expect((await cloudEvent('e1'))['deleted'], isNot(true));
+      await a.sync.synchronize();
+      expect(a.events.get('e1')?.title, 'Edited later');
+    });
+
+    test('importing an old backup keeps newer cloud versions', () async {
+      final _Device a = await newDevice();
+      final _Device b = await newDevice();
+      final EventModel old = event('e1', title: 'Old');
+      await settle();
+      await a.sync.syncEvent(event('e1', title: 'New'));
+      await settle();
+      await b.sync.startFresh();
+
+      expect(await b.sync.importEvents(<EventModel>[old, event('e2')]), 2);
+      expect(b.events.get('e1')?.title, 'New');
+      await b.sync.synchronize();
+      await a.sync.synchronize();
+      expect(a.events.get('e1')?.title, 'New');
+      expect(a.events.containsKey('e2'), isTrue);
+    });
+
+    test('syncing while encryption is turned off loses nothing', () async {
+      final _Device a = await newDevice();
+      final _Device b = await newDevice();
+      await a.sync.syncEvent(event('old'));
+      await settle();
+      await b.sync.startFresh();
+      await b.sync.enableEncryption(_passphrase);
+
+      final Future<bool> disabling = b.sync.disableEncryption();
+      final Future<bool> syncing = b.sync.synchronize();
+      final Future<RestoreResult> restoring = b.sync.restoreAll(force: true);
+      expect(await disabling, isTrue);
+      expect(await syncing, isTrue);
+      expect((await restoring).failed, isFalse);
+      expect((await cloudEvent('old'))['encVersion'], 2);
+    });
+
+    test('encryption changes also cover ignored cloud data', () async {
+      final _Device a = await newDevice();
+      final _Device b = await newDevice();
+      await a.sync.syncEvent(event('old'));
+      await a.sync.syncHabit(habit('old'));
+      await settle();
+      await b.sync.startFresh();
+
+      expect(await b.sync.enableEncryption(_passphrase), isTrue);
+      expect((await cloudEvent('old'))['encVersion'], 3);
+      expect(
+          (await cloud.doc('users/user-1/habits/old').get())
+              .data()!['encVersion'],
+          3);
+
+      expect(await b.sync.disableEncryption(), isTrue);
+      expect((await cloudEvent('old'))['encVersion'], 2);
+      expect(b.events.isEmpty, isTrue);
+      final _Device c = await newDevice();
+      await c.sync.synchronize();
+      expect(c.events.get('old')?.title, 'Secret party');
+      expect(c.habits.length, 1);
     });
   });
 

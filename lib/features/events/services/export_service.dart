@@ -6,12 +6,28 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/pin_security_service.dart';
+import '../../habits/models/habit_model.dart';
 import '../models/event_model.dart';
+
+/// Everything a backup file can hold.
+class BackupData {
+  const BackupData({
+    this.events = const <EventModel>[],
+    this.habits = const <HabitModel>[],
+  });
+
+  final List<EventModel> events;
+  final List<HabitModel> habits;
+
+  bool get isEmpty => events.isEmpty && habits.isEmpty;
+}
 
 class ExportService {
   const ExportService();
 
+  /// One table for both kinds of rows; cells that do not apply stay empty.
   static const List<String> _csvHeader = <String>[
+    'type',
     'id',
     'title',
     'date',
@@ -23,20 +39,66 @@ class ExportService {
     'countUnit',
     'isPinned',
     'reminderDays',
+    'recurrence',
+    'liveNotification',
+    'mood',
+    'checklist',
+    'requiresTravel',
+    'visualTheme',
+    'durationMinutes',
+    'checkIns',
+    'currentStreak',
+    'longestStreak',
     'createdAt',
     'updatedAt',
   ];
 
-  Future<File> exportEventsJson(
-    List<EventModel> events, {
+  static const String _eventRow = 'event';
+  static const String _habitRow = 'habit';
+
+  String buildJson(BackupData data) {
+    return jsonEncode(<String, dynamic>{
+      'formatVersion': 2,
+      'events': data.events
+          .map((EventModel e) => e.toJson())
+          .toList(growable: false),
+      'habits': data.habits
+          .map((HabitModel h) => h.toJson())
+          .toList(growable: false),
+    });
+  }
+
+  String buildCsv(BackupData data) {
+    final List<Map<String, dynamic>> items = <Map<String, dynamic>>[
+      ...data.events.map((EventModel e) => <String, dynamic>{
+            ...e.toJson(),
+            'type': _eventRow,
+            'reminderDays': e.reminderDays.join('|'),
+            // Free text, so it needs an encoding that survives any character.
+            'checklist': e.checklist.isEmpty ? '' : jsonEncode(e.checklist),
+          }),
+      ...data.habits.map((HabitModel h) => <String, dynamic>{
+            ...h.toJson(),
+            'type': _habitRow,
+            'checkIns':
+                h.checkIns.map((DateTime d) => d.toIso8601String()).join('|'),
+          }),
+    ];
+    return const ListToCsvConverter().convert(<List<dynamic>>[
+      _csvHeader,
+      ...items.map((Map<String, dynamic> item) =>
+          _csvHeader.map((String column) => item[column] ?? '').toList()),
+    ]);
+  }
+
+  Future<File> exportJson(
+    BackupData data, {
     PinSecurityService? security,
     String? passphraseForBackup,
   }) async {
     final Directory dir = await getApplicationDocumentsDirectory();
     final File file = File('${dir.path}/event_counter_events.json');
-    final String payload = jsonEncode(
-      events.map((EventModel e) => e.toJson()).toList(growable: false),
-    );
+    final String payload = buildJson(data);
 
     // Optional passphrase-based encryption (portable, cross-device).
     // If no passphrase is provided, export plaintext JSON for reinstall safety.
@@ -67,61 +129,14 @@ class ExportService {
     return file.writeAsString(payload, flush: true);
   }
 
-  Future<File> exportEventsCsv(List<EventModel> events) async {
+  Future<File> exportCsv(BackupData data) async {
     final Directory dir = await getApplicationDocumentsDirectory();
     final File file = File('${dir.path}/event_counter_events.csv');
-
-    final List<List<dynamic>> rows = <List<dynamic>>[
-      <String>[
-        'id',
-        'title',
-        'date',
-        'category',
-        'color',
-        'emoji',
-        'notes',
-        'mode',
-        'countUnit',
-        'isPinned',
-        'reminderDays',
-        'createdAt',
-        'updatedAt',
-      ],
-      ...events.map((EventModel e) => <dynamic>[
-            e.id,
-            e.title,
-            e.date.toIso8601String(),
-            e.category,
-            e.color,
-            e.emoji,
-            e.notes,
-            e.mode.name,
-            e.countUnit.name,
-            e.isPinned,
-            e.reminderDays.join('|'),
-            e.createdAt.toIso8601String(),
-            e.updatedAt.toIso8601String(),
-          ]),
-    ];
-
-    final String csv = const ListToCsvConverter().convert(rows);
-    return file.writeAsString(csv, flush: true);
+    // The byte order mark tells spreadsheet programs that this is UTF-8.
+    return file.writeAsString('\uFEFF${buildCsv(data)}', flush: true);
   }
 
-  Future<List<EventModel>> importEventsJsonFromDefaultFile({
-    PinSecurityService? security,
-  }) async {
-    final Directory dir = await getApplicationDocumentsDirectory();
-    final File file = File('${dir.path}/event_counter_events.json');
-    if (!await file.exists()) {
-      return <EventModel>[];
-    }
-
-    final String raw = await file.readAsString();
-    return parseEventsFromBackupRaw(raw, security: security);
-  }
-
-  Future<List<EventModel>> importEventsJsonFromPicker({
+  Future<BackupData> importFromPicker({
     PinSecurityService? security,
     String? passphraseForRestore,
   }) async {
@@ -130,7 +145,7 @@ class ExportService {
       withData: true,
     );
     if (result == null || result.files.isEmpty) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     final PlatformFile picked = result.files.single;
@@ -141,10 +156,10 @@ class ExportService {
     } else if (path != null && path.isNotEmpty) {
       raw = await File(path).readAsString();
     } else {
-      return <EventModel>[];
+      return const BackupData();
     }
 
-    final List<EventModel> parsed = await parseEventsFromBackupRaw(
+    final BackupData parsed = await parseBackup(
       raw,
       security: security,
       passphraseForRestore: passphraseForRestore,
@@ -160,25 +175,25 @@ class ExportService {
     return parsed;
   }
 
-  Future<List<EventModel>> parseEventsFromBackupRaw(
+  Future<BackupData> parseBackup(
     String raw, {
     PinSecurityService? security,
     String? passphraseForRestore,
   }) async {
     if (raw.trim().isEmpty) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
-    final List<EventModel> parsedFromJson = await _tryParseFromJson(raw,
-        security: security, passphraseForRestore: passphraseForRestore);
-    if (parsedFromJson.isNotEmpty) {
-      return parsedFromJson;
+    try {
+      final BackupData parsedFromJson = await _tryParseFromJson(raw,
+          security: security, passphraseForRestore: passphraseForRestore);
+      return parsedFromJson.isEmpty ? _tryParseFromCsv(raw) : parsedFromJson;
+    } on TypeError {
+      throw const FormatException('This backup file is damaged.');
     }
-
-    return _tryParseFromCsv(raw);
   }
 
-  Future<List<EventModel>> _tryParseFromJson(
+  Future<BackupData> _tryParseFromJson(
     String raw, {
     PinSecurityService? security,
     String? passphraseForRestore,
@@ -187,15 +202,15 @@ class ExportService {
     try {
       decoded = jsonDecode(raw);
     } on FormatException {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     if (decoded is List<dynamic>) {
-      return _modelsFromDynamicList(decoded);
+      return BackupData(events: _eventsFrom(decoded));
     }
 
     if (decoded is! Map) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     final Map<String, dynamic> map = _mapToStringDynamic(decoded);
@@ -208,24 +223,32 @@ class ExportService {
     }
 
     final dynamic eventsNode = map['events'] ?? map['data'] ?? map['items'];
-    if (eventsNode is List<dynamic>) {
-      return _modelsFromDynamicList(eventsNode);
+    final dynamic habitsNode = map['habits'];
+    if (eventsNode is List<dynamic> || habitsNode is List<dynamic>) {
+      return BackupData(
+        events: eventsNode is List<dynamic>
+            ? _eventsFrom(eventsNode)
+            : const <EventModel>[],
+        habits: habitsNode is List<dynamic>
+            ? _habitsFrom(habitsNode)
+            : const <HabitModel>[],
+      );
     }
 
     if (_looksLikeEventMap(map)) {
-      return <EventModel>[EventModel.fromJson(map)];
+      return BackupData(events: <EventModel>[EventModel.fromJson(map)]);
     }
 
-    return <EventModel>[];
+    return const BackupData();
   }
 
-  Future<List<EventModel>> _parseEncryptedJson(
+  Future<BackupData> _parseEncryptedJson(
     Map<String, dynamic> decoded, {
     PinSecurityService? security,
     String? passphraseForRestore,
   }) async {
     if (security == null) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     final dynamic payloadNode = decoded['payload'];
@@ -233,7 +256,7 @@ class ExportService {
         ? _mapToStringDynamic(payloadNode)
         : (_looksRawCipherMap(decoded) ? decoded : null);
     if (payload == null) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     // Try passphrase-based decryption first (version 2)
@@ -252,74 +275,98 @@ class ExportService {
         if (clear != null && clear.trim().isNotEmpty) {
           return _tryParseFromJson(clear, security: security);
         }
-        return <EventModel>[];
+        return const BackupData();
       }
     }
 
     // Fall back to device-key decryption (version 1)
     final String? clear = await security.decryptString(payload);
     if (clear == null || clear.trim().isEmpty) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     return _tryParseFromJson(clear, security: security);
   }
 
-  List<EventModel> _tryParseFromCsv(String raw) {
+  BackupData _tryParseFromCsv(String raw) {
     List<List<dynamic>> rows;
     try {
       final String normalized = raw.replaceAll('\r\n', '\n').trim();
-      rows = const CsvToListConverter(eol: '\n').convert(normalized);
+      rows = const CsvToListConverter(eol: '\n', shouldParseNumbers: false)
+          .convert(normalized);
     } on FormatException {
       try {
-        rows = const CsvToListConverter().convert(raw);
+        rows = const CsvToListConverter(shouldParseNumbers: false).convert(raw);
       } on FormatException {
-        return <EventModel>[];
+        return const BackupData();
       }
     }
 
     if (rows.length < 2) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
     final List<String> header =
         rows.first.map((dynamic e) => e.toString().trim()).toList();
     if (!_matchesCsvHeader(header)) {
-      return <EventModel>[];
+      return const BackupData();
     }
 
-    final List<EventModel> imported = <EventModel>[];
+    final List<EventModel> events = <EventModel>[];
+    final List<HabitModel> habits = <HabitModel>[];
     for (final List<dynamic> row in rows.skip(1)) {
       if (row.every((dynamic value) => value.toString().trim().isEmpty)) {
         continue;
       }
+      // Leaving empty cells out lets the models apply their own defaults, which
+      // also covers columns that older exports did not have.
       final Map<String, dynamic> item = <String, dynamic>{
-        'id': _csvValue(row, header, 'id'),
-        'title': _csvValue(row, header, 'title'),
-        'date': _csvValue(row, header, 'date'),
-        'category': _csvValue(row, header, 'category'),
-        'color': _parseInt(_csvValue(row, header, 'color')),
-        'emoji': _csvValue(row, header, 'emoji'),
-        'notes': _csvValue(row, header, 'notes'),
-        'mode': _csvValue(row, header, 'mode'),
-        'countUnit': _csvValue(row, header, 'countUnit'),
-        'isPinned': _parseBool(_csvValue(row, header, 'isPinned')),
-        'reminderDays':
-            _parseReminderDays(_csvValue(row, header, 'reminderDays')),
-        'createdAt': _csvValue(row, header, 'createdAt'),
-        'updatedAt': _csvValue(row, header, 'updatedAt'),
+        for (final String column in header)
+          if (_csvValue(row, header, column).isNotEmpty)
+            column: _csvValue(row, header, column),
       };
-      imported.add(EventModel.fromJson(item));
+      for (final String column in <String>[
+        'color',
+        'durationMinutes',
+        'currentStreak',
+        'longestStreak',
+      ]) {
+        item[column] = int.tryParse(item[column]?.toString() ?? '');
+      }
+      if (item['type'] == _habitRow) {
+        item['checkIns'] = item['checkIns']?.toString().split('|');
+        habits.add(HabitModel.fromJson(item));
+        continue;
+      }
+      for (final String column in <String>[
+        'isPinned',
+        'liveNotification',
+        'requiresTravel',
+      ]) {
+        item[column] = _parseBool(item[column]?.toString() ?? '');
+      }
+      item['reminderDays'] =
+          _parseReminderDays(item['reminderDays']?.toString() ?? '');
+      item['checklist'] = _parseChecklist(item['checklist']?.toString());
+      events.add(EventModel.fromJson(item));
     }
 
-    return imported;
+    return BackupData(events: events, habits: habits);
   }
 
-  List<EventModel> _modelsFromDynamicList(List<dynamic> list) {
+  List<EventModel> _eventsFrom(List<dynamic> list) {
     return list
         .whereType<Map>()
         .map((Map<dynamic, dynamic> e) =>
             EventModel.fromJson(_mapToStringDynamic(e)))
+        .toList(growable: false);
+  }
+
+  List<HabitModel> _habitsFrom(List<dynamic> list) {
+    return list
+        .whereType<Map>()
+        .map((Map<dynamic, dynamic> e) =>
+            HabitModel.fromJson(_mapToStringDynamic(e)))
         .toList(growable: false);
   }
 
@@ -359,16 +406,12 @@ class ExportService {
     return _looksEncryptedPayload(_mapToStringDynamic(decoded));
   }
 
+  /// Older exports have fewer columns, so only the essential ones are required.
   bool _matchesCsvHeader(List<String> header) {
-    if (header.length != _csvHeader.length) {
-      return false;
-    }
-    for (int i = 0; i < header.length; i++) {
-      if (header[i] != _csvHeader[i]) {
-        return false;
-      }
-    }
-    return true;
+    return header.contains('id') &&
+        header.contains('title') &&
+        header.contains('createdAt') &&
+        header.contains('updatedAt');
   }
 
   String _csvValue(List<dynamic> row, List<String> header, String column) {
@@ -379,8 +422,14 @@ class ExportService {
     return row[index].toString();
   }
 
-  int _parseInt(String value) {
-    return int.tryParse(value) ?? 0xFF2196F3;
+  List<dynamic> _parseChecklist(String? raw) {
+    if (raw == null) return <dynamic>[];
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      return decoded is List ? decoded : <dynamic>[raw];
+    } on FormatException {
+      return <dynamic>[raw];
+    }
   }
 
   bool _parseBool(String value) {

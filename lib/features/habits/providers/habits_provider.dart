@@ -94,6 +94,10 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     );
   }
 
+  /// Returns how many habits were new or newer than the local copy.
+  Future<int> importHabits(List<HabitModel> habits) =>
+      _syncService.importHabits(habits);
+
   Future<void> deleteHabit(String id) async {
     await _syncService.deleteHabit(id);
   }

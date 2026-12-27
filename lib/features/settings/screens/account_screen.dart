@@ -9,6 +9,7 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
 import '../../auth/screens/restore_data_screen.dart';
+import '../widgets/encryption_dialogs.dart';
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -73,6 +74,11 @@ class AccountScreen extends ConsumerWidget {
               scheme: scheme,
               isDark: isDark,
               sync: sync,
+            ),
+            _RestoreOlderDataButton(
+              sync: sync,
+              scheme: scheme,
+              isDark: isDark,
             ),
             const SizedBox(height: 8),
             _ActionButton(
@@ -866,6 +872,64 @@ class _ActionButtonState extends State<_ActionButton> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Undoes "Start fresh". Only visible while older cloud data is being ignored.
+class _RestoreOlderDataButton extends StatefulWidget {
+  const _RestoreOlderDataButton({
+    required this.sync,
+    required this.scheme,
+    required this.isDark,
+  });
+
+  final SyncService sync;
+  final ColorScheme scheme;
+  final bool isDark;
+
+  @override
+  State<_RestoreOlderDataButton> createState() =>
+      _RestoreOlderDataButtonState();
+}
+
+class _RestoreOlderDataButtonState extends State<_RestoreOlderDataButton> {
+  Future<void> _restore() async {
+    final SyncService sync = widget.sync;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await sync.stopIgnoringOlderCloudData();
+    bool synced = await sync.synchronize();
+    if (!synced &&
+        mounted &&
+        sync.encryptionStatus == CloudEncryptionStatus.locked) {
+      if (!await showUnlockDialog(context, sync)) return;
+      synced = await sync.synchronize();
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(synced
+            ? 'Older cloud data restored.'
+            : 'Could not reach the cloud. The data will return at the next sync.'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Box<dynamic>>(
+      valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
+      builder: (_, __, ___) => !widget.sync.ignoresOlderCloudData
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _ActionButton(
+                icon: Icons.cloud_download_outlined,
+                label: 'Restore older cloud data',
+                onTap: _restore,
+                scheme: widget.scheme,
+                isDark: widget.isDark,
+              ),
+            ),
     );
   }
 }

@@ -17,6 +17,7 @@ import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
+import '../../habits/providers/habits_provider.dart';
 import '../widgets/encryption_dialogs.dart';
 import 'account_screen.dart';
 
@@ -80,7 +81,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final ThemeMode mode = ref.watch(themeModeProvider);
     final AsyncValue<User?> authState = ref.watch(authStateChangesProvider);
     final SyncService syncService = ref.read(syncServiceProvider);
-    final events = ref.watch(eventsProvider);
+    final BackupData backup = BackupData(
+      events: ref.watch(eventsProvider),
+      habits: ref.watch(habitsProvider),
+    );
     final String? version = ref.watch(_appVersionProvider).valueOrNull;
     final PinSecurityService pinSecurity = ref.read(pinSecurityServiceProvider);
     final scheme = Theme.of(context).colorScheme;
@@ -310,17 +314,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.upload_file_rounded,
                           iconColor: const Color(0xFF1E88E5),
                           title: 'Export as JSON',
-                          subtitle: '${DateHelpers.plural(events.length, 'event')} found',
+                          subtitle: _describeBackup(backup.events.length, backup.habits.length),
                           trailing: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            onPressed: events.isEmpty
+                            onPressed: backup.isEmpty
                                 ? null
                                 : () async {
-                                    final file = await _exportService.exportEventsJson(
-                                      events,
+                                    final file = await _exportService.exportJson(
+                                      backup,
                                       security: pinSecurity,
                                     );
                                     if (!context.mounted) return;
@@ -340,10 +344,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               visualDensity: VisualDensity.compact,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            onPressed: events.isEmpty
+                            onPressed: backup.isEmpty
                                 ? null
                                 : () async {
-                                    final file = await _exportService.exportEventsCsv(events);
+                                    final file = await _exportService.exportCsv(backup);
                                     if (!context.mounted) return;
                                     _showExportOptions(context, file);
                                   },
@@ -362,9 +366,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: () async {
+                              // Read up front: this screen can be gone by the time
+                              // the picker or the import finishes.
                               final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+                              final EventsNotifier eventsNotifier = ref.read(eventsProvider.notifier);
+                              final HabitsNotifier habitsNotifier = ref.read(habitsProvider.notifier);
                               try {
-                                final imported = await _exportService.importEventsJsonFromPicker(
+                                final imported = await _exportService.importFromPicker(
                                   security: pinSecurity,
                                 );
                                 if (imported.isEmpty) {
@@ -375,10 +383,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                   );
                                   return;
                                 }
-                                await ref.read(eventsProvider.notifier).importEvents(imported);
-                                if (!mounted) return;
+                                final int events = await eventsNotifier.importEvents(imported.events);
+                                final int habits = await habitsNotifier.importHabits(imported.habits);
                                 messenger.showSnackBar(
-                                  SnackBar(content: Text('Imported ${DateHelpers.plural(imported.length, 'event')}.')),
+                                  SnackBar(
+                                    content: Text(events + habits == 0
+                                        ? 'Everything in this backup is already here.'
+                                        : 'Imported ${_describeBackup(events, habits)}.'),
+                                  ),
                                 );
                               } on FormatException catch (e) {
                                 messenger.showSnackBar(
@@ -599,6 +611,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ),
       ),
     );
+  }
+
+  String _describeBackup(int events, int habits) {
+    return '${DateHelpers.plural(events, 'event')} and '
+        '${DateHelpers.plural(habits, 'habit')}';
   }
 
   String _formatDate(DateTime dt) {

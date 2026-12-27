@@ -27,9 +27,8 @@ Event Counter is an offline-first day counter and habit tracker for Android and 
 - Event reminders and daily habit reminders
 - Home widget data bridge for nearest and top events
 - Event image sharing cards
-- JSON and CSV export
+- JSON and CSV export and import of events and habits
 - Light/Dark/System theme
-- Import from default JSON export file
 
 ## Firebase Setup
 1. Create a Firebase project at https://console.firebase.google.com.

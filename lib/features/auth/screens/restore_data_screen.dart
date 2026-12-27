@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth_service.dart';
 import '../../../core/sync_service.dart';
+import '../../../shared/utils/date_helpers.dart';
 import '../../settings/widgets/encryption_dialogs.dart';
 
 class RestoreDataScreen extends ConsumerStatefulWidget {
@@ -16,7 +19,7 @@ class RestoreDataScreen extends ConsumerStatefulWidget {
 class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   bool _isRestoring = false;
   bool _decryptionFailed = false;
-  late final Future<CloudBackupSummary> _backupSummaryFuture;
+  late Future<CloudBackupSummary> _backupSummaryFuture;
 
   @override
   void initState() {
@@ -39,14 +42,61 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   void _finishFlow() {
     if (!mounted) return;
     // Mark restore screen as completed for this user (industry standard: show only once)
-    final SyncService sync = ref.read(syncServiceProvider);
-    sync.markRestoreScreenCompleted();
+    ref.read(syncServiceProvider).markRestoreScreenCompleted();
+    _leave();
+  }
+
+  /// Finishes and uploads what is on this device.
+  void _finishAndSync() {
+    unawaited(ref.read(syncServiceProvider).synchronize());
+    _finishFlow();
+  }
+
+  void _retrySummary() {
+    setState(() {
+      _backupSummaryFuture =
+          ref.read(syncServiceProvider).getCloudBackupSummary();
+    });
+  }
+
+  /// Without marking the screen as completed, it is shown again next time.
+  void _leave() {
+    if (!mounted) return;
 
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop(true);
       return;
     }
     context.go('/home');
+  }
+
+  Future<bool> _confirmStartFresh(SyncService sync) async {
+    final int items = sync.localItemCount;
+    final CloudBackupSummary summary = await _backupSummaryFuture;
+    if (items == 0 && !summary.failed) return true;
+    if (!mounted) return false;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Start fresh?'),
+        content: Text(
+          '${items == 0 ? '' : 'This removes ${DateHelpers.plural(items, 'item')} from this device. '}'
+          'Any cloud backup is kept but will not be downloaded here, unless '
+          'you choose "Restore older cloud data" on the Account screen.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Start fresh'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   @override
@@ -176,9 +226,11 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
                                     Text(
-                                      summary.hasBackup
-                                          ? '☁️ Cloud backup found'
-                                          : '☁️ No cloud backup found',
+                                      summary.failed
+                                          ? '☁️ Could not check for a backup'
+                                          : summary.hasBackup
+                                              ? '☁️ Cloud backup found'
+                                              : '☁️ No cloud backup found',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium
@@ -187,11 +239,15 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
-                                      '${summary.eventsCount} events • ${summary.habitsCount} habits',
+                                      summary.failed
+                                          ? 'Check your connection and try again.'
+                                          : '${DateHelpers.plural(summary.eventsCount, 'event')} • '
+                                              '${DateHelpers.plural(summary.habitsCount, 'habit')}',
                                       style:
                                           Theme.of(context).textTheme.bodyMedium,
                                     ),
-                                    if (!summary.hasBackup) ...<Widget>[
+                                    if (!summary.hasBackup &&
+                                        !summary.failed) ...<Widget>[
                                       const SizedBox(height: 4),
                                       Text(
                                         'No backup data exists in cloud for this account yet.',
@@ -204,15 +260,18 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                         ),
                         const SizedBox(height: 24),
                         FilledButton.icon(
-                          onPressed: _isRestoring || loading || !summary.hasBackup
+                          onPressed: _isRestoring || loading
                               ? null
+                              : summary.failed
+                              ? _retrySummary
+                              : !summary.hasBackup
+                              ? _finishAndSync
                               : () async {
                                   final ScaffoldMessengerState messenger =
                                       ScaffoldMessenger.of(context);
                                   setState(() => _isRestoring = true);
                                   try {
-                                    await sync.setAutoRestoreEnabled(true);
-                                    if (!context.mounted) return;
+                                    await sync.stopIgnoringOlderCloudData();
                                     RestoreResult result =
                                         await sync.restoreAll(force: true);
                                     if (result.locked) {
@@ -237,7 +296,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                             () => _decryptionFailed = true);
                                       }
                                     } else {
-                                      _finishFlow();
+                                      _finishAndSync();
                                     }
                                   } finally {
                                     if (mounted) {
@@ -252,15 +311,29 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                   child: CircularProgressIndicator(
                                       strokeWidth: 2),
                                 )
-                              : const Icon(Icons.cloud_download_outlined),
+                              : Icon(summary.failed
+                                  ? Icons.refresh_rounded
+                                  : summary.hasBackup
+                                      ? Icons.cloud_download_outlined
+                                      : Icons.arrow_forward_rounded),
                           label: Text(
                             _isRestoring
                                 ? 'Restoring...'
-                                : summary.hasBackup
-                                    ? 'Restore backup'
-                                    : 'No backup to restore',
+                                : summary.failed
+                                    ? 'Try again'
+                                    : summary.hasBackup
+                                        ? 'Restore backup'
+                                        : 'Continue',
                           ),
                         ),
+                        if (!loading &&
+                            (summary.failed || summary.hasBackup)) ...<Widget>[
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: _isRestoring ? null : _leave,
+                            child: const Text('Not now'),
+                          ),
+                        ],
                       ],
                     );
                   },
@@ -272,8 +345,11 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                   onPressed: _isRestoring
                       ? null
                       : () async {
-                          await sync.setAutoRestoreEnabled(false);
-                          await sync.startFreshLocalData();
+                          if (!await _confirmStartFresh(sync) || !mounted) {
+                            return;
+                          }
+                          setState(() => _isRestoring = true);
+                          await sync.startFresh();
                           _finishFlow();
                         },
                   child: const Text('Start fresh'),
