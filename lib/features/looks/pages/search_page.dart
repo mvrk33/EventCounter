@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
-import '../../events/providers/filtered_events_provider.dart';
 import '../look_views.dart';
 import 'event_page.dart';
 
@@ -18,8 +17,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final LookData data = ref.watch(lookDataProvider);
     final List<EventModel> found = <EventModel>[
-      for (final (:EventModel event, next: _) in ref.watch(datedEventsProvider))
+      for (final EventModel event in <EventModel>[
+        if (data.next case final EventModel next) next,
+        ...data.coming,
+        ...data.past,
+      ])
         if ('${event.title} ${event.notes} ${event.category}'
             .toLowerCase()
             .contains(_query))

@@ -13,7 +13,6 @@ class SuggestionResult {
     this.suggestedRecurrence = EventRecurrence.once,
     this.suggestedReminderDays = const <int>[],
     this.suggestedDate,
-    this.suggestedCountUnit = EventCountUnit.days,
     this.isAmbiguous = false,
     this.disambiguationOptions = const <String>[],
     this.suggestedMood,
@@ -23,6 +22,39 @@ class SuggestionResult {
     this.suggestedVisualTheme,
     this.suggestedDuration,
   });
+
+  /// With another choice of the user; everything else stays suggested.
+  SuggestionResult copyWith({
+    String? primaryCategory,
+    String? emoji,
+    double? confidence,
+    List<String>? secondaryLabels,
+    List<String>? emojiAlternatives,
+    bool? isAmbiguous,
+    List<String>? disambiguationOptions,
+  }) {
+    return SuggestionResult(
+      primaryCategory: primaryCategory ?? this.primaryCategory,
+      emoji: emoji ?? this.emoji,
+      primaryColor: primaryColor,
+      bgColor: bgColor,
+      confidence: confidence ?? this.confidence,
+      secondaryLabels: secondaryLabels ?? this.secondaryLabels,
+      emojiAlternatives: emojiAlternatives ?? this.emojiAlternatives,
+      suggestedRecurrence: suggestedRecurrence,
+      suggestedReminderDays: suggestedReminderDays,
+      suggestedDate: suggestedDate,
+      isAmbiguous: isAmbiguous ?? this.isAmbiguous,
+      disambiguationOptions:
+          disambiguationOptions ?? this.disambiguationOptions,
+      suggestedMood: suggestedMood,
+      cleanedTitle: cleanedTitle,
+      suggestedChecklist: suggestedChecklist,
+      requiresTravel: requiresTravel,
+      suggestedVisualTheme: suggestedVisualTheme,
+      suggestedDuration: suggestedDuration,
+    );
+  }
 
   /// The best-matching category name (e.g. "Birthday").
   final String primaryCategory;
@@ -56,9 +88,6 @@ class SuggestionResult {
 
   /// Title with date/time metadata stripped out.
   final String? cleanedTitle;
-
-  /// Suggested count unit.
-  final EventCountUnit suggestedCountUnit;
 
   /// Confidence score in [0.0, 1.0].
   final double confidence;

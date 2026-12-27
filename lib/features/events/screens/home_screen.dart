@@ -18,6 +18,7 @@ import '../../../shared/widgets/liquid_glass.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../habits/screens/habits_screen.dart';
+import '../../looks/look.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
@@ -42,7 +43,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  int _navIndex = 0;
+  late int _navIndex = ref.read(settingsOpenProvider) ? 4 : 0;
   late final PageController _pageController =
       PageController(initialPage: _tabIndexFromNav(_navIndex));
 
@@ -100,6 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Jumps rather than slides, as sliding would build every tab in between.
   void _goToTab(int tabIndex) {
     _pageController.jumpToPage(tabIndex);
+    ref.read(settingsOpenProvider.notifier).state = tabIndex == 3;
     setState(() => _navIndex = _navIndexFromTab(tabIndex));
   }
 

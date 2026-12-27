@@ -159,11 +159,11 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       if (!editing || _recurrence == EventRecurrence.once) {
         _recurrence = s.suggestedRecurrence;
       }
-      _countUnit = s.suggestedCountUnit;
       if (s.suggestedDate != null) {
         _date = DateHelpers.normalizeDay(s.suggestedDate!);
       }
-      if (s.suggestedReminderDays.isNotEmpty) {
+      if (s.suggestedReminderDays.isNotEmpty &&
+          (!editing || _reminderDays.isEmpty)) {
         _reminderDays = List<int>.from(s.suggestedReminderDays);
       }
 
@@ -171,8 +171,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       if (!editing || _mood == null) _mood = s.suggestedMood;
       // Offered below the list, and not added without asking.
       _offeredItems = s.suggestedChecklist;
-      _requiresTravel = s.requiresTravel;
-      _visualTheme = s.suggestedVisualTheme;
+      _requiresTravel = _requiresTravel || s.requiresTravel;
+      _visualTheme ??= s.suggestedVisualTheme;
       if (!editing || _duration == null) _duration = s.suggestedDuration;
 
       // ── Apply Cleaned Title ──────────────────────────────────────
@@ -660,25 +660,13 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                         onTap: () {
                           // Swap emoji and keep banner open
                           setState(() {
-                            _pendingSuggestion = SuggestionResult(
-                              primaryCategory: s.primaryCategory,
+                            _pendingSuggestion = s.copyWith(
                               emoji: e,
-                              primaryColor: s.primaryColor,
-                              bgColor: s.bgColor,
-                              confidence: s.confidence,
-                              secondaryLabels: s.secondaryLabels,
                               emojiAlternatives: <String>[
                                 s.emoji,
                                 ...s.emojiAlternatives
                                     .where((String x) => x != e),
                               ],
-                              suggestedRecurrence: s.suggestedRecurrence,
-                              suggestedReminderDays: s.suggestedReminderDays,
-                              suggestedDate: s.suggestedDate,
-                              suggestedMood: s.suggestedMood,
-                              cleanedTitle: s.cleanedTitle,
-                              isAmbiguous: s.isAmbiguous,
-                              disambiguationOptions: s.disambiguationOptions,
                             );
                           });
                         },
@@ -709,19 +697,10 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   onTap: () {
                     // Re-analyze or just switch to the option
                     setState(() {
-                      _pendingSuggestion = SuggestionResult(
+                      _pendingSuggestion = s.copyWith(
                         primaryCategory: option,
-                        emoji: s.emoji, // Keep or find new emoji?
-                        primaryColor: s.primaryColor,
-                        bgColor: s.bgColor,
-                        confidence: 0.9, // Boost confidence since user selected
+                        confidence: 0.9, // The user chose it.
                         secondaryLabels: <String>[s.primaryCategory],
-                        emojiAlternatives: s.emojiAlternatives,
-                        suggestedRecurrence: s.suggestedRecurrence,
-                        suggestedReminderDays: s.suggestedReminderDays,
-                        suggestedDate: s.suggestedDate,
-                        suggestedMood: s.suggestedMood,
-                        cleanedTitle: s.cleanedTitle,
                         isAmbiguous: false,
                         disambiguationOptions: const <String>[],
                       );
@@ -777,16 +756,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   onTap: () {
                     // Let user switch to a secondary category
                     setState(() {
-                      _pendingSuggestion = SuggestionResult(
+                      _pendingSuggestion = s.copyWith(
                         primaryCategory: label,
-                        emoji: s.emoji,
-                        primaryColor: s.primaryColor,
-                        bgColor: s.bgColor,
-                        confidence: s.confidence,
                         secondaryLabels: <String>[s.primaryCategory],
-                        emojiAlternatives: s.emojiAlternatives,
-                        suggestedRecurrence: s.suggestedRecurrence,
-                        suggestedReminderDays: s.suggestedReminderDays,
                         isAmbiguous: false,
                         disambiguationOptions: const <String>[],
                       );
@@ -1878,7 +1850,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         _category,
         _color,
         _emoji,
-        _reminderDays,
+        (_reminderDays.toList()..sort()),
         _countUnit,
         _recurrence,
         _countUp,
@@ -1890,6 +1862,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         _duration,
       ].join('|');
   late final String _contentsAtStart;
+  bool _saving = false;
 
   Future<void> _close() async {
     if (_contents() != _contentsAtStart) {
@@ -1925,6 +1898,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       return;
     }
 
+    // A second tap would create the event twice.
+    if (_saving) return;
+    _saving = true;
     final notifier = ref.read(eventsProvider.notifier);
     if (widget.existing == null) {
       await _requestNotificationsIfNeeded();
@@ -1952,8 +1928,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       final bool wantsMore = (_liveNotification && !before.liveNotification) ||
           _reminderDays.any((int day) => !before.reminderDays.contains(day));
       if (wantsMore) await _requestNotificationsIfNeeded();
-      await notifier.updateEvent(
-        widget.existing!.copyWith(
+      await notifier.saveEdits(
+        before,
+        before.copyWith(
           title: title,
           date: _date,
           category: _category,

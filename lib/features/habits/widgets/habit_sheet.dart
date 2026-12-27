@@ -88,10 +88,7 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(editing ? 'Edit habit' : 'New habit',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w800)),
+              style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 20),
           TextField(
             controller: _title,

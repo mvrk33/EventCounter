@@ -41,7 +41,6 @@ class HabitPage extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: color,
         appBar: AppBar(
-          title: Text(habit.title, maxLines: 2),
           actions: <Widget>[
             IconButton(
               tooltip: 'Edit',
@@ -66,6 +65,11 @@ class HabitPage extends ConsumerWidget {
           padding: EdgeInsets.only(
               top: 8, bottom: 20 + MediaQuery.paddingOf(context).bottom),
           children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Text('${habit.emoji} ${habit.title}',
+                  style: text.headlineSmall),
+            ),
             LookSection(
               title: 'Streak',
               child: Text(
@@ -147,6 +151,7 @@ class _HabitCalendar extends StatelessWidget {
       checked: checked,
       label: longDate(day),
       excludeSemantics: true,
+      onTap: canChange ? () => onTap(day) : null,
       child: InkResponse(
         onTap: canChange ? () => onTap(day) : null,
         child: Container(

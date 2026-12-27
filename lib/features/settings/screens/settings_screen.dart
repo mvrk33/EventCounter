@@ -102,9 +102,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final user = authState.value;
     final bool isSignedIn = user != null;
 
+    final bool isClassic = ref.watch(lookProvider).views == null;
     return Scaffold(
+      // The other looks have a page colour of their own.
+      backgroundColor: isClassic ? null : Colors.transparent,
       body: SafeArea(
         child: CustomScrollView(
+          // Stays where it is when the look changes.
+          key: const PageStorageKey<String>('settings'),
           physics: const BouncingScrollPhysics(),
           slivers: <Widget>[
             // ── Header ────────────────────────────────────────────────────
@@ -123,8 +128,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 .textTheme
                                 .headlineMedium
                                 ?.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -1,
+                                  fontWeight:
+                                      isClassic ? FontWeight.w900 : null,
+                                  letterSpacing: isClassic ? -1 : null,
                                 ),
                           ),
                           Text(
@@ -234,7 +240,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                           .titleLarge
                                           ?.copyWith(
                                             color: scheme.onSurface,
-                                            fontWeight: FontWeight.w800,
+                                            fontWeight: isClassic
+                                                ? FontWeight.w800
+                                                : null,
                                             letterSpacing: -0.5,
                                           ),
                                     ),
@@ -357,7 +365,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     const SizedBox(height: 24),
 
                     // The classic design has a tab for these.
-                    if (ref.watch(lookProvider).views != null) ...<Widget>[
+                    if (!isClassic) ...<Widget>[
                       const _SectionHeader(label: 'REMINDERS'),
                       const SizedBox(height: 12),
                       _SettingsGroup(

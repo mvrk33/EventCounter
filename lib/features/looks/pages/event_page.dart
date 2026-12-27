@@ -6,6 +6,7 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/confirm_delete.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/events_provider.dart';
+import '../../events/providers/filtered_events_provider.dart';
 import '../../events/services/event_actions.dart';
 import '../../events/widgets/event_widget_dialog.dart';
 import '../look.dart';
@@ -43,7 +44,11 @@ class EventPage extends ConsumerWidget {
       case 'delete':
         if (await confirmDelete(context, kind: 'event', title: event.title) &&
             context.mounted) {
+          final Future<dynamic>? closed = ModalRoute.of(context)?.completed;
           Navigator.of(context).pop();
+          // Not while the page can still be seen: it would say that the event
+          // is gone.
+          await closed;
           await events.deleteEvent(event.id);
         }
     }
@@ -52,6 +57,8 @@ class EventPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final LookViews? views = ref.watch(lookProvider).views;
+    // The count changes with the day.
+    ref.watch(todayProvider);
     final EventModel? event = ref.watch(eventsProvider.select(
         (List<EventModel> all) =>
             all.where((EventModel e) => e.id == id).firstOrNull));

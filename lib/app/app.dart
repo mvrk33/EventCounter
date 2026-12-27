@@ -107,6 +107,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
       theme: look.theme(Brightness.light),
       darkTheme: look.theme(Brightness.dark),
       themeMode: themeMode,
+      // The screens change with the look, so its colours must not lag behind.
+      themeAnimationStyle: AnimationStyle.noAnimation,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: (BuildContext context, Widget? child) {

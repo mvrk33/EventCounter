@@ -12,10 +12,15 @@ import 'package:daymark/features/events/widgets/event_detail_modal.dart';
 import 'package:daymark/features/habits/models/habit_model.dart';
 import 'package:daymark/features/habits/screens/habits_screen.dart';
 import 'package:daymark/features/habits/widgets/habit_sheet.dart';
+import 'package:daymark/features/looks/look.dart';
+import 'package:daymark/features/looks/pages/event_form_page.dart';
+import 'package:daymark/features/looks/pages/event_page.dart';
+import 'package:daymark/features/looks/pages/habit_page.dart';
+import 'package:daymark/features/looks/pages/look_home.dart';
+import 'package:daymark/features/looks/pages/search_page.dart';
 import 'package:daymark/features/notifications/screens/notifications_screen.dart';
 import 'package:daymark/features/settings/screens/account_screen.dart';
 import 'package:daymark/features/settings/screens/settings_screen.dart';
-import 'package:daymark/shared/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -127,70 +132,109 @@ void main() {
     'habit sheet': () => const Material(child: HabitSheet()),
   };
 
+  /// The pages that every look draws or colours itself.
+  final Map<String, Widget Function()> lookScreens =
+      <String, Widget Function()>{
+    'today': LookHome.new,
+    'habits': () => const _OnTab('Habits'),
+    'settings': () => const _OnTab('Settings'),
+    'event page': () => const EventPage(id: 'trip'),
+    'past event': () => const EventPage(id: 'old'),
+    'form': EventFormPage.new,
+    'habit page': () => const HabitPage(id: 'h'),
+    'search': SearchPage.new,
+  };
+
   for (final MapEntry<String, (Size, double)> phone in phones.entries) {
-    for (final MapEntry<String, Widget Function()> screen in screens.entries) {
-      testWidgets('${screen.key} fits: ${phone.key}',
-          (WidgetTester tester) async {
-        final (Size size, double textScale) = phone.value;
-        tester.view.physicalSize = size * 2;
-        tester.view.devicePixelRatio = 2;
-        tester.platformDispatcher.textScaleFactorTestValue = textScale;
-        addTearDown(tester.view.reset);
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final AppLook look in AppLook.values) {
+      for (final MapEntry<String, Widget Function()> screen
+          in (look.views == null ? screens : lookScreens).entries) {
+        for (final Brightness brightness in look.views == null
+            ? <Brightness>[Brightness.light]
+            : Brightness.values) {
+          testWidgets(
+              '${look.name} ${brightness.name}: ${screen.key} fits: ${phone.key}',
+              (WidgetTester tester) async {
+            final (Size size, double textScale) = phone.value;
+            tester.view.physicalSize = size * 2;
+            tester.view.devicePixelRatio = 2;
+            tester.platformDispatcher.textScaleFactorTestValue = textScale;
+            addTearDown(tester.view.reset);
+            addTearDown(
+                tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-        final Set<String> problems = <String>{};
-        final FlutterExceptionHandler? report = FlutterError.onError;
-        FlutterError.onError = (FlutterErrorDetails details) {
-          final RegExpMatch? where =
-              RegExp(r'lib/(\S+\.dart:\d+)').firstMatch('$details');
-          problems.add('${details.exceptionAsString().split('\n').first} '
-              '(${where?[1] ?? 'unknown'})');
-        };
-        await tester.pumpWidget(ProviderScope(
-          overrides: <Override>[
-            authServiceProvider.overrideWithValue(auth),
-            syncServiceProvider.overrideWithValue(sync),
-          ],
-          child: MaterialApp(theme: AppTheme.light(), home: screen.value()),
-        ));
-        await tester.runAsync(GoogleFonts.pendingFonts);
+            final Set<String> problems = <String>{};
+            final FlutterExceptionHandler? report = FlutterError.onError;
+            FlutterError.onError = (FlutterErrorDetails details) {
+              final RegExpMatch? where =
+                  RegExp(r'lib/(\S+\.dart:\d+)').firstMatch('$details');
+              problems.add('${details.exceptionAsString().split('\n').first} '
+                  '(${where?[1] ?? 'unknown'})');
+            };
+            await tester.pumpWidget(ProviderScope(
+              overrides: <Override>[
+                authServiceProvider.overrideWithValue(auth),
+                syncServiceProvider.overrideWithValue(sync),
+                lookProvider.overrideWith((_) => look),
+              ],
+              child: MaterialApp(
+                  theme: look.theme(brightness), home: screen.value()),
+            ));
+            await tester.runAsync(GoogleFonts.pendingFonts);
 
-        /// Text in too small a space is cut off without an error.
-        void checkText() {
-          for (final RenderParagraph text in tester
-              .renderObjectList<RenderParagraph>(find.byType(RichText))) {
-            if (!text.hasSize || text.size.isEmpty) continue;
-            // For the width it was given, not the one it ended up with.
-            final double needed =
-                text.getMaxIntrinsicHeight(text.constraints.maxWidth);
-            if (needed > text.size.height + 1) {
-              problems.add('Cut off: ${text.text.toPlainText()}');
+            /// Text in too small a space is cut off without an error.
+            void checkText() {
+              for (final RenderParagraph text in tester
+                  .renderObjectList<RenderParagraph>(find.byType(RichText))) {
+                if (!text.hasSize || text.size.isEmpty) continue;
+                // For the width it was given, not the one it ended up with.
+                final double needed =
+                    text.getMaxIntrinsicHeight(text.constraints.maxWidth);
+                if (needed > text.size.height + 1) {
+                  problems.add('Cut off: ${text.text.toPlainText()}');
+                }
+              }
             }
-          }
-        }
 
-        await tester.pump(const Duration(seconds: 1));
-        // Texts that appeared meanwhile may have needed another font.
-        await tester.runAsync(GoogleFonts.pendingFonts);
-        await tester.pump();
-        checkText();
-        // Lists only build what is visible.
-        final Finder scrollables = find.byType(Scrollable);
-        for (int i = 0; i < 4 && scrollables.evaluate().isNotEmpty; i++) {
-          await tester.dragFrom(
-              Offset(size.width / 2, size.height * 0.6), const Offset(0, -300));
-          await tester.pump(const Duration(milliseconds: 400));
-          checkText();
+            await tester.pump(const Duration(seconds: 1));
+            if (find.byType(_OnTab).evaluate().isNotEmpty) {
+              await tester.tap(find
+                  .text(tester.widget<_OnTab>(find.byType(_OnTab)).label)
+                  .last);
+              await tester.pump(const Duration(seconds: 1));
+            }
+            // Texts that appeared meanwhile may have needed another font.
+            await tester.runAsync(GoogleFonts.pendingFonts);
+            await tester.pump();
+            checkText();
+            // Lists only build what is visible.
+            final Finder scrollables = find.byType(Scrollable);
+            for (int i = 0; i < 4 && scrollables.evaluate().isNotEmpty; i++) {
+              await tester.dragFrom(Offset(size.width / 2, size.height * 0.6),
+                  const Offset(0, -300));
+              await tester.pump(const Duration(milliseconds: 400));
+              checkText();
+            }
+            await tester.runAsync(GoogleFonts.pendingFonts);
+            await tester.pump();
+            await tester.pumpWidget(const SizedBox());
+            await tester.pump(const Duration(seconds: 1));
+            FlutterError.onError = report;
+            expect(problems, isEmpty);
+          });
         }
-        await tester.runAsync(GoogleFonts.pendingFonts);
-        await tester.pump();
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump(const Duration(seconds: 1));
-        FlutterError.onError = report;
-        expect(problems, isEmpty);
-      });
+      }
     }
   }
+}
+
+class _OnTab extends StatelessWidget {
+  const _OnTab(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => const LookHome();
 }
 
 String _flutterRoot() =>

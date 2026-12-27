@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- Four looks to choose from in the settings. Classic is the design you know. New are Calendar page, a friendly wall calendar; Scenes, with a small picture for every event that changes at night; and Sticker fun, bright and chunky.
+- In the new looks: today's habits on the first screen, a short form for new events, a page for every habit where forgotten days of the last week can be filled in, and search.
+- The app asks before you leave an event you have started or changed, and confirms a new one.
+
+### Changed
+- New users start with Calendar page. Whoever updates keeps Classic until they choose another look.
+- The start screen leads with starting without an account.
+- The daily morning reminder is off unless you have turned it on yourself. You can turn it on in the reminders.
+- Suggestions for birthdays count in days, and tasks are offered instead of being added.
+- Buttons keep the same size all day.
+
+### Fixed
+- New events are no longer filed under "Birthday", and a wedding no longer repeats every year.
+- Small and faint text is readable, and the clock and battery can be seen on the Account screen.
+- Saving an event keeps changes that came from another device meanwhile.
+- "Trip to Berlin 3 days" is no longer taken for a date.
+- Tapping "Create Event" twice no longer creates it twice.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../../shared/utils/calendar_day.dart';
@@ -106,6 +107,7 @@ class EventModel {
   final DateTime createdAt;
   final DateTime updatedAt;
   final EventRecurrence recurrence;
+
   /// Whether this event shows a persistent live-progress notification.
   final bool liveNotification;
 
@@ -240,6 +242,37 @@ class EventModel {
       requiresTravel: requiresTravel ?? this.requiresTravel,
       visualTheme: visualTheme != null ? visualTheme() : this.visualTheme,
       duration: duration != null ? duration() : this.duration,
+    );
+  }
+
+  /// This event with what was changed between [before] and [after]. Keeps what a
+  /// sync brought in while the form was open.
+  EventModel withEdits(EventModel before, EventModel after) {
+    T pick<T>(T Function(EventModel) of) =>
+        of(before) == of(after) ? of(this) : of(after);
+    List<T> pickList<T>(List<T> Function(EventModel) of) =>
+        setEquals(of(before).toSet(), of(after).toSet()) ? of(this) : of(after);
+    final List<String> items = pickList((EventModel e) => e.checklist);
+    return copyWith(
+      title: pick((EventModel e) => e.title),
+      date: pick((EventModel e) => e.date),
+      category: pick((EventModel e) => e.category),
+      color: pick((EventModel e) => e.color),
+      emoji: pick((EventModel e) => e.emoji),
+      notes: pick((EventModel e) => e.notes),
+      mode: pick((EventModel e) => e.mode),
+      reminderDays: pickList((EventModel e) => e.reminderDays),
+      countUnit: pick((EventModel e) => e.countUnit),
+      recurrence: pick((EventModel e) => e.recurrence),
+      liveNotification: pick((EventModel e) => e.liveNotification),
+      mood: () => pick((EventModel e) => e.mood),
+      checklist: items,
+      checklistDone: pickList((EventModel e) => e.checklistDone)
+          .where(items.contains)
+          .toList(),
+      requiresTravel: pick((EventModel e) => e.requiresTravel),
+      visualTheme: () => pick((EventModel e) => e.visualTheme),
+      duration: () => pick((EventModel e) => e.duration),
     );
   }
 
@@ -441,12 +474,10 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       checklist: (fields[16] as List?)?.cast<String>() ?? const <String>[],
       requiresTravel: (fields[17] as bool?) ?? false,
       visualTheme: fields[18] as String?,
-      duration: fields[19] == null
-          ? null
-          : Duration(minutes: fields[19] as int),
+      duration:
+          fields[19] == null ? null : Duration(minutes: fields[19] as int),
       // field 20 added in 1.2.0
-      checklistDone:
-          (fields[20] as List?)?.cast<String>() ?? const <String>[],
+      checklistDone: (fields[20] as List?)?.cast<String>() ?? const <String>[],
     );
   }
 

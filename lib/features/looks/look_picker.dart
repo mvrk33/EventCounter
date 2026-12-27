@@ -24,6 +24,7 @@ class LookPicker extends ConsumerWidget {
               selected: look == current,
               label: '${look.title}. ${look.description}',
               excludeSemantics: true,
+              onTap: () => setLook(ref, look),
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
                 onTap: () => setLook(ref, look),
@@ -34,33 +35,36 @@ class LookPicker extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Container(
+                        SizedBox(
                           height: 176,
-                          clipBehavior: Clip.antiAlias,
-                          foregroundDecoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: look == current
-                                  ? scheme.primary
-                                  : scheme.outlineVariant,
-                              width: look == current ? 3 : 1,
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: look == current
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
+                                width: look == current ? 3 : 1,
+                              ),
                             ),
-                          ),
-                          decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16)),
-                          child: MediaQuery.withNoTextScaling(
-                            child: FittedBox(
-                              fit: BoxFit.cover,
-                              child: SizedBox(
-                                width: 110,
-                                height: 176,
-                                // A picture may be a little taller than its frame.
-                                child: OverflowBox(
-                                  alignment: Alignment.topCenter,
-                                  minHeight: 176,
-                                  maxHeight: double.infinity,
-                                  child: look.views?.thumbnail(context) ??
-                                      const _ClassicThumbnail(),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: MediaQuery.withNoTextScaling(
+                                child: FittedBox(
+                                  fit: BoxFit.cover,
+                                  child: SizedBox(
+                                    width: 110,
+                                    height: 176,
+                                    // A picture may be a little taller than its frame.
+                                    child: OverflowBox(
+                                      alignment: Alignment.topCenter,
+                                      minHeight: 176,
+                                      maxHeight: double.infinity,
+                                      child: look.views?.thumbnail(context) ??
+                                          const _ClassicThumbnail(),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),

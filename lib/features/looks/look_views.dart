@@ -24,6 +24,8 @@ class LookStyle extends ThemeExtension<LookStyle> {
     required this.accent,
     required this.onAccent,
     required this.link,
+    this.button,
+    this.onButton,
     required this.done,
     required this.onDone,
     required this.doneSoft,
@@ -46,6 +48,10 @@ class LookStyle extends ThemeExtension<LookStyle> {
   final Color accent;
   final Color onAccent;
   final Color link;
+
+  /// For the main button, where [accent] also has to work as a text colour.
+  final Color? button;
+  final Color? onButton;
   final Color done;
   final Color onDone;
   final Color doneSoft;
@@ -154,8 +160,13 @@ final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
   final List<EventModel> ahead = <EventModel>[];
   final List<EventModel> past = <EventModel>[];
   for (final (:EventModel event, next: _) in ref.watch(datedEventsProvider)) {
-    (DateHelpers.isCountingDown(event) ? ahead : past).add(event);
+    // An event made for today counts up already, but it is the star of the day.
+    final bool isAhead = DateHelpers.isCountingDown(event) ||
+        DateHelpers.sameDay(eventDate(event), today);
+    (isAhead ? ahead : past).add(event);
   }
+  past.sort(
+      (EventModel a, EventModel b) => eventDate(b).compareTo(eventDate(a)));
   List<EventModel> pinnedFirst(Iterable<EventModel> events) => <EventModel>[
         ...events.where((EventModel e) => e.isPinned),
         ...events.where((EventModel e) => !e.isPinned),
@@ -164,7 +175,7 @@ final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
     today: today,
     next: ahead.firstOrNull,
     coming: pinnedFirst(ahead.skip(1)),
-    past: pinnedFirst(past.reversed),
+    past: pinnedFirst(past),
     habits: ref.watch(habitsProvider),
   );
 });

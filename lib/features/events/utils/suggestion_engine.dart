@@ -147,9 +147,9 @@ class SuggestionEngine {
       r'today',
       r'tomorrow',
       r'at \d+(am|pm|:\d+)',
-      r'in \d+ days?',
-      r'in \d+ weeks?',
-      r'in \d+ months?',
+      r'\bin \d+ days?\b',
+      r'\bin \d+ weeks?\b',
+      r'\bin \d+ months?\b',
       r'next (monday|tuesday|wednesday|thursday|friday|saturday|sunday)',
       r'this (monday|tuesday|wednesday|thursday|friday|saturday|sunday)',
       r'\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b',
@@ -176,7 +176,7 @@ class SuggestionEngine {
     if (text.contains('tomorrow')) return DateTime(today.year, today.month, today.day + 1);
 
     // "in X days"
-    final RegExp inDaysRegex = RegExp(r'in (\d+) days?');
+    final RegExp inDaysRegex = RegExp(r'\bin (\d+) days?\b');
     final Match? daysMatch = inDaysRegex.firstMatch(text);
     if (daysMatch != null) {
       final int days = int.tryParse(daysMatch.group(1)!) ?? 0;
@@ -184,7 +184,7 @@ class SuggestionEngine {
     }
 
     // "in X weeks"
-    final RegExp inWeeksRegex = RegExp(r'in (\d+) weeks?');
+    final RegExp inWeeksRegex = RegExp(r'\bin (\d+) weeks?\b');
     final Match? weeksMatch = inWeeksRegex.firstMatch(text);
     if (weeksMatch != null) {
       final int weeks = int.tryParse(weeksMatch.group(1)!) ?? 0;
@@ -192,11 +192,14 @@ class SuggestionEngine {
     }
 
     // "in X months"
-    final RegExp inMonthsRegex = RegExp(r'in (\d+) months?');
+    final RegExp inMonthsRegex = RegExp(r'\bin (\d+) months?\b');
     final Match? monthsMatch = inMonthsRegex.firstMatch(text);
     if (monthsMatch != null) {
       final int months = int.tryParse(monthsMatch.group(1)!) ?? 0;
-      return DateTime(today.year, today.month + months, today.day);
+      // January 31 plus a month is the end of February.
+      final int lastDay = DateTime(today.year, today.month + months + 1, 0).day;
+      return DateTime(today.year, today.month + months,
+          today.day > lastDay ? lastDay : today.day);
     }
 
     // Days of week: "next monday", "this friday", etc.

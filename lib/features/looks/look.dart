@@ -54,7 +54,13 @@ final StateProvider<AppLook> lookProvider = StateProvider<AppLook>((Ref ref) {
   return AppLook.values.asNameMap()[saved] ?? AppLook.classic;
 });
 
+/// The classic design and the others have separate main screens. Whether the
+/// settings are open is kept here, as the look is changed from there.
+final StateProvider<bool> settingsOpenProvider =
+    StateProvider<bool>((Ref ref) => false);
+
 Future<void> setLook(WidgetRef ref, AppLook look) async {
+  ref.read(settingsOpenProvider.notifier).state = true;
   ref.read(lookProvider.notifier).state = look;
   await Hive.box<dynamic>(HiveBoxes.settings).put(lookSettingKey, look.name);
 }
@@ -113,8 +119,8 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: style.accent,
-        foregroundColor: style.onAccent,
+        backgroundColor: style.button ?? style.accent,
+        foregroundColor: style.onButton ?? style.onAccent,
         minimumSize: const Size(48, 54),
         shape: button,
         textStyle: buttonText,
@@ -138,6 +144,12 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
         minimumSize: const Size(48, 48),
         textStyle: buttonText,
       ),
+    ),
+    inputDecorationTheme: base.inputDecorationTheme.copyWith(
+      hintStyle:
+          style.body(textStyle: TextStyle(fontSize: 16, color: style.dim)),
+      labelStyle:
+          style.body(textStyle: TextStyle(fontSize: 16, color: style.dim)),
     ),
     dialogTheme: base.dialogTheme.copyWith(
       titleTextStyle:

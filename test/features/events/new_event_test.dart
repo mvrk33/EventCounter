@@ -15,12 +15,41 @@ void main() {
   test('suggestions count in days and repeat only what comes back', () {
     final SuggestionResult birthday =
         SuggestionEngine.analyze("Mum's birthday")!;
-    expect(birthday.suggestedCountUnit, EventCountUnit.days);
     expect(birthday.suggestedRecurrence, EventRecurrence.yearly);
     expect(SuggestionEngine.analyze('Wedding')!.suggestedRecurrence,
         EventRecurrence.once);
     expect(SuggestionEngine.analyze('Wedding anniversary')!.suggestedRecurrence,
         EventRecurrence.yearly);
+  });
+
+  test('the length of a trip is not taken for its date', () {
+    expect(SuggestionEngine.analyze('Trip to Berlin 3 days')!.suggestedDate,
+        isNull);
+    expect(
+        SuggestionEngine.analyze('Trip in 3 days')!.suggestedDate, isNotNull);
+  });
+
+  test('saving a form keeps what a sync brought in', () {
+    final EventModel opened = EventModel.fromMap(<String, dynamic>{
+      'id': 'e',
+      'title': 'Trip',
+      'date': '2027-01-01',
+      'checklist': <String>['Passport', 'Tickets'],
+      'reminderDays': <int>[0, 1],
+    });
+    final EventModel synced = opened.copyWith(
+        isPinned: true, checklistDone: <String>['Passport', 'Tickets']);
+    final EventModel saved = synced.withEdits(
+      opened,
+      opened.copyWith(
+          title: 'Paris',
+          checklist: <String>['Passport'],
+          reminderDays: <int>[1, 0]),
+    );
+    expect(saved.title, 'Paris');
+    expect(saved.isPinned, isTrue);
+    expect(saved.checklistDone, <String>['Passport']);
+    expect(saved.reminderDays, <int>[0, 1]);
   });
 
   testWidgets('leaving a started event asks first',

@@ -556,6 +556,7 @@ class _HabitDots extends StatelessWidget {
       checked: done,
       label: habit.title,
       excludeSemantics: true,
+      onTap: () => onToggle(habit),
       child: InkResponse(
         onTap: () => onToggle(habit),
         child: SizedBox.square(

@@ -7,6 +7,7 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
+import '../../events/providers/filtered_events_provider.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../notifications/notification_service.dart';
 import '../look.dart';
@@ -34,6 +35,7 @@ class EventFormPage extends ConsumerStatefulWidget {
 class _EventFormPageState extends ConsumerState<EventFormPage> {
   static const List<int> _reminderChoices = <int>[0, 1, 3, 7, 14, 30];
 
+  final ScrollController _scroll = ScrollController();
   late final TextEditingController _title =
       TextEditingController(text: widget.existing?.title);
   late final TextEditingController _notes =
@@ -44,6 +46,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   /// The event as it would be saved, apart from the texts.
   late EventModel _draft;
   late final EventModel _start;
+
+  /// The event as the form shows it untouched, for telling what was changed.
+  late final EventModel _untouched;
   late bool _countUp;
 
   /// What the user picked is never replaced by a suggestion.
@@ -78,6 +83,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     _countUp = existing != null &&
         existing.recurrence != EventRecurrence.once &&
         existing.mode == EventMode.countup;
+    _untouched = _event;
     if (existing != null) {
       _touched.addAll(<String>['emoji', 'color', 'category', 'repeat', 'date']);
     }
@@ -85,6 +91,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _title.dispose();
     _notes.dispose();
     _emoji.dispose();
@@ -107,12 +114,15 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       );
 
   bool get _isChanged {
-    String contents(EventModel e) => (e.toJson()
-          ..remove(EventFields.updatedAt)
-          ..remove(EventFields.mode))
+    String contents(EventModel e) => (e
+            .copyWith(
+              reminderDays: e.reminderDays.toList()..sort(),
+              checklist: e.checklist.toList()..sort(),
+            )
+            .toJson()
+          ..remove(EventFields.updatedAt))
         .toString();
-    return contents(_event) != contents(_start) ||
-        (widget.existing != null && _event.mode != _start.mode);
+    return contents(_event) != contents(_untouched);
   }
 
   void _onTitle(String title) {
@@ -135,9 +145,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         _draft = _draft.copyWith(
             recurrence: s?.suggestedRecurrence ?? EventRecurrence.once);
       }
-      if (!_touched.contains('date') && s?.suggestedDate != null) {
-        _draft =
-            _draft.copyWith(date: DateHelpers.normalizeDay(s!.suggestedDate!));
+      if (!_touched.contains('date')) {
+        _draft = _draft.copyWith(
+            date: DateHelpers.normalizeDay(s?.suggestedDate ?? _start.date));
       }
     });
   }
@@ -156,6 +166,18 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
     return eventColors
         .reduce((int a, int b) => distance(a) <= distance(b) ? a : b);
+  }
+
+  /// Keeps one symbol: a new one replaces the old, and words are no symbol.
+  void _onEmoji(String text) {
+    final Characters all = text.trim().characters;
+    if (all.isEmpty) return;
+    final String last = all.last;
+    final String emoji =
+        RegExp(r'^[A-Za-z0-9.,!?-]$').hasMatch(last) ? _draft.emoji : last;
+    _emoji.value = TextEditingValue(
+        text: emoji, selection: TextSelection.collapsed(offset: emoji.length));
+    _change('emoji', _draft.copyWith(emoji: emoji));
   }
 
   Future<void> _pickDate() async {
@@ -202,6 +224,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     final EventModel event = _event;
     if (event.title.isEmpty) {
       setState(() => _error = 'Give it a name first, like "Paris trip".');
+      // The message is at the top, next to the name.
+      _scroll.jumpTo(0);
       return;
     }
     _saving = true;
@@ -243,7 +267,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       messenger.showSnackBar(SnackBar(
           content: Text('${event.title}: ${EventCount.of(event).sentence}')));
     } else {
-      await events.updateEvent(event);
+      await events.saveEdits(_untouched, event);
     }
     navigator.pop();
   }
@@ -252,6 +276,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Widget build(BuildContext context) {
     final LookViews? views = ref.watch(lookProvider).views;
     if (views == null) return const SizedBox.shrink();
+    // The count and the quick dates change with the day.
+    ref.watch(todayProvider);
     final EventModel event = _event;
     final Color color = views.pageColor(context, LookPage.form, event: event);
 
@@ -265,6 +291,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         child: Scaffold(
           backgroundColor: color,
           body: ListView(
+            controller: _scroll,
             padding: const EdgeInsets.only(bottom: 16),
             children: <Widget>[
               views.formHeader(
@@ -425,11 +452,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         TextField(
           controller: _emoji,
           decoration: const InputDecoration(labelText: 'Emoji'),
-          onChanged: (String text) {
-            if (text.trim().isNotEmpty) {
-              _change('emoji', _draft.copyWith(emoji: text.trim()));
-            }
-          },
+          onChanged: _onEmoji,
         ),
         const SizedBox(height: 14),
         const Text('Colour'),

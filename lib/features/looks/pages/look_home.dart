@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../events/models/event_model.dart';
@@ -46,7 +47,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     LookPage.settings,
   ];
 
-  int _tab = 0;
+  late int _tab = ref.read(settingsOpenProvider) ? 2 : 0;
 
   @override
   void initState() {
@@ -85,7 +86,19 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   }
 
   Future<void> _refresh() async {
-    await ref.read(syncServiceProvider).synchronize();
+    if (!ref.read(authServiceProvider).isSignedIn) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final SyncService sync = ref.read(syncServiceProvider);
+    // The notice on the page explains the other reasons.
+    if (!await sync.synchronize() && !SyncPausedBanner.isPaused(sync)) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Could not sync. Check your connection.')));
+    }
+  }
+
+  void _goTo(int tab) {
+    ref.read(settingsOpenProvider.notifier).state = tab == 2;
+    setState(() => _tab = tab);
   }
 
   @override
@@ -100,7 +113,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       // Back leads to the first tab before it leaves the app.
       canPop: _tab == 0,
       onPopInvokedWithResult: (bool didPop, _) {
-        if (!didPop) setState(() => _tab = 0);
+        if (!didPop) _goTo(0);
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: barStyleOn(color),
@@ -134,7 +147,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           bottomNavigationBar: views.navBar(
             context,
             tab: _tab,
-            onTab: (int tab) => setState(() => _tab = tab),
+            onTab: _goTo,
             onAdd: page == LookPage.habits ? addHabit : addEvent,
           ),
         ),

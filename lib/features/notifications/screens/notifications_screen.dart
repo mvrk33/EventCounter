@@ -84,6 +84,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
+      // A tab of the classic design, and a page of its own in the others.
+      appBar: Navigator.of(context).canPop() ? AppBar() : null,
       body: SafeArea(
         child: CustomScrollView(
           slivers: <Widget>[

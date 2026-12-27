@@ -164,6 +164,10 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     await _syncService.syncEvent(event.copyWith(updatedAt: DateTime.now()));
   }
 
+  /// Saves what the user changed in a form that was opened with [before].
+  Future<void> saveEdits(EventModel before, EventModel after) =>
+      updateEvent((_box.get(before.id) ?? before).withEdits(before, after));
+
   /// Reminders are skipped while notifications are not allowed; call this once
   /// they are.
   Future<void> refreshReminders() =>
