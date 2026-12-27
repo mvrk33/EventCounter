@@ -54,8 +54,15 @@ class HabitPage extends ConsumerWidget {
                 if (await confirmDelete(context,
                         kind: 'habit', title: habit.title) &&
                     context.mounted) {
+                  final HabitsNotifier habits =
+                      ref.read(habitsProvider.notifier);
+                  final Future<dynamic>? closed =
+                      ModalRoute.of(context)?.completed;
                   Navigator.of(context).pop();
-                  await ref.read(habitsProvider.notifier).deleteHabit(id);
+                  // Not while the page can still be seen: it would say that
+                  // the habit is gone.
+                  await closed;
+                  await habits.deleteHabit(id);
                 }
               },
             ),

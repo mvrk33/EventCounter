@@ -20,6 +20,11 @@ void main() {
         EventRecurrence.once);
     expect(SuggestionEngine.analyze('Wedding anniversary')!.suggestedRecurrence,
         EventRecurrence.yearly);
+    expect(SuggestionEngine.analyze("Anna's marriage")!.suggestedRecurrence,
+        EventRecurrence.once);
+    expect(
+        SuggestionEngine.analyze('Marriage anniversary')!.suggestedRecurrence,
+        EventRecurrence.yearly);
   });
 
   test('the length of a trip is not taken for its date', () {
@@ -50,6 +55,21 @@ void main() {
     expect(saved.isPinned, isTrue);
     expect(saved.checklistDone, <String>['Passport']);
     expect(saved.reminderDays, <int>[0, 1]);
+  });
+
+  test('lists changed on two devices are combined', () {
+    final EventModel opened = EventModel.fromMap(<String, dynamic>{
+      'id': 'e',
+      'title': 'Trip',
+      'date': '2027-01-01',
+      'checklist': <String>['Passport', 'Tickets', 'Map'],
+    });
+    final EventModel saved = opened.copyWith(
+        checklist: <String>['Passport', 'Tickets', 'Adapter']).withEdits(
+      opened,
+      opened.copyWith(checklist: <String>['Tickets', 'Map', 'Sunscreen']),
+    );
+    expect(saved.checklist, <String>['Tickets', 'Adapter', 'Sunscreen']);
   });
 
   testWidgets('leaving a started event asks first',

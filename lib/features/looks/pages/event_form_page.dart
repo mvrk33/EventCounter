@@ -267,7 +267,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       messenger.showSnackBar(SnackBar(
           content: Text('${event.title}: ${EventCount.of(event).sentence}')));
     } else {
-      await events.saveEdits(_untouched, event);
+      // The stored mode can be older than the date: a countdown that is over.
+      await events.saveEdits(_untouched.copyWith(mode: before.mode), event);
     }
     navigator.pop();
   }

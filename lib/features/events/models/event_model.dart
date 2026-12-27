@@ -250,8 +250,21 @@ class EventModel {
   EventModel withEdits(EventModel before, EventModel after) {
     T pick<T>(T Function(EventModel) of) =>
         of(before) == of(after) ? of(this) : of(after);
-    List<T> pickList<T>(List<T> Function(EventModel) of) =>
-        setEquals(of(before).toSet(), of(after).toSet()) ? of(this) : of(after);
+    // Item by item, so that both sides can add and remove at the same time.
+    List<T> pickList<T>(List<T> Function(EventModel) of) {
+      final Set<T> old = of(before).toSet();
+      final Set<T> edited = of(after).toSet();
+      final Set<T> latest = of(this).toSet();
+      if (setEquals(old, edited)) return of(this);
+      if (setEquals(old, latest)) return of(after);
+      return <T>[
+        for (final T item in latest)
+          if (!old.contains(item) || edited.contains(item)) item,
+        for (final T item in edited)
+          if (!old.contains(item) && !latest.contains(item)) item,
+      ];
+    }
+
     final List<String> items = pickList((EventModel e) => e.checklist);
     return copyWith(
       title: pick((EventModel e) => e.title),

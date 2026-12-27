@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:daymark/app/router.dart';
 import 'package:daymark/core/auth_service.dart';
 import 'package:daymark/core/hive_boxes.dart';
 import 'package:daymark/core/sync_service.dart';
@@ -8,6 +9,7 @@ import 'package:daymark/features/habits/models/habit_model.dart';
 import 'package:daymark/features/habits/providers/habits_provider.dart';
 import 'package:daymark/features/looks/look.dart';
 import 'package:daymark/features/looks/look_views.dart';
+import 'package:daymark/features/looks/pages/event_form_page.dart';
 import 'package:daymark/features/looks/pages/look_home.dart';
 import 'package:daymark/features/settings/screens/settings_screen.dart';
 import 'package:flutter/semantics.dart';
@@ -117,6 +119,52 @@ void main() {
     // Its timer waits for midnight.
     container.dispose();
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a past event can become a yearly count since the first one',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    // Made while its date was still ahead.
+    final EventModel over = made('over', -20);
+    await tester.runAsync(
+        () => Hive.box<EventModel>(HiveBoxes.events).put(over.id, over));
+    container.read(lookProvider.notifier).state = AppLook.calendar;
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+          theme: AppLook.calendar.theme(Brightness.light),
+          home: EventFormPage(existing: over)),
+    ));
+    await tester.runAsync(GoogleFonts.pendingFonts);
+    await tester.pump(const Duration(seconds: 1));
+    for (final String choice in <String>[
+      'Yearly',
+      'Days since the first one',
+    ]) {
+      await tester.ensureVisible(find.text(choice));
+      await tester.tap(find.text(choice));
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.runAsync(settle);
+    await tester.pump(const Duration(seconds: 1));
+    final EventModel saved =
+        Hive.box<EventModel>(HiveBoxes.events).get(over.id)!;
+    expect(saved.recurrence, EventRecurrence.yearly);
+    expect(saved.mode, EventMode.countup);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('after signing out the app starts with the events', () async {
+    container.read(settingsOpenProvider.notifier).state = true;
+    // Nobody is signed in, and the router hears of it.
+    container.read(routerProvider);
+    await settle();
+    expect(container.read(settingsOpenProvider), isFalse);
   });
 
   for (final AppLook look in <AppLook>[

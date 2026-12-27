@@ -10,6 +10,7 @@ import '../core/hive_boxes.dart';
 import '../core/sync_service.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/restore_data_screen.dart';
+import '../features/looks/look.dart';
 import '../features/looks/pages/look_home.dart';
 
 /// Whether the user chose to continue without an account. Remembered, so that
@@ -32,7 +33,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   // Signing in ends guest mode, so that signing out leads to the login screen.
   final StreamSubscription<Object?> signIns =
       auth.authStateChanges.listen((Object? user) {
-    if (user != null) ref.read(guestModeProvider.notifier).state = false;
+    if (user != null) {
+      ref.read(guestModeProvider.notifier).state = false;
+    } else {
+      // Whoever comes next starts with the events, not with the settings.
+      ref.read(settingsOpenProvider.notifier).state = false;
+    }
   });
   ref.onDispose(signIns.cancel);
 
