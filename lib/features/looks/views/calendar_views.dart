@@ -639,7 +639,9 @@ class _HabitRow extends StatelessWidget {
                                       ?.copyWith(fontWeight: FontWeight.w600)),
                               Text(
                                   streak == 0
-                                      ? 'Start again today'
+                                      ? (habit.checkIns.isEmpty
+                                          ? 'Start today'
+                                          : 'Start again today')
                                       : '$streak-day streak',
                                   style: text.bodyMedium
                                       ?.copyWith(color: style.dim)),

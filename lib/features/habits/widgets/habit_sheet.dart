@@ -39,7 +39,7 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
   late final TextEditingController _title =
       TextEditingController(text: widget.existing?.title);
   late final TextEditingController _emoji =
-      TextEditingController(text: widget.existing?.emoji ?? '✅');
+      TextEditingController(text: widget.existing?.emoji ?? '🌱');
   late int _color = widget.existing?.color ?? Colors.orange.toARGB32();
   String? _error;
 
@@ -61,7 +61,7 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
       return;
     }
     setState(() => _saving = true);
-    final String emoji = _emoji.text.trim().isEmpty ? '✅' : _emoji.text.trim();
+    final String emoji = _emoji.text.trim().isEmpty ? '🌱' : _emoji.text.trim();
     final HabitsNotifier habits = ref.read(habitsProvider.notifier);
     final HabitModel? existing = widget.existing;
     if (existing == null) {

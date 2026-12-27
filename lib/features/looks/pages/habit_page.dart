@@ -73,7 +73,7 @@ class HabitPage extends ConsumerWidget {
             LookSection(
               title: 'Streak',
               child: Text(
-                '${streak == 0 ? 'Start again today' : '${DateHelpers.plural(streak, 'day')} in a row'}\n'
+                '${streak > 0 ? '${DateHelpers.plural(streak, 'day')} in a row' : habit.checkIns.isEmpty ? 'Start today' : 'Start again today'}\n'
                 'Best: ${DateHelpers.plural(habit.longestStreak, 'day')}',
               ),
             ),

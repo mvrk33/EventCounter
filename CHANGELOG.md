@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - The daily morning reminder is off unless you have turned it on yourself. You can turn it on in the reminders.
 - Suggestions for birthdays count in days, and tasks are offered instead of being added.
 - Buttons keep the same size all day.
+- New habits start with a plant as their icon. The check mark looked as if they were already done.
 
 ### Fixed
 - New events are no longer filed under "Birthday", and a wedding no longer repeats every year.
