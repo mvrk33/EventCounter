@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -51,7 +52,7 @@ class AppTheme {
       bodySmall:      GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w400, color: onSurface, height: 1.45),
       labelLarge:     GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: onSurface),
       labelMedium:    GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600, color: onSurface),
-      labelSmall:     GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w500, color: onSurface),
+      labelSmall:     GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w500, color: onSurface),
     );
   }
 
@@ -72,6 +73,9 @@ class AppTheme {
       ),
       // ── AppBar ──────────────────────────────────────────────────────────
       appBarTheme: AppBarTheme(
+        // Worked out from the bar's colour otherwise, which is transparent.
+        systemOverlayStyle:
+            dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -123,7 +127,7 @@ class AppTheme {
         hintStyle: GoogleFonts.plusJakartaSans(
           fontSize: 14,
           fontWeight: FontWeight.w400,
-          color: scheme.onSurface.withValues(alpha: 0.38),
+          color: scheme.onSurface.withValues(alpha: 0.65),
         ),
         labelStyle: GoogleFonts.plusJakartaSans(
           fontSize: 14,
@@ -216,15 +220,15 @@ class AppTheme {
         indicatorColor: scheme.primaryContainer,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: scheme.primary);
+            return GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary);
           }
-          return GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w500, color: scheme.onSurface.withValues(alpha: 0.5));
+          return GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onSurface.withValues(alpha: 0.65));
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return IconThemeData(color: scheme.onPrimaryContainer, size: 22);
           }
-          return IconThemeData(color: scheme.onSurface.withValues(alpha: 0.5), size: 22);
+          return IconThemeData(color: scheme.onSurface.withValues(alpha: 0.65), size: 22);
         }),
       ),
       // ── Popup Menu ────────────────────────────────────────────────────────
@@ -297,7 +301,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius)),
         titleTextStyle: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w600, color: scheme.onSurface),
         subtitleTextStyle: GoogleFonts.plusJakartaSans(
-          fontSize: 13, fontWeight: FontWeight.w400, color: scheme.onSurface.withValues(alpha: 0.55),
+          fontSize: 13, fontWeight: FontWeight.w400, color: scheme.onSurface.withValues(alpha: 0.65),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         iconColor: scheme.onSurface.withValues(alpha: 0.6),

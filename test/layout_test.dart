@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:daymark/core/auth_service.dart';
 import 'package:daymark/core/hive_boxes.dart';
 import 'package:daymark/core/sync_service.dart';
-import 'package:daymark/core/user_context_provider.dart';
 import 'package:daymark/features/auth/screens/login_screen.dart';
 import 'package:daymark/features/auth/screens/restore_data_screen.dart';
 import 'package:daymark/features/events/models/event_model.dart';
@@ -128,15 +127,9 @@ void main() {
     'habit sheet': () => const Material(child: HabitSheet()),
   };
 
-  // Buttons are larger at rush hour.
-  for (final (int hour, MapEntry<String, (Size, double)> phone)
-      in <(int, MapEntry<String, (Size, double)>)>[
-    for (final int hour in <int>[12, 17])
-      for (final MapEntry<String, (Size, double)> phone in phones.entries)
-        (hour, phone),
-  ]) {
+  for (final MapEntry<String, (Size, double)> phone in phones.entries) {
     for (final MapEntry<String, Widget Function()> screen in screens.entries) {
-      testWidgets('${screen.key} fits: ${phone.key}, $hour:00',
+      testWidgets('${screen.key} fits: ${phone.key}',
           (WidgetTester tester) async {
         final (Size size, double textScale) = phone.value;
         tester.view.physicalSize = size * 2;
@@ -157,7 +150,6 @@ void main() {
           overrides: <Override>[
             authServiceProvider.overrideWithValue(auth),
             syncServiceProvider.overrideWithValue(sync),
-            userContextProvider.overrideWith((_) => _FixedContext(hour)),
           ],
           child: MaterialApp(theme: AppTheme.light(), home: screen.value()),
         ));
@@ -198,12 +190,6 @@ void main() {
         expect(problems, isEmpty);
       });
     }
-  }
-}
-
-class _FixedContext extends UserContextNotifier {
-  _FixedContext(int hour) {
-    state = state.copyWith(currentTime: DateTime(2026, 1, 1, hour));
   }
 }
 

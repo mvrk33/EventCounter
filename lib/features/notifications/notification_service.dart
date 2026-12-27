@@ -325,8 +325,10 @@ class NotificationService {
     return minute == null || minute < 0 ? null : minute;
   }
 
+  /// Off unless asked for: a daily message about nothing makes people turn off
+  /// all notifications.
   bool get isMorningReminderOn =>
-      _settings.get(_morningKey, defaultValue: true) == true;
+      _settings.get(_morningKey, defaultValue: false) == true;
 
   /// Schedules the daily reminders that are on. Doing so at each start keeps
   /// them on time after a change of time zone or daylight saving.

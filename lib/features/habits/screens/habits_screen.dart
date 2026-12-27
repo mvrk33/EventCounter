@@ -72,7 +72,7 @@ class HabitsScreen extends ConsumerWidget {
                                     .bodyMedium
                                     ?.copyWith(
                                       color: scheme.onSurface
-                                          .withValues(alpha: 0.50),
+                                          .withValues(alpha: 0.65),
                                       fontWeight: FontWeight.w600,
                                     ),
                               ),
@@ -192,7 +192,7 @@ class HabitsScreen extends ConsumerWidget {
                               .textTheme
                               .bodyMedium
                               ?.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.50),
+                                color: scheme.onSurface.withValues(alpha: 0.65),
                                 height: 1.55,
                               ),
                           textAlign: TextAlign.center,
@@ -475,13 +475,13 @@ class _StreakBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(icon,
-              style: const TextStyle(fontSize: 10, fontFamily: 'sans-serif')),
+              style: const TextStyle(fontSize: 12, fontFamily: 'sans-serif')),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w800,
                 color: color,
                 letterSpacing: 0.2,
@@ -546,7 +546,7 @@ class _HabitSummaryBadge extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: color.withValues(alpha: 0.6),
                   letterSpacing: 0.2,

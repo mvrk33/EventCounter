@@ -61,11 +61,13 @@ class UserContext {
   }
 }
 
-class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBindingObserver {
+class UserContextNotifier extends StateNotifier<UserContext>
+    with WidgetsBindingObserver {
   UserContextNotifier()
       : super(UserContext(
           stressLevel: UserStressLevel.low,
-          ambientBrightness: WidgetsBinding.instance.platformDispatcher.platformBrightness,
+          ambientBrightness:
+              WidgetsBinding.instance.platformDispatcher.platformBrightness,
           currentTime: DateTime.now(),
           timePeriod: _calculateTimePeriod(DateTime.now()),
           motionIntensity: 0.0,
@@ -108,46 +110,10 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
 
   @override
   void didChangePlatformBrightness() {
-    final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final brightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
     if (brightness != state.ambientBrightness) {
       state = state.copyWith(ambientBrightness: brightness);
-    }
-  }
-
-  DateTime? _lastKeyPress;
-  final List<double> _intervals = [];
-
-  void recordInteraction() {
-    final now = DateTime.now();
-    if (_lastKeyPress != null) {
-      final interval = now.difference(_lastKeyPress!).inMilliseconds.toDouble();
-      _intervals.add(interval);
-      if (_intervals.length > 10) _intervals.removeAt(0);
-      
-      _analyzeStress();
-    }
-    _lastKeyPress = now;
-  }
-
-  void _analyzeStress() {
-    if (_intervals.length < 5) return;
-    
-    // Simple heuristic: very fast, erratic typing might indicate stress
-    final average = _intervals.reduce((a, b) => a + b) / _intervals.length;
-    // Standard deviation to check erraticness
-    final variance = _intervals.map((x) => (x - average) * (x - average)).reduce((a, b) => a + b) / _intervals.length;
-    
-    UserStressLevel newLevel;
-    if (average < 150 && variance > 2000) {
-      newLevel = UserStressLevel.high;
-    } else if (average < 300) {
-      newLevel = UserStressLevel.medium;
-    } else {
-      newLevel = UserStressLevel.low;
-    }
-
-    if (newLevel != state.stressLevel) {
-      state = state.copyWith(stressLevel: newLevel);
     }
   }
 
@@ -165,6 +131,7 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
   }
 }
 
-final userContextProvider = StateNotifierProvider<UserContextNotifier, UserContext>((ref) {
+final userContextProvider =
+    StateNotifierProvider<UserContextNotifier, UserContext>((ref) {
   return UserContextNotifier();
 });

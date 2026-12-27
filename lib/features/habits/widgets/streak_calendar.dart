@@ -35,7 +35,7 @@ class StreakCalendar extends StatelessWidget {
           child: Text(
             'Last 5 weeks',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.45),
+                  color: scheme.onSurface.withValues(alpha: 0.65),
                 ),
           ),
         ),
@@ -51,7 +51,7 @@ class StreakCalendar extends StatelessWidget {
                     'MTWTFSS'[day.weekday - 1],
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.35),
+                          color: scheme.onSurface.withValues(alpha: 0.65),
                           fontWeight: FontWeight.w700,
                         ),
                   ),
@@ -95,8 +95,10 @@ class StreakCalendar extends StatelessWidget {
                           ? Center(
                               child: Text(
                                 '${day.day}',
+                                // Its box has a fixed size.
+                                textScaler: TextScaler.noScaling,
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: color,
                                 ),

@@ -80,8 +80,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         currentIndex: _navIndex,
         onTap: (int index) {
           if (index == 2) {
-            // Always return to Home (index 0) after dismissing the add screen,
-            // regardless of which tab the user was on when they tapped New.
+            // Back to the board, where the new event is.
             Navigator.of(context)
                 .push(
               MaterialPageRoute<void>(
@@ -431,7 +430,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white.withValues(alpha: 0.9),
                               ),
@@ -489,7 +488,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                           child: Text(
                             DateHelpers.eventCountDescription(event),
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w500,
                               color: Colors.white.withValues(alpha: 0.7),
                             ),
@@ -805,9 +804,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                     Text(
                       dateStr.toUpperCase(),
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: scheme.onSurface.withValues(alpha: 0.4),
+                        color: scheme.onSurface.withValues(alpha: 0.65),
                         letterSpacing: 2.0,
                       ),
                     ),
@@ -885,9 +884,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
             Text(
               label,
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: scheme.onSurface.withValues(alpha: 0.5),
+                color: scheme.onSurface.withValues(alpha: 0.65),
               ),
             ),
           ],
@@ -961,9 +960,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                 decoration: InputDecoration(
                   prefixIcon: Icon(Icons.search_rounded,
                       color: scheme.primary.withValues(alpha: 0.5)),
-                  hintText: 'Search markers...',
+                  hintText: 'Search events',
                   hintStyle: TextStyle(
-                      color: scheme.onSurface.withValues(alpha: 0.3),
+                      color: scheme.onSurface.withValues(alpha: 0.65),
                       fontSize: 14),
                   fillColor:
                       scheme.surfaceContainerHighest.withValues(alpha: 0.4),
@@ -983,7 +982,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                                 );
                           },
                           icon: Icon(Icons.close_rounded,
-                              color: scheme.onSurface.withValues(alpha: 0.35),
+                              color: scheme.onSurface.withValues(alpha: 0.65),
                               size: 18),
                         )
                       : null,
@@ -1117,9 +1116,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                     Text(
                       'SORT BY',
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.w900,
-                        color: scheme.onSurface.withValues(alpha: 0.4),
+                        color: scheme.onSurface.withValues(alpha: 0.65),
                         letterSpacing: 1.0,
                       ),
                     ),
@@ -1172,9 +1171,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                     Text(
                       'CARD STYLE',
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.w900,
-                        color: scheme.onSurface.withValues(alpha: 0.4),
+                        color: scheme.onSurface.withValues(alpha: 0.65),
                         letterSpacing: 1.0,
                       ),
                     ),
@@ -1311,7 +1310,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                   ? 'Tap the ＋ button below\nto create your first event.'
                   : 'Try adjusting your search\nor clear the active filters.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.50),
+                    color: scheme.onSurface.withValues(alpha: 0.65),
                     height: 1.6,
                   ),
               textAlign: TextAlign.center,
@@ -1396,7 +1395,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                   child: Text(
                     DateHelpers.plural(count, 'item'),
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: scheme.primary,
                     ),
@@ -1528,7 +1527,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: Color(event.color),
                                 ),
@@ -1545,7 +1544,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                                 ? Icons.schedule_rounded
                                 : Icons.trending_up_rounded,
                             size: 14,
-                            color: scheme.onSurface.withValues(alpha: 0.5),
+                            color: scheme.onSurface.withValues(alpha: 0.65),
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -1556,7 +1555,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: scheme.onSurface.withValues(alpha: 0.5),
+                                color: scheme.onSurface.withValues(alpha: 0.65),
                               ),
                             ),
                           ),
@@ -1595,7 +1594,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                       Text(
                         DateHelpers.unitLabel(unit, value),
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 9,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Colors.white.withValues(alpha: 0.8),
                         ),
@@ -1806,7 +1805,7 @@ class _ViewOptionIcon extends StatelessWidget {
           size: 18,
           color: isSelected
               ? scheme.onPrimary
-              : scheme.onSurface.withValues(alpha: 0.4),
+              : scheme.onSurface.withValues(alpha: 0.65),
         ),
       ),
     );
@@ -1865,7 +1864,7 @@ class _DashboardTag extends StatelessWidget {
             label,
             style: GoogleFonts.plusJakartaSans(
               color: contentColor.withValues(alpha: 0.8),
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.0,
             ),
@@ -2067,7 +2066,7 @@ class _EventWidgetConfigDialogState
                                 child: Text(
                                   widget.event.title,
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: (_transparent
                                             ? scheme.onSurface
@@ -2158,10 +2157,10 @@ class _EventWidgetConfigDialogState
         Text(
           title,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: FontWeight.w900,
             color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
             letterSpacing: 1.2,
           ),
         ),

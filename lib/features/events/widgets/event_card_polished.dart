@@ -104,7 +104,6 @@ class EventCardPolished extends ConsumerWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(isGrid ? 28 : 24),
                   onTap: () {
-                    ref.read(userContextProvider.notifier).recordInteraction();
                     onTap();
                   },
                   child: Padding(

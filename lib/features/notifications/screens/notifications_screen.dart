@@ -103,7 +103,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                     Text(
                       'Manage your reminders & permissions.',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.5),
+                            color: scheme.onSurface.withValues(alpha: 0.65),
                             fontWeight: FontWeight.w600,
                           ),
                     ),
@@ -368,7 +368,7 @@ class _NotifRow extends StatelessWidget {
                           color: Theme.of(context)
                               .colorScheme
                               .onSurface
-                              .withValues(alpha: 0.5),
+                              .withValues(alpha: 0.65),
                           fontWeight: FontWeight.w500,
                         ),
                   ),

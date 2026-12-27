@@ -107,46 +107,52 @@ class _NavItem extends StatelessWidget {
     final selected = currentIndex == index;
 
     return Expanded(
-      child: GestureDetector(
-        onTap: () => onTap(index),
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: selected ? scheme.primaryContainer : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
+          onTap: () => onTap(index),
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                decoration: BoxDecoration(
+                  color:
+                      selected ? scheme.primaryContainer : Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(
+                  selected ? selectedIcon : icon,
+                  color: selected
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurface.withValues(alpha: 0.65),
+                  size: 22,
+                ),
               ),
-              child: Icon(
-                selected ? selectedIcon : icon,
-                color: selected
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurface.withValues(alpha: 0.40),
-                size: 22,
+              const SizedBox(height: 2),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 240),
+                style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurface.withValues(alpha: 0.65),
+                      fontSize: 12,
+                    ),
+                // The bar has a fixed height; the icons say the same.
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.2,
+                  child:
+                      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 240),
-              style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                    color: selected
-                        ? scheme.primary
-                        : scheme.onSurface.withValues(alpha: 0.40),
-                    fontSize: selected ? 11 : 10,
-                  ),
-              // The bar has a fixed height; the icons say the same.
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.2,
-                child:
-                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -160,31 +166,35 @@ class _CenterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 60,
-        height: 60,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(
-            colors: <Color>[
-              scheme.primary,
-              scheme.secondary,
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: scheme.primary.withValues(alpha: 0.4),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
+    return Semantics(
+      button: true,
+      label: 'Add an event',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 60,
+          height: 60,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: <Color>[
+                scheme.primary,
+                scheme.secondary,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-          ],
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: scheme.primary.withValues(alpha: 0.4),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Icon(Icons.add_rounded, color: scheme.onPrimary, size: 32),
         ),
-        child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
       ),
     );
   }

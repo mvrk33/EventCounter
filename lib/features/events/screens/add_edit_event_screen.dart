@@ -44,8 +44,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   late List<String> _checklist;
   late Set<String> _checklistDone;
 
-  /// Items that came with the last accepted suggestion.
-  Set<String> _suggestedItems = <String>{};
+  /// Tasks that go with the last accepted suggestion.
+  List<String> _offeredItems = const <String>[];
   late bool _requiresTravel;
   late String? _visualTheme;
   late Duration? _duration;
@@ -86,7 +86,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     _notesController = TextEditingController(text: e?.notes ?? '');
     final DateTime now = DateTime.now();
     _date = e?.date ?? DateTime(now.year, now.month, now.day + 1);
-    _category = e?.category ?? AppConstants.predefinedCategories.first;
+    _category = e?.category ?? 'Other';
     _color = e?.color ?? const Color(0xFF5E6AD2).toARGB32();
     _emoji = e?.emoji ?? '🗓️';
     _reminderDays = List<int>.from(e?.reminderDays ?? <int>[0, 1]);
@@ -108,6 +108,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     _userHasCustomised = false;
     _suggestionDismissed = false;
 
+    _contentsAtStart = _contents();
     _titleController.addListener(_onTitleChanged);
     _refreshNotificationPermissionState();
   }
@@ -168,13 +169,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
 
       // ── Apply New Smart Fields ──────────────────────────────────
       if (!editing || _mood == null) _mood = s.suggestedMood;
-      // The items of an earlier suggestion belonged to another title.
-      final Set<String> own = _checklist
-          .where((String item) =>
-              !_suggestedItems.contains(item) || _checklistDone.contains(item))
-          .toSet();
-      _suggestedItems = s.suggestedChecklist.toSet().difference(own);
-      _checklist = <String>[...own, ..._suggestedItems];
+      // Offered below the list, and not added without asking.
+      _offeredItems = s.suggestedChecklist;
       _requiresTravel = s.requiresTravel;
       _visualTheme = s.suggestedVisualTheme;
       if (!editing || _duration == null) _duration = s.suggestedDuration;
@@ -216,102 +212,109 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           )
         : null;
 
-    return AnimatedTheme(
-      data: Theme.of(context).copyWith(
-        colorScheme: themePrimary != null
-            ? ColorScheme.fromSeed(
-                seedColor: themePrimary,
-                brightness: scheme.brightness,
-              )
-            : null,
-      ),
-      duration: const Duration(milliseconds: 500),
-      child: Scaffold(
-        backgroundColor: themeBg,
-        body: CustomScrollView(
-          slivers: [
-            SliverAppBar.large(
-              title: Text(
-                editing ? 'Edit Event' : 'New Event',
-                style: GoogleFonts.nunito(fontWeight: FontWeight.w900),
-              ),
-              leading: IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-              centerTitle: false,
-              backgroundColor: scheme.surface,
-              surfaceTintColor: Colors.transparent,
-              stretch: true,
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 140),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  // ── Title field with smart suggestion ──────────────────────────
-                  _buildTitleField(context, scheme),
-                  // ── Smart suggestion banner ────────────────────────────────────
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeInOut,
-                    child: _pendingSuggestion != null
-                        ? _buildSuggestionBanner(context, scheme)
-                        : const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: 16),
-                  // ── Date ───────────────────────────────────────────────────────
-                  _buildDateTile(context, scheme),
-                  const SizedBox(height: 24),
-                  if (!isStressed) ...[
-                    // ── Count unit ─────────────────────────────────────────────
-                    _buildCountUnitSection(context, scheme),
-                    const SizedBox(height: 24),
-                    // ── Recurrence ─────────────────────────────────────────────
-                    _buildRecurrenceSection(context, scheme),
-                    const SizedBox(height: 24),
-                  ],
-                  // ── Reminders ──────────────────────────────────────────────
-                  _buildRemindersSection(context, scheme),
-                  const SizedBox(height: 24),
-                  // ── Notes ──────────────────────────────────────────────────
-                  _buildNotesField(context, scheme),
-                  const SizedBox(height: 24),
-                  // ── Checklist ──────────────────────────────────────────────
-                  _buildChecklistSection(context, scheme),
-                  const SizedBox(height: 24),
-                  // ── Advanced section ───────────────────────────────────────────
-                  if (!isStressed) _buildAdvancedSection(context, scheme),
-                ]),
-              ),
-            ),
-          ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, _) {
+        if (!didPop) _close();
+      },
+      child: AnimatedTheme(
+        data: Theme.of(context).copyWith(
+          colorScheme: themePrimary != null
+              ? ColorScheme.fromSeed(
+                  seedColor: themePrimary,
+                  brightness: scheme.brightness,
+                )
+              : null,
         ),
-        // ── Sticky save bar ────────────────────────────────────────────────
-        bottomNavigationBar: Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: 0.8),
-            border: Border(
-              top: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.3)),
-            ),
-          ),
-          child: SafeArea(
-            child: AdaptiveButton(
-              onPressed: _save,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(editing ? Icons.check_rounded : Icons.add_rounded),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      editing ? 'Update Event' : 'Create Event',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+        duration: const Duration(milliseconds: 500),
+        child: Scaffold(
+          backgroundColor: themeBg,
+          body: CustomScrollView(
+            slivers: [
+              SliverAppBar.large(
+                title: Text(
+                  editing ? 'Edit Event' : 'New Event',
+                  style: GoogleFonts.nunito(fontWeight: FontWeight.w900),
+                ),
+                leading: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                centerTitle: false,
+                backgroundColor: scheme.surface,
+                surfaceTintColor: Colors.transparent,
+                stretch: true,
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 140),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    // ── Title field with smart suggestion ──────────────────────────
+                    _buildTitleField(context, scheme),
+                    // ── Smart suggestion banner ────────────────────────────────────
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeInOut,
+                      child: _pendingSuggestion != null
+                          ? _buildSuggestionBanner(context, scheme)
+                          : const SizedBox.shrink(),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    // ── Date ───────────────────────────────────────────────────────
+                    _buildDateTile(context, scheme),
+                    const SizedBox(height: 24),
+                    if (!isStressed) ...[
+                      // ── Count unit ─────────────────────────────────────────────
+                      _buildCountUnitSection(context, scheme),
+                      const SizedBox(height: 24),
+                      // ── Recurrence ─────────────────────────────────────────────
+                      _buildRecurrenceSection(context, scheme),
+                      const SizedBox(height: 24),
+                    ],
+                    // ── Reminders ──────────────────────────────────────────────
+                    _buildRemindersSection(context, scheme),
+                    const SizedBox(height: 24),
+                    // ── Notes ──────────────────────────────────────────────────
+                    _buildNotesField(context, scheme),
+                    const SizedBox(height: 24),
+                    // ── Checklist ──────────────────────────────────────────────
+                    _buildChecklistSection(context, scheme),
+                    const SizedBox(height: 24),
+                    // ── Advanced section ───────────────────────────────────────────
+                    if (!isStressed) _buildAdvancedSection(context, scheme),
+                  ]),
+                ),
+              ),
+            ],
+          ),
+          // ── Sticky save bar ────────────────────────────────────────────────
+          bottomNavigationBar: Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            decoration: BoxDecoration(
+              color: scheme.surface.withValues(alpha: 0.8),
+              border: Border(
+                top: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.3)),
+              ),
+            ),
+            child: SafeArea(
+              child: AdaptiveButton(
+                onPressed: _save,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(editing ? Icons.check_rounded : Icons.add_rounded),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        editing ? 'Update Event' : 'Create Event',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -334,7 +337,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           hintText: 'Event name…',
           hintStyle: GoogleFonts.nunito(
             fontWeight: FontWeight.w600,
-            color: scheme.onSurface.withValues(alpha: 0.3),
+            color: scheme.onSurface.withValues(alpha: 0.65),
           ),
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
@@ -503,7 +506,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                             Text(
                               'Title will be: "${s.cleanedTitle}"',
                               style: GoogleFonts.nunito(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: accent.withValues(alpha: 0.6),
                                 fontStyle: FontStyle.italic,
@@ -527,7 +530,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                                   Text(
                                     s.suggestedMood!,
                                     style: GoogleFonts.nunito(
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: accent.withValues(alpha: 0.6),
                                     ),
@@ -542,7 +545,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                                         style: TextStyle(
                                             color:
                                                 accent.withValues(alpha: 0.4),
-                                            fontSize: 10)),
+                                            fontSize: 12)),
                                   ),
                                 if (s.suggestedChecklist.isNotEmpty) ...[
                                   Icon(
@@ -554,7 +557,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                                   Text(
                                     '${s.suggestedChecklist.length} tasks',
                                     style: GoogleFonts.nunito(
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: accent.withValues(alpha: 0.6),
                                     ),
@@ -630,7 +633,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             Text(
               'SWAP EMOJI',
               style: GoogleFonts.nunito(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: accent.withValues(alpha: 0.6),
                 letterSpacing: 0.8,
@@ -691,7 +694,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             Text(
               'DID YOU MEAN?',
               style: GoogleFonts.nunito(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: accent.withValues(alpha: 0.6),
                 letterSpacing: 0.8,
@@ -759,7 +762,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             Text(
               'ALSO LOOKS LIKE',
               style: GoogleFonts.nunito(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: accent.withValues(alpha: 0.6),
                 letterSpacing: 0.8,
@@ -938,7 +941,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     Text(
                       DateFormat('MMM').format(_date).toUpperCase(),
                       style: GoogleFonts.nunito(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: scheme.primary,
                         letterSpacing: 0.5,
@@ -967,7 +970,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     style: GoogleFonts.nunito(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: scheme.onSurface.withValues(alpha: 0.5),
+                      color: scheme.onSurface.withValues(alpha: 0.65),
                     ),
                   ),
                 ],
@@ -1280,7 +1283,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                           style: GoogleFonts.nunito(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: scheme.onSurface.withValues(alpha: 0.5),
+                            color: scheme.onSurface.withValues(alpha: 0.65),
                           ),
                         ),
                       ],
@@ -1384,7 +1387,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           hintText: 'Add notes (optional)…',
           hintStyle: GoogleFonts.nunito(
             fontWeight: FontWeight.w600,
-            color: scheme.onSurface.withValues(alpha: 0.3),
+            color: scheme.onSurface.withValues(alpha: 0.65),
           ),
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
@@ -1419,7 +1422,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     'No tasks added yet.',
                     style: GoogleFonts.nunito(
                       fontSize: 14,
-                      color: scheme.onSurface.withValues(alpha: 0.4),
+                      color: scheme.onSurface.withValues(alpha: 0.65),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1468,6 +1471,19 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     ),
                   );
                 }),
+              if (_offeredItems
+                  .any((String item) => !_checklist.contains(item)))
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _checklist = <String>{
+                          ..._checklist,
+                          ..._offeredItems,
+                        }.toList()),
+                    icon: const Icon(Icons.playlist_add_rounded),
+                    label: Text('Add ${_offeredItems.join(', ')}'),
+                  ),
+                ),
               const Divider(height: 24),
               _AddChecklistItemField(
                 onAdd: (newItem) {
@@ -1607,9 +1623,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                                 fontWeight: FontWeight.w700)),
                         Text('Adds buffer time for transit',
                             style: GoogleFonts.nunito(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color:
-                                    scheme.onSurface.withValues(alpha: 0.5))),
+                                    scheme.onSurface.withValues(alpha: 0.65))),
                       ],
                     ),
                   ),
@@ -1854,6 +1870,52 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     setState(() => _color = picked.toARGB32());
   }
 
+  /// Everything the user can change, to tell whether there is something to lose.
+  String _contents() => <Object?>[
+        _titleController.text.trim(),
+        _notesController.text.trim(),
+        _date,
+        _category,
+        _color,
+        _emoji,
+        _reminderDays,
+        _countUnit,
+        _recurrence,
+        _countUp,
+        _liveNotification,
+        _mood,
+        _checklist,
+        (_checklistDone.toList()..sort()),
+        _requiresTravel,
+        _duration,
+      ].join('|');
+  late final String _contentsAtStart;
+
+  Future<void> _close() async {
+    if (_contents() != _contentsAtStart) {
+      final bool? discard = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) => AlertDialog(
+          title: Text(widget.existing == null
+              ? 'Discard this event?'
+              : 'Discard your changes?'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      if (discard != true) return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _save() async {
     final String title = _titleController.text.trim();
     if (title.isEmpty) {
@@ -1912,7 +1974,16 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         ),
       );
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (widget.existing == null) {
+      final int days = DateHelpers.daysBetween(DateTime.now(), _date);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(days > 0
+            ? '$title added, ${DateHelpers.plural(days, 'day')} to go'
+            : '$title added'),
+      ));
+    }
+    Navigator.of(context).pop();
   }
 
   Future<void> _refreshNotificationPermissionState() async {
@@ -2069,7 +2140,7 @@ class _AddChecklistItemFieldState extends State<_AddChecklistItemField> {
             decoration: InputDecoration(
               hintText: 'Add a task...',
               hintStyle: GoogleFonts.nunito(
-                  color: scheme.onSurface.withValues(alpha: 0.3)),
+                  color: scheme.onSurface.withValues(alpha: 0.65)),
               isDense: true,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -2179,7 +2250,7 @@ class _PreviewPill extends StatelessWidget {
           Text(
             label,
             style: GoogleFonts.nunito(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: accent.withValues(alpha: 0.85),
             ),

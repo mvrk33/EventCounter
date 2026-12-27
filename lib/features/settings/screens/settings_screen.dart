@@ -124,7 +124,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           Text(
                             'Preferences & account management',
                             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurface.withValues(alpha: 0.5),
+                                  color: scheme.onSurface.withValues(alpha: 0.65),
                                   fontWeight: FontWeight.w500,
                                 ),
                           ),
@@ -220,7 +220,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                     Text(
                                       isSignedIn ? user.email ?? 'Signed in' : 'Local only — tap to sign in',
                                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                            color: scheme.onSurface.withValues(alpha: 0.5),
+                                            color: scheme.onSurface.withValues(alpha: 0.65),
                                             fontWeight: FontWeight.w500,
                                           ),
                                     ),
@@ -228,7 +228,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 ),
                               ),
                               Icon(Icons.arrow_forward_ios_rounded,
-                                  size: 16, color: scheme.onSurface.withValues(alpha: 0.3)),
+                                  size: 16, color: scheme.onSurface.withValues(alpha: 0.65)),
                             ],
                           ),
                         ),
@@ -499,7 +499,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             title: 'Privacy policy',
                             subtitle: 'What data the app uses',
                             trailing: Icon(Icons.arrow_outward_rounded,
-                                size: 14, color: scheme.onSurface.withValues(alpha: 0.3)),
+                                size: 14, color: scheme.onSurface.withValues(alpha: 0.65)),
                           ),
                         ),
                         _SettingsDivider(),
@@ -511,7 +511,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             title: 'Open Source',
                             subtitle: 'View on GitHub',
                             trailing: Icon(Icons.arrow_outward_rounded,
-                                size: 14, color: scheme.onSurface.withValues(alpha: 0.3)),
+                                size: 14, color: scheme.onSurface.withValues(alpha: 0.65)),
                           ),
                         ),
                         _SettingsDivider(),
@@ -609,7 +609,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     Icons.sync_rounded,
                     size: 20,
                     color: !isSignedIn
-                        ? scheme.onSurface.withValues(alpha: 0.35)
+                        ? scheme.onSurface.withValues(alpha: 0.65)
                         : _isSyncingNow
                             ? scheme.primary
                             : scheme.onSurface,
@@ -620,7 +620,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   _isSyncingNow ? 'Syncing...' : 'Sync Now',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: !isSignedIn
-                            ? scheme.onSurface.withValues(alpha: 0.35)
+                            ? scheme.onSurface.withValues(alpha: 0.65)
                             : _isSyncingNow
                                 ? scheme.primary
                                 : scheme.onSurface,

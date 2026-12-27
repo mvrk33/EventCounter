@@ -47,17 +47,14 @@ class SuggestionEngine {
     final List<int> reminders =
         top.reminderDays.toSet().toList(growable: false)..sort();
 
-    // Anniversary / Birthday intelligence
+    // These come back every year. A wedding is in the Anniversary category too,
+    // but happens once, so its own rule decides.
     final bool isLongTerm = resolved.contains('anniversary') ||
         resolved.contains('birthday') ||
-        top.categoryId == 'Anniversary' ||
         top.categoryId == 'Birthday';
 
     final EventRecurrence finalRecurrence =
         isLongTerm ? EventRecurrence.yearly : top.recurrence;
-
-    final EventCountUnit finalCountUnit =
-        isLongTerm ? EventCountUnit.years : EventCountUnit.days;
 
     final List<int> finalReminders = isLongTerm
         ? (<int>{0, 1, 7, ...reminders}.toList()..sort())
@@ -127,7 +124,6 @@ class SuggestionEngine {
       primaryColor: top.primaryColor,
       bgColor: top.bgColor,
       suggestedRecurrence: finalRecurrence,
-      suggestedCountUnit: finalCountUnit,
       suggestedReminderDays: finalReminders,
       suggestedDate: suggestedDate,
       suggestedMood: mood,
