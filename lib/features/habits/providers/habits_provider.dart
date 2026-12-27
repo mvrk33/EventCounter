@@ -104,7 +104,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     }
 
     final DateTime today = DateHelpers.normalizeDay(DateTime.now());
-    final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final DateTime yesterday = DateTime(today.year, today.month, today.day - 1);
     final DateTime last = DateHelpers.normalizeDay(checkIns.last);
 
     if (!DateHelpers.sameDay(last, today) && !DateHelpers.sameDay(last, yesterday)) {
@@ -113,9 +113,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
 
     int streak = 1;
     for (int i = checkIns.length - 1; i > 0; i--) {
-      final DateTime current = DateHelpers.normalizeDay(checkIns[i]);
-      final DateTime previous = DateHelpers.normalizeDay(checkIns[i - 1]);
-      if (current.difference(previous).inDays == 1) {
+      if (DateHelpers.daysBetween(checkIns[i - 1], checkIns[i]) == 1) {
         streak++;
       } else {
         break;
@@ -132,9 +130,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     int longest = 1;
     int current = 1;
     for (int i = 1; i < checkIns.length; i++) {
-      final int diff = DateHelpers.normalizeDay(checkIns[i])
-          .difference(DateHelpers.normalizeDay(checkIns[i - 1]))
-          .inDays;
+      final int diff = DateHelpers.daysBetween(checkIns[i - 1], checkIns[i]);
       if (diff == 1) {
         current++;
       } else if (diff > 1) {
