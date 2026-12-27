@@ -17,6 +17,7 @@ import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
+import '../widgets/encryption_dialogs.dart';
 import 'account_screen.dart';
 
 typedef ShareFilesCallback = Future<void> Function(List<XFile> files);
@@ -399,10 +400,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         _SettingsRow(
                           icon: Icons.lock_rounded,
                           iconColor: const Color(0xFF5E35B1),
-                          title: 'Data Encryption',
-                          subtitle: 'Basic protection for cloud and JSON backups',
-                          trailing: Icon(Icons.verified_user_rounded,
-                              color: Colors.green.withValues(alpha: 0.8), size: 20),
+                          title: 'End-to-end encryption',
+                          subtitle: !isSignedIn
+                              ? 'Sign in to encrypt your cloud backup'
+                              : switch (syncService.encryptionStatus) {
+                                  CloudEncryptionStatus.off =>
+                                    'Lock your cloud backup with a passphrase',
+                                  CloudEncryptionStatus.on =>
+                                    'On. Only you can read your cloud backup',
+                                  CloudEncryptionStatus.locked =>
+                                    'Enter your passphrase to sync',
+                                },
+                          trailing: !isSignedIn
+                              ? null
+                              : OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  onPressed: () async {
+                                    await showEncryptionDialog(context, syncService);
+                                    if (mounted) setState(() {});
+                                  },
+                                  child: Text(switch (syncService.encryptionStatus) {
+                                    CloudEncryptionStatus.off => 'Turn on',
+                                    CloudEncryptionStatus.on => 'Manage',
+                                    CloudEncryptionStatus.locked => 'Unlock',
+                                  }),
+                                ),
                         ),
                         _SettingsDivider(),
                         _SettingsRow(
@@ -484,7 +509,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
     try {
       final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      final bool synced = await syncService.synchronize();
+      bool synced = await syncService.synchronize();
+      if (!synced &&
+          mounted &&
+          syncService.encryptionStatus == CloudEncryptionStatus.locked) {
+        if (!await showUnlockDialog(context, syncService)) return;
+        synced = await syncService.synchronize();
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(synced

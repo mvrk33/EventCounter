@@ -404,7 +404,15 @@ class AccountScreen extends ConsumerWidget {
     if (!context.mounted) {
       return;
     }
-    await sync.clearCloudBackup(messenger: ScaffoldMessenger.of(context));
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool cleared = await sync.clearCloudBackup();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(cleared
+            ? 'Cloud backup cleared.'
+            : 'Could not clear the cloud backup. Please try again.'),
+      ),
+    );
   }
 }
 

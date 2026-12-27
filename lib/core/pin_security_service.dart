@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
@@ -171,22 +172,7 @@ class PinSecurityService {
     String passphrase, {
     required String salt,
   }) async {
-    final String derivedKeyB64 =
-        await deriveKeyFromPassphrase(passphrase, salt: salt);
-    final List<int> keyBytes = base64Decode(derivedKeyB64);
-
-    final List<int> nonce = _randomBytes(12);
-    final SecretBox box = await _cipher.encrypt(
-      utf8.encode(clearText),
-      secretKey: SecretKey(keyBytes),
-      nonce: nonce,
-    );
-
-    return <String, String>{
-      'nonce': base64Encode(nonce),
-      'ciphertext': base64Encode(box.cipherText),
-      'mac': base64Encode(box.mac.bytes),
-    };
+    return encryptWithKey(clearText, await _keyFor(passphrase, salt));
   }
 
   Future<String?> decryptStringWithPassphrase(
@@ -194,26 +180,88 @@ class PinSecurityService {
     String passphrase, {
     required String salt,
   }) async {
+    return decryptWithKey(payload, await _keyFor(passphrase, salt));
+  }
+
+  /// Key derivation is deliberately slow, so derived keys are kept in memory:
+  /// a sync would otherwise repeat it for every single item.
+  final Map<(String, String), Future<List<int>>> _derivedKeys =
+      <(String, String), Future<List<int>>>{};
+
+  Future<List<int>> _keyFor(String passphrase, String salt) {
+    return _derivedKeys[(passphrase, salt)] ??=
+        deriveKeyFromPassphrase(passphrase, salt: salt).then(base64Decode);
+  }
+
+  // ── End-to-end encryption primitives ──────────────────────────────────────
+
+  static const int _wrapIterations = 600000;
+
+  List<int> newRandomKey() => _randomBytes(32);
+
+  String newRandomId() => base64Encode(_randomBytes(16));
+
+  /// Encrypts [dataKey] with a key derived from [passphrase]. The result is
+  /// safe to store in the cloud: it is useless without the passphrase.
+  Future<Map<String, dynamic>> wrapKey(
+      List<int> dataKey, String passphrase) async {
+    final String salt = newRandomId();
+    final List<int> wrappingKey =
+        await _deriveInBackground(passphrase, salt, _wrapIterations);
+    return <String, dynamic>{
+      'salt': salt,
+      'iterations': _wrapIterations,
+      'wrappedKey': await encryptWithKey(base64Encode(dataKey), wrappingKey),
+    };
+  }
+
+  /// Reverses [wrapKey]. Returns null if [passphrase] is wrong.
+  Future<List<int>?> unwrapKey(
+      Map<String, dynamic> wrapped, String passphrase) async {
+    final dynamic payload = wrapped['wrappedKey'];
+    if (payload is! Map) return null;
+    final List<int> wrappingKey = await _deriveInBackground(
+      passphrase,
+      wrapped['salt'].toString(),
+      (wrapped['iterations'] as num).toInt(),
+    );
+    final String? clear =
+        await decryptWithKey(payload.cast<String, dynamic>(), wrappingKey);
+    return clear == null ? null : base64Decode(clear);
+  }
+
+  static Future<List<int>> _deriveInBackground(
+      String passphrase, String salt, int iterations) async {
+    return base64Decode(await Isolate.run(() => deriveKeyFromPassphrase(
+        passphrase, salt: salt, iterations: iterations)));
+  }
+
+  Future<Map<String, String>> encryptWithKey(
+      String clearText, List<int> key) async {
+    final List<int> nonce = _randomBytes(12);
+    final SecretBox box = await _cipher.encrypt(
+      utf8.encode(clearText),
+      secretKey: SecretKey(key),
+      nonce: nonce,
+    );
+    return <String, String>{
+      'nonce': base64Encode(nonce),
+      'ciphertext': base64Encode(box.cipherText),
+      'mac': base64Encode(box.mac.bytes),
+    };
+  }
+
+  /// Returns null if [payload] is malformed or [key] is wrong.
+  Future<String?> decryptWithKey(
+      Map<String, dynamic> payload, List<int> key) async {
     try {
-      final String derivedKeyB64 =
-          await deriveKeyFromPassphrase(passphrase, salt: salt);
-      final List<int> keyBytes = base64Decode(derivedKeyB64);
-
-      final String nonceRaw = (payload['nonce'] ?? '').toString();
-      final String cipherRaw = (payload['ciphertext'] ?? '').toString();
-      final String macRaw = (payload['mac'] ?? '').toString();
-      if (nonceRaw.isEmpty || cipherRaw.isEmpty || macRaw.isEmpty) return null;
-
       final SecretBox box = SecretBox(
-        base64Decode(cipherRaw),
-        nonce: base64Decode(nonceRaw),
-        mac: Mac(base64Decode(macRaw)),
+        base64Decode(payload['ciphertext'].toString()),
+        nonce: base64Decode(payload['nonce'].toString()),
+        mac: Mac(base64Decode(payload['mac'].toString())),
       );
-      final List<int> clear = await _cipher.decrypt(
-        box,
-        secretKey: SecretKey(keyBytes),
-      );
-      return utf8.decode(clear);
+      return utf8.decode(
+          await _cipher.decrypt(box, secretKey: SecretKey(key)));
     } catch (_) {
       return null;
     }

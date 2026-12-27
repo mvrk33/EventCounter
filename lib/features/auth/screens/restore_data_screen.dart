@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth_service.dart';
 import '../../../core/sync_service.dart';
+import '../../settings/widgets/encryption_dialogs.dart';
 
 class RestoreDataScreen extends ConsumerStatefulWidget {
   const RestoreDataScreen({super.key});
@@ -212,10 +213,17 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                   try {
                                     await sync.setAutoRestoreEnabled(true);
                                     if (!context.mounted) return;
-                                    final RestoreResult result =
-                                        await sync.restoreAll(
-                                      force: true,
-                                    );
+                                    RestoreResult result =
+                                        await sync.restoreAll(force: true);
+                                    if (result.locked) {
+                                      if (!context.mounted ||
+                                          !await showUnlockDialog(
+                                              context, sync)) {
+                                        return;
+                                      }
+                                      result =
+                                          await sync.restoreAll(force: true);
+                                    }
                                     if (result.failed) {
                                       messenger.showSnackBar(
                                         const SnackBar(
