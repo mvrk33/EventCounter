@@ -15,6 +15,7 @@ import '../../../core/user_context_provider.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/bottom_nav.dart';
 import '../../../shared/widgets/liquid_glass.dart';
+import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../habits/screens/habits_screen.dart';
 import '../../notifications/screens/notifications_screen.dart';
@@ -40,14 +41,100 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  int _navIndex = 0;
+  late final PageController _pageController =
+      PageController(initialPage: _tabIndexFromNav(_navIndex));
+
+  /// Created once: new instances would rebuild the board on every tab change.
+  late final List<Widget> _tabs = <Widget>[
+    _BoardTab(onOpenHabits: () => _goToTab(1)),
+    const HabitsScreen(),
+    const NotificationsScreen(),
+    const SettingsScreen(),
+  ];
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: PageView(
+          controller: _pageController,
+          onPageChanged: (int pageIndex) {
+            setState(() {
+              _navIndex = _navIndexFromTab(pageIndex);
+            });
+          },
+          children: _tabs,
+        ),
+      ),
+      bottomNavigationBar: BottomNav(
+        currentIndex: _navIndex,
+        onTap: (int index) {
+          if (index == 2) {
+            // Always return to Home (index 0) after dismissing the add screen,
+            // regardless of which tab the user was on when they tapped New.
+            Navigator.of(context)
+                .push(
+              MaterialPageRoute<void>(
+                  builder: (_) => const AddEditEventScreen()),
+            )
+                .then((_) {
+              if (mounted) {
+                _goToTab(0);
+              }
+            });
+            return;
+          }
+          _goToTab(_tabIndexFromNav(index));
+        },
+      ),
+    );
+  }
+
+  /// Jumps rather than slides, as sliding would build every tab in between.
+  void _goToTab(int tabIndex) {
+    _pageController.jumpToPage(tabIndex);
+    setState(() => _navIndex = _navIndexFromTab(tabIndex));
+  }
+
+  int _tabIndexFromNav(int navIndex) {
+    if (navIndex <= 1) return navIndex;
+    if (navIndex == 3) return 2;
+    return 3;
+  }
+
+  int _navIndexFromTab(int tabIndex) {
+    if (tabIndex <= 1) return tabIndex;
+    if (tabIndex == 2) return 3;
+    return 4;
+  }
+}
+
+/// The Board tab. A separate widget so that switching tabs does not rebuild it.
+class _BoardTab extends ConsumerStatefulWidget {
+  const _BoardTab({required this.onOpenHabits});
+
+  final VoidCallback onOpenHabits;
+
+  @override
+  ConsumerState<_BoardTab> createState() => _BoardTabState();
+}
+
+class _BoardTabState extends ConsumerState<_BoardTab>
+    with AutomaticKeepAliveClientMixin {
   static const String _homeCardViewSettingKey = 'home_card_view_v1';
   static const String _boardViewModeSettingKey = 'board_view_mode_v1';
 
-  int _navIndex = 0;
-  late final PageController _pageController;
   final ScreenshotController _screenshotController = ScreenshotController();
   final EventShareService _eventShareService = const EventShareService();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   Timer? _searchDebounce;
 
   bool _filtersExpanded = false;
@@ -57,8 +144,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(initialPage: _tabIndexFromNav(_navIndex));
-    
     // Initialize persisted settings
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadSettings();
@@ -104,82 +189,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    _pageController.dispose();
+    _searchFocus.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
-    final List<Widget> tabs = <Widget>[
-      _eventsTab(context),
-      const HabitsScreen(),
-      const NotificationsScreen(),
-      const SettingsScreen(),
-    ];
-
-    return Scaffold(
-      body: SafeArea(
-        child: PageView(
-          controller: _pageController,
-          onPageChanged: (int pageIndex) {
-            setState(() {
-              _navIndex = _navIndexFromTab(pageIndex);
-            });
-          },
-          children: tabs,
-        ),
-      ),
-      bottomNavigationBar: BottomNav(
-        currentIndex: _navIndex,
-        onTap: (int index) {
-          if (index == 2) {
-            // Always return to Home (index 0) after dismissing the add screen,
-            // regardless of which tab the user was on when they tapped New.
-            Navigator.of(context)
-                .push(
-              MaterialPageRoute<void>(
-                  builder: (_) => const AddEditEventScreen()),
-            )
-                .then((_) {
-              if (mounted) {
-                _pageController.animateToPage(
-                  0,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOutCubic,
-                );
-                setState(() => _navIndex = 0);
-              }
-            });
-            return;
-          }
-          _pageController.animateToPage(
-            _tabIndexFromNav(index),
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutCubic,
-          );
-          setState(() {
-            _navIndex = index;
-          });
-        },
-      ),
-    );
-  }
-
-  int _tabIndexFromNav(int navIndex) {
-    if (navIndex <= 1) return navIndex;
-    if (navIndex == 3) return 2;
-    return 3;
-  }
-
-  int _navIndexFromTab(int tabIndex) {
-    if (tabIndex <= 1) return tabIndex;
-    if (tabIndex == 2) return 3;
-    return 4;
-  }
-
-  Widget _eventsTab(BuildContext context) {
-    final events = ref.watch(eventsProvider);
+    super.build(context);
+    final events = ref.watch(datedEventsProvider);
+    final today = ref.watch(todayProvider);
     final visibleEvents = ref.watch(filteredEventsProvider);
     final habits = ref.watch(habitsProvider);
     final viewMode = ref.watch(boardViewProvider);
@@ -188,26 +210,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // PERFORMANCE OPTIMIZATION: Use select for stress level
     final isStressed = ref.watch(userContextProvider.select((ctx) => ctx.stressLevel == UserStressLevel.high));
 
-    // Summary data for header
-    final int thisWeekCount = events.where((e) {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      return DateHelpers.daysBetween(today, d) <= 7 && !d.isBefore(today);
-    }).length;
-
-    EventModel? nextUpEvent;
-    if (events.isNotEmpty) {
-      final upcoming = events.where((e) {
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
-        return !DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day).isBefore(today);
-      }).toList();
-      if (upcoming.isNotEmpty) {
-        upcoming.sort((a, b) => a.nextOccurrenceDate.compareTo(b.nextOccurrenceDate));
-        nextUpEvent = upcoming.first;
-      }
-    }
+    // Sorted by date, so the upcoming events are everything from the first one
+    // that is not in the past.
+    final int firstUpcoming =
+        events.indexWhere((DatedEvent e) => !e.next.isBefore(today));
+    final List<DatedEvent> upcoming = firstUpcoming < 0
+        ? const <DatedEvent>[]
+        : events.sublist(firstUpcoming);
+    final DateTime weekEnd = DateTime(today.year, today.month, today.day + 7);
+    final int thisWeekCount = upcoming
+        .takeWhile((DatedEvent e) => !e.next.isAfter(weekEnd))
+        .length;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -219,25 +232,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         slivers: <Widget>[
           // ── New Hero Header with Modern Design ──────────────────────
           SliverToBoxAdapter(
+            key: const ValueKey<String>('hero'),
             child: RepaintBoundary(
-              child: _buildModernHeroHeader(context, thisWeekCount, habits.length, nextUpEvent, events.length),
+              child: _buildModernHeroHeader(
+                  context, thisWeekCount, habits.length, events.length),
             ),
           ),
 
           // ── Dashboard Insights (Conditional) ────────────────────────
           if (filters.searchQuery.isEmpty && filters.category == 'All' && !isStressed)
             SliverToBoxAdapter(
-              child: _buildInsightDashboard(context, nextUpEvent, habits),
+              key: const ValueKey<String>('insights'),
+              child: _buildInsightDashboard(context, events, upcoming, habits),
             ),
 
           // ── Sync Banner ─────────────────────────────────────────────
           if (_isSyncing)
             SliverToBoxAdapter(
+              key: const ValueKey<String>('sync'),
               child: _buildSyncBanner(context),
             ),
 
           // ── Integrated Search & Tool Bar ────────────────────────────
           SliverPersistentHeader(
+            key: const ValueKey<String>('search'),
             pinned: true,
             delegate: _SliverSearchDelegate(
               child: _buildSearchBar(context),
@@ -246,24 +264,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
           // ── Expandable Filter Panel ─────────────────────────────────
           SliverToBoxAdapter(
-            child: AnimatedCrossFade(
+            key: const ValueKey<String>('filters'),
+            child: AnimatedSize(
               duration: const Duration(milliseconds: 250),
-              crossFadeState: _filtersExpanded
-                  ? CrossFadeState.showSecond
-                  : CrossFadeState.showFirst,
-              firstChild: const SizedBox.shrink(),
-              secondChild: _buildFilterPanel(context, events.length, visibleEvents.length),
+              alignment: Alignment.topCenter,
+              child: _filtersExpanded
+                  ? _buildFilterPanel(context, events.length, visibleEvents.length)
+                  : const SizedBox(width: double.infinity),
             ),
           ),
 
           // ── Events Grid or List with Modern Redesign ─────────────────
           if (events.isEmpty)
             SliverFillRemaining(
+              key: const ValueKey<String>('empty'),
               hasScrollBody: false,
               child: _buildEmptyState(context, isEmpty: true),
             )
           else if (visibleEvents.isEmpty)
             SliverFillRemaining(
+              key: const ValueKey<String>('empty'),
               hasScrollBody: false,
               child: _buildEmptyState(context, isEmpty: false),
             )
@@ -272,14 +292,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           else
             ..._buildModernSectionedSlivers(context, visibleEvents),
 
-          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+          const SliverToBoxAdapter(
+            key: ValueKey<String>('end'),
+            child: SizedBox(height: 100),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildModernEventsGrid(BuildContext context, List<EventModel> events) {
+  Widget _buildModernEventsGrid(BuildContext context, List<DatedEvent> events) {
     return SliverPadding(
+      key: const ValueKey<String>('grid'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       sliver: SliverGrid(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -289,7 +313,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           childAspectRatio: 0.8,
         ),
         delegate: SliverChildBuilderDelegate(
-          (context, index) => _buildModernGridEventCard(context, events[index], index),
+          (context, index) => _buildModernGridEventCard(context, events[index].event, index),
           childCount: events.length,
         ),
       ),
@@ -300,19 +324,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final EventCountUnit unit = DateHelpers.eventDisplayUnit(event);
     final int value = DateHelpers.eventCountValue(event, unit: unit);
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 300 + (index * 50)),
-      curve: Curves.easeOut,
-      builder: (context, opacity, child) {
-        return Opacity(
-          opacity: opacity,
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - opacity)),
-            child: child,
-          ),
-        );
-      },
+    return _EntryAnimation(
+      key: ValueKey<String>(event.id),
+      index: index,
+      from: const Offset(0, 20),
       child: GestureDetector(
         onTap: () => _showEventDetail(context, event),
         child: Container(
@@ -450,9 +465,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildInsightDashboard(
-      BuildContext context, EventModel? nextUp, List<dynamic> habits) {
-    final events = ref.watch(eventsProvider);
-    final insights = _generateIntelligentInsights(events, habits);
+      BuildContext context,
+      List<DatedEvent> events,
+      List<DatedEvent> upcoming,
+      List<HabitModel> habits) {
+    final insights = _generateIntelligentInsights(events, upcoming, habits);
 
     if (insights.isEmpty) return const SizedBox.shrink();
 
@@ -528,20 +545,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   List<_DashboardInsight> _generateIntelligentInsights(
-      List<EventModel> events, List<dynamic> habits) {
+      List<DatedEvent> events,
+      List<DatedEvent> upcoming,
+      List<HabitModel> habits) {
     final List<_DashboardInsight> insights = [];
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = ref.read(todayProvider);
 
     // 1. Next Up (Primary Insight)
-    final upcoming = events
-        .where((e) => !DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day).isBefore(today))
-        .toList();
     if (upcoming.isNotEmpty) {
-      upcoming.sort((a, b) => a.nextOccurrenceDate.compareTo(b.nextOccurrenceDate));
-      final next = upcoming.first;
-      final diff = DateHelpers.daysBetween(today, next.nextOccurrenceDate).abs();
-      
+      final next = upcoming.first.event;
+      final diff = DateHelpers.daysBetween(today, upcoming.first.next);
+
       insights.add(_DashboardInsight(
         tag: 'COMING UP',
         icon: Icons.auto_awesome_rounded,
@@ -558,10 +572,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // 2. High Density Day
     final Map<DateTime, int> dayCounts = {};
     for (final e in upcoming) {
-      final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      dayCounts[d] = (dayCounts[d] ?? 0) + 1;
+      dayCounts[e.next] = (dayCounts[e.next] ?? 0) + 1;
     }
-    
+
     DateTime? busyDay;
     int maxCount = 0;
     dayCounts.forEach((date, count) {
@@ -585,7 +598,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // 3. Habit Momentum
     if (habits.isNotEmpty) {
-      dynamic topHabit;
+      HabitModel? topHabit;
       int maxStreak = 0;
       for (final h in habits) {
         if (h.currentStreak > maxStreak) {
@@ -599,25 +612,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           tag: 'MOMENTUM',
           icon: Icons.local_fire_department_rounded,
           title: '$maxStreak Day Streak',
-          subtitle: 'Keep it up with ${topHabit.title}!',
+          subtitle: 'Keep it up with ${topHabit!.title}!',
           gradient: [const Color(0xFFF59E0B), const Color(0xFFD97706)],
           backgroundEmoji: topHabit.emoji,
           width: 220,
-          onTap: () => _pageController.animateToPage(1, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
+          onTap: widget.onOpenHabits,
         ));
       }
     }
 
     // 4. Milestone Alert (Count-ups)
-    final past = events.where((e) => e.mode == EventMode.countup || e.nextOccurrenceDate.isBefore(today)).toList();
-    for (final e in past) {
-      final days = DateHelpers.daysBetween(e.date, today).abs();
+    for (final (:event, :next) in events) {
+      if (event.mode != EventMode.countup && !next.isBefore(today)) continue;
+      final days = DateHelpers.daysBetween(event.date, today).abs();
       if (days > 0 && (days % 100 == 0 || days == 365 || days == 30)) {
         insights.add(_DashboardInsight(
           tag: 'MILESTONE',
           icon: Icons.emoji_events_rounded,
           title: '$days Days Since',
-          subtitle: e.title,
+          subtitle: event.title,
           gradient: [const Color(0xFF10B981), const Color(0xFF059669)],
           backgroundEmoji: '🎉',
           width: 220,
@@ -630,7 +643,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (events.length > 5) {
       final Map<String, int> catCounts = {};
       for (final e in events) {
-        catCounts[e.category] = (catCounts[e.category] ?? 0) + 1;
+        final String category = e.event.category;
+        catCounts[category] = (catCounts[category] ?? 0) + 1;
       }
       
       String? majorCat;
@@ -659,7 +673,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   // Removed _buildNextUpCard as it is replaced by _buildInsightDashboard
 
-  Widget _buildModernHeroHeader(BuildContext context, int thisWeekCount, int habitCount, EventModel? nextUp, int totalEvents) {
+  Widget _buildModernHeroHeader(BuildContext context, int thisWeekCount, int habitCount, int totalEvents) {
     final scheme = Theme.of(context).colorScheme;
     final hour = DateTime.now().hour;
     final isStressed = ref.watch(
@@ -727,6 +741,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           fontSize: 48,
                           letterSpacing: -2,
                           height: 1.0,
+                          // For the tail of a "y", which the mask does not reach.
+                          color: scheme.primary.withValues(alpha: 0.75),
                         ),
                       ),
                     ),
@@ -876,6 +892,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               child: TextField(
                 controller: _searchController,
+                focusNode: _searchFocus,
                 onChanged: (String value) {
                   _searchDebounce?.cancel();
                   _searchDebounce = Timer(const Duration(milliseconds: 120), () {
@@ -1137,14 +1154,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         child: Row(
           children: <Widget>[
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: scheme.primary,
-              ),
-            ),
+            // Not a spinner: that would redraw the screen for as long as a slow
+            // connection takes.
+            Icon(Icons.cloud_sync_outlined, size: 18, color: scheme.primary),
             const SizedBox(width: 12),
             Text(
               'Syncing your events from cloud…',
@@ -1226,38 +1238,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   List<Widget> _buildModernSectionedSlivers(
-      BuildContext context, List<EventModel> events) {
+      BuildContext context, List<DatedEvent> events) {
     // Split events into 'Soon' (within 7 days) and 'Later'
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    final soon = events.where((e) {
-      final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      final diff = DateHelpers.daysBetween(today, d);
-      return diff >= 0 && diff <= 7;
-    }).toList();
-
-    final later = events.where((e) {
-      final d = DateTime(e.nextOccurrenceDate.year, e.nextOccurrenceDate.month, e.nextOccurrenceDate.day);
-      final diff = DateHelpers.daysBetween(today, d);
-      return diff > 7 || diff < 0;
-    }).toList();
+    final today = ref.watch(todayProvider);
+    final weekEnd = DateTime(today.year, today.month, today.day + 7);
+    final soon = <EventModel>[];
+    final later = <EventModel>[];
+    for (final (:event, :next) in events) {
+      (next.isBefore(today) || next.isAfter(weekEnd) ? later : soon).add(event);
+    }
 
     return <Widget>[
       if (soon.isNotEmpty) ...[
-        _buildModernSectionHeader(context, '⏰ COMING SOON', soon.length),
-        _buildModernEventList(context, soon),
+        _buildModernSectionHeader(context, 'soon', '⏰ COMING SOON', soon.length),
+        _buildModernEventList(context, 'soon', soon),
       ],
       if (later.isNotEmpty) ...[
-        _buildModernSectionHeader(context, '📅 UPCOMING EVENTS', later.length),
-        _buildModernEventList(context, later),
+        _buildModernSectionHeader(context, 'later', '📅 UPCOMING EVENTS', later.length),
+        _buildModernEventList(context, 'later', later),
       ],
     ];
   }
 
-  Widget _buildModernSectionHeader(BuildContext context, String title, int count) {
+  Widget _buildModernSectionHeader(
+      BuildContext context, String key, String title, int count) {
     final scheme = Theme.of(context).colorScheme;
     return SliverToBoxAdapter(
+      key: ValueKey<String>('$key-header'),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
         child: Column(
@@ -1307,8 +1314,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildModernEventList(BuildContext context, List<EventModel> events) {
+  Widget _buildModernEventList(
+      BuildContext context, String key, List<EventModel> events) {
     return SliverList(
+      key: ValueKey<String>('$key-list'),
       delegate: SliverChildBuilderDelegate(
         (BuildContext context, int index) =>
             _buildModernEventTile(context, events[index], index),
@@ -1323,19 +1332,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final int value = DateHelpers.eventCountValue(event, unit: unit);
     final bool compact = _cardView == _HomeCardView.compact;
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 300 + (index * 40)),
-      curve: Curves.easeOut,
-      builder: (context, opacity, child) {
-        return Opacity(
-          opacity: opacity,
-          child: Transform.translate(
-            offset: Offset(-20 * (1 - opacity), 0),
-            child: child,
-          ),
-        );
-      },
+    return _EntryAnimation(
+      key: ValueKey<String>(event.id),
+      index: index,
+      from: const Offset(-20, 0),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 4 : 10),
         child: GestureDetector(
@@ -1504,6 +1504,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _shareEvent(EventModel event) async {
+    await GoogleFonts.pendingFonts();
     final bytes = await _screenshotController.captureFromWidget(
       _eventShareService.buildShareCard(
         emoji: event.emoji,
@@ -1512,7 +1513,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             '${event.category} • ${DateHelpers.eventCountDescription(event)}',
         color: Color(event.color),
       ),
-      pixelRatio: 2,
+      // The default waits a full second.
+      delay: const Duration(milliseconds: 20),
+      pixelRatio: 1,
+      targetSize: const Size(1080, 1350),
     );
     await _eventShareService.shareCardImage(bytes);
   }
@@ -1539,6 +1543,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
+
+/// Fades and slides in the first few items of a list. Items further down are
+/// only built while scrolling and must be visible right away.
+class _EntryAnimation extends StatelessWidget {
+  const _EntryAnimation({
+    required this.index,
+    required this.from,
+    required this.child,
+    super.key,
+  });
+
+  static const int _animatedItems = 6;
+
+  final int index;
+  final Offset from;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (index >= _animatedItems) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: 200 + index * 30),
+      curve: Curves.easeOut,
+      builder: (BuildContext context, double value, Widget? child) => Opacity(
+        opacity: value,
+        child: Transform.translate(offset: from * (1 - value), child: child),
+      ),
+      child: child,
+    );
+  }
+}
 
 /// Current time as HH:mm, refreshed as each minute starts.
 class _LiveClockText extends StatefulWidget {
@@ -2077,8 +2113,8 @@ class _GlassInsightCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Color contentColor = isDark ? Colors.white : Colors.black;
 
@@ -2098,7 +2134,6 @@ class _GlassInsightCard extends ConsumerWidget {
         ),
         child: LiquidGlassContainer(
           borderRadius: 32,
-          blur: isStressed ? 25 : 18,
           opacity: isDark 
               ? (isStressed ? 0.12 : 0.08)
               : (isStressed ? 0.18 : 0.12),

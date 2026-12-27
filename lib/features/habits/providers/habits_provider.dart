@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -34,17 +36,21 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   final SyncService _syncService;
   final Uuid _uuid;
   late final ValueListenable<Box<HabitModel>> _boxListenable = _box.listenable();
+  Timer? _refresh;
   VoidCallback? _boxListener;
 
   void _listenBox() {
-    _boxListener = () {
-      state = _box.values.toList(growable: false);
-    };
+    // A bulk write reports every item separately; rebuild the list once.
+    _boxListener = () => _refresh ??= Timer(Duration.zero, () {
+          _refresh = null;
+          state = _box.values.toList(growable: false);
+        });
     _boxListenable.addListener(_boxListener!);
   }
 
   @override
   void dispose() {
+    _refresh?.cancel();
     if (_boxListener != null) {
       _boxListenable.removeListener(_boxListener!);
     }

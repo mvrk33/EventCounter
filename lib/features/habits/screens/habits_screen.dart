@@ -15,8 +15,8 @@ class HabitsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final habits = ref.watch(habitsProvider);
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -346,11 +346,10 @@ class _FormCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
 
     return LiquidGlassContainer(
-      blur: isStressed ? 20 : 15,
       opacity: isStressed ? 0.12 : 0.08,
       child: Padding(
         padding: padding ?? const EdgeInsets.all(16),
@@ -367,8 +366,8 @@ class _HabitCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final Color habitColor = Color(habit.color);
@@ -376,7 +375,6 @@ class _HabitCard extends ConsumerWidget {
 
     return LiquidGlassContainer(
       color: habitColor,
-      blur: isStressed ? 20 : 15,
       opacity: isStressed ? 0.15 : 0.08,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),

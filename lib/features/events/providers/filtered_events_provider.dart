@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/event_model.dart';
 import 'events_provider.dart';
@@ -40,16 +43,47 @@ class EventFilters {
 final StateProvider<EventFilters> eventFiltersProvider =
     StateProvider<EventFilters>((Ref ref) => const EventFilters());
 
-final Provider<List<EventModel>> filteredEventsProvider =
-    Provider<List<EventModel>>((Ref ref) {
-  final List<EventModel> events = ref.watch(eventsProvider);
+/// Today's date. Updates at midnight and when the app returns to the front.
+final Provider<DateTime> todayProvider = Provider<DateTime>((Ref ref) {
+  final DateTime now = DateTime.now();
+  final Timer timer = Timer(
+    DateTime(now.year, now.month, now.day + 1).difference(now),
+    ref.invalidateSelf,
+  );
+  final AppLifecycleListener listener =
+      AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(() {
+    timer.cancel();
+    listener.dispose();
+  });
+  return DateTime(now.year, now.month, now.day);
+});
+
+/// An event with the day of its next occurrence, which is too slow to work out
+/// again for every comparison and every rebuild.
+typedef DatedEvent = ({EventModel event, DateTime next});
+
+/// All events by next occurrence, soonest first.
+final Provider<List<DatedEvent>> datedEventsProvider =
+    Provider<List<DatedEvent>>((Ref ref) {
+  final DateTime today = ref.watch(todayProvider);
+  return <DatedEvent>[
+    for (final EventModel event in ref.watch(eventsProvider))
+      (event: event, next: event.occurrenceOnOrAfter(today)),
+  ]..sort((DatedEvent a, DatedEvent b) => a.next.compareTo(b.next));
+});
+
+final Provider<List<DatedEvent>> filteredEventsProvider =
+    Provider<List<DatedEvent>>((Ref ref) {
+  final List<DatedEvent> events = ref.watch(datedEventsProvider);
   final EventFilters filters = ref.watch(eventFiltersProvider);
 
   final String query = filters.searchQuery.toLowerCase();
   final String category = filters.category;
   final EventSort sort = filters.sort;
 
-  final List<EventModel> filtered = events.where((EventModel event) {
+  final List<DatedEvent> filtered = events.where((DatedEvent item) {
+    final EventModel event = item.event;
     final bool categoryOk = category == 'All' || event.category == category;
     if (!categoryOk) return false;
     if (query.isEmpty) return true;
@@ -58,27 +92,25 @@ final Provider<List<EventModel>> filteredEventsProvider =
     return haystack.contains(query);
   }).toList();
 
+  // Already sorted by next occurrence.
   switch (sort) {
-    case EventSort.pinnedFirst:
-      filtered.sort((EventModel a, EventModel b) {
-        if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
-        return a.nextOccurrenceDate.compareTo(b.nextOccurrenceDate);
-      });
-      break;
     case EventSort.nearest:
-      filtered.sort((EventModel a, EventModel b) => a.nextOccurrenceDate.compareTo(b.nextOccurrenceDate));
-      break;
+      return filtered;
+    case EventSort.pinnedFirst:
+      return <DatedEvent>[
+        ...filtered.where((DatedEvent e) => e.event.isPinned),
+        ...filtered.where((DatedEvent e) => !e.event.isPinned),
+      ];
     case EventSort.farthest:
-      filtered.sort((EventModel a, EventModel b) => b.nextOccurrenceDate.compareTo(a.nextOccurrenceDate));
-      break;
+      return filtered.reversed.toList();
     case EventSort.recentlyUpdated:
-      filtered.sort((EventModel a, EventModel b) => b.updatedAt.compareTo(a.updatedAt));
-      break;
+      return filtered
+        ..sort((DatedEvent a, DatedEvent b) =>
+            b.event.updatedAt.compareTo(a.event.updatedAt));
     case EventSort.titleAz:
-      filtered.sort((EventModel a, EventModel b) =>
-          a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-      break;
+      return filtered
+        ..sort((DatedEvent a, DatedEvent b) => a.event.title
+            .toLowerCase()
+            .compareTo(b.event.title.toLowerCase()));
   }
-
-  return filtered;
 });

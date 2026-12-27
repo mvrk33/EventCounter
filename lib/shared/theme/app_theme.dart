@@ -164,7 +164,8 @@ class AppTheme {
       // ── Chips ─────────────────────────────────────────────────────────────
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
-        labelStyle: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600),
+        labelStyle: GoogleFonts.plusJakartaSans(
+            fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         elevation: 0,
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5), width: 1),
@@ -310,7 +311,12 @@ class AppTheme {
     );
   }
 
-  static ThemeData light() {
+  // Built once: a new but equal theme would still animate the whole app.
+  static final ThemeData _lightTheme = _buildLight();
+
+  static ThemeData light() => _lightTheme;
+
+  static ThemeData _buildLight() {
     final scheme = ColorScheme.fromSeed(
       seedColor: _lightSeed,
       brightness: Brightness.light,
@@ -322,7 +328,12 @@ class AppTheme {
     return _build(scheme, const Color(0xFFF3F4FB));
   }
 
-  static ThemeData dark() {
+  // Built once: a new but equal theme would still animate the whole app.
+  static final ThemeData _darkTheme = _buildDark();
+
+  static ThemeData dark() => _darkTheme;
+
+  static ThemeData _buildDark() {
     final scheme = ColorScheme.fromSeed(
       seedColor: _darkSeed,
       brightness: Brightness.dark,

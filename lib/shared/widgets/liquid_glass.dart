@@ -1,15 +1,12 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/user_context_provider.dart';
-import '../theme/time_based_colors.dart';
 
 class LiquidGlassContainer extends ConsumerWidget {
   final Widget child;
   final double borderRadius;
-  final double blur;
   final double opacity;
   final Color? color;
 
@@ -17,7 +14,6 @@ class LiquidGlassContainer extends ConsumerWidget {
     super.key,
     required this.child,
     this.borderRadius = 24.0,
-    this.blur = 8.0, // REDUCED for performance
     this.opacity = 0.06, // Clean, subtle look
     this.color,
   });
@@ -34,20 +30,18 @@ class LiquidGlassContainer extends ConsumerWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        // Static blur is efficient as long as the widget doesn't rebuild constantly
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(borderRadius),
-            color: surfaceColor.withValues(alpha: effectiveOpacity),
-            border: Border.all(
-              color: borderColor,
-              width: 1.0,
-            ),
+      // No BackdropFilter: these cards sit on a plain background, where a blur
+      // is invisible but still costs an extra render pass per card and frame.
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(borderRadius),
+          color: surfaceColor.withValues(alpha: effectiveOpacity),
+          border: Border.all(
+            color: borderColor,
+            width: 1.0,
           ),
-          child: child,
         ),
+        child: child,
       ),
     );
   }

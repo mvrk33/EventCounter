@@ -66,10 +66,9 @@ class StreakCalendar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: week.map((DateTime day) {
-                final bool checked = set.any((DateTime d) => DateHelpers.sameDay(d, day));
+                final bool checked = set.contains(day);
                 final bool isToday = DateHelpers.sameDay(day, today);
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                return Container(
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(

@@ -71,16 +71,25 @@ class UserContextNotifier extends StateNotifier<UserContext> with WidgetsBinding
           motionIntensity: 0.0,
         )) {
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(minutes: 1), (timer) {
-      final now = DateTime.now();
-      state = state.copyWith(
-        currentTime: now,
-        timePeriod: _calculateTimePeriod(now),
-      );
-    });
+    _scheduleHourlyUpdate();
   }
 
-  late final Timer _timer;
+  late Timer _timer;
+
+  /// Everything derived from the time only changes on the hour.
+  void _scheduleHourlyUpdate() {
+    final DateTime now = DateTime.now();
+    final DateTime nextHour =
+        DateTime(now.year, now.month, now.day, now.hour + 1);
+    _timer = Timer(nextHour.difference(now), () {
+      final DateTime time = DateTime.now();
+      state = state.copyWith(
+        currentTime: time,
+        timePeriod: _calculateTimePeriod(time),
+      );
+      _scheduleHourlyUpdate();
+    });
+  }
 
   static TimePeriod _calculateTimePeriod(DateTime time) {
     final hour = time.hour;

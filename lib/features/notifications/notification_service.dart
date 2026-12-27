@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/hive_boxes.dart';
@@ -37,13 +36,6 @@ class NotificationService {
     if (!_isSupportedPlatform) {
       _isInitialized = true;
       return;
-    }
-
-    try {
-      // initializeTimeZones() is in timezone/data/latest.dart
-      tz_data.initializeTimeZones();
-    } catch (_) {
-      // Already initialized
     }
 
     const AndroidInitializationSettings androidSettings =
@@ -128,11 +120,30 @@ class NotificationService {
   static const int _habitReminderId = 999001;
   static const int _todayEventsId = 999002;
   static const int _morningSummaryId = 999003;
+  static const Set<int> _reservedIds = <int>{
+    _habitReminderId,
+    _todayEventsId,
+    _morningSummaryId,
+  };
+
+  /// How many of the soonest reminders to schedule. iOS allows 64 notifications
+  /// in total; on Android more would mainly slow the plugin down.
+  static int get _maxScheduledReminders =>
+      defaultTargetPlatform == TargetPlatform.iOS ? 50 : 200;
 
   /// Brings the scheduled reminders in line with [events]: adds what is missing
   /// and cancels what is outdated. Works from the events alone, so it also
   /// covers imports, cloud restores and the next round of recurring events.
-  Future<void> syncEventReminders(List<EventModel> events) async {
+  Future<void> syncEventReminders(List<EventModel> events) {
+    // One at a time: overlapping runs would schedule the same reminders twice.
+    return _reminderSync = _reminderSync
+        .catchError((_) {})
+        .then((_) => _syncEventReminders(events));
+  }
+
+  Future<void> _reminderSync = Future<void>.value();
+
+  Future<void> _syncEventReminders(List<EventModel> events) async {
     await _ensureInitialized();
     if (!_isSupportedPlatform || !await hasNotificationPermission()) return;
 
@@ -141,34 +152,50 @@ class NotificationService {
         for (final int day in event.reminderDays.toSet())
           if (_nextReminder(event, day) case final _Reminder reminder) reminder,
     ]..sort((_Reminder a, _Reminder b) => a.at.compareTo(b.at));
-    // The platforms cap pending notifications (iOS 64, Android 500). Later ones
-    // are added as earlier ones pass.
-    final int limit = defaultTargetPlatform == TargetPlatform.iOS ? 50 : 400;
     final Map<int, _Reminder> wanted = <int, _Reminder>{
-      for (final _Reminder reminder in upcoming.take(limit))
-        reminder.id: reminder,
+      for (final _Reminder reminder in upcoming) reminder.id: reminder,
     };
 
+    // Every change makes the plugin rewrite its whole list of scheduled
+    // notifications, so change as little as possible.
+    final Set<int> scheduled = <int>{};
     for (final PendingNotificationRequest pending
         in await _plugin.pendingNotificationRequests()) {
-      if (pending.id == _habitReminderId || pending.id == _morningSummaryId) {
-        continue;
-      }
+      if (_reservedIds.contains(pending.id)) continue;
       if (wanted[pending.id]?.payload == pending.payload) {
-        wanted.remove(pending.id);
+        scheduled.add(pending.id);
       } else {
         await _plugin.cancel(pending.id);
       }
     }
-    if (wanted.isEmpty) return;
+    // Only the soonest ones; later ones are added as these pass.
+    final List<_Reminder> missing = wanted.values
+        .take(_maxScheduledReminders)
+        .where((_Reminder reminder) => !scheduled.contains(reminder.id))
+        .toList();
+    if (missing.isEmpty) return;
+
+    // iOS drops the oldest beyond 64, which could be the daily ones. Make room
+    // by removing the reminders that are furthest away.
+    final int limit = defaultTargetPlatform == TargetPlatform.iOS ? 55 : 400;
+    final int excess = scheduled.length + missing.length - limit;
+    if (excess > 0) {
+      final List<int> furthest = wanted.keys
+          .skip(_maxScheduledReminders)
+          .where(scheduled.contains)
+          .toList();
+      for (final int id in furthest.reversed.take(excess)) {
+        await _plugin.cancel(id);
+      }
+    }
 
     final AndroidScheduleMode mode = await _scheduleMode();
-    for (final _Reminder reminder in wanted.values) {
+    for (final _Reminder reminder in missing) {
       await _plugin.zonedSchedule(
         reminder.id,
         reminder.title,
         reminder.body,
-        tz.TZDateTime.from(reminder.at, tz.local),
+        tz.TZDateTime.from(reminder.at, tz.UTC),
         NotificationDetails(
           android: AndroidNotificationDetails(
             _kEventChannel,
@@ -176,7 +203,6 @@ class NotificationService {
             channelDescription: 'Scheduled reminders before your events',
             importance: Importance.max,
             priority: Priority.high,
-            styleInformation: BigTextStyleInformation(reminder.body),
           ),
           iOS: const DarwinNotificationDetails(
             presentAlert: true,
@@ -235,8 +261,8 @@ class NotificationService {
     required int hour,
     required int minute,
   }) async {
-    // tz.local is never configured and defaults to UTC, so work out the time
-    // from the device clock and convert, rather than building it in tz.local.
+    // Worked out from the device clock and passed on as UTC, which needs no time
+    // zone database. Scheduled again on each launch, so it follows DST changes.
     final DateTime now = DateTime.now();
     DateTime at = DateTime(now.year, now.month, now.day, hour, minute);
     if (!at.isAfter(now)) {
@@ -246,7 +272,7 @@ class NotificationService {
       id,
       title,
       body,
-      tz.TZDateTime.from(at, tz.local),
+      tz.TZDateTime.from(at, tz.UTC),
       details,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
@@ -296,7 +322,11 @@ class NotificationService {
     }).toList();
 
     if (todayEvents.isEmpty) {
-      await _plugin.cancel(_todayEventsId);
+      final List<ActiveNotification> active =
+          await _plugin.getActiveNotifications();
+      if (active.any((ActiveNotification n) => n.id == _todayEventsId)) {
+        await _plugin.cancel(_todayEventsId);
+      }
     } else {
       final String title = todayEvents.length == 1
           ? '${todayEvents.first.emoji} ${todayEvents.first.title} is today!'
@@ -316,6 +346,7 @@ class NotificationService {
             channelDescription: 'Notifies you when events are happening today',
             importance: Importance.high,
             priority: Priority.high,
+            onlyAlertOnce: true,
             styleInformation: BigTextStyleInformation(body),
           ),
           iOS: const DarwinNotificationDetails(
@@ -341,13 +372,31 @@ class NotificationService {
     if (!_isSupportedPlatform) return;
     if (!await hasNotificationPermission()) return;
 
+    final Set<int> wanted = <int>{};
+    final Set<int> turnedOff = <int>{};
     for (final EventModel event in allEvents) {
       if (event.liveNotification) {
+        wanted.add(_liveProgressId(event.id));
         await _postLiveProgressNotification(event);
       } else {
-        // Cancel any stale progress notification if the flag was turned off.
-        await _plugin.cancel(_liveProgressId(event.id));
+        turnedOff.add(_liveProgressId(event.id));
       }
+    }
+    // Remove those of events that were deleted or had the flag turned off.
+    for (final ActiveNotification active
+        in await _plugin.getActiveNotifications()) {
+      final int? id = active.id;
+      if (id == null || wanted.contains(id) || _reservedIds.contains(id)) {
+        continue;
+      }
+      // Only Android 8 and later report the channel, and only iOS the payload,
+      // which reminders have.
+      final bool isLive = active.channelId != null
+          ? active.channelId == _kLiveChannel
+          : defaultTargetPlatform == TargetPlatform.android
+              ? turnedOff.contains(id)
+              : (active.payload ?? '').isEmpty;
+      if (isLive) await _plugin.cancel(id);
     }
   }
 

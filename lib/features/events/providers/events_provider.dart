@@ -38,7 +38,8 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
         _uuid = uuid,
         super(box.values.toList(growable: false)) {
     _listenBox();
-    _scheduleSideEffects(state);
+    // Not while the first screen is still being built.
+    _scheduleSideEffects(state, const Duration(seconds: 2));
   }
 
   final Box<EventModel> _box;
@@ -48,25 +49,29 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
   final Uuid _uuid;
   late final ValueListenable<Box<EventModel>> _boxListenable = _box.listenable();
   Timer? _sideEffectsDebounce;
+  Timer? _refresh;
   VoidCallback? _boxListener;
   int _lastSideEffectsHash = 0;
 
   void _listenBox() {
-    _boxListener = () {
-      final List<EventModel> list = _box.values.toList(growable: false)
-        ..sort((EventModel a, EventModel b) => a.date.compareTo(b.date));
-      // Events can also be removed by a sync, not only by deleteEvent.
-      for (final EventModel removed
-          in state.where((EventModel e) => !_box.containsKey(e.id))) {
-        _notificationService.cancelLiveProgressNotification(removed.id).ignore();
-      }
-      state = list;
-      _scheduleSideEffects(list);
-    };
+    // A bulk write reports every item separately; rebuild the list once.
+    _boxListener = () => _refresh ??= Timer(Duration.zero, () {
+          _refresh = null;
+          final List<EventModel> list = _box.values.toList(growable: false);
+          // Events can also be removed by a sync, not only by deleteEvent.
+          for (final EventModel removed in state.where((EventModel e) =>
+              e.liveNotification && !_box.containsKey(e.id))) {
+            _notificationService
+                .cancelLiveProgressNotification(removed.id)
+                .ignore();
+          }
+          state = list;
+          _scheduleSideEffects(list, const Duration(milliseconds: 250));
+        });
     _boxListenable.addListener(_boxListener!);
   }
 
-  void _scheduleSideEffects(List<EventModel> list) {
+  void _scheduleSideEffects(List<EventModel> list, Duration delay) {
     final int sideEffectsHash = Object.hashAll(
       list.map((EventModel e) => Object.hash(e.id, e.updatedAt.millisecondsSinceEpoch)),
     );
@@ -76,7 +81,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     _lastSideEffectsHash = sideEffectsHash;
 
     _sideEffectsDebounce?.cancel();
-    _sideEffectsDebounce = Timer(const Duration(milliseconds: 250), () {
+    _sideEffectsDebounce = Timer(delay, () {
       _homeWidgetService.pushEvents(list);
       // Update live "today's events" notification whenever events change.
       _notificationService.showLiveEventNotification(list).ignore();
@@ -86,6 +91,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
 
   @override
   void dispose() {
+    _refresh?.cancel();
     _sideEffectsDebounce?.cancel();
     if (_boxListener != null) {
       _boxListenable.removeListener(_boxListener!);

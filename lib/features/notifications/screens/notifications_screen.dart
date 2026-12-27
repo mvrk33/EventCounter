@@ -44,11 +44,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   Future<void> _refreshPermissionStatus() async {
     final PermissionStatus status = await Permission.notification.status;
     if (mounted) {
+      final bool justGranted =
+          status.isGranted && !_permissionStatus.isGranted;
       setState(() {
         _permissionStatus = status;
         _loadingPermission = false;
       });
-      if (status.isGranted) {
+      if (justGranted) {
         await ref.read(eventsProvider.notifier).refreshReminders();
       }
     }
@@ -57,8 +59,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   @override
   Widget build(BuildContext context) {
     final notificationService = ref.read(notificationServiceProvider);
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -278,15 +278,14 @@ class _NotifGroup extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
     return LiquidGlassContainer(
       color: scheme.primary,
       opacity: isStressed ? 0.15 : 0.05,
-      blur: isStressed ? 20 : 15,
       child: Container(
         decoration: BoxDecoration(
           color: scheme.surface.withValues(alpha: 0.6),

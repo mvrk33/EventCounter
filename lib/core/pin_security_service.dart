@@ -190,7 +190,7 @@ class PinSecurityService {
 
   Future<List<int>> _keyFor(String passphrase, String salt) {
     return _derivedKeys[(passphrase, salt)] ??=
-        deriveKeyFromPassphrase(passphrase, salt: salt).then(base64Decode);
+        _deriveInBackground(passphrase, salt, 100000);
   }
 
   // ── End-to-end encryption primitives ──────────────────────────────────────

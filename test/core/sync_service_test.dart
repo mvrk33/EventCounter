@@ -184,7 +184,23 @@ void main() {
         .doc('users/user-1/events/e1')
         .update(<String, dynamic>{'updatedAt': Timestamp.fromDate(later)});
     await b.sync.synchronize();
-    expect(b.events.get('e1')?.updatedAt.isAtSameMomentAs(later), isTrue);
+    expect(b.events.get('e1')?.updatedAt.millisecondsSinceEpoch,
+        later.millisecondsSinceEpoch);
+  });
+
+  test('unchanged items are not uploaded again', () async {
+    final _Device a = await newDevice();
+    await a.sync.syncEvent(event('e1'));
+    await a.sync.syncEvent(event('e2'));
+    await settle();
+    // Each upload is encrypted anew, so an equal payload means no upload.
+    final String before = jsonEncode((await cloudEvent('e1'))['payload']);
+    await a.events.put('e2', event('e2', title: 'Changed'));
+    final String changed = jsonEncode((await cloudEvent('e2'))['payload']);
+
+    expect(await a.sync.synchronize(), isTrue);
+    expect(jsonEncode((await cloudEvent('e1'))['payload']), before);
+    expect(jsonEncode((await cloudEvent('e2'))['payload']), isNot(changed));
   });
 
   test('imported items without an id get their own', () async {
@@ -341,6 +357,25 @@ void main() {
       expect(await b.sync.synchronize(), isTrue);
       expect(b.events.get('e1')?.title, 'Secret party');
       expect((await cloudEvent('e2'))['encVersion'], 3);
+    });
+
+    test('items encrypted with an earlier key are uploaded again', () async {
+      final _Device a = await newDevice();
+      final _Device b = await newDevice();
+      await a.sync.enableEncryption(_passphrase);
+      await b.sync.unlockEncryption(_passphrase);
+      await b.sync.disableEncryption();
+      await b.sync.enableEncryption('another passphrase');
+
+      // Does not know about the new key yet.
+      await a.sync.syncEvent(event('e1'));
+      await settle();
+      expect(await a.sync.synchronize(), isFalse);
+      await a.sync.unlockEncryption('another passphrase');
+      expect(await a.sync.synchronize(), isTrue);
+
+      await b.sync.synchronize();
+      expect(b.events.get('e1')?.title, 'Secret party');
     });
 
     test('passphrase can be changed', () async {

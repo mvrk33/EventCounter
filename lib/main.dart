@@ -27,8 +27,10 @@ Future<void> main() async {
     startupError = error.toString();
   }
 
+  final ProviderContainer container = ProviderContainer();
   runApp(
-    ProviderScope(
+    UncontrolledProviderScope(
+      container: container,
       child: EventCounterApp(startupError: startupError),
     ),
   );
@@ -38,15 +40,11 @@ Future<void> main() async {
     // critical path; these can run shortly after first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
-        final NotificationService notifications = NotificationService();
-        await notifications.initialize();
+        // Event notifications are handled by the events provider.
+        final NotificationService notifications =
+            container.read(notificationServiceProvider);
         await notifications.requestPermissionsOnFirstLaunch();
         await notifications.scheduleTodayEventsNotification();
-        if (Hive.isBoxOpen(HiveBoxes.events)) {
-          final List<EventModel> existingEvents =
-              Hive.box<EventModel>(HiveBoxes.events).values.toList(growable: false);
-          await notifications.showLiveEventNotification(existingEvents);
-        }
       } catch (e) {
         debugPrint('Post-frame notification setup failed: $e');
       }

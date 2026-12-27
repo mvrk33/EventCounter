@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 class BottomNav extends StatelessWidget {
@@ -23,9 +21,7 @@ class BottomNav extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(20, 0, 20, bottom > 0 ? bottom : 20),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(36),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10), // REDUCED: from 30, 30 for performance
-            child: Container(
+          child: Container(
               height: 76,
               decoration: BoxDecoration(
                 color: isDark
@@ -81,7 +77,6 @@ class BottomNav extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
           ),
         ),
       ),

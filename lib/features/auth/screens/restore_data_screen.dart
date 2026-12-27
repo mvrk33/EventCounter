@@ -17,6 +17,7 @@ class RestoreDataScreen extends ConsumerStatefulWidget {
 }
 
 class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
+  bool _skip = false;
   bool _isRestoring = false;
   bool _decryptionFailed = false;
   late Future<CloudBackupSummary> _backupSummaryFuture;
@@ -24,19 +25,17 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   @override
   void initState() {
     super.initState();
-    _backupSummaryFuture = ref.read(syncServiceProvider).getCloudBackupSummary();
-    // Check if user already completed restore screen - if so, skip to home
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final SyncService sync = ref.read(syncServiceProvider);
-      final bool hasCompleted = await sync.hasCompletedRestoreScreen();
-
-      if (hasCompleted && mounted) {
-        // User already completed this screen, navigate to home
-        if (context.mounted) {
-          context.go('/home');
-        }
-      }
-    });
+    final SyncService sync = ref.read(syncServiceProvider);
+    if (sync.hasCompletedRestoreScreen) {
+      // Signed in again: nothing to ask, just sync and continue.
+      _skip = true;
+      _backupSummaryFuture = Future<CloudBackupSummary>.value(
+          const CloudBackupSummary(eventsCount: 0, habitsCount: 0));
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _finishAndSync());
+      return;
+    }
+    _backupSummaryFuture = sync.getCloudBackupSummary();
   }
 
   void _finishFlow() {
@@ -104,6 +103,10 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
     final auth = ref.read(authServiceProvider);
     final sync = ref.read(syncServiceProvider);
     final user = auth.currentUser;
+
+    if (_skip) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     return Scaffold(
       body: SafeArea(

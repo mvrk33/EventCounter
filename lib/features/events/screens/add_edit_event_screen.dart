@@ -178,8 +178,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   Widget build(BuildContext context) {
     final bool editing = widget.existing != null;
     final scheme = Theme.of(context).colorScheme;
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
 
     // ── Live Theming ────────────────────────────────────────────────
     // Use the pending suggestion's colors if available to "preview" the theme.
@@ -187,7 +187,11 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         ? Color(_pendingSuggestion!.primaryColor)
         : null;
     final Color? themeBg = _pendingSuggestion != null
-        ? Color(_pendingSuggestion!.bgColor).withValues(alpha: 0.15)  // Semi-transparent glass effect
+        // Blended: a see-through page would show the black window behind it.
+        ? Color.alphaBlend(
+            Color(_pendingSuggestion!.bgColor).withValues(alpha: 0.15),
+            Theme.of(context).scaffoldBackgroundColor,
+          )
         : null;
 
     return AnimatedTheme(
@@ -555,13 +559,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                 ),
 
                 // ── Expanded panel ──────────────────────────────────────
-                AnimatedCrossFade(
+                AnimatedSize(
                   duration: const Duration(milliseconds: 240),
-                  crossFadeState: _bannerExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: const SizedBox.shrink(),
-                  secondChild: _buildBannerExpanded(context, s, accent),
+                  alignment: Alignment.topCenter,
+                  child: _bannerExpanded
+                      ? _buildBannerExpanded(context, s, accent)
+                      : const SizedBox(width: double.infinity),
                 ),
               ],
             ),
@@ -1438,16 +1441,15 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           ),
         ),
         // Advanced fields
-        AnimatedCrossFade(
+        AnimatedSize(
           duration: const Duration(milliseconds: 280),
-          crossFadeState: _advancedOpen
-              ? CrossFadeState.showSecond
-              : CrossFadeState.showFirst,
-          firstChild: const SizedBox.shrink(),
-          secondChild: Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: _buildAdvancedContent(context, scheme),
-          ),
+          alignment: Alignment.topCenter,
+          child: _advancedOpen
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: _buildAdvancedContent(context, scheme),
+                )
+              : const SizedBox(width: double.infinity),
         ),
       ],
     );
@@ -1880,11 +1882,10 @@ class _FormCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     
     return LiquidGlassContainer(
-      blur: isStressed ? 20 : 15,
       opacity: isStressed ? 0.12 : 0.08,
       child: Padding(
         padding: padding ?? const EdgeInsets.all(20),

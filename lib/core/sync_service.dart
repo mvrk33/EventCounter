@@ -414,12 +414,9 @@ class SyncService {
 
   /// Check if the user has already seen and completed the restore screen.
   /// Returns true if already shown, false if it should be shown.
-  Future<bool> hasCompletedRestoreScreen() async {
-    final bool completed =
-        (_syncMetaBox?.get(_restoreScreenCompletedKeyForCurrentUser()) as bool?) ??
-            false;
-    return completed;
-  }
+  bool get hasCompletedRestoreScreen =>
+      (_syncMetaBox?.get(_restoreScreenCompletedKeyForCurrentUser()) as bool?) ??
+      false;
 
   /// Mark the restore screen as completed for this user.
   /// Call this after the user makes a choice (restore/start fresh).
@@ -459,6 +456,7 @@ class SyncService {
   Future<bool> clearCloudBackup() => _exclusive(_clearCloudBackup);
 
   Future<bool> _clearCloudBackup() async {
+    _cloudVersions.clear();
     if (!_canCloudSync()) {
       return false;
     }
@@ -546,6 +544,7 @@ class SyncService {
       bool skippedAny = false;
 
       for (final EventModel event in _eventsBox.values.toList()) {
+        if (_isUpToDate(_eventDoc(uid, event.id), event.updatedAt)) continue;
         final Map<String, dynamic>? payload = await _eventCloudPayload(event);
         if (payload == null) {
           skippedAny = true;
@@ -555,6 +554,7 @@ class SyncService {
       }
 
       for (final HabitModel habit in _habitsBox.values.toList()) {
+        if (_isUpToDate(_habitDoc(uid, habit.id), habit.updatedAt)) continue;
         final Map<String, dynamic>? payload = await _habitCloudPayload(habit);
         if (payload == null) {
           skippedAny = true;
@@ -591,6 +591,7 @@ class SyncService {
         await batch.commit().timeout(_cloudTimeout);
       }
       _ignoredToRewrite.clear();
+      _cloudVersions.clear();
       await _forgetDeletions(_deletedEvents, deletedEvents.keys);
       await _forgetDeletions(_deletedHabits, deletedHabits.keys);
 
@@ -639,6 +640,7 @@ class SyncService {
       int skippedEncrypted = 0;
       final DateTime? freshStartAt = _freshStartAt;
       _ignoredToRewrite.clear();
+      _cloudVersions.clear();
 
       await _refreshEncryption();
       if (encryptionStatus == CloudEncryptionStatus.locked) {
@@ -673,16 +675,19 @@ class SyncService {
         )) {
           continue;
         }
+        _rememberCloudVersion(doc);
+        final EventModel? local = _eventsBox.get(remoteData['id']);
+        if (local != null &&
+            !_isNewer(_cloudTime(remoteData), local.updatedAt)) {
+          continue;
+        }
         final EventModel? remoteEvent = await _eventFromCloud(remoteData);
         if (remoteEvent == null) {
           if ((remoteData['encrypted'] as bool?) == true) skippedEncrypted++;
           continue;
         }
-        final EventModel? local = _eventsBox.get(remoteEvent.id);
-        if (local == null || remoteEvent.updatedAt.isAfter(local.updatedAt)) {
-          eventsToWrite[remoteEvent.id] = remoteEvent;
-          restoredEvents++;
-        }
+        eventsToWrite[remoteEvent.id] = remoteEvent;
+        restoredEvents++;
       }
 
       // Write all events at once (single Hive batch operation)
@@ -718,16 +723,19 @@ class SyncService {
         )) {
           continue;
         }
+        _rememberCloudVersion(doc);
+        final HabitModel? local = _habitsBox.get(remoteData['id']);
+        if (local != null &&
+            !_isNewer(_cloudTime(remoteData), local.updatedAt)) {
+          continue;
+        }
         final HabitModel? remoteHabit = await _habitFromCloud(remoteData);
         if (remoteHabit == null) {
           if ((remoteData['encrypted'] as bool?) == true) skippedEncrypted++;
           continue;
         }
-        final HabitModel? local = _habitsBox.get(remoteHabit.id);
-        if (local == null || remoteHabit.updatedAt.isAfter(local.updatedAt)) {
-          habitsToWrite[remoteHabit.id] = remoteHabit;
-          restoredHabits++;
-        }
+        habitsToWrite[remoteHabit.id] = remoteHabit;
+        restoredHabits++;
       }
 
       // Write all habits at once (single Hive batch operation)
@@ -804,7 +812,7 @@ class SyncService {
   // ── Importing backup files ────────────────────────────────────────────────
 
   /// Saves the events that are new or newer than the local copy and returns how
-  /// many there were.
+  /// many there were. They are uploaded by the next [synchronize].
   Future<int> importEvents(List<EventModel> events) => _importItems<EventModel>(
         <EventModel>[
           for (final EventModel e in events)
@@ -816,8 +824,7 @@ class SyncService {
         idOf: (EventModel e) => e.id,
         updatedAtOf: (EventModel e) => e.updatedAt,
         fromCloud: _eventFromCloud,
-        save: (EventModel e) =>
-            syncEvent(e.copyWith(updatedAt: DateTime.now())),
+        markEdited: (EventModel e) => e.copyWith(updatedAt: DateTime.now()),
       );
 
   Future<int> importHabits(List<HabitModel> habits) => _importItems<HabitModel>(
@@ -831,8 +838,7 @@ class SyncService {
         idOf: (HabitModel h) => h.id,
         updatedAtOf: (HabitModel h) => h.updatedAt,
         fromCloud: _habitFromCloud,
-        save: (HabitModel h) =>
-            syncHabit(h.copyWith(updatedAt: DateTime.now())),
+        markEdited: (HabitModel h) => h.copyWith(updatedAt: DateTime.now()),
       );
 
   Future<int> _importItems<T>(
@@ -843,7 +849,7 @@ class SyncService {
     required String Function(T) idOf,
     required DateTime Function(T) updatedAtOf,
     required Future<T?> Function(Map<String, dynamic>) fromCloud,
-    required Future<void> Function(T) save,
+    required T Function(T) markEdited,
   }) async {
     // After a fresh start the cloud may hold newer versions that this device
     // does not know about, and which the import must not overwrite.
@@ -851,34 +857,32 @@ class SyncService {
     final Map<String, Map<String, dynamic>>? cloud =
         checkCloud ? await _readCollection(collection) : null;
 
-    int imported = 0;
+    final Map<String, T> toSave = <String, T>{};
     for (final T item in items) {
       final String id = idOf(item);
-      final T? local = box.get(id);
+      final T? local = toSave[id] ?? box.get(id);
       if (local != null && !updatedAtOf(item).isAfter(updatedAtOf(local))) {
         continue;
       }
-      imported++;
-      if (!checkCloud || local != null) {
-        await save(item);
-        continue;
-      }
-
       final Map<String, dynamic>? remote = cloud?[id];
       final bool remoteIsNewer = remote != null &&
           remote['deleted'] != true &&
-          (_cloudTime(remote)?.isAfter(updatedAtOf(item)) ?? false);
-      if (cloud != null && !remoteIsNewer) {
-        await save(item);
+          _isNewer(_cloudTime(remote), updatedAtOf(item));
+      if (!checkCloud || local != null || (cloud != null && !remoteIsNewer)) {
+        toSave[id] = markEdited(item);
         continue;
       }
       // Either the cloud version wins, or it is unknown. In that case keep the
       // backup's own time, so the next sync can compare the two.
-      await box.put(id, (remoteIsNewer ? await fromCloud(remote) : null) ?? item);
-      await _forgetDeletions(deletedKind, <String>[id]);
-      await _enqueuePendingSync();
+      toSave[id] = (remoteIsNewer ? await fromCloud(remote) : null) ?? item;
     }
-    return imported;
+    if (toSave.isEmpty) return 0;
+
+    // All at once: single saves would each write to disk, upload and rebuild.
+    await box.putAll(toSave);
+    await _forgetDeletions(deletedKind, toSave.keys);
+    await _enqueuePendingSync();
+    return toSave.length;
   }
 
   /// All documents by id, or null if they cannot be read right now.
@@ -902,16 +906,27 @@ class SyncService {
     }
   }
 
+  bool get _hasPendingSync =>
+      (_syncMetaBox?.get('pending_sync') as bool?) ?? false;
+
+  bool _isReplaying = false;
+
+  /// Retries an upload that failed or was not possible earlier.
   Future<void> replayPendingSync() async {
-    final bool pending = (_syncMetaBox?.get('pending_sync') as bool?) ?? false;
-    if (!pending) return;
-    final connectivity = await _connectivity.checkConnectivity();
-    if (connectivity.every((e) => e == ConnectivityResult.none)) return;
+    // Not before the user has chosen what to do with local and cloud data.
+    if (_isReplaying || !_hasPendingSync || !hasCompletedRestoreScreen) return;
+    _isReplaying = true;
     try {
-      // synchronize clears the pending flag itself, and only on success.
-      await synchronize();
+      final connectivity = await _connectivity.checkConnectivity();
+      if (connectivity.every((e) => e == ConnectivityResult.none)) return;
+      await _exclusive(() async {
+        // Another sync may have taken care of it in the meantime.
+        if (_hasPendingSync) await _synchronize();
+      });
     } catch (e) {
       debugPrint('Pending sync replay failed: $e');
+    } finally {
+      _isReplaying = false;
     }
   }
 
@@ -939,6 +954,7 @@ class SyncService {
       'updatedAt': Timestamp.fromDate(updatedAt),
       'encrypted': true,
       'encVersion': dataKey != null ? 3 : 2,
+      if (dataKey != null) 'keyId': _keyRecord!['keyId'],
       'payload': encrypted,
     };
   }
@@ -960,8 +976,46 @@ class SyncService {
         : HabitModel.fromMap(json).copyWith(updatedAt: _cloudTime(data));
   }
 
-  static DateTime? _cloudTime(Map<String, dynamic> data) =>
-      (data['updatedAt'] as Timestamp?)?.toDate();
+  /// In milliseconds, which is all that local storage keeps. Otherwise nearly
+  /// every unchanged item would look newer in the cloud after a restart.
+  static DateTime? _cloudTime(Map<String, dynamic> data) {
+    final Timestamp? time = data['updatedAt'] as Timestamp?;
+    return time == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(time.millisecondsSinceEpoch);
+  }
+
+  static bool _isNewer(DateTime? a, DateTime b) =>
+      a != null && a.millisecondsSinceEpoch > b.millisecondsSinceEpoch;
+
+  /// What the last pull saw in the cloud, by document path. Lets the push that
+  /// follows skip items that are already there.
+  final Map<String, ({int updatedAt, int encVersion, String? keyId})>
+      _cloudVersions =
+      <String, ({int updatedAt, int encVersion, String? keyId})>{};
+
+  void _rememberCloudVersion(
+      QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final Map<String, dynamic> data = doc.data();
+    final DateTime? time = _cloudTime(data);
+    if (time == null || data['deleted'] == true) return;
+    _cloudVersions[doc.reference.path] = (
+      updatedAt: time.millisecondsSinceEpoch,
+      encVersion: (data['encVersion'] as num?)?.toInt() ?? 0,
+      keyId: data['keyId'] as String?,
+    );
+  }
+
+  bool _isUpToDate(
+      DocumentReference<Map<String, dynamic>> doc, DateTime updatedAt) {
+    return _cloudVersions[doc.path] ==
+        (
+          updatedAt: updatedAt.millisecondsSinceEpoch,
+          encVersion: _dataKey != null ? 3 : 2,
+          // An item encrypted with an earlier key must be uploaded again.
+          keyId: _dataKey != null ? _keyRecord!['keyId'] as String? : null,
+        );
+  }
 
   Future<Map<String, dynamic>?> _readCloudItem(
           Map<String, dynamic> data) async =>

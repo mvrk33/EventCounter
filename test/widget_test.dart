@@ -20,7 +20,7 @@ void main() {
     );
   }
 
-  testWidgets('app starts with loading and then shows routed screen',
+  testWidgets('app shows the routed screen without a loading step',
       (WidgetTester tester) async {
     final GoRouter router = buildTestRouter();
     addTearDown(router.dispose);
@@ -36,11 +36,6 @@ void main() {
       ),
     );
 
-    // First frame should show startup loading UI.
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Test Home Ready'), findsNothing);
-
-    // Next frame processes post-frame init and should leave loading state.
     await tester.pump();
     await tester.pumpAndSettle();
 

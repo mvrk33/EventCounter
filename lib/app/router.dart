@@ -3,19 +3,36 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../core/auth_service.dart';
+import '../core/hive_boxes.dart';
+import '../core/sync_service.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/restore_data_screen.dart';
 import '../features/events/screens/home_screen.dart';
 
-// Provider to track guest mode
-final StateProvider<bool> guestModeProvider = StateProvider<bool>((Ref ref) => false);
+/// Whether the user chose to continue without an account. Remembered, so that
+/// guests go straight to the board on the next launch.
+final StateProvider<bool> guestModeProvider = StateProvider<bool>((Ref ref) {
+  final Box<dynamic>? settings = Hive.isBoxOpen(HiveBoxes.settings)
+      ? Hive.box<dynamic>(HiveBoxes.settings)
+      : null;
+  ref.listenSelf((_, Object? isGuest) => settings?.put(_guestModeKey, isGuest));
+  return settings?.get(_guestModeKey) == true;
+});
+const String _guestModeKey = 'guest_mode';
 
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   final AuthService auth = ref.read(authServiceProvider);
   final _GoRouterRefreshStream refresh = _GoRouterRefreshStream(auth.authStateChanges);
   ref.onDispose(refresh.dispose);
+  // Signing in ends guest mode, so that signing out leads to the login screen.
+  final StreamSubscription<Object?> signIns =
+      auth.authStateChanges.listen((Object? user) {
+    if (user != null) ref.read(guestModeProvider.notifier).state = false;
+  });
+  ref.onDispose(signIns.cancel);
 
   final GoRouter router = GoRouter(
     initialLocation: '/login',
@@ -27,12 +44,14 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       final bool isOnRestore = state.matchedLocation == '/restore';
 
       if (isSignedIn && isOnLogin) {
-        return '/restore';
+        return ref.read(syncServiceProvider).hasCompletedRestoreScreen
+            ? '/home'
+            : '/restore';
       }
       if (!isSignedIn && isOnRestore) {
         return '/login';
       }
-      if (isGuestMode && (isOnLogin || isOnRestore)) {
+      if (!isSignedIn && isGuestMode && isOnLogin) {
         return '/home';
       }
       if (!isSignedIn && !isGuestMode && !isOnLogin) {

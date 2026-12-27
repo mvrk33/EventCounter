@@ -38,8 +38,8 @@ class EventCardPolished extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final userContext = ref.watch(userContextProvider);
-    final isStressed = userContext.stressLevel == UserStressLevel.high;
+    final isStressed = ref.watch(userContextProvider
+        .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     final int value = DateHelpers.eventCountValue(event);
     final breakdown = DateHelpers.breakdownBetween(
       event.mode == EventMode.countdown ? DateTime.now() : event.date,

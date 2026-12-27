@@ -385,6 +385,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 }
                                 final int events = await eventsNotifier.importEvents(imported.events);
                                 final int habits = await habitsNotifier.importHabits(imported.habits);
+                                unawaited(syncService.synchronize());
                                 messenger.showSnackBar(
                                   SnackBar(
                                     content: Text(events + habits == 0

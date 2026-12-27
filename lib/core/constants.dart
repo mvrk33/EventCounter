@@ -5,7 +5,7 @@ class AppConstants {
 
   static const String appName = 'Event Counter';
   static const String appSubtitle = 'Event Counter & Tracker';
-  static const String logoAssetPath = 'assets/branding/app_logo.png';
+  static const String logoAssetPath = 'assets/images/app_logo.png';
   static const String loadingCaption = 'Track moments, milestones, and streaks.';
 
   static const List<String> predefinedCategories = <String>[
