@@ -43,8 +43,7 @@ class WidgetConfigActivity : Activity() {
             finish()
             return
         }
-        if (EventCounterWidgetProvider.hasPendingEvent(this)) {
-            // Being added from an event in the app, where it was already set up.
+        if (EventCounterWidgetProvider.isAlreadySetUp(this, widgetId)) {
             finishWith(widgetId)
             return
         }

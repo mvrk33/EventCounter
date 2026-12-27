@@ -71,14 +71,24 @@ void main() {
   });
 
   test('counts up from the first date where that was chosen', () {
-    final EventModel wedding =
-        _event('wedding', DateTime(2020, 5, 1), EventRecurrence.yearly)
-            .copyWith(mode: EventMode.countup);
-    expect(schedule(<EventModel>[wedding]), <String>['2020-05-01 wedding']);
-    // It is never the next event.
+    List<dynamic> own(DateTime date) =>
+        jsonDecode(EventHomeWidgetService.buildEventSchedule(
+          _event('job', date, EventRecurrence.yearly)
+              .copyWith(mode: EventMode.countup),
+          today,
+        )) as List<dynamic>;
+    expect(own(DateTime(2020, 5, 1)).single['d'], '2020-05-01');
+    // No later dates, or it would count down from tomorrow on.
+    expect(own(today).single['d'], '2026-12-27');
+
+    // For the next event, only the coming date matters.
     expect(
-      schedule(<EventModel>[wedding, _event('trip', DateTime(2027, 6, 1))]),
-      <String>['2027-06-01 trip'],
+      schedule(<EventModel>[
+        _event('birthday', DateTime(1990, 1, 5), EventRecurrence.yearly)
+            .copyWith(mode: EventMode.countup),
+        _event('trip', DateTime(2027, 6, 1)),
+      ]).first,
+      '2027-01-05 birthday',
     );
   });
 

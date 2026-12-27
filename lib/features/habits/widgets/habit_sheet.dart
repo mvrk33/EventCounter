@@ -78,7 +78,12 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
     final bool editing = widget.existing != null;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          24, 0, 24, 24 + MediaQuery.viewInsetsOf(context).bottom),
+          24,
+          0,
+          24,
+          24 +
+              MediaQuery.viewInsetsOf(context).bottom +
+              MediaQuery.paddingOf(context).bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -121,8 +126,8 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _saving ? null : _save,
-            style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52)),
+            style:
+                FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: Text(editing ? 'Save' : 'Create habit'),
           ),
         ],

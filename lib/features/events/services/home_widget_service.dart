@@ -41,6 +41,7 @@ class WidgetKeys {
   static const String eventsHidden = 'w_events_hidden';
   static const String pendingSchedule = 'pending_w_schedule';
   static const String pendingEventId = 'pending_w_event_id';
+  static const String pendingTime = 'pending_w_time';
 
   static const String pendingTitle = 'pending_w_title';
   static const String pendingCountNum = 'pending_w_count_num';
@@ -143,17 +144,25 @@ class EventHomeWidgetService {
   static String buildSchedule(List<EventModel> events, DateTime today) =>
       jsonEncode(_scheduleEntries(events, today, _maxScheduleEntries));
 
+  /// For a widget that shows only [event], which can also count up although the
+  /// event repeats.
+  static String buildEventSchedule(EventModel event, DateTime today) =>
+      jsonEncode(_scheduleEntries(
+          <EventModel>[event], today, _maxScheduleEntries,
+          countUp: true));
+
   static List<Map<String, String>> _scheduleEntries(
-      List<EventModel> events, DateTime today, int maxEntries) {
+      List<EventModel> events, DateTime today, int maxEntries,
+      {bool countUp = false}) {
     final List<({DateTime day, EventModel event})> days =
         <({DateTime day, EventModel event})>[];
     ({DateTime day, EventModel event})? latestPast;
     for (final EventModel event in events) {
-      final bool countsUp = event.recurrence != EventRecurrence.once &&
-          event.mode == EventMode.countup;
-      final DateTime day = countsUp
-          ? DateHelpers.normalizeDay(event.date)
-          : event.occurrenceOnOrAfter(today);
+      if (countUp && event.mode == EventMode.countup) {
+        latestPast = (day: DateHelpers.normalizeDay(event.date), event: event);
+        continue;
+      }
+      final DateTime day = event.occurrenceOnOrAfter(today);
       if (!day.isBefore(today)) {
         days.add((day: day, event: event));
       } else if (latestPast == null || day.isAfter(latestPast.day)) {
@@ -173,8 +182,8 @@ class EventHomeWidgetService {
       if (event.recurrence == EventRecurrence.once) continue;
       DateTime last = day;
       for (int i = 1; i < maxEntries; i++) {
-        last = event.occurrenceOnOrAfter(
-            DateTime(last.year, last.month, last.day + 1));
+        last = event
+            .occurrenceOnOrAfter(DateTime(last.year, last.month, last.day + 1));
         if (last.isAfter(end)) break;
         days.add((day: last, event: event));
       }
@@ -198,16 +207,18 @@ class EventHomeWidgetService {
   /// t: title, e: emoji, c: color, s: schedule}. The schedules are short, as the
   /// app stores the full one for a chosen event when it next runs.
   static String buildEventList(List<EventModel> events, DateTime today) {
-    final List<({DateTime day, EventModel event})> sorted =
-        <({DateTime day, EventModel event})>[
+    final List<({DateTime day, EventModel event})> sorted = <({
+      DateTime day,
+      EventModel event
+    })>[
       for (final EventModel event in events)
         (day: event.occurrenceOnOrAfter(today), event: event),
     ]..sort((({DateTime day, EventModel event}) a,
-              ({DateTime day, EventModel event}) b) {
-            final bool aPast = a.day.isBefore(today);
-            if (aPast != b.day.isBefore(today)) return aPast ? 1 : -1;
-            return aPast ? b.day.compareTo(a.day) : a.day.compareTo(b.day);
-          });
+          ({DateTime day, EventModel event}) b) {
+        final bool aPast = a.day.isBefore(today);
+        if (aPast != b.day.isBefore(today)) return aPast ? 1 : -1;
+        return aPast ? b.day.compareTo(a.day) : a.day.compareTo(b.day);
+      });
     return jsonEncode(<Map<String, dynamic>>[
       for (final (day: _, :event) in sorted.take(_maxListedEvents))
         <String, dynamic>{
@@ -215,7 +226,7 @@ class EventHomeWidgetService {
           't': event.title,
           'e': event.emoji,
           'c': event.color & 0xFFFFFF,
-          's': _scheduleEntries(<EventModel>[event], today, 12),
+          's': _scheduleEntries(<EventModel>[event], today, 12, countUp: true),
         },
     ]);
   }
@@ -241,8 +252,10 @@ class EventHomeWidgetService {
       await HomeWidget.saveWidgetData<String>(WidgetKeys.pendingTitle, d.title);
       await HomeWidget.saveWidgetData<String>(
           WidgetKeys.pendingEventId, event.id);
-      await HomeWidget.saveWidgetData<String>(WidgetKeys.pendingSchedule,
-          buildSchedule(<EventModel>[event], _today()));
+      await HomeWidget.saveWidgetData<String>(
+          WidgetKeys.pendingSchedule, buildEventSchedule(event, _today()));
+      await HomeWidget.saveWidgetData<int>(
+          WidgetKeys.pendingTime, DateTime.now().millisecondsSinceEpoch);
       await HomeWidget.saveWidgetData<int>(
           WidgetKeys.pendingCountNum, d.countNum);
       await HomeWidget.saveWidgetData<String>(
@@ -319,11 +332,13 @@ class EventHomeWidgetService {
         HomeWidget.saveWidgetData<String>(WidgetKeys.countUnit, countUnit),
         HomeWidget.saveWidgetData<String>(WidgetKeys.countDir, countDir),
         HomeWidget.saveWidgetData<String>(WidgetKeys.emoji, emoji),
-        HomeWidget.saveWidgetData<bool>(WidgetKeys.transparent, _cachedTransparent),
+        HomeWidget.saveWidgetData<bool>(
+            WidgetKeys.transparent, _cachedTransparent),
         HomeWidget.saveWidgetData<String>(WidgetKeys.bgColor, _cachedBgColor),
         HomeWidget.saveWidgetData<bool>(WidgetKeys.showEmoji, _cachedShowEmoji),
         HomeWidget.saveWidgetData<bool>(WidgetKeys.showTitle, _cachedShowTitle),
-        HomeWidget.saveWidgetData<String>(WidgetKeys.textColor, _cachedTextColor),
+        HomeWidget.saveWidgetData<String>(
+            WidgetKeys.textColor, _cachedTextColor),
       ];
       await Future.wait<void>(batch1);
 
@@ -344,13 +359,13 @@ class EventHomeWidgetService {
             if (own != null) {
               perWidgetWrites.addAll(<Future<void>>[
                 HomeWidget.saveWidgetData<String>('w_${id}_event_id', own.id),
-                HomeWidget.saveWidgetData<String>('w_${id}_schedule',
-                    buildSchedule(<EventModel>[own], _today())),
+                HomeWidget.saveWidgetData<String>(
+                    'w_${id}_schedule', buildEventSchedule(own, _today())),
               ]);
             } else {
               // Deleted: better empty than counting on.
-              perWidgetWrites.add(HomeWidget.saveWidgetData<String>(
-                  'w_${id}_schedule', '[]'));
+              perWidgetWrites.add(
+                  HomeWidget.saveWidgetData<String>('w_${id}_schedule', '[]'));
             }
             continue;
           }
@@ -358,18 +373,23 @@ class EventHomeWidgetService {
 
           // Batch all writes for this widget
           perWidgetWrites.addAll(<Future<void>>[
-            HomeWidget.saveWidgetData<String>('w_${id}_schedule',
-                showsPinned ? pinnedSchedule : schedule),
+            HomeWidget.saveWidgetData<String>(
+                'w_${id}_schedule', showsPinned ? pinnedSchedule : schedule),
             HomeWidget.saveWidgetData<String>('w_${id}_title', title),
             HomeWidget.saveWidgetData<int>('w_${id}_count_num', countNum),
             HomeWidget.saveWidgetData<String>('w_${id}_count_unit', countUnit),
             HomeWidget.saveWidgetData<String>('w_${id}_count_dir', countDir),
             HomeWidget.saveWidgetData<String>('w_${id}_emoji', emoji),
-            HomeWidget.saveWidgetData<bool>('w_${id}_transparent', _cachedTransparent),
-            HomeWidget.saveWidgetData<String>('w_${id}_bg_color', _cachedBgColor),
-            HomeWidget.saveWidgetData<bool>('w_${id}_show_emoji', _cachedShowEmoji),
-            HomeWidget.saveWidgetData<bool>('w_${id}_show_title', _cachedShowTitle),
-            HomeWidget.saveWidgetData<String>('w_${id}_text_color', _cachedTextColor),
+            HomeWidget.saveWidgetData<bool>(
+                'w_${id}_transparent', _cachedTransparent),
+            HomeWidget.saveWidgetData<String>(
+                'w_${id}_bg_color', _cachedBgColor),
+            HomeWidget.saveWidgetData<bool>(
+                'w_${id}_show_emoji', _cachedShowEmoji),
+            HomeWidget.saveWidgetData<bool>(
+                'w_${id}_show_title', _cachedShowTitle),
+            HomeWidget.saveWidgetData<String>(
+                'w_${id}_text_color', _cachedTextColor),
             HomeWidget.saveWidgetData<String>('w_${id}_event_mode',
                 showsPinned ? 'pinned' : _cachedEventMode),
           ]);

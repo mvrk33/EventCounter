@@ -15,7 +15,7 @@ class HabitFields {
   static const String color = 'color';
   static const String emoji = 'emoji';
   static const String checkIns = 'checkIns';
-  static const String undone = 'undone';
+  static const String dayLog = 'dayLog';
   static const String currentStreak = 'currentStreak';
   static const String longestStreak = 'longestStreak';
   static const String createdAt = 'createdAt';
@@ -33,7 +33,8 @@ class HabitModel {
     required this.longestStreak,
     required this.createdAt,
     required this.updatedAt,
-    this.undone = const <String, int>{},
+    this.dayLog = const <String, int>{},
+    this.hasDayLog = true,
   });
 
   final String id;
@@ -46,10 +47,14 @@ class HabitModel {
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  /// How often a day was switched between undone and checked in again, by date.
-  /// An odd number means that the day is undone. Without it, another device that
-  /// still has the check-in would bring it back.
-  final Map<String, int> undone;
+  /// When days were last checked in or undone, by date, in milliseconds since
+  /// 1970. Undone days are negative. Lets two devices agree on the latest
+  /// action. Only covers recent days; without an entry, a check-in just counts.
+  final Map<String, int> dayLog;
+
+  /// False for data written by a version before 1.2.0, which loses [dayLog].
+  /// Only set while reading; any copy has it again.
+  final bool hasDayLog;
 
   HabitModel copyWith({
     String? id,
@@ -61,7 +66,8 @@ class HabitModel {
     int? longestStreak,
     DateTime? createdAt,
     DateTime? updatedAt,
-    Map<String, int>? undone,
+    Map<String, int>? dayLog,
+    bool hasDayLog = true,
   }) {
     return HabitModel(
       id: id ?? this.id,
@@ -73,7 +79,8 @@ class HabitModel {
       longestStreak: longestStreak ?? this.longestStreak,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-      undone: undone ?? this.undone,
+      dayLog: dayLog ?? this.dayLog,
+      hasDayLog: hasDayLog,
     );
   }
 
@@ -89,7 +96,8 @@ class HabitModel {
       run = continues ? run + 1 : 1;
       if (run > longest) longest = run;
     }
-    final HabitModel updated = copyWith(checkIns: sorted, longestStreak: longest);
+    final HabitModel updated =
+        copyWith(checkIns: sorted, longestStreak: longest);
     return updated.copyWith(
         currentStreak: updated.currentStreakOn(DateTime.now()));
   }
@@ -100,34 +108,70 @@ class HabitModel {
   bool isCheckedOn(DateTime day) =>
       checkIns.any((DateTime d) => DateHelpers.sameDay(d, day));
 
+  static const int _loggedDays = 60;
+
+  /// Older entries are dropped to keep the habit small. All devices must drop
+  /// the same ones, or they would keep telling each other about them.
+  static Map<String, int> _recent(Map<String, int> log) {
+    final DateTime now = DateTime.now();
+    final String oldest =
+        _dayKey(DateTime(now.year, now.month, now.day - _loggedDays));
+    return <String, int>{
+      for (final MapEntry<String, int> day in log.entries)
+        if (day.key.compareTo(oldest) >= 0) day.key: day.value,
+    };
+  }
+
   /// Checks in on [day], or takes that back if it is checked already.
   HabitModel toggled(DateTime day) {
     final bool checked = isCheckedOn(day);
-    final int switches = undone[_dayKey(day)] ?? 0;
+    final String key = _dayKey(day);
+    // Later than the last action, even if the clock was set back.
+    final int time = math.max(
+        DateTime.now().millisecondsSinceEpoch, (dayLog[key] ?? 0).abs() + 1);
     return withCheckIns(<DateTime>[
       for (final DateTime d in checkIns)
         if (!DateHelpers.sameDay(d, day)) d,
       if (!checked) day,
-    ]).copyWith(undone: <String, int>{
-      ...undone,
-      if (checked || switches.isOdd) _dayKey(day): switches + 1,
-    });
+    ]).copyWith(
+        dayLog: _recent(<String, int>{...dayLog, key: checked ? -time : time}));
   }
 
-  /// This habit with the check-ins of [other] added, leaving out those that were
-  /// undone on either side. Returns this object itself if nothing changes.
+  /// This habit with the check-ins of [other] added. For a day that was undone
+  /// on one side, the latest action counts. Returns this object itself if
+  /// nothing changes.
   HabitModel mergedWith(HabitModel other) {
-    final Map<String, int> switches = <String, int>{
-      for (final String day in <String>{...undone.keys, ...other.undone.keys})
-        day: math.max(undone[day] ?? 0, other.undone[day] ?? 0),
-    };
     final Set<DateTime> mine = checkIns.map(CalendarDay.of).toSet();
-    final Set<DateTime> days = <DateTime>{
-      ...mine,
-      ...other.checkIns.map(CalendarDay.of),
-    }..removeWhere((DateTime day) => (switches[_dayKey(day)] ?? 0).isOdd);
-    if (setEquals(days, mine) && mapEquals(switches, undone)) return this;
-    return withCheckIns(days).copyWith(undone: switches);
+    final Set<DateTime> theirs = other.checkIns.map(CalendarDay.of).toSet();
+    final Set<DateTime> days = mine.union(theirs);
+    final Map<String, int> log = <String, int>{};
+    for (final String key in <String>{...dayLog.keys, ...other.dayLog.keys}) {
+      final int a = dayLog[key] ?? 0;
+      final int b = other.dayLog[key] ?? 0;
+      int latest = a.abs() >= b.abs() ? a : b;
+      final DateTime day = CalendarDay.tryParse(key)!;
+      // An older version cannot say when it checked in. Its whole habit is
+      // newer than the undo, so take that; otherwise both would go on
+      // correcting each other.
+      for (final (HabitModel habit, Set<DateTime> checked)
+          in <(HabitModel, Set<DateTime>)>[(this, mine), (other, theirs)]) {
+        final int saved = habit.updatedAt.millisecondsSinceEpoch;
+        if (!habit.hasDayLog && checked.contains(day) && saved > latest.abs()) {
+          latest = saved;
+        }
+      }
+      log[key] = latest;
+      if (latest < 0) {
+        days.remove(day);
+      } else {
+        days.add(day);
+      }
+    }
+    final Map<String, int> recent = _recent(log);
+    if (setEquals(days, mine) && mapEquals(recent, _recent(dayLog))) {
+      return this;
+    }
+    return withCheckIns(days).copyWith(dayLog: recent);
   }
 
   /// The streak as of [today]. The stored [currentStreak] is only right on the
@@ -152,7 +196,7 @@ class HabitModel {
       HabitFields.color: color,
       HabitFields.emoji: emoji,
       HabitFields.checkIns: checkIns,
-      HabitFields.undone: undone,
+      HabitFields.dayLog: dayLog,
       HabitFields.currentStreak: currentStreak,
       HabitFields.longestStreak: longestStreak,
       HabitFields.createdAt: createdAt,
@@ -166,8 +210,9 @@ class HabitModel {
       HabitFields.title: title,
       HabitFields.color: color,
       HabitFields.emoji: emoji,
-      HabitFields.checkIns: checkIns.map(Timestamp.fromDate).toList(growable: false),
-      HabitFields.undone: undone,
+      HabitFields.checkIns:
+          checkIns.map(Timestamp.fromDate).toList(growable: false),
+      HabitFields.dayLog: dayLog,
       HabitFields.currentStreak: currentStreak,
       HabitFields.longestStreak: longestStreak,
       HabitFields.createdAt: Timestamp.fromDate(createdAt),
@@ -181,8 +226,10 @@ class HabitModel {
       HabitFields.title: title,
       HabitFields.color: color,
       HabitFields.emoji: emoji,
-      HabitFields.checkIns: checkIns.map((DateTime e) => CalendarDay.of(e).toIso8601String()).toList(growable: false),
-      HabitFields.undone: undone,
+      HabitFields.checkIns: checkIns
+          .map((DateTime e) => CalendarDay.of(e).toIso8601String())
+          .toList(growable: false),
+      HabitFields.dayLog: dayLog,
       HabitFields.currentStreak: currentStreak,
       HabitFields.longestStreak: longestStreak,
       // In UTC, so that a file can be read in another time zone.
@@ -192,7 +239,8 @@ class HabitModel {
   }
 
   factory HabitModel.fromMap(Map<dynamic, dynamic> map) {
-    final List<dynamic> rawCheckIns = (map[HabitFields.checkIns] as List<dynamic>?) ?? <dynamic>[];
+    final List<dynamic> rawCheckIns =
+        (map[HabitFields.checkIns] as List<dynamic>?) ?? <dynamic>[];
 
     return HabitModel(
       id: (map[HabitFields.id] ?? '').toString(),
@@ -208,12 +256,14 @@ class HabitModel {
       createdAt: _parseMoment(map[HabitFields.createdAt]) ?? DateTime.now(),
       // An unknown age must never replace a newer copy.
       updatedAt: _parseMoment(map[HabitFields.updatedAt]) ?? DateTime(1970),
-      undone: <String, int>{
+      hasDayLog: map[HabitFields.dayLog] != null,
+      dayLog: <String, int>{
         for (final MapEntry<dynamic, dynamic> day
-            in ((map[HabitFields.undone] as Map<dynamic, dynamic>?) ??
+            in ((map[HabitFields.dayLog] as Map<dynamic, dynamic>?) ??
                     <dynamic, dynamic>{})
                 .entries)
-          day.key.toString(): (day.value as num).toInt(),
+          if (CalendarDay.tryParse(day.key.toString()) != null)
+            day.key.toString(): (day.value as num).toInt(),
       },
     );
   }
@@ -265,7 +315,7 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
       createdAt: fields[7] as DateTime,
       updatedAt: fields[8] as DateTime,
       // field 9 added in 1.2.0
-      undone: (fields[9] as Map?)?.cast<String, int>() ?? const <String, int>{},
+      dayLog: (fields[9] as Map?)?.cast<String, int>() ?? const <String, int>{},
     );
   }
 
@@ -282,8 +332,7 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
       ..writeByte(3)
       ..write(obj.emoji)
       ..writeByte(4)
-      ..write(
-          obj.checkIns.map(CalendarDay.toStorage).toList(growable: false))
+      ..write(obj.checkIns.map(CalendarDay.toStorage).toList(growable: false))
       ..writeByte(5)
       ..write(obj.currentStreak)
       ..writeByte(6)
@@ -293,6 +342,6 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
       ..writeByte(8)
       ..write(obj.updatedAt)
       ..writeByte(9)
-      ..write(obj.undone);
+      ..write(obj.dayLog);
   }
 }

@@ -12,7 +12,8 @@ final Provider<AuthService> authServiceProvider = Provider<AuthService>(
   (Ref ref) => AuthService(),
 );
 
-final StreamProvider<User?> authStateChangesProvider = StreamProvider<User?>((Ref ref) {
+final StreamProvider<User?> authStateChangesProvider =
+    StreamProvider<User?>((Ref ref) {
   return ref.watch(authServiceProvider).authStateChanges;
 });
 
@@ -70,7 +71,8 @@ class AuthService {
       currentUser = await auth
           .authStateChanges()
           .where((User? value) =>
-              value != null && (expectedUid == null || value.uid == expectedUid))
+              value != null &&
+              (expectedUid == null || value.uid == expectedUid))
           .cast<User>()
           .first
           .timeout(
@@ -138,8 +140,7 @@ class AuthService {
     final FirebaseAuth auth = _requireAuth();
 
     final String normalizedEmail = email.trim();
-    final UserCredential userCredential =
-        await auth.signInWithEmailAndPassword(
+    final UserCredential userCredential = await auth.signInWithEmailAndPassword(
       email: normalizedEmail,
       password: password,
     );
@@ -157,7 +158,8 @@ class AuthService {
     final FirebaseAuth auth = _requireAuth();
 
     final String normalizedEmail = email.trim();
-    final UserCredential userCredential = await auth.createUserWithEmailAndPassword(
+    final UserCredential userCredential =
+        await auth.createUserWithEmailAndPassword(
       email: normalizedEmail,
       password: password,
     );
@@ -183,17 +185,20 @@ class AuthService {
   Future<OAuthCredential> _appleCredential() async {
     final bool appleAvailable = await SignInWithApple.isAvailable();
     if (!appleAvailable) {
-      throw StateError('Apple Sign-In is only available on supported Apple platforms.');
+      throw StateError(
+          'Apple Sign-In is only available on supported Apple platforms.');
     }
 
-    final AuthorizationCredentialAppleID appleCredential = await SignInWithApple.getAppleIDCredential(
+    final AuthorizationCredentialAppleID appleCredential =
+        await SignInWithApple.getAppleIDCredential(
       scopes: <AppleIDAuthorizationScopes>[
         AppleIDAuthorizationScopes.email,
         AppleIDAuthorizationScopes.fullName,
       ],
     );
 
-    if (appleCredential.identityToken == null || appleCredential.authorizationCode.isEmpty) {
+    if (appleCredential.identityToken == null ||
+        appleCredential.authorizationCode.isEmpty) {
       throw StateError('Apple Sign-In did not return a valid identity token.');
     }
 
@@ -281,16 +286,21 @@ class AuthService {
     }
 
     final FirebaseFirestore firestore = FirebaseFirestore.instance;
-    await firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection('profile')
-        .doc(user.uid)
-        .set(<String, dynamic>{
-      'displayName': user.displayName ?? '',
-      'email': user.email ?? '',
-      'photoUrl': user.photoURL ?? '',
-      'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    try {
+      await firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('profile')
+          .doc(user.uid)
+          .set(<String, dynamic>{
+        'displayName': user.displayName ?? '',
+        'email': user.email ?? '',
+        'photoUrl': user.photoURL ?? '',
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 10));
+    } catch (e) {
+      // Signed in all the same. It is saved again at the next sign-in.
+      debugPrint('Saving the profile failed: $e');
+    }
   }
 }

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetPlugin
@@ -52,7 +53,9 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             val idStr = appWidgetId.toString()
             if (!knownIds.contains(idStr)) {
                 // NEW widget — absorb pending config if Flutter set one up
+                // A leftover from a widget that was not placed after all is too old.
                 val pendingTitle = data.getString(PENDING_TITLE, null)
+                    ?.takeIf { isRecent(data, PENDING_TIME, PENDING_MILLIS) }
                 if (pendingTitle != null) {
                     val editor = data.edit()
                     editor.putString(perKey(idStr, "title"),      pendingTitle)
@@ -68,6 +71,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                     editor.putString(perKey(idStr, "event_mode"), "specific")
                     editor.putString(perKey(idStr, "event_id"),   data.getString(PENDING_EVENT_ID, null))
                     editor.putString(perKey(idStr, "schedule"),   data.getString(PENDING_SCHEDULE, null))
+                    editor.putLong  (perKey(idStr, "set_up_time"), System.currentTimeMillis())
                     // Clear pending keys so the next widget addition starts fresh
                     clearPendingKeys(editor)
                     editor.apply()
@@ -94,7 +98,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             knownIds.remove(idStr)
             listOf("title","count_num","count_unit","count_dir","emoji",
                    "transparent","bg_color","show_emoji","show_title",
-                   "text_color","event_mode","event_id","schedule").forEach { field ->
+                   "text_color","event_mode","event_id","schedule","set_up_time").forEach { field ->
                 editor.remove(perKey(idStr, field))
             }
         }
@@ -139,9 +143,23 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        /** Whether the app has just set up a widget for an event, which is still to be placed. */
-        fun hasPendingEvent(context: Context) =
-            HomeWidgetPlugin.getData(context).contains(PENDING_TITLE)
+        private const val PENDING_TIME = "pending_w_time"
+        private const val PENDING_MILLIS = 10 * 60 * 1000L
+
+        private fun isRecent(data: SharedPreferences, key: String, millis: Long): Boolean {
+            val time = (data.all[key] as? Number)?.toLong() ?: return false
+            return System.currentTimeMillis() - time in 0..millis
+        }
+
+        /**
+         * Whether the widget is being added from an event in the app, where it was already set up.
+         * Only right after it was placed, so that it can be changed later.
+         */
+        fun isAlreadySetUp(context: Context, widgetId: Int): Boolean {
+            val data = HomeWidgetPlugin.getData(context)
+            if (widgetId.toString() !in getKnownWidgetIds(data)) refresh(context, intArrayOf(widgetId))
+            return isRecent(data, perKey(widgetId.toString(), "set_up_time"), 15 * 1000L)
+        }
 
         fun refresh(context: Context, ids: IntArray) =
             EventCounterWidgetProvider().onUpdate(context, AppWidgetManager.getInstance(context), ids)
@@ -155,6 +173,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
         private fun clearPendingKeys(editor: SharedPreferences.Editor) {
             editor.remove(PENDING_EVENT_ID)
+            editor.remove(PENDING_TIME)
             editor.remove(PENDING_SCHEDULE)
             editor.remove(PENDING_TITLE)
             editor.remove(PENDING_COUNT_NUM)
@@ -282,6 +301,15 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
             views.setViewVisibility(R.id.widget_emoji, if (hasEmoji) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.widget_title, if (hasTitle) View.VISIBLE else View.GONE)
+
+            val isLarge = hasTitle && width >= 140 && height >= 190
+            fun size(id: Int, small: Float, large: Float) = views.setTextViewTextSize(
+                id, TypedValue.COMPLEX_UNIT_SP, if (isLarge) large else small
+            )
+            size(R.id.widget_emoji, 32f, 40f)
+            size(R.id.widget_count_number, 38f, 54f)
+            size(R.id.widget_count_label, 11f, 13f)
+            size(R.id.widget_title, 11f, 15f)
 
             if (transparent) {
                 views.setInt(R.id.widget_card, "setBackgroundColor", Color.TRANSPARENT)

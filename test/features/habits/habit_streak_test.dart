@@ -30,21 +30,45 @@ void main() {
     expect(habit(<DateTime>[]).currentStreakOn(DateTime(2026, 1, 9)), 0);
   });
 
-  test('undoing and checking in again', () {
-    final DateTime day = DateTime(2026, 1, 9);
+  group('undoing', () {
+    final DateTime now = DateTime.now();
+    final DateTime day = DateTime(now.year, now.month, now.day);
     final HabitModel checked = habit(<DateTime>[day]);
     final HabitModel undone = checked.toggled(day);
-    expect(undone.checkIns, isEmpty);
-    expect(undone.longestStreak, 0);
-    expect(checked.mergedWith(undone).checkIns, isEmpty);
-    expect(undone.mergedWith(checked), same(undone));
 
-    final HabitModel again = undone.toggled(day);
-    expect(again.checkIns, <DateTime>[day]);
-    expect(undone.mergedWith(again).checkIns, <DateTime>[day]);
-    // Saving and loading keeps it.
-    expect(HabitModel.fromJson(undone.toJson()).mergedWith(checked).checkIns,
-        isEmpty);
+    test('wins over the check-in it took back', () {
+      expect(undone.checkIns, isEmpty);
+      expect(undone.longestStreak, 0);
+      expect(checked.mergedWith(undone).checkIns, isEmpty);
+      expect(undone.mergedWith(checked), same(undone));
+      expect(HabitModel.fromJson(undone.toJson()).mergedWith(checked).checkIns,
+          isEmpty);
+    });
+
+    test('loses to a later check-in, also on another device', () async {
+      final HabitModel again = undone.toggled(day);
+      expect(undone.mergedWith(again).checkIns, <DateTime>[day]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      // This device has not heard of the undo.
+      final HabitModel elsewhere = habit(<DateTime>[]).toggled(day);
+      expect(elsewhere.mergedWith(undone).checkIns, <DateTime>[day]);
+      expect(undone.mergedWith(elsewhere).checkIns, <DateTime>[day]);
+    });
+
+    test('settles with a device that has an older version', () {
+      final Map<String, dynamic> json =
+          checked.copyWith(updatedAt: DateTime(now.year + 1)).toJson()
+            ..remove('dayLog');
+      final HabitModel old = HabitModel.fromJson(json);
+      final HabitModel merged = undone.mergedWith(old);
+      expect(merged.checkIns, <DateTime>[day]);
+      expect(merged.mergedWith(old), same(merged));
+      // An older habit does not bring the check-in back.
+      final HabitModel older = HabitModel.fromJson(
+          <String, dynamic>{...json, 'updatedAt': '2020-01-01T00:00:00.000Z'});
+      expect(undone.mergedWith(older).checkIns, isEmpty);
+    });
   });
 
   test('unreadable check-ins do not become today', () {

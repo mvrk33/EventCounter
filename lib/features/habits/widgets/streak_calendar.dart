@@ -77,10 +77,12 @@ class StreakCalendar extends StatelessWidget {
                         ? color
                         : isToday
                             ? color.withValues(alpha: 0.1)
-                            : scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                            : scheme.surfaceContainerHighest
+                                .withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(10),
                     border: isToday
-                        ? Border.all(color: color.withValues(alpha: 0.4), width: 1.5)
+                        ? Border.all(
+                            color: color.withValues(alpha: 0.4), width: 1.5)
                         : null,
                   ),
                   child: checked

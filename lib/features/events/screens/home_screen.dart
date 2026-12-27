@@ -1614,22 +1614,26 @@ class _BoardTabState extends ConsumerState<_BoardTab>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
     );
+    if (!mounted) return;
+    // Items may have been ticked off, or the event pinned, in the sheet.
+    final EventModel latest = ref
+        .read(eventsProvider)
+        .firstWhere((EventModel e) => e.id == event.id, orElse: () => event);
 
-    if (result == 'edit' && mounted) {
-      // ignore: use_build_context_synchronously
+    if (result == 'edit' && context.mounted) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-            builder: (_) => AddEditEventScreen(existing: event)),
+            builder: (_) => AddEditEventScreen(existing: latest)),
       );
     } else if (result == 'delete' && context.mounted) {
       if (await confirmDelete(context, kind: 'event', title: event.title) &&
           mounted) {
         await ref.read(eventsProvider.notifier).deleteEvent(event.id);
       }
-    } else if (result == 'share' && mounted) {
-      await _shareEvent(event);
-    } else if (result == 'add_widget' && mounted) {
-      _addEventToHomeScreen(event);
+    } else if (result == 'share') {
+      await _shareEvent(latest);
+    } else if (result == 'add_widget') {
+      _addEventToHomeScreen(latest);
     }
   }
 

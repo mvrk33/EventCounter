@@ -43,43 +43,46 @@ class HabitsScreen extends ConsumerWidget {
                   children: <Widget>[
                     // Title row
                     // The button moves below the title if the text is large.
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: <Widget>[
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text('Habits',
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: <Widget>[
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text('Habits',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -1.0,
+                                      )),
+                              const SizedBox(height: 2),
+                              Text(
+                                habits.isEmpty
+                                    ? 'Start tracking your streaks'
+                                    : '${habits.length} habit${habits.length == 1 ? '' : 's'} tracked',
                                 style: Theme.of(context)
                                     .textTheme
-                                    .headlineMedium
+                                    .bodyMedium
                                     ?.copyWith(
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -1.0,
-                                    )),
-                            const SizedBox(height: 2),
-                            Text(
-                              habits.isEmpty
-                                  ? 'Start tracking your streaks'
-                                  : '${habits.length} habit${habits.length == 1 ? '' : 's'} tracked',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: scheme.onSurface
-                                        .withValues(alpha: 0.50),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ],
-                        ),
-                        _NewHabitButton(
-                          onPressed: () => showHabitSheet(context),
-                        ),
-                      ],
+                                      color: scheme.onSurface
+                                          .withValues(alpha: 0.50),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ],
+                          ),
+                          _NewHabitButton(
+                            onPressed: () => showHabitSheet(context),
+                          ),
+                        ],
+                      ),
                     ),
                     // ── Summary banner (only if we have habits) ───────────
                     if (habits.isNotEmpty && !isStressed) ...<Widget>[
@@ -251,6 +254,8 @@ class _HabitCard extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final Color habitColor = Color(habit.color);
+    final Color doneColor =
+        isDark ? Colors.green.shade300 : Colors.green.shade800;
     final DateTime today = ref.watch(todayProvider);
     final bool checkedToday =
         habit.checkIns.any((DateTime d) => DateHelpers.sameDay(d, today));
@@ -375,25 +380,40 @@ class _HabitCard extends ConsumerWidget {
                 width: double.infinity,
                 height: isStressed ? 64 : 52,
                 child: checkedToday
-                    ? OutlinedButton(
-                        onPressed: () =>
-                            ref.read(habitsProvider.notifier).undoToday(habit),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: isDark
-                              ? Colors.green.shade300
-                              : Colors.green.shade800,
-                          backgroundColor: Colors.green.withValues(alpha: 0.1),
-                          side: BorderSide(
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.green.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
                               color: Colors.green.withValues(alpha: 0.3)),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: <Widget>[
-                            Icon(Icons.check_circle_rounded, size: 20),
-                            SizedBox(width: 8),
-                            Expanded(child: Text('Completed today')),
-                            Text('Undo'),
+                            const SizedBox(width: 20),
+                            Icon(Icons.check_circle_rounded,
+                                size: 20, color: doneColor),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Completed today',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: doneColor,
+                                    fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            // Small, so that a double tap on the check-in
+                            // button does not hit it.
+                            TextButton(
+                              onPressed: () => ref
+                                  .read(habitsProvider.notifier)
+                                  .undoToday(habit),
+                              style: TextButton.styleFrom(
+                                  foregroundColor: doneColor),
+                              child: const Text('Undo'),
+                            ),
+                            const SizedBox(width: 4),
                           ],
                         ),
                       )

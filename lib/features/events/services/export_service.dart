@@ -53,7 +53,7 @@ class ExportService {
     'visualTheme',
     'durationMinutes',
     'checkIns',
-    'undone',
+    'dayLog',
     'currentStreak',
     'longestStreak',
     'createdAt',
@@ -89,7 +89,7 @@ class ExportService {
       ...data.habits.map((HabitModel h) => <String, dynamic>{
             ...h.toJson(),
             'type': _habitRow,
-            'undone': h.undone.isEmpty ? '' : jsonEncode(h.undone),
+            'dayLog': jsonEncode(h.dayLog),
             'checkIns':
                 (h.toJson()['checkIns'] as List<String>).join('|'),
           }),
@@ -331,7 +331,7 @@ class ExportService {
       }
       if (item['type'] == _habitRow) {
         item['checkIns'] = item['checkIns']?.toString().split('|');
-        item['undone'] = _parseMap(item['undone']?.toString());
+        item['dayLog'] = _parseMap(item['dayLog']?.toString());
         habits.add(item);
         continue;
       }

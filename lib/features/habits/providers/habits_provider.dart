@@ -34,7 +34,8 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   final Box<HabitModel> _box;
   final SyncService _syncService;
   final Uuid _uuid;
-  late final ValueListenable<Box<HabitModel>> _boxListenable = _box.listenable();
+  late final ValueListenable<Box<HabitModel>> _boxListenable =
+      _box.listenable();
   Timer? _refresh;
   VoidCallback? _boxListener;
 
@@ -88,8 +89,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     final HabitModel latest = _latest(habit);
     final DateTime now = DateTime.now();
     if (latest.isCheckedOn(now) == checked) return;
-    await _syncService
-        .syncHabit(latest.toggled(now).copyWith(updatedAt: now));
+    await _syncService.syncHabit(latest.toggled(now).copyWith(updatedAt: now));
   }
 
   Future<void> editHabit(

@@ -43,6 +43,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   late String? _mood;
   late List<String> _checklist;
   late Set<String> _checklistDone;
+
+  /// Items that came with the last accepted suggestion.
+  Set<String> _suggestedItems = <String>{};
   late bool _requiresTravel;
   late String? _visualTheme;
   late Duration? _duration;
@@ -165,7 +168,13 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
 
       // ── Apply New Smart Fields ──────────────────────────────────
       if (!editing || _mood == null) _mood = s.suggestedMood;
-      _checklist = <String>{..._checklist, ...s.suggestedChecklist}.toList();
+      // The items of an earlier suggestion belonged to another title.
+      final Set<String> own = _checklist
+          .where((String item) =>
+              !_suggestedItems.contains(item) || _checklistDone.contains(item))
+          .toSet();
+      _suggestedItems = s.suggestedChecklist.toSet().difference(own);
+      _checklist = <String>[...own, ..._suggestedItems];
       _requiresTravel = s.requiresTravel;
       _visualTheme = s.suggestedVisualTheme;
       if (!editing || _duration == null) _duration = s.suggestedDuration;

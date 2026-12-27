@@ -864,7 +864,8 @@ class SyncService {
             !_isNewer(_cloudTime(remoteData), local.updatedAt)) {
           continue;
         }
-        final EventModel? remoteEvent = await _eventFromCloud(remoteData);
+        final EventModel? remoteEvent =
+            await _eventFromCloud(remoteData, local: local);
         if (remoteEvent == null) {
           if ((remoteData['encrypted'] as bool?) == true) skippedEncrypted++;
           continue;
@@ -931,7 +932,8 @@ class SyncService {
         final HabitModel merged =
             local == null ? remoteHabit : _mergeHabits(local, remoteHabit);
         if (identical(merged, local)) continue;
-        habitsToWrite[remoteHabit.id] = merged;
+        // A copy, because it now belongs to this version.
+        habitsToWrite[remoteHabit.id] = merged.copyWith();
         habitsBefore[remoteHabit.id] = local;
         if (!identical(merged, remoteHabit)) mergedAny = true;
         restoredHabits++;
@@ -1073,7 +1075,7 @@ class SyncService {
         deletedKind: _deletedEvents,
         idOf: (EventModel e) => e.id,
         updatedAtOf: (EventModel e) => e.updatedAt,
-        fromCloud: _eventFromCloud,
+        fromCloud: (Map<String, dynamic> data) => _eventFromCloud(data),
         markEdited: (EventModel e) => e.copyWith(updatedAt: DateTime.now()),
       );
 
@@ -1221,18 +1223,28 @@ class SyncService {
   // The document's own timestamp is used for updatedAt. The one inside the
   // payload has no time zone, so other zones would misread it.
 
-  Future<EventModel?> _eventFromCloud(Map<String, dynamic> data) async {
+  Future<EventModel?> _eventFromCloud(Map<String, dynamic> data,
+      {EventModel? local}) async {
     final Map<String, dynamic>? json = await _readCloudItem(data);
-    return json == null
-        ? null
-        : EventModel.fromMap(json).copyWith(updatedAt: _cloudTime(data));
+    if (json == null) return null;
+    final EventModel event =
+        EventModel.fromMap(json).copyWith(updatedAt: _cloudTime(data));
+    if (local == null || json.containsKey(EventFields.checklistDone)) {
+      return event;
+    }
+    // Saved by a version that does not know about ticked items.
+    return event.copyWith(
+        checklistDone:
+            local.checklistDone.where(event.checklist.contains).toList());
   }
 
   Future<HabitModel?> _habitFromCloud(Map<String, dynamic> data) async {
     final Map<String, dynamic>? json = await _readCloudItem(data);
     return json == null
         ? null
-        : HabitModel.fromMap(json).copyWith(updatedAt: _cloudTime(data));
+        : HabitModel.fromMap(json).copyWith(
+            updatedAt: _cloudTime(data),
+            hasDayLog: json[HabitFields.dayLog] != null);
   }
 
   /// In milliseconds, which is all that local storage keeps. Otherwise nearly

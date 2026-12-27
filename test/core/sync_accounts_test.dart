@@ -265,6 +265,29 @@ void main() {
     });
   });
 
+  test('an older app version does not erase ticked items', () async {
+    final Device a = await newDevice();
+    final EventModel list = event('e1').copyWith(
+        checklist: <String>['Passport', 'Tickets'],
+        checklistDone: <String>['Passport']);
+    await a.sync.syncEvent(list);
+    await settle();
+    final Map<String, dynamic> json = list
+        .copyWith(
+            title: 'Renamed',
+            updatedAt: DateTime.now().add(const Duration(seconds: 1)))
+        .toJson()
+      ..remove('checklistDone');
+    await cloud.doc('users/user-1/events/e1').set(<String, dynamic>{
+      ...json,
+      'updatedAt':
+          Timestamp.fromDate(DateTime.parse(json['updatedAt'] as String)),
+    });
+    await a.sync.synchronize();
+    expect(a.events.get('e1')!.title, 'Renamed');
+    expect(a.events.get('e1')!.checklistDone, <String>['Passport']);
+  });
+
   test('an offline edit does not replace a newer version', () async {
     final Device a = await newDevice();
     final Device b = await newDevice();
