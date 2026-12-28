@@ -23,6 +23,7 @@ import '../core/fake_devices.dart';
 
 void main() {
   late ProviderContainer container;
+  late FakeAuth auth;
   final DateTime now = DateTime.now();
 
   EventModel made(String id, int days, {String mode = 'countdown'}) =>
@@ -55,7 +56,7 @@ void main() {
     });
     await habits.put('h', habit('h').copyWith(title: 'Walk'));
     useCloud();
-    final FakeAuth auth = FakeAuth()..uid = null;
+    auth = FakeAuth()..uid = null;
     container = ProviderContainer(overrides: <Override>[
       authServiceProvider.overrideWithValue(auth),
       syncServiceProvider.overrideWithValue(
@@ -172,6 +173,34 @@ void main() {
     AppLook.scenes,
     AppLook.stickers,
   ]) {
+    testWidgets('says that the backup is paused for another account: '
+        '${look.name}', (WidgetTester tester) async {
+      await tester.runAsync(() => Hive.box<dynamic>(HiveBoxes.syncMeta)
+          .put('local_owner_uid', 'user-1'));
+      container.read(lookProvider.notifier).state = look;
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+            theme: look.theme(Brightness.light), home: const LookHome()),
+      ));
+      Future<void> settle() async {
+        await tester.runAsync(GoogleFonts.pendingFonts);
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      await settle();
+      expect(find.text('Cloud backup paused'), findsNothing);
+      await tester.tap(find.text('Settings').last);
+      await settle();
+      auth.uid = 'user-2';
+      await tester.binding.handlePopRoute();
+      await settle();
+      expect(find.text('Cloud backup paused'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('a habit can be ticked with a screen reader: ${look.name}',
         (WidgetTester tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();

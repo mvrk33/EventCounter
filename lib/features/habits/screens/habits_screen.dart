@@ -296,7 +296,10 @@ class _HabitCard extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    child: Center(
+                    alignment: Alignment.center,
+                    // Any text can be entered as the emoji.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: Text(
                         habit.emoji,
                         // Its box has a fixed size.
@@ -446,8 +449,10 @@ class _HabitCard extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    // Read up front: a sync can remove this card while the dialog is open.
+    final HabitsNotifier habits = ref.read(habitsProvider.notifier);
     if (await confirmDelete(context, kind: 'habit', title: habit.title)) {
-      ref.read(habitsProvider.notifier).deleteHabit(habit.id);
+      await habits.deleteHabit(habit.id);
     }
   }
 }

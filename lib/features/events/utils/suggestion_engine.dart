@@ -175,8 +175,9 @@ class SuggestionEngine {
     // "tomorrow"
     if (text.contains('tomorrow')) return DateTime(today.year, today.month, today.day + 1);
 
+    // Up to four digits: more would lead beyond the years that DateTime knows.
     // "in X days"
-    final RegExp inDaysRegex = RegExp(r'\bin (\d+) days?\b');
+    final RegExp inDaysRegex = RegExp(r'\bin (\d{1,4}) days?\b');
     final Match? daysMatch = inDaysRegex.firstMatch(text);
     if (daysMatch != null) {
       final int days = int.tryParse(daysMatch.group(1)!) ?? 0;
@@ -184,7 +185,7 @@ class SuggestionEngine {
     }
 
     // "in X weeks"
-    final RegExp inWeeksRegex = RegExp(r'\bin (\d+) weeks?\b');
+    final RegExp inWeeksRegex = RegExp(r'\bin (\d{1,4}) weeks?\b');
     final Match? weeksMatch = inWeeksRegex.firstMatch(text);
     if (weeksMatch != null) {
       final int weeks = int.tryParse(weeksMatch.group(1)!) ?? 0;
@@ -192,7 +193,7 @@ class SuggestionEngine {
     }
 
     // "in X months"
-    final RegExp inMonthsRegex = RegExp(r'\bin (\d+) months?\b');
+    final RegExp inMonthsRegex = RegExp(r'\bin (\d{1,4}) months?\b');
     final Match? monthsMatch = inMonthsRegex.firstMatch(text);
     if (monthsMatch != null) {
       final int months = int.tryParse(monthsMatch.group(1)!) ?? 0;

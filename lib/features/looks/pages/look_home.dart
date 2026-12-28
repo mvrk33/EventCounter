@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -52,8 +53,27 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   @override
   void initState() {
     super.initState();
+    _syncMeta.addListener(_checkPaused);
     WidgetsBinding.instance.addPostFrameCallback(
         (_) => ref.read(syncServiceProvider).refreshIfStale().ignore());
+  }
+
+  @override
+  void dispose() {
+    _syncMeta.removeListener(_checkPaused);
+    super.dispose();
+  }
+
+  final ValueListenable<Box<dynamic>> _syncMeta =
+      Hive.box<dynamic>(HiveBoxes.syncMeta).listenable();
+  late bool _isPaused = SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
+
+  /// The box changes several times with every sync, which must not draw the
+  /// whole page again.
+  void _checkPaused() {
+    final bool isPaused =
+        SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
+    if (isPaused != _isPaused) setState(() => _isPaused = isPaused);
   }
 
   Future<T?> _open<T>(Widget page) =>
@@ -106,8 +126,10 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     final LookViews views = widget.views;
     final LookPage page = _pages[_tab];
     final LookData data = ref.watch(lookDataProvider);
-    final SyncService sync = ref.read(syncServiceProvider);
     final Color color = views.pageColor(context, page);
+    // Signing in with another account in the settings changes this, but not the
+    // box.
+    _isPaused = SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
 
     return PopScope(
       // Back leads to the first tab before it leaves the app.
@@ -126,21 +148,15 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
                   bottom: false,
                   child: RefreshIndicator(
                     onRefresh: _refresh,
-                    // Only while there is something to say, so that the views
-                    // do not need to leave room for nothing.
-                    child: ValueListenableBuilder<Box<dynamic>>(
-                      valueListenable:
-                          Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
-                      builder: (BuildContext context, _, __) =>
-                          CustomScrollView(
-                        key: PageStorageKey<LookPage>(page),
-                        slivers: page == LookPage.today
-                            ? views.today(context, data, this,
-                                notice: SyncPausedBanner.isPaused(sync)
-                                    ? const SyncPausedBanner()
-                                    : null)
-                            : views.habits(context, data, this),
-                      ),
+                    child: CustomScrollView(
+                      key: PageStorageKey<LookPage>(page),
+                      slivers: page == LookPage.today
+                          ? views.today(context, data, this,
+                              // Only while there is something to say, so that
+                              // the views need not leave room for nothing.
+                              notice:
+                                  _isPaused ? const SyncPausedBanner() : null)
+                          : views.habits(context, data, this),
                     ),
                   ),
                 ),

@@ -268,8 +268,13 @@ class _AddItem extends ConsumerStatefulWidget {
   ConsumerState<_AddItem> createState() => _AddItemState();
 }
 
-class _AddItemState extends ConsumerState<_AddItem> {
+class _AddItemState extends ConsumerState<_AddItem>
+    with AutomaticKeepAliveClientMixin {
   final TextEditingController _text = TextEditingController();
+
+  /// The text stays when the page is scrolled.
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void dispose() {
@@ -281,28 +286,34 @@ class _AddItemState extends ConsumerState<_AddItem> {
     final String item = _text.text.trim();
     // Items are told apart by their text.
     if (item.isEmpty || widget.event.checklist.contains(item)) return;
-    ref.read(eventsProvider.notifier).updateEvent(widget.event
-        .copyWith(checklist: <String>[...widget.event.checklist, item]));
+    ref.read(eventsProvider.notifier).addChecklistItem(widget.event, item);
     _text.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: _text,
-      textCapitalization: TextCapitalization.sentences,
-      onSubmitted: (_) => _add(),
-      decoration: InputDecoration(
-        hintText: 'Add an item',
-        filled: false,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        suffixIcon: IconButton(
-          tooltip: 'Add',
-          icon: const Icon(Icons.add_rounded),
-          onPressed: _add,
+    super.build(context);
+    return PopScope(
+      // What is still in the field when the page is left is added as well.
+      onPopInvokedWithResult: (bool didPop, _) {
+        if (didPop) _add();
+      },
+      child: TextField(
+        controller: _text,
+        textCapitalization: TextCapitalization.sentences,
+        onSubmitted: (_) => _add(),
+        decoration: InputDecoration(
+          hintText: 'Add an item',
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          suffixIcon: IconButton(
+            tooltip: 'Add',
+            icon: const Icon(Icons.add_rounded),
+            onPressed: _add,
+          ),
         ),
       ),
     );

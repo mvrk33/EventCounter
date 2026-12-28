@@ -157,22 +157,28 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                                         ),
                                       ),
                                     ),
-                                    const Spacer(),
+                                    const SizedBox(width: 12),
                                     // Category badge
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.20),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        event.category,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
+                                    Expanded(
+                                      child: Align(
+                                        alignment: AlignmentDirectional.topEnd,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.20),
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                          ),
+                                          child: Text(
+                                            event.category,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -200,25 +206,30 @@ class _EventDetailModalState extends ConsumerState<EventDetailModal> {
                                 ),
                                 const SizedBox(height: 22),
                                 // ── Big countdown / countup number ──────
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                // The words move below a long number.
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.end,
+                                  spacing: 10,
+                                  runSpacing: 6,
                                   children: <Widget>[
-                                    AnimatedSwitcher(
-                                      duration:
-                                          const Duration(milliseconds: 300),
-                                      child: Text(
-                                        '$value',
-                                        key: ValueKey<int>(value),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 64,
-                                          fontWeight: FontWeight.w900,
-                                          height: 1.0,
-                                          letterSpacing: -2,
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: AnimatedSwitcher(
+                                        duration:
+                                            const Duration(milliseconds: 300),
+                                        child: Text(
+                                          '$value',
+                                          key: ValueKey<int>(value),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 64,
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.0,
+                                            letterSpacing: -2,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 8),
                                       child: Column(
@@ -530,11 +541,15 @@ class _InfoRow extends StatelessWidget {
                 child: Icon(icon, color: iconColor, size: 16),
               ),
               const SizedBox(width: 12),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.65),
-                    ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurface.withValues(alpha: 0.65),
+                      ),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

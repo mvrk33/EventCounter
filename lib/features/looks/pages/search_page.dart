@@ -46,22 +46,24 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
       body: found.isEmpty
           ? const Center(child: Text('No events found'))
-          : ListView(
-              children: <Widget>[
-                for (final EventModel event in found)
-                  ListTile(
-                    leading: Text(event.emoji,
-                        textScaler: TextScaler.noScaling,
-                        style: const TextStyle(fontSize: 26)),
-                    title: Text(event.title),
-                    subtitle: Text('${shortDate(eventDate(event))}, '
-                        '${EventCount.of(event).sentence}'),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => EventPage(id: event.id)),
-                    ),
+          // Builds only what is on the screen, as this runs with every letter.
+          : ListView.builder(
+              itemCount: found.length,
+              itemBuilder: (_, int index) {
+                final EventModel event = found[index];
+                return ListTile(
+                  leading: Text(event.emoji,
+                      textScaler: TextScaler.noScaling,
+                      style: const TextStyle(fontSize: 26)),
+                  title: Text(event.title),
+                  subtitle: Text('${shortDate(eventDate(event))}, '
+                      '${EventCount.of(event).sentence}'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => EventPage(id: event.id)),
                   ),
-              ],
+                );
+              },
             ),
     );
   }

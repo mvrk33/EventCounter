@@ -61,16 +61,32 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
       return;
     }
     setState(() => _saving = true);
+    final ModalRoute<Object?>? sheet = ModalRoute.of(context);
     final String emoji = _emoji.text.trim().isEmpty ? '🌱' : _emoji.text.trim();
     final HabitsNotifier habits = ref.read(habitsProvider.notifier);
     final HabitModel? existing = widget.existing;
-    if (existing == null) {
-      await habits.addHabit(title: title, color: _color, emoji: emoji);
-    } else {
-      await habits.editHabit(existing,
-          title: title, color: _color, emoji: emoji);
+    try {
+      if (existing == null) {
+        await habits.addHabit(title: title, color: _color, emoji: emoji);
+      } else {
+        await habits.editHabit(existing,
+            title: title, color: _color, emoji: emoji);
+      }
+    } catch (e) {
+      debugPrint('Saving the habit failed: $e');
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Could not save the habit. Please try again.';
+        });
+      }
+      return;
     }
-    if (mounted) Navigator.of(context).pop();
+    // The sheet may have been closed, or something opened over it, meanwhile.
+    if (!mounted || !(sheet?.isActive ?? false)) return;
+    Navigator.of(context)
+      ..popUntil((Route<dynamic> route) => route == sheet)
+      ..pop();
   }
 
   @override

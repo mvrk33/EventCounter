@@ -27,6 +27,9 @@ class AddEditEventScreen extends ConsumerStatefulWidget {
 class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   late final TextEditingController _titleController;
   late final TextEditingController _notesController;
+
+  /// A task that is typed but not yet added to the list.
+  final TextEditingController _taskController = TextEditingController();
   late DateTime _date;
   late String _category;
   late int _color;
@@ -55,11 +58,17 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   bool _suggestionDismissed = false;
   bool _userHasCustomised = false;
   bool _bannerExpanded = false;
+
+  /// What the user has set, which a suggestion must not undo.
+  final Set<_Choice> _chosen = <_Choice>{};
   bool _notificationPermissionChecked = false;
   bool _hasNotificationPermission = true;
 
   /// Debounce timer for the suggestion engine.
   Timer? _debounce;
+
+  /// The controller also reports when only the cursor moves.
+  late String _lastTitle;
 
   static const List<String> _emojiRow = <String>[
     '🎂',
@@ -104,11 +113,21 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     _visualTheme = e?.visualTheme;
     _duration = e?.duration;
 
+    if (e != null) {
+      _chosen.addAll(<_Choice>[
+        if (e.recurrence != EventRecurrence.once) _Choice.repeat,
+        if (e.reminderDays.isNotEmpty) _Choice.reminders,
+        if (e.mood != null) _Choice.mood,
+        if (e.duration != null) _Choice.duration,
+      ]);
+    }
+
     // Reset suggestion flags to allow fresh suggestions on edit
     _userHasCustomised = false;
     _suggestionDismissed = false;
 
     _contentsAtStart = _contents();
+    _lastTitle = _titleController.text;
     _titleController.addListener(_onTitleChanged);
     _refreshNotificationPermissionState();
   }
@@ -118,10 +137,15 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     _debounce?.cancel();
     _titleController.dispose();
     _notesController.dispose();
+    _taskController.dispose();
     super.dispose();
   }
 
   void _onTitleChanged() {
+    if (_titleController.text == _lastTitle) return;
+    _lastTitle = _titleController.text;
+    _debounce?.cancel();
+
     // In edit mode, only show suggestion if the title actually changed.
     if (widget.existing != null &&
         _titleController.text.trim() == widget.existing!.title.trim()) {
@@ -129,7 +153,6 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       return;
     }
 
-    _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
       if (_userHasCustomised || _suggestionDismissed) return;
@@ -150,33 +173,36 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   void _acceptSuggestion() {
     final SuggestionResult? s = _pendingSuggestion;
     if (s == null) return;
+    // The title may just have been changed, which would bring it up again.
+    _debounce?.cancel();
     setState(() {
       _category = s.primaryCategory;
-      _emoji = s.emoji;
-      _color = s.primaryColor;
-      final bool editing = widget.existing != null;
       // A suggestion fills gaps; it does not undo what was set before.
-      if (!editing || _recurrence == EventRecurrence.once) {
+      if (!_chosen.contains(_Choice.emoji)) _emoji = s.emoji;
+      if (!_chosen.contains(_Choice.color)) _color = s.primaryColor;
+      if (!_chosen.contains(_Choice.repeat)) {
         _recurrence = s.suggestedRecurrence;
       }
       if (s.suggestedDate != null) {
         _date = DateHelpers.normalizeDay(s.suggestedDate!);
       }
       if (s.suggestedReminderDays.isNotEmpty &&
-          (!editing || _reminderDays.isEmpty)) {
+          !_chosen.contains(_Choice.reminders)) {
         _reminderDays = List<int>.from(s.suggestedReminderDays);
       }
 
       // ── Apply New Smart Fields ──────────────────────────────────
-      if (!editing || _mood == null) _mood = s.suggestedMood;
+      if (!_chosen.contains(_Choice.mood)) _mood = s.suggestedMood;
       // Offered below the list, and not added without asking.
       _offeredItems = s.suggestedChecklist;
       _requiresTravel = _requiresTravel || s.requiresTravel;
       _visualTheme ??= s.suggestedVisualTheme;
-      if (!editing || _duration == null) _duration = s.suggestedDuration;
+      if (!_chosen.contains(_Choice.duration)) _duration = s.suggestedDuration;
 
       // ── Apply Cleaned Title ──────────────────────────────────────
       if (s.cleanedTitle != null) {
+        // Not a change by the user, which would bring up another suggestion.
+        _lastTitle = s.cleanedTitle!;
         _titleController.text = s.cleanedTitle!;
       }
       _pendingSuggestion = null;
@@ -395,6 +421,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   Widget _buildSuggestionBanner(BuildContext context, ColorScheme scheme) {
     final SuggestionResult s = _pendingSuggestion!;
     final Color accent = Color(s.primaryColor);
+    // The one the event will have.
+    final String emoji = _chosen.contains(_Choice.emoji) ? _emoji : s.emoji;
 
     // Confidence-based label
     final String confidenceLabel = s.isAmbiguous
@@ -425,6 +453,41 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         dateHint = ' · ${DateFormat('MMM d').format(s.suggestedDate!)}';
       }
     }
+
+    // Large text needs the full width, with the buttons below it.
+    final bool largeText = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final Widget buttons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          height: 40,
+          child: FilledButton(
+            onPressed: _acceptSuggestion,
+            style: FilledButton.styleFrom(
+              backgroundColor: accent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+            ),
+            child: Text(
+              'Apply',
+              style:
+                  GoogleFonts.nunito(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+        // Dismiss
+        IconButton(
+          onPressed: _dismissSuggestion,
+          icon: Icon(
+            Icons.close_rounded,
+            size: 20,
+            color: accent.withValues(alpha: 0.4),
+          ),
+        ),
+      ],
+    );
 
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -468,8 +531,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 200),
                         child: Text(
-                          s.emoji,
-                          key: ValueKey<String>(s.emoji),
+                          emoji,
+                          key: ValueKey<String>(emoji),
                           style: TextStyle(
                             fontSize: 24,
                             fontFamily: 'sans-serif',
@@ -516,26 +579,16 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                           if (s.suggestedMood != null ||
                               s.suggestedChecklist.isNotEmpty) ...[
                             const SizedBox(height: 2),
-                            Row(
+                            Wrap(
                               children: [
-                                if (s.suggestedMood != null) ...[
-                                  Icon(
-                                    s.suggestedMood == 'High Energy'
+                                if (s.suggestedMood != null)
+                                  _BannerHint(
+                                    icon: s.suggestedMood == 'High Energy'
                                         ? Icons.bolt_rounded
                                         : Icons.self_improvement_rounded,
-                                    size: 12,
-                                    color: accent.withValues(alpha: 0.6),
+                                    label: s.suggestedMood!,
+                                    accent: accent,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    s.suggestedMood!,
-                                    style: GoogleFonts.nunito(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: accent.withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                ],
                                 if (s.suggestedMood != null &&
                                     s.suggestedChecklist.isNotEmpty)
                                   Padding(
@@ -547,60 +600,30 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                                                 accent.withValues(alpha: 0.4),
                                             fontSize: 12)),
                                   ),
-                                if (s.suggestedChecklist.isNotEmpty) ...[
-                                  Icon(
-                                    Icons.checklist_rounded,
-                                    size: 12,
-                                    color: accent.withValues(alpha: 0.6),
+                                if (s.suggestedChecklist.isNotEmpty)
+                                  _BannerHint(
+                                    icon: Icons.checklist_rounded,
+                                    label:
+                                        '${s.suggestedChecklist.length} tasks',
+                                    accent: accent,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${s.suggestedChecklist.length} tasks',
-                                    style: GoogleFonts.nunito(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: accent.withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ],
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    // Apply button
-                    SizedBox(
-                      height: 40,
-                      child: FilledButton(
-                        onPressed: _acceptSuggestion,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: accent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 0),
-                        ),
-                        child: Text(
-                          'Apply',
-                          style: GoogleFonts.nunito(
-                              fontSize: 13, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                    // Dismiss
-                    IconButton(
-                      onPressed: _dismissSuggestion,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 20,
-                        color: accent.withValues(alpha: 0.4),
-                      ),
-                    ),
+                    if (!largeText) ...<Widget>[
+                      const SizedBox(width: 6),
+                      buttons,
+                    ],
                   ],
                 ),
+                if (largeText)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: buttons,
+                  ),
 
                 // ── Expanded panel ──────────────────────────────────────
                 AnimatedSize(
@@ -642,12 +665,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
             const SizedBox(height: 6),
             Row(
               children: <Widget>[
-                // Current selection
+                // Current selection, unless the user has picked another one
                 _EmojiChip(
                   emoji: s.emoji,
-                  selected: true,
+                  selected: !_chosen.contains(_Choice.emoji),
                   accent: accent,
-                  onTap: () {},
+                  onTap: () => setState(() => _chosen.remove(_Choice.emoji)),
                 ),
                 const SizedBox(width: 6),
                 // Alternatives
@@ -660,6 +683,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                         onTap: () {
                           // Swap emoji and keep banner open
                           setState(() {
+                            _chosen.remove(_Choice.emoji);
                             _pendingSuggestion = s.copyWith(
                               emoji: e,
                               emojiAlternatives: <String>[
@@ -787,7 +811,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
           ],
 
           // ── Recurrence & reminder preview ───────────────────────────
-          Row(
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: <Widget>[
               if (s.suggestedRecurrence != EventRecurrence.once)
                 _PreviewPill(
@@ -795,8 +821,6 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   label: s.suggestedRecurrence.label,
                   accent: accent,
                 ),
-              if (s.suggestedRecurrence != EventRecurrence.once)
-                const SizedBox(width: 6),
               if (s.suggestedReminderDays.isNotEmpty)
                 _PreviewPill(
                   icon: Icons.notifications_none_rounded,
@@ -809,30 +833,24 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   label: DateFormat('MMM d').format(s.suggestedDate!),
                   accent: accent,
                 ),
-              if (s.suggestedChecklist.isNotEmpty) ...[
-                const SizedBox(width: 6),
+              if (s.suggestedChecklist.isNotEmpty)
                 _PreviewPill(
                   icon: Icons.checklist_rounded,
                   label: '${s.suggestedChecklist.length} items',
                   accent: accent,
                 ),
-              ],
-              if (s.requiresTravel) ...[
-                const SizedBox(width: 6),
+              if (s.requiresTravel)
                 _PreviewPill(
                   icon: Icons.flight_takeoff_rounded,
                   label: 'Travel',
                   accent: accent,
                 ),
-              ],
-              if (s.suggestedDuration != null) ...[
-                const SizedBox(width: 6),
+              if (s.suggestedDuration != null)
                 _PreviewPill(
                   icon: Icons.access_time_rounded,
                   label: '${s.suggestedDuration!.inMinutes}m',
                   accent: accent,
                 ),
-              ],
             ],
           ),
         ],
@@ -1040,7 +1058,10 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: GestureDetector(
-                    onTap: () => setState(() => _recurrence = r),
+                    onTap: () => setState(() {
+                      _recurrence = r;
+                      _chosen.add(_Choice.repeat);
+                    }),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1153,6 +1174,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                           : '$d day${d > 1 ? 's' : ''} before'),
                       selected: sel,
                       onSelected: (bool v) => setState(() {
+                        _chosen.add(_Choice.reminders);
                         if (v) {
                           _reminderDays.add(d);
                         } else {
@@ -1191,8 +1213,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                     onPressed: () async {
                       final int? days = await _showCustomDayDialog(context);
-                      if (days != null && days > 0) {
+                      if (days != null) {
                         setState(() {
+                          _chosen.add(_Choice.reminders);
                           if (!_reminderDays.contains(days)) {
                             _reminderDays.add(days);
                           }
@@ -1251,7 +1274,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                               color: scheme.onSurface,
                             )),
                         Text(
-                          'Show countdown in notification shade',
+                          'Keep the date and progress in your notifications',
                           style: GoogleFonts.nunito(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -1307,40 +1330,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   }
 
   /// Shows a dialog asking the user for a custom number of days before the event.
-  Future<int?> _showCustomDayDialog(BuildContext context) async {
-    final TextEditingController ctrl = TextEditingController();
-    return showDialog<int>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return AlertDialog(
-          title: const Text('Custom reminder'),
-          content: TextField(
-            controller: ctrl,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'e.g. 10',
-              suffixText: 'days before',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final int? v = int.tryParse(ctrl.text.trim());
-                Navigator.of(ctx).pop(v);
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  Future<int?> _showCustomDayDialog(BuildContext context) => showDialog<int>(
+      context: context, builder: (_) => const _CustomDayDialog());
 
   Widget _buildNotesField(BuildContext context, ColorScheme scheme) {
     return _FormCard(
@@ -1458,14 +1449,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                 ),
               const Divider(height: 24),
               _AddChecklistItemField(
-                onAdd: (newItem) {
-                  // Items are told apart by their text.
-                  if (_checklist.contains(newItem)) return;
-                  setState(() {
-                    _checklist.add(newItem);
-                  });
-                },
-              ),
+                  controller: _taskController, onAdd: _addTask),
             ],
           ),
         ),
@@ -1558,24 +1542,39 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     child: Text('Predicted Mood',
                         style: GoogleFonts.nunito(fontWeight: FontWeight.w700)),
                   ),
-                  DropdownButton<String>(
-                    value: _mood,
-                    hint: const Text('None'),
-                    underline: const SizedBox(),
-                    items: ['High Energy', 'Low Energy'].map((String value) {
-                      return DropdownMenuItem<String>(
-                        value: value,
-                        child: Text(value,
-                            style: GoogleFonts.nunito(
-                                fontWeight: FontWeight.w700)),
-                      );
-                    }).toList(),
-                    onChanged: (v) => setState(() => _mood = v),
+                  // Shrinks where large text would leave no room for it.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: DropdownButton<String>(
+                        value: _mood,
+                        hint: const Text('None'),
+                        underline: const SizedBox(),
+                        items:
+                            ['High Energy', 'Low Energy'].map((String value) {
+                          return DropdownMenuItem<String>(
+                            value: value,
+                            child: Text(value,
+                                style: GoogleFonts.nunito(
+                                    fontWeight: FontWeight.w700)),
+                          );
+                        }).toList(),
+                        onChanged: (v) => setState(() {
+                          _mood = v;
+                          _chosen.add(_Choice.mood);
+                        }),
+                      ),
+                    ),
                   ),
                   if (_mood != null)
                     IconButton(
                       icon: const Icon(Icons.close_rounded, size: 16),
-                      onPressed: () => setState(() => _mood = null),
+                      onPressed: () => setState(() {
+                        _mood = null;
+                        _chosen.add(_Choice.mood);
+                      }),
                     ),
                 ],
               ),
@@ -1631,6 +1630,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                       );
                       if (time != null) {
                         setState(() {
+                          _chosen.add(_Choice.duration);
                           _duration =
                               Duration(hours: time.hour, minutes: time.minute);
                         });
@@ -1646,7 +1646,10 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                   if (_duration != null)
                     IconButton(
                       icon: const Icon(Icons.close_rounded, size: 16),
-                      onPressed: () => setState(() => _duration = null),
+                      onPressed: () => setState(() {
+                        _duration = null;
+                        _chosen.add(_Choice.duration);
+                      }),
                     ),
                 ],
               ),
@@ -1719,7 +1722,10 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     final String e = _emojiRow[i];
                     final bool selected = _emoji == e;
                     return GestureDetector(
-                      onTap: () => setState(() => _emoji = e),
+                      onTap: () => setState(() {
+                        _chosen.add(_Choice.emoji);
+                        _emoji = e;
+                      }),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         width: 56,
@@ -1739,6 +1745,8 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                         child: Center(
                           child: Text(
                             e,
+                            // Its box has a fixed size.
+                            textScaler: TextScaler.noScaling,
                             style: TextStyle(
                               fontSize: 26,
                               fontFamily: 'sans-serif',
@@ -1839,7 +1847,12 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
 
   Future<void> _pickColor() async {
     final Color picked = await showColorPickerDialog(context, Color(_color));
-    setState(() => _color = picked.toARGB32());
+    // The old one if the dialog was cancelled.
+    if (!mounted || picked.toARGB32() == _color) return;
+    setState(() {
+      _chosen.add(_Choice.color);
+      _color = picked.toARGB32();
+    });
   }
 
   /// Everything the user can change, to tell whether there is something to lose.
@@ -1857,6 +1870,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         _liveNotification,
         _mood,
         _checklist,
+        _taskController.text.trim(),
         (_checklistDone.toList()..sort()),
         _requiresTravel,
         _duration,
@@ -1864,7 +1878,18 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
   late final String _contentsAtStart;
   bool _saving = false;
 
+  void _addTask() {
+    final String task = _taskController.text.trim();
+    if (task.isEmpty) return;
+    _taskController.clear();
+    // Items are told apart by their text.
+    if (_checklist.contains(task)) return;
+    setState(() => _checklist.add(task));
+  }
+
   Future<void> _close() async {
+    // It closes by itself, and it is too late to discard anything.
+    if (_saving) return;
     if (_contents() != _contentsAtStart) {
       final bool? discard = await showDialog<bool>(
         context: context,
@@ -1901,6 +1926,36 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
     // A second tap would create the event twice.
     if (_saving) return;
     _saving = true;
+    _addTask();
+    try {
+      await _store(title);
+    } catch (e) {
+      debugPrint('Saving the event failed: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not save the event. Please try again.')));
+      }
+      return;
+    } finally {
+      _saving = false;
+    }
+    if (!mounted) return;
+    if (widget.existing == null) {
+      final int days = DateHelpers.daysBetween(DateTime.now(), _date);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(days > 0
+            ? '$title added, ${DateHelpers.plural(days, 'day')} to go'
+            : '$title added'),
+      ));
+    }
+    // A dialog may have been opened over the form meanwhile.
+    final ModalRoute<Object?>? form = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((Route<dynamic> route) => route == form)
+      ..pop();
+  }
+
+  Future<void> _store(String title) async {
     final notifier = ref.read(eventsProvider.notifier);
     if (widget.existing == null) {
       await _requestNotificationsIfNeeded();
@@ -1951,16 +2006,6 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
         ),
       );
     }
-    if (!mounted) return;
-    if (widget.existing == null) {
-      final int days = DateHelpers.daysBetween(DateTime.now(), _date);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(days > 0
-            ? '$title added, ${DateHelpers.plural(days, 'day')} to go'
-            : '$title added'),
-      ));
-    }
-    Navigator.of(context).pop();
   }
 
   Future<void> _refreshNotificationPermissionState() async {
@@ -1989,7 +2034,9 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       return;
     }
 
-    final bool granted = await notificationService.requestPermissions();
+    // Saving is no reason to leave the app for the settings of the phone.
+    final bool granted =
+        await notificationService.requestPermissions(openSettings: false);
     if (mounted) {
       setState(() {
         _notificationPermissionChecked = true;
@@ -2034,6 +2081,68 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+/// What a suggestion can fill in and the user can also set.
+enum _Choice { emoji, color, repeat, reminders, mood, duration }
+
+class _CustomDayDialog extends StatefulWidget {
+  const _CustomDayDialog();
+
+  @override
+  State<_CustomDayDialog> createState() => _CustomDayDialogState();
+}
+
+class _CustomDayDialogState extends State<_CustomDayDialog> {
+  /// NotificationService does not schedule reminders that are further ahead.
+  static const int _maxDays = 366;
+
+  final TextEditingController _days = TextEditingController();
+  String? _error;
+
+  void _add() {
+    final int? days = int.tryParse(_days.text.trim());
+    if (days == null || days < 1 || days > _maxDays) {
+      setState(() => _error = 'Enter a number from 1 to $_maxDays.');
+      return;
+    }
+    Navigator.of(context).pop(days);
+  }
+
+  @override
+  void dispose() {
+    _days.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Custom reminder'),
+      content: TextField(
+        controller: _days,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+        decoration: InputDecoration(
+          hintText: 'e.g. 10',
+          suffixText: 'days before',
+          errorText: _error,
+          errorMaxLines: 3,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _add,
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({required this.icon, required this.label});
   final IconData icon;
@@ -2048,13 +2157,15 @@ class _SectionLabel extends StatelessWidget {
         children: <Widget>[
           Icon(icon, size: 16, color: scheme.primary.withValues(alpha: 0.7)),
           const SizedBox(width: 8),
-          Text(
-            label.toUpperCase(),
-            style: GoogleFonts.nunito(
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-              color: scheme.primary.withValues(alpha: 0.7),
-              letterSpacing: 1.2,
+          Expanded(
+            child: Text(
+              label.toUpperCase(),
+              style: GoogleFonts.nunito(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                color: scheme.primary.withValues(alpha: 0.7),
+                letterSpacing: 1.2,
+              ),
             ),
           ),
         ],
@@ -2085,24 +2196,10 @@ class _FormCard extends ConsumerWidget {
 
 // ── Banner helper widgets ─────────────────────────────────────────────────────
 
-class _AddChecklistItemField extends StatefulWidget {
-  const _AddChecklistItemField({required this.onAdd});
-  final Function(String) onAdd;
-
-  @override
-  State<_AddChecklistItemField> createState() => _AddChecklistItemFieldState();
-}
-
-class _AddChecklistItemFieldState extends State<_AddChecklistItemField> {
-  final _controller = TextEditingController();
-
-  void _submit() {
-    final text = _controller.text.trim();
-    if (text.isNotEmpty) {
-      widget.onAdd(text);
-      _controller.clear();
-    }
-  }
+class _AddChecklistItemField extends StatelessWidget {
+  const _AddChecklistItemField({required this.controller, required this.onAdd});
+  final TextEditingController controller;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -2111,7 +2208,7 @@ class _AddChecklistItemFieldState extends State<_AddChecklistItemField> {
       children: [
         Expanded(
           child: TextField(
-            controller: _controller,
+            controller: controller,
             style:
                 GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w700),
             decoration: InputDecoration(
@@ -2127,12 +2224,12 @@ class _AddChecklistItemFieldState extends State<_AddChecklistItemField> {
                     color: scheme.outlineVariant.withValues(alpha: 0.5)),
               ),
             ),
-            onSubmitted: (_) => _submit(),
+            onSubmitted: (_) => onAdd(),
           ),
         ),
         const SizedBox(width: 8),
         IconButton.filledTonal(
-          onPressed: _submit,
+          onPressed: onAdd,
           icon: const Icon(Icons.add_rounded),
           style: IconButton.styleFrom(
             shape:
@@ -2199,6 +2296,39 @@ class _EmojiChip extends StatelessWidget {
   }
 }
 
+class _BannerHint extends StatelessWidget {
+  const _BannerHint({
+    required this.icon,
+    required this.label,
+    required this.accent,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(icon, size: 12, color: accent.withValues(alpha: 0.6)),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            style: GoogleFonts.nunito(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: accent.withValues(alpha: 0.6),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _PreviewPill extends StatelessWidget {
   const _PreviewPill({
     required this.icon,
@@ -2224,12 +2354,14 @@ class _PreviewPill extends StatelessWidget {
         children: <Widget>[
           Icon(icon, size: 12, color: accent.withValues(alpha: 0.8)),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: GoogleFonts.nunito(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: accent.withValues(alpha: 0.85),
+          Flexible(
+            child: Text(
+              label,
+              style: GoogleFonts.nunito(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: accent.withValues(alpha: 0.85),
+              ),
             ),
           ),
         ],

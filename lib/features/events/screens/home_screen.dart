@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -133,11 +134,13 @@ class _BoardTabState extends ConsumerState<_BoardTab>
   static const String _homeCardViewSettingKey = 'home_card_view_v1';
   static const String _boardViewModeSettingKey = 'board_view_mode_v1';
 
-  final TextEditingController _searchController = TextEditingController();
+  // The filters outlive this screen, which is built anew when the look changes.
+  late final TextEditingController _searchController =
+      TextEditingController(text: ref.read(eventFiltersProvider).searchQuery);
   final FocusNode _searchFocus = FocusNode();
   Timer? _searchDebounce;
 
-  bool _filtersExpanded = false;
+  late bool _filtersExpanded = ref.read(eventFiltersProvider).category != 'All';
   bool _isSyncing = false;
   _HomeCardView _cardView = _HomeCardView.comfortable;
 
@@ -273,6 +276,12 @@ class _BoardTabState extends ConsumerState<_BoardTab>
             key: const ValueKey<String>('search'),
             pinned: true,
             delegate: _SliverSearchDelegate(
+              // The padding of the bar and of the field, and a line of text.
+              height: math.max(
+                  74,
+                  40 +
+                      (MediaQuery.textScalerOf(context).scale(16) * 1.55)
+                          .ceilToDouble()),
               child: _buildSearchBar(context),
             ),
           ),
@@ -318,6 +327,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
   }
 
   Widget _buildModernEventsGrid(BuildContext context, List<DatedEvent> events) {
+    final TextScaler text = MediaQuery.textScalerOf(context);
     return SliverPadding(
       key: const ValueKey<String>('grid'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -326,8 +336,11 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           maxCrossAxisExtent: 260,
           mainAxisSpacing: 14,
           crossAxisSpacing: 14,
-          // Fixed parts, and text that grows with the user's text size.
-          mainAxisExtent: 110 + MediaQuery.textScalerOf(context).scale(115),
+          // Fixed parts, and the lines of text at the user's text size. Each
+          // font size on its own, as Android enlarges big text less.
+          mainAxisExtent: 110 +
+              text.scale(42) +
+              1.5 * (text.scale(24) + text.scale(13) + text.scale(12)),
         ),
         delegate: SliverChildBuilderDelegate(
           (context, index) =>
@@ -348,7 +361,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
       index: index,
       from: const Offset(0, 20),
       child: GestureDetector(
-        onTap: () => _showEventDetail(context, event),
+        onTap: () => _showEventDetail(event),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
@@ -430,21 +443,25 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                           size: 16,
                           color: Colors.white,
                           semanticLabel: 'Pinned'),
-                    Text.rich(
-                      TextSpan(
-                        text: '$value',
-                        children: <InlineSpan>[
-                          TextSpan(
-                            text: ' ${DateHelpers.unitLabel(unit, value)}',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ],
-                      ),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 42,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        height: 1,
+                    // Smaller rather than broken in the middle of the number.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text.rich(
+                        TextSpan(
+                          text: '$value',
+                          children: <InlineSpan>[
+                            TextSpan(
+                              text: ' ${DateHelpers.unitLabel(unit, value)}',
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ],
+                        ),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 42,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          height: 1,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -507,6 +524,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
 
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final TextScaler text = MediaQuery.textScalerOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -531,9 +549,11 @@ class _BoardTabState extends ConsumerState<_BoardTab>
           ),
         ),
         SizedBox(
-          // The frame, and text that grows with the user's text size.
-          height: 112 +
-              MediaQuery.textScalerOf(context).scale(isStressed ? 80 : 100),
+          // The frame, and the lines of text at the user's text size: the tag,
+          // two for the title and the subtitle.
+          height: 116 +
+              1.5 * (text.scale(12) + text.scale(isStressed ? 12 : 14)) +
+              2.2 * text.scale(isStressed ? 22 : 26),
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -598,7 +618,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         backgroundEmoji: next.emoji,
         width: 220,
         titleSize: 14,
-        onTap: () => _showEventDetail(context, next),
+        onTap: () => _showEventDetail(next),
       ));
     }
 
@@ -656,9 +676,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     }
 
     // 4. Milestone Alert (Count-ups)
-    for (final (:event, :next) in events) {
-      if (event.mode != EventMode.countup && !next.isBefore(today)) continue;
-      final days = DateHelpers.daysBetween(event.date, today).abs();
+    for (final (:event, next: _) in events) {
+      if (DateHelpers.isCountingDown(event)) continue;
+      final days = DateHelpers.daysBetween(event.date, today);
       if (days > 0 && (days % 100 == 0 || days == 365 || days == 30)) {
         insights.add(_DashboardInsight(
           tag: 'MILESTONE',
@@ -765,34 +785,48 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                       ),
                     ),
                     const SizedBox(height: 6),
-                    ShaderMask(
-                      blendMode: BlendMode.srcIn,
-                      shaderCallback: (bounds) => LinearGradient(
-                        colors: [
-                          scheme.primary,
-                          scheme.primary.withValues(alpha: 0.7)
-                        ],
-                      ).createShader(bounds),
-                      child: Text(
-                        dayStr,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 48,
-                          letterSpacing: -2,
-                          height: 1.0,
-                          // For the tail of a "y", which the mask does not reach.
-                          color: scheme.primary,
+                    // Smaller rather than broken in the middle of the word.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (bounds) => LinearGradient(
+                          colors: [
+                            scheme.primary,
+                            scheme.primary.withValues(alpha: 0.7)
+                          ],
+                        ).createShader(bounds),
+                        child: Text(
+                          dayStr,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 48,
+                            letterSpacing: -2,
+                            height: 1.0,
+                            // For the tail of a "y", which the mask does not
+                            // reach.
+                            color: scheme.primary,
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      dateStr.toUpperCase(),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurface.withValues(alpha: 0.65),
-                        letterSpacing: 2.0,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        dateStr.toUpperCase(),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface.withValues(alpha: 0.65),
+                          letterSpacing: 2.0,
+                        ),
                       ),
                     ),
                   ],
@@ -961,6 +995,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                   suffixIcon: filters.searchQuery.isNotEmpty
                       ? IconButton(
                           onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchController.clear();
                             ref.read(eventFiltersProvider.notifier).update(
                                   (s) => s.copyWith(searchQuery: ''),
@@ -1093,94 +1128,109 @@ class _BoardTabState extends ConsumerState<_BoardTab>
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              children: <Widget>[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'SORT BY',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        color: scheme.onSurface.withValues(alpha: 0.65),
-                        letterSpacing: 1.0,
+            // Below each other if the text is large.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 12,
+                children: <Widget>[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'SORT BY',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: scheme.onSurface.withValues(alpha: 0.65),
+                          letterSpacing: 1.0,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color:
-                                scheme.outlineVariant.withValues(alpha: 0.1)),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<EventSort>(
-                          value: filters.sort,
-                          isDense: true,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                              size: 18),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color:
+                                  scheme.outlineVariant.withValues(alpha: 0.1)),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: DropdownButton<EventSort>(
+                              value: filters.sort,
+                              isDense: true,
+                              icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurface,
+                              ),
+                              onChanged: (EventSort? value) {
+                                if (value != null) {
+                                  ref
+                                      .read(eventFiltersProvider.notifier)
+                                      .update(
+                                        (s) => s.copyWith(sort: value),
+                                      );
+                                }
+                              },
+                              items: EventSort.values
+                                  .map(
+                                    (EventSort s) =>
+                                        DropdownMenuItem<EventSort>(
+                                      value: s,
+                                      child: Text(s.label),
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                            ),
                           ),
-                          onChanged: (EventSort? value) {
-                            if (value != null) {
-                              ref.read(eventFiltersProvider.notifier).update(
-                                    (s) => s.copyWith(sort: value),
-                                  );
-                            }
-                          },
-                          items: EventSort.values
-                              .map(
-                                (EventSort s) => DropdownMenuItem<EventSort>(
-                                  value: s,
-                                  child: Text(s.label),
-                                ),
-                              )
-                              .toList(growable: false),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'CARD STYLE',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        color: scheme.onSurface.withValues(alpha: 0.65),
-                        letterSpacing: 1.0,
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'CARD STYLE',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: scheme.onSurface.withValues(alpha: 0.65),
+                          letterSpacing: 1.0,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        _ViewOptionIcon(
-                          icon: Icons.view_agenda_rounded,
-                          isSelected: _cardView == _HomeCardView.comfortable,
-                          onTap: () => _setCardView(_HomeCardView.comfortable),
-                        ),
-                        const SizedBox(width: 8),
-                        _ViewOptionIcon(
-                          icon: Icons.view_headline_rounded,
-                          isSelected: _cardView == _HomeCardView.compact,
-                          onTap: () => _setCardView(_HomeCardView.compact),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _ViewOptionIcon(
+                            icon: Icons.view_agenda_rounded,
+                            isSelected: _cardView == _HomeCardView.comfortable,
+                            onTap: () =>
+                                _setCardView(_HomeCardView.comfortable),
+                          ),
+                          const SizedBox(width: 8),
+                          _ViewOptionIcon(
+                            icon: Icons.view_headline_rounded,
+                            isSelected: _cardView == _HomeCardView.compact,
+                            onTap: () => _setCardView(_HomeCardView.compact),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -1208,12 +1258,14 @@ class _BoardTabState extends ConsumerState<_BoardTab>
             // connection takes.
             Icon(Icons.cloud_sync_outlined, size: 18, color: scheme.primary),
             const SizedBox(width: 12),
-            Text(
-              'Syncing your events from cloud…',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
+            Expanded(
+              child: Text(
+                'Syncing your events from cloud…',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
             ),
           ],
         ),
@@ -1245,6 +1297,8 @@ class _BoardTabState extends ConsumerState<_BoardTab>
               child: Center(
                 child: Text(
                   isEmpty ? '🗓️' : '🔍',
+                  // Its box has a fixed size.
+                  textScaler: TextScaler.noScaling,
                   style: const TextStyle(fontSize: 48),
                 ),
               ),
@@ -1283,6 +1337,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
   }
 
   void _clearFilters() {
+    _searchDebounce?.cancel();
     _searchController.clear();
     ref.read(eventFiltersProvider.notifier).state = const EventFilters();
   }
@@ -1330,15 +1385,18 @@ class _BoardTabState extends ConsumerState<_BoardTab>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                    color: scheme.onSurface.withValues(alpha: 0.7),
-                    letterSpacing: 1.2,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onSurface.withValues(alpha: 0.7),
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1399,7 +1457,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         padding:
             EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 4 : 10),
         child: GestureDetector(
-          onTap: () => _showEventDetail(context, event),
+          onTap: () => _showEventDetail(event),
           child: Container(
             padding: EdgeInsets.all(compact ? 8 : 16),
             decoration: BoxDecoration(
@@ -1442,7 +1500,6 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           if (event.isPinned)
                             Padding(
@@ -1464,54 +1521,58 @@ class _BoardTabState extends ConsumerState<_BoardTab>
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            flex: 0,
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 90),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color:
-                                    Color(event.color).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                event.category,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(event.color),
-                                ),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Row(
+                      // Below each other if there is no room.
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
-                          Icon(
-                            event.mode == EventMode.countdown
-                                ? Icons.schedule_rounded
-                                : Icons.trending_up_rounded,
-                            size: 14,
-                            color: scheme.onSurface.withValues(alpha: 0.65),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Color(event.color).withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                             child: Text(
-                              DateHelpers.eventCountDescription(event),
-                              maxLines: 2,
+                              event.category,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: scheme.onSurface.withValues(alpha: 0.65),
+                                fontWeight: FontWeight.w700,
+                                color: Color(event.color),
                               ),
                             ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                DateHelpers.isCountingDown(event)
+                                    ? Icons.schedule_rounded
+                                    : Icons.trending_up_rounded,
+                                size: 14,
+                                color: scheme.onSurface.withValues(alpha: 0.65),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  DateHelpers.eventCountDescription(event),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: scheme.onSurface
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1564,7 +1625,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
-  Future<void> _showEventDetail(BuildContext context, EventModel event) async {
+  /// With the context of the board: the section or card that was tapped can be
+  /// gone by the time the sheet closes.
+  Future<void> _showEventDetail(EventModel event) async {
     final result = await showModalBottomSheet<String>(
       context: context,
       builder: (_) => EventDetailModal(event: event),
@@ -1577,12 +1640,12 @@ class _BoardTabState extends ConsumerState<_BoardTab>
         .read(eventsProvider)
         .firstWhere((EventModel e) => e.id == event.id, orElse: () => event);
 
-    if (result == 'edit' && context.mounted) {
+    if (result == 'edit') {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
             builder: (_) => AddEditEventScreen(existing: latest)),
       );
-    } else if (result == 'delete' && context.mounted) {
+    } else if (result == 'delete') {
       if (await confirmDelete(context, kind: 'event', title: event.title) &&
           mounted) {
         await ref.read(eventsProvider.notifier).deleteEvent(event.id);
@@ -1689,19 +1752,20 @@ class _LiveClockTextState extends State<_LiveClockText> {
 }
 
 class _SliverSearchDelegate extends SliverPersistentHeaderDelegate {
-  _SliverSearchDelegate({required this.child});
+  _SliverSearchDelegate({required this.height, required this.child});
+  final double height;
   final Widget child;
 
   @override
-  double get minExtent => 74;
+  double get minExtent => height;
   @override
-  double get maxExtent => 74;
+  double get maxExtent => height;
 
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
     // The child must fill the declared extent or the sliver fails to lay out.
-    return SizedBox(height: maxExtent, child: child);
+    return SizedBox(height: height, child: child);
   }
 
   @override

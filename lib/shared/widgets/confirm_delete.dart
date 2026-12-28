@@ -19,7 +19,8 @@ Future<bool> confirmDelete(
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           style: FilledButton.styleFrom(
-              backgroundColor: Colors.red, foregroundColor: Colors.white),
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white),
           child: const Text('Delete'),
         ),
       ],

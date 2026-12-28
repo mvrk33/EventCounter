@@ -170,11 +170,16 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   /// Keeps one symbol: a new one replaces the old, and words are no symbol.
   void _onEmoji(String text) {
-    final Characters all = text.trim().characters;
-    if (all.isEmpty) return;
-    final String last = all.last;
-    final String emoji =
-        RegExp(r'^[A-Za-z0-9.,!?-]$').hasMatch(last) ? _draft.emoji : last;
+    if (text.trim().isEmpty) return;
+    // The new one may stand before the old one.
+    final List<String> added = text.characters.toList();
+    _draft.emoji.characters.forEach(added.remove);
+    // Digits such as 1️⃣ are symbols because of the marks that follow them.
+    final RegExp noSymbol = RegExp(
+        r'^[\p{L}\p{N}\p{P}\p{Z}\s][^\uFE0F\u20E3]*$',
+        unicode: true);
+    final String emoji = added.lastWhere((String c) => !noSymbol.hasMatch(c),
+        orElse: () => _draft.emoji);
     _emoji.value = TextEditingValue(
         text: emoji, selection: TextSelection.collapsed(offset: emoji.length));
     _change('emoji', _draft.copyWith(emoji: emoji));
@@ -194,7 +199,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     if (picked != null) _change('date', _draft.copyWith(date: picked));
   }
 
+  /// The choice is about the day and repetition shown with it, so these stay.
+  void _showSinceFirst(bool countUp) => setState(() {
+        _touched.addAll(<String>['repeat', 'date']);
+        _countUp = countUp;
+      });
+
   Future<void> _close() async {
+    if (_saving) return;
     if (_isChanged) {
       final bool? discard = await showDialog<bool>(
         context: context,
@@ -228,9 +240,23 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       _scroll.jumpTo(0);
       return;
     }
-    _saving = true;
+    setState(() => _saving = true);
+    try {
+      await _store(event);
+    } catch (e) {
+      debugPrint('Saving the event failed: $e');
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not save the event. Please try again.')));
+      }
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _store(EventModel event) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final NavigatorState navigator = Navigator.of(context);
     final EventsNotifier events = ref.read(eventsProvider.notifier);
     final EventModel? before = widget.existing;
     final bool wantsNotifications = before == null
@@ -238,17 +264,21 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         : (event.liveNotification && !before.liveNotification) ||
             event.reminderDays
                 .any((int day) => !before.reminderDays.contains(day));
+    bool allowed = true;
     if (wantsNotifications) {
       final NotificationService notifications =
           ref.read(notificationServiceProvider);
       try {
         if (!await notifications.hasNotificationPermission()) {
-          await notifications.requestPermissions();
+          allowed = false;
+          allowed = await notifications.requestPermissions(openSettings: false);
         }
       } on PlatformException catch (e) {
         debugPrint('Asking for notifications failed: $e');
       }
     }
+    const String hint = 'Notifications are off, so reminders will not appear. '
+        'Turn them on under Settings > Reminders.';
     if (before == null) {
       await events.addEvent(
         title: event.title,
@@ -265,12 +295,15 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         checklist: event.checklist,
       );
       messenger.showSnackBar(SnackBar(
-          content: Text('${event.title}: ${EventCount.of(event).sentence}')));
+          content: Text('${event.title}: ${EventCount.of(event).sentence}'
+              '${allowed ? '' : '. $hint'}')));
     } else {
       // The stored mode can be older than the date: a countdown that is over.
       await events.saveEdits(_untouched.copyWith(mode: before.mode), event);
+      if (!allowed) {
+        messenger.showSnackBar(const SnackBar(content: Text(hint)));
+      }
     }
-    navigator.pop();
   }
 
   @override
@@ -291,53 +324,62 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         value: barStyleOn(color),
         child: Scaffold(
           backgroundColor: color,
-          body: ListView(
-            controller: _scroll,
-            padding: const EdgeInsets.only(bottom: 16),
-            children: <Widget>[
-              views.formHeader(
-                context,
-                event,
-                close: IconButton(
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: _close,
+          // While it is saved, nothing may be changed or opened any more.
+          body: AbsorbPointer(
+            absorbing: _saving,
+            child: ListView(
+              controller: _scroll,
+              padding: const EdgeInsets.only(bottom: 16),
+              children: <Widget>[
+                views.formHeader(
+                  context,
+                  event,
+                  close: IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: _close,
+                  ),
                 ),
-              ),
-              LookSection(
-                title: 'Name',
-                child: TextField(
-                  controller: _title,
-                  autofocus: widget.existing == null,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: _onTitle,
-                  decoration: InputDecoration(
-                      hintText: 'What are you counting to?', errorText: _error),
+                LookSection(
+                  title: 'Name',
+                  child: TextField(
+                    controller: _title,
+                    autofocus: widget.existing == null,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: _onTitle,
+                    decoration: InputDecoration(
+                      hintText: 'What are you counting to?',
+                      hintMaxLines: 3,
+                      errorText: _error,
+                      errorMaxLines: 3,
+                    ),
+                  ),
                 ),
-              ),
-              LookSection(title: 'When', child: _when(event)),
-              LookSection(title: 'Repeat', child: _repeat(event)),
-              _Fold(
-                title: 'Reminders',
-                summary: reminderText(event.reminderDays),
-                isOpen: _showsReminders,
-                onTap: () => setState(() => _showsReminders = !_showsReminders),
-                child: _reminders(event),
-              ),
-              _Fold(
-                title: 'More options',
-                summary: 'Look, to do list, notes',
-                isOpen: _showsMore,
-                onTap: () => setState(() => _showsMore = !_showsMore),
-                child: _more(event),
-              ),
-            ],
+                LookSection(title: 'When', child: _when(event)),
+                LookSection(title: 'Repeat', child: _repeat(event)),
+                _Fold(
+                  title: 'Reminders',
+                  summary: reminderText(event.reminderDays),
+                  isOpen: _showsReminders,
+                  onTap: () =>
+                      setState(() => _showsReminders = !_showsReminders),
+                  child: _reminders(event),
+                ),
+                _Fold(
+                  title: 'More options',
+                  summary: 'Look, to do list, notes',
+                  isOpen: _showsMore,
+                  onTap: () => setState(() => _showsMore = !_showsMore),
+                  child: _more(event),
+                ),
+              ],
+            ),
           ),
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
               child: FilledButton(
-                onPressed: _save,
+                onPressed: _saving ? null : _save,
                 child: Text(widget.existing == null ? 'Save event' : 'Save'),
               ),
             ),
@@ -398,9 +440,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
             _choice('Days until the next one', !_countUp,
-                () => setState(() => _countUp = false)),
+                () => _showSinceFirst(false)),
             _choice('Days since the first one', _countUp,
-                () => setState(() => _countUp = true)),
+                () => _showSinceFirst(true)),
           ]),
         ],
       ],
@@ -408,8 +450,12 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   }
 
   Widget _reminders(EventModel event) {
-    final List<int> days =
-        <int>{..._reminderChoices, ...event.reminderDays}.toList()..sort();
+    final List<int> days = <int>{
+      ..._reminderChoices,
+      ..._start.reminderDays,
+      ...event.reminderDays,
+    }.toList()
+      ..sort();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -433,7 +479,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Keep in my notifications'),
-          subtitle: const Text('Shows the count all the time'),
+          subtitle: const Text('Shows the date and progress all the time'),
           value: event.liveNotification,
           onChanged: (bool on) =>
               _change('live', _draft.copyWith(liveNotification: on)),
@@ -445,6 +491,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Widget _more(EventModel event) {
     final List<String> categories = <String>{
       ...AppConstants.predefinedCategories,
+      _start.category,
       event.category,
     }.toList();
     return Column(
@@ -459,11 +506,17 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         const Text('Colour'),
         const SizedBox(height: 6),
         Wrap(spacing: 4, runSpacing: 4, children: <Widget>[
-          for (final int color in <int>{...eventColors, event.color})
+          for (final int color in <int>{
+            ...eventColors,
+            _start.color,
+            event.color,
+          })
             Semantics(
               button: true,
               selected: color == event.color,
-              label: 'Colour ${eventColors.indexOf(color) + 1}',
+              label: eventColors.contains(color)
+                  ? 'Colour ${eventColors.indexOf(color) + 1}'
+                  : 'Own colour',
               child: InkResponse(
                 onTap: () => _change('color', _draft.copyWith(color: color)),
                 child: SizedBox.square(
