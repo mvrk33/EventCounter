@@ -7,11 +7,13 @@ import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../core/fake_devices.dart' show careTask, event, folder, habit;
+import '../../core/fake_devices.dart';
 import '../../legacy/v143/event_model.dart' as v143;
 import '../../legacy/v143/export_service.dart' as v143;
 
 void main() {
+  useFakeDevices();
+
   const ExportService files = ExportService();
 
   final CareTask full = careTask('t1', title: '=1+1', folderId: 'f1')
@@ -90,6 +92,48 @@ void main() {
       final BackupData read = await files
           .parseBackup(csv.replaceFirst(change.$1, change.$2));
       expect((read.care.length, read.unreadable), (0, 1), reason: '$change');
+    }
+  });
+
+  test('yes and no are understood in other languages, or left as they were',
+      () async {
+    final DateTime now = DateTime.now();
+    final String csv = files.buildCsv(BackupData(
+      events: <EventModel>[event('e1').copyWith(isPinned: true)],
+      folders: <Folder>[
+        folder('f1').copyWith(hideNames: true, updatedAt: now),
+      ],
+      care: <CareTask>[careTask('t1')],
+    ));
+    for (final (String yes, String no) in <(String, String)>[
+      ('TRUE', 'FALSE'), ('WAHR', 'FALSCH'), ('vrai', 'faux'), //
+      ('PRAWDA', 'FAŁSZ'), ('DOĞRU', 'YANLIŞ'), ('ИСТИНА', 'ЛОЖЬ'), ('1', '0'),
+    ]) {
+      final BackupData read = await files.parseBackup(
+          csv.replaceAll('true', yes).replaceAll('false', no));
+      final EventModel e = read.events.single;
+      final CareTask t = read.care.single;
+      expect(
+          (e.isPinned, e.liveNotification, read.folders.single.hideNames,
+              t.remind, t.paused),
+          (true, false, true, true, false),
+          reason: yes);
+      expect(read.folders.single.updatedAt.isAtSameMomentAs(now), isTrue);
+    }
+
+    for (final String odd in <String>['OUI?', '']) {
+      final Device d = await newDevice();
+      await d.sync.syncFolder(folder('f1').copyWith(hideNames: true));
+      await d.sync.syncCare(careTask('t1'));
+      final BackupData read = await files.parseBackup(files
+          .buildCsv(BackupData(
+              folders: d.folders.values.toList(), care: d.care.values.toList()))
+          .replaceAll('true', odd));
+      expect(read.care.single.remind, isTrue);
+      await d.sync.importFolders(read.folders);
+      await d.sync.importCare(read.care);
+      expect(d.folders.get('f1')!.hideNames, isTrue);
+      expect(d.care.get('t1')!.remind, isTrue);
     }
   });
 

@@ -80,6 +80,24 @@ void main() {
       expect(await cloudIds('user-2', 'events'), <String>['private']);
     });
 
+    test('can be added again after they were deleted there', () async {
+      final Device d = await switchedDevice();
+      await d.sync.syncCare(careTask('t1'));
+      await d.sync.adoptOtherAccountData();
+      await d.sync.synchronize();
+      await d.sync.deleteEvent('private');
+      await settle();
+      d.auth.uid = 'user-1';
+      await d.sync.adoptOtherAccountData();
+      await d.sync.synchronize();
+      expect(d.events.keys, <String>['private']);
+
+      d.auth.uid = 'user-2';
+      await d.sync.adoptOtherAccountData();
+      expect(await d.sync.synchronize(), isTrue);
+      expect(d.events.keys, <String>['private']);
+    });
+
     test('are recognised in data from before 1.1.1', () async {
       final Device d = await switchedDevice();
       await d.meta.delete('local_owner_uid');

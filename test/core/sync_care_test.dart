@@ -100,6 +100,51 @@ void main() {
     expect((await b.sync.getCloudBackupSummary()).hasBackup, isFalse);
   });
 
+  group('a tick from a notification', () {
+    late Device a;
+    late Device b;
+    late DateTime pressed;
+
+    setUp(() async {
+      a = await newDevice();
+      b = await newDevice();
+      await save(a, 't1');
+      await b.sync.synchronize();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      pressed = DateTime.now();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    });
+
+    /// As when the app is opened, which can be days later.
+    Future<void> saveTick() async {
+      await careOf(b).done('t1',
+          slot: '20260503',
+          at: pressed,
+          entryId: '${pressed.millisecondsSinceEpoch}-abcd');
+      await settle();
+      await syncAll(<Device>[b, a]);
+    }
+
+    test('from before a deletion does not bring the task back', () async {
+      await careOf(a).deleteTask('t1');
+      await settle();
+      await saveTick();
+      expect(a.care.isEmpty, isTrue);
+      expect(b.care.isEmpty, isTrue);
+    });
+
+    test('from before an edit counts, and keeps the edit', () async {
+      await careOf(a).editTask('t1', title: 'New');
+      await settle();
+      await saveTick();
+      for (final Device d in <Device>[a, b]) {
+        expect(d.care.get('t1')!.title, 'New');
+        expect(d.care.get('t1')!.handled.keys, <String>['20260503']);
+      }
+      await expectQuiet(<Device>[a, b]);
+    });
+  });
+
   group('two phones without a connection', () {
     late Device a;
     late Device b;
@@ -317,6 +362,30 @@ void main() {
       expect(await a.sync.importCare(<CareTask>[other]), 1);
       expect(a.care.get('t1')!.title, 'New');
       expect(a.care.get('t1')!.handled.keys, <String>['20260504']);
+    });
+
+    test('of a file that was edited keeps that despite a later tick',
+        () async {
+      final Device a = await newDevice();
+      final Device b = await newDevice();
+      await save(a, 't1');
+      await b.sync.synchronize();
+      expect(
+          await a.sync.importCare(
+              <CareTask>[a.care.get('t1')!.copyWith(title: 'From the file')]),
+          1);
+      await a.sync.synchronize();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      b.connectivity.online = false;
+      await careOf(b).done('t1', slot: '20260503');
+      await settle();
+      b.connectivity.online = true;
+      await syncAll(<Device>[b, a]);
+      for (final Device d in <Device>[a, b]) {
+        expect(d.care.get('t1')!.title, 'From the file');
+        expect(d.care.get('t1')!.handled.length, 1);
+      }
+      await expectQuiet(<Device>[a, b]);
     });
 
     test('brings back what was deleted', () async {
