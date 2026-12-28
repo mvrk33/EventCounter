@@ -72,8 +72,10 @@ Both commands also write copies that the app does not need. Afterwards:
    ```
 3. Look through `git diff` before committing. The splash command also changes other generated files, among them those for iOS.
 
-The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `calendar`, `scenes` or `stickers`. Emoji only appear on Windows, whose emoji font is used:
+The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `classic`, `tiles`, `colour`, `night` or `blocks`. `WIDTH=390` gives the size used in the README, and `COLOURS=true` draws the page Look and colours. Emoji only appear on Windows, whose emoji font is used:
 
 ```bash
-flutter test test/look_shots.dart --dart-define=LOOK=calendar --dart-define=OUT=C:/some/folder
+flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=WIDTH=390 --dart-define=OUT=C:/some/folder
 ```
+
+`docs/social-preview.png` is the picture shown when someone shares a link to the repository. GitHub only takes it by hand: Settings > General > Social preview.

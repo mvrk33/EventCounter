@@ -12,15 +12,19 @@ For phones from recent years, take the file with `arm64` in its name. The one wi
 
 ## Screenshots
 
-| Events | One event | Habits |
+| Events | One event | A folder |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/classic.png" width="240" alt="Main screen with a large number, a cake and balloons around it, and a list of events"> | <img src="docs/screenshots/event.png" width="240" alt="The page of an event with its picture, a checklist and notes"> | <img src="docs/screenshots/habits.png" width="240" alt="Habits with their streaks and the last seven days"> |
+| <img src="docs/screenshots/classic.png" width="240" alt="Main screen with a large number, a wedding picture, folders and a list of events"> | <img src="docs/screenshots/event.png" width="240" alt="The page of an event with a cake and balloons, a checklist and notes"> | <img src="docs/screenshots/folder.png" width="240" alt="A folder for a dog with a picture and the next event in it"> |
+
+| Habits | Look and colours |
+| :---: | :---: |
+| <img src="docs/screenshots/habits.png" width="240" alt="Habits with their streaks and the last seven days"> | <img src="docs/screenshots/look-and-colours.png" width="240" alt="The page to choose a look, light or dark, an accent and a background"> |
 
 The app comes in five looks. Above is Classic; these are the others. You can give each an accent and a background of your own.
 
 | Tiles | Full colour |
 | :---: | :---: |
-| <img src="docs/screenshots/tiles.png" width="240" alt="Tiles look with a coloured tile for every event"> | <img src="docs/screenshots/colour.png" width="240" alt="Full colour look with a birthday picture up to the top"> |
+| <img src="docs/screenshots/tiles.png" width="240" alt="Tiles look with a coloured tile for every event"> | <img src="docs/screenshots/colour.png" width="240" alt="Full colour look with a wedding picture up to the top"> |
 
 | Night | Number blocks |
 | :---: | :---: |
