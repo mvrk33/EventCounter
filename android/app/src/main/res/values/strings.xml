@@ -20,8 +20,8 @@
     <string name="care_done">Done</string>
     <string name="care_skip">Skip</string>
     <string name="care_snooze">In 1 hour</string>
-    <string name="care_due_at">Due: %1$s</string>
-    <string name="care_due_today">Due today</string>
+    <string name="care_due_at">Due: %1$s, %2$s</string>
+    <string name="care_due_on">Due: %1$s</string>
     <string name="care_due_since">Due since %1$s</string>
     <string name="care_hidden">A reminder</string>
     <string name="care_hidden_folder">A reminder from %1$s</string>

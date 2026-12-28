@@ -1,12 +1,13 @@
 {
-  "about": "For the tests in Dart and Kotlin. Under 'plan' is what the app hands over to Android. Under 'next' is what follows Done for a task that counts from the day it was done: 'done' and 'at' are clock times, or moments if they end with Z. Under 'clock' is which moment a clock time is where the clock was changed.",
+  "about": "For the tests in Dart and Kotlin. Under 'plan' is what the app hands over to Android. Under 'next' is what follows Done for a task that counts from the day it was done: 'done' and 'at' are clock times, or moments if they end with Z. Under 'over' is when the wait for the last time of such a task ends, if it is never done, or null if another time follows. Under 'clock' is which moment a clock time is where the clock was changed.",
   "plan": {
     "tasks": {
       "vitamins": {
         "title": "Vitamin D",
         "emoji": "💊",
         "hidden": false,
-        "again": "halfHour"
+        "again": "halfHour",
+        "over": "2027-01-07T08:00"
       },
       "nails": {
         "title": "",
@@ -43,6 +44,13 @@
     ],
     "end": "2027-02-26T09:00"
   },
+  "over": [
+    { "every": 3, "unit": "days", "minute": 540, "hasTime": false, "until": "2027-01-10", "due": "2027-01-08T09:00", "over": "2027-01-11T00:00" },
+    { "every": 2, "unit": "days", "minute": 1200, "hasTime": true, "until": "2027-01-10", "due": "2027-01-10T20:00", "over": "2027-01-12T20:00" },
+    { "every": 3, "unit": "days", "minute": 540, "hasTime": false, "until": "2027-01-11", "due": "2027-01-08T09:00", "over": null },
+    { "every": 1, "unit": "months", "minute": 480, "hasTime": true, "until": "2027-02-27", "due": "2027-01-31T08:00", "over": "2027-02-28T08:00" },
+    { "every": 3, "unit": "weeks", "minute": 540, "hasTime": false, "until": null, "due": "2027-01-08T09:00", "over": null }
+  ],
   "next": [
     { "every": 3, "unit": "weeks", "minute": 540, "hasTime": false, "done": "2026-12-28T19:40", "slot": "20270118", "at": "2027-01-18T09:00" },
     { "every": 1, "unit": "days", "minute": 1200, "hasTime": true, "done": "2026-12-28T19:40", "slot": "202612292000", "at": "2026-12-29T20:00" },

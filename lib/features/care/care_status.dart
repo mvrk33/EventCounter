@@ -234,6 +234,17 @@ bool hasCareReminders(CareTask task, DateTime from,
       .any((CareSlot slot) => !slot.remindAt.isBefore(from));
 }
 
+/// When a course that is not ticked any more ends for good: at what would have
+/// been the time after its last one, from which on [careStatus] says finished.
+/// Null without a last day, or if there was no time up to it. Only for a rhythm
+/// that follows the calendar.
+DateTime? careOver(CareTask task, {CareZone zone = const CareZone()}) {
+  final DateTime? lastDay = _utcDay(task.until);
+  return lastDay == null || !task.isUnderstood
+      ? null
+      : _Plan(task, zone).firstAfter(lastDay)?.at;
+}
+
 /// The next time if [task] is done at [doneAt]. Only for a rhythm that counts
 /// from the last time.
 CareSlot careSlotAfterDone(CareTask task, DateTime doneAt,
@@ -385,6 +396,12 @@ class _Plan {
       number = _after(number);
     }
     return (open: _slot(number), next: _slot(_after(number)));
+  }
+
+  /// The first time after [day], or null if the rhythm only begins then.
+  CareSlot? firstAfter(DateTime day) {
+    final int number = _numberOn(day);
+    return number < 0 ? null : _slot(_after(number + _times.length - 1));
   }
 
   Iterable<CareSlot> openFrom(DateTime day, DateTime lastDay) sync* {

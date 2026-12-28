@@ -72,6 +72,7 @@ CareReminderPlan careReminderPlan({
       // Its name can say too much as well.
       folder: isAppLocked ? null : folder?.name,
       again: task.again,
+      over: isFromDone ? null : careOver(task, zone: zone),
       repeat: isFromDone ? _repeatOf(task) : null,
     ));
     for (final CareSlot slot in slots.values) {

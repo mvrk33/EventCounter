@@ -203,6 +203,7 @@ class CareReminderTask {
     this.isHidden = false,
     this.folder,
     this.again = CareAgain.off,
+    this.over,
     this.repeat,
   });
 
@@ -215,9 +216,12 @@ class CareReminderTask {
   final bool isHidden;
   final String? folder;
 
-  /// Once after half an hour, or on the next days at the same time, seven times
-  /// at most.
+  /// Once after half an hour, or every day at the same time until it is done.
   final CareAgain again;
+
+  /// From when on not even the last one counts any more, as the course is over.
+  /// Android works it out by itself for a task with a [repeat].
+  final DateTime? over;
 
   /// Only for a task that counts from the day it was done, and for hours.
   final CareReminderRepeat? repeat;
@@ -228,6 +232,7 @@ class CareReminderTask {
         'hidden': isHidden,
         if (isHidden && folder != null) 'folder': folder,
         'again': again.name,
+        if (over != null) 'over': _time(over!),
         if (repeat != null) 'repeat': repeat!._toJson(),
       };
 }

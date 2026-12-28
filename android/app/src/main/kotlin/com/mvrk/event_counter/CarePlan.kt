@@ -37,12 +37,18 @@ data class CarePlan(
 
     /**
      * The reminder of each task that counts now: the latest that has begun. Those before it count as
-     * missed, and the app shows them.
+     * missed, and the app shows them. None if the task was over before it was done, see [overAt].
      */
     fun current(now: Instant, zone: ZoneId): Map<String, CareReminder> = reminders
         .filter { it.snooze != null || !momentOf(it.at, zone).isAfter(now) }
         .groupBy { it.task }
         .mapValues { (_, begun) -> begun.maxBy { momentOf(it.at, zone) } }
+        .filterValues { overAt(it, zone)?.isAfter(now) != false }
+
+    /** When the wait for the last time of a course ends: then the app calls it finished. */
+    private fun overAt(reminder: CareReminder, zone: ZoneId): Instant? = tasks[reminder.task]?.let { task ->
+        task.over?.let { momentOf(it, zone) } ?: task.repeat?.over(reminder, zone)
+    }
 
     /**
      * Without what is remembered from later than now: the clock was ahead for a while. What was shown
@@ -99,7 +105,10 @@ data class CarePlan(
 
     /** When to look again. To be asked after [due]. */
     fun nextTime(now: Instant, zone: ZoneId): Instant? {
-        val times = current(now, zone).values.mapNotNull { nextTime(it, zone) } +
+        val current = current(now, zone).values
+        val times = current.mapNotNull { nextTime(it, zone) } +
+            // To take the last one of a course from the screen.
+            current.mapNotNull { overAt(it, zone) } +
             reminders.map { momentOf(it.at, zone) } +
             listOfNotNull(end?.takeIf { !endShown }?.let { momentOf(it, zone) })
         return times.filter { it.isAfter(now) }.minOrNull()
@@ -114,7 +123,6 @@ data class CarePlan(
         return when (tasks[reminder.task]?.again) {
             "halfHour" -> if (reminder.shown == 1) last + Duration.ofMinutes(30) else null
             "daily" -> {
-                if (reminder.shown > MAX_DAILY_REPEATS) return null
                 val day = last.atZone(zone).toLocalDate()
                 val time = at.atZone(zone).toLocalTime()
                 day.atTime(time).atZone(zone).toInstant().takeIf { it.isAfter(last) }
@@ -184,7 +192,6 @@ data class CarePlan(
 
         /** For "In 1 hour". */
         val SNOOZE: Duration = Duration.ofHours(1)
-        private const val MAX_DAILY_REPEATS = 7
 
         /** Leaves out what cannot be read. Throws a [JSONException] if that is everything. */
         fun parse(json: String): CarePlan {
@@ -227,10 +234,12 @@ data class CareTaskInfo(
     val hidden: Boolean,
     /** May be named when the task is hidden. */
     val folder: String?,
-    /** Whether to remind again if it is not done: off, halfHour (once) or daily. */
+    /** Whether to remind again if it is not done: off, halfHour (once) or daily (until it is done). */
     val again: String,
     /** Only for tasks that count from the day they were done. */
     val repeat: CareRepeat?,
+    /** From when on the last one does not count any more either. Not for tasks that [repeat]. */
+    val over: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("title", title)
@@ -239,6 +248,7 @@ data class CareTaskInfo(
         .putOpt("folder", folder)
         .put("again", again)
         .putOpt("repeat", repeat?.toJson())
+        .putOpt("over", over)
 
     companion object {
         fun parse(json: JSONObject) = CareTaskInfo(
@@ -248,6 +258,7 @@ data class CareTaskInfo(
             folder = json.optString("folder").ifEmpty { null },
             again = json.optString("again"),
             repeat = json.optJSONObject("repeat")?.let(CareRepeat::parse),
+            over = json.optString("over").takeIf(CarePlan::isTime),
         )
     }
 }
@@ -288,6 +299,20 @@ data class CareRepeat(
         null
     }
 
+    /**
+     * When the wait for [last] ends, if that is the last one up to [until]: when the one after it would
+     * be due, which is the start of the day if it has no time. The app does the same.
+     */
+    fun over(last: CareReminder, zone: ZoneId): Instant? {
+        val end = LocalDate.parse(until ?: return null)
+        val next = copy(until = null).next(last.task, CarePlan.momentOf(last.at, zone), zone) ?: return null
+        val at = CarePlan.momentOf(next.at, zone)
+        val day = at.atZone(zone).toLocalDate()
+        return if (!day.isAfter(end)) null
+        else if (next.isWholeDay) day.atStartOfDay(zone).toInstant()
+        else at
+    }
+
     fun toJson(): JSONObject = JSONObject()
         .put("every", every)
         .put("unit", unit)
@@ -303,7 +328,7 @@ data class CareRepeat(
             unit = json.optString("unit"),
             minute = json.optInt("minute"),
             hasTime = json.optBoolean("hasTime"),
-            until = json.optString("until").ifEmpty { null },
+            until = json.optString("until").takeIf { CarePlan.isTime("${it}T00:00") },
         ).takeIf { it.every > 0 && it.unit in listOf("hours", "days", "weeks", "months", "years") }
     }
 }
@@ -321,6 +346,15 @@ data class CareReminder(
 ) {
     val isWholeDay get() = slot.length == 8 && slot[0] != 'h'
 
+    /**
+     * The day it is due, such as "Tuesday 29 December", as in the app and in the reminders of events.
+     * Not "today": the notification can stay on the screen for days, and nothing updates it.
+     */
+    fun dayText(zone: ZoneId, today: LocalDate): String {
+        val day = CarePlan.momentOf(at, zone).atZone(zone).toLocalDate()
+        return day.format(if (day.year == today.year) DAY else DAY_AND_YEAR)
+    }
+
     /** Not shown, as it is too late for that. More than once, so that no half hour follows. */
     fun passed(now: Instant) =
         copy(shown = maxOf(shown + 1, 2), last = now.toEpochMilli(), snooze = null)
@@ -332,6 +366,9 @@ data class CareReminder(
     }
 
     companion object {
+        private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH)
+        private val DAY_AND_YEAR = DateTimeFormatter.ofPattern("EEEE d MMMM y", java.util.Locale.ENGLISH)
+
         fun parse(json: JSONObject) = CareReminder(
             task = json.optString("task"),
             slot = json.optString("slot"),

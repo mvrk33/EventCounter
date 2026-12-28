@@ -50,7 +50,7 @@ class CareNotifications(private val context: Context, private val zone: ZoneId) 
         if (due.reminders.isNotEmpty() || due.isEnd || lost.isNotEmpty()) createChannel()
         val quiet = (lost + changed).associateBy { it.task } - due.reminders.map { it.task }.toSet()
         for (reminder in quiet.values + due.reminders) {
-            show(plan, reminder, isSilent = reminder.task in quiet)
+            show(plan, reminder, isSilent = reminder.task in quiet, now)
             tags += TASK_TAG + reminder.task
         }
         if (due.isEnd) showEnd()
@@ -59,19 +59,17 @@ class CareNotifications(private val context: Context, private val zone: ZoneId) 
         if (tags.isEmpty()) manager.cancel(GROUP_TAG, ID) else showGroup()
     }
 
-    private fun show(plan: CarePlan, reminder: CareReminder, isSilent: Boolean) {
+    private fun show(plan: CarePlan, reminder: CareReminder, isSilent: Boolean, now: Instant) {
         val task = plan.tasks[reminder.task] ?: return
         val at = CarePlan.momentOf(reminder.at, zone).toEpochMilli()
-        val isToday = DateUtils.isToday(at)
-        val time = DateUtils.formatDateTime(
-            context, at,
-            (if (reminder.isWholeDay) 0 else DateUtils.FORMAT_SHOW_TIME) or
-                (if (isToday) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
-        )
+        val day = reminder.dayText(zone, now.atZone(zone).toLocalDate())
         val text = when {
-            !reminder.isWholeDay -> context.getString(R.string.care_due_at, time)
-            isToday -> context.getString(R.string.care_due_today)
-            else -> context.getString(R.string.care_due_since, time)
+            !reminder.isWholeDay -> context.getString(
+                R.string.care_due_at,
+                DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME), day
+            )
+            DateUtils.isToday(at) -> context.getString(R.string.care_due_on, day)
+            else -> context.getString(R.string.care_due_since, day)
         }
         val title = when {
             !task.hidden -> "${task.emoji} ${task.title}".trim()

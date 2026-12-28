@@ -41,12 +41,13 @@ void main() {
   test('a plan has the form that Kotlin reads', () async {
     final CareReminderPlan plan = CareReminderPlan(
       tasks: <CareReminderTask>[
-        const CareReminderTask(
+        CareReminderTask(
           id: 'vitamins',
           title: 'Vitamin D',
           emoji: '💊',
           folder: 'Health',
           again: CareAgain.halfHour,
+          over: DateTime(2027, 1, 7, 8),
         ),
         CareReminderTask(
           id: 'nails',
