@@ -21,6 +21,10 @@ import 'scene_art.dart';
 /// What the looks have in common: an event and its number are the largest
 /// things on the screen, and everything else is a quiet line. Each look adds
 /// its colours and fonts, and how it draws an event.
+///
+/// A look must override [style], [marks], [star], [eventRow], [compactRow],
+/// [eventCard] and [thumbnail]. It may override [isEdgeToEdge], [art], [dots],
+/// [dotsColor], [usualLayout] and [onlyBrightness].
 abstract class QuietViews extends LookViews {
   const QuietViews();
 

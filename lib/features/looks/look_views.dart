@@ -520,6 +520,9 @@ abstract class LookViews {
 
   LookStyle style(Brightness brightness);
 
+  /// Set if the look is the same by day and by night.
+  Brightness? get onlyBrightness => null;
+
   /// Behind the whole page, status bar included. [event] on its own page.
   Color pageColor(BuildContext context, LookPage page, {EventModel? event});
 

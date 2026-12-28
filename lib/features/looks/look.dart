@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/hive_boxes.dart';
 import '../../shared/theme/app_theme.dart';
 import 'look_views.dart';
+import 'views/blocks_views.dart';
 import 'views/classic_views.dart';
+import 'views/colour_views.dart';
+import 'views/night_views.dart';
 import 'views/tiles_views.dart';
 
 const String lookSettingKey = 'look';
@@ -15,7 +18,10 @@ const String lookSettingKey = 'look';
 /// not what it can do.
 enum AppLook {
   classic('Classic', 'Soft and friendly'),
-  tiles('Tiles', 'Every event in its colour');
+  tiles('Tiles', 'Every event in its colour'),
+  colour('Full colour', 'The next event sets the colours'),
+  night('Night', 'Always dark'),
+  blocks('Number blocks', 'Each number in a block');
 
   const AppLook(this.title, this.description);
 
@@ -25,11 +31,16 @@ enum AppLook {
   LookViews get views => switch (this) {
         AppLook.classic => const ClassicViews(),
         AppLook.tiles => const TilesViews(),
+        AppLook.colour => const ColourViews(),
+        AppLook.night => const NightViews(),
+        AppLook.blocks => const BlocksViews(),
       };
 
   /// Built once: a new but equal theme would still animate the whole app.
-  ThemeData theme(Brightness brightness) => _themes[(this, brightness)] ??=
-      buildLookTheme(views.style(brightness), brightness);
+  ThemeData theme(Brightness brightness) {
+    final Brightness shown = views.onlyBrightness ?? brightness;
+    return _themes[(this, shown)] ??= buildLookTheme(views.style(shown), shown);
+  }
 
   static final Map<(AppLook, Brightness), ThemeData> _themes =
       <(AppLook, Brightness), ThemeData>{};
