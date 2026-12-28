@@ -31,6 +31,7 @@ String _release(String tag, {List<Object>? assets, bool prerelease = false}) =>
             <String, dynamic>{
               'browser_download_url': '$_download/$tag/app.apk',
               'size': 4,
+              'digest': 'sha256:${'a' * 64}',
             },
           ],
     });
@@ -109,8 +110,19 @@ void main() {
         'https://github.com/mvrk33/EventCounter/releases/tag/v1.4.0');
 
     expect(
-        read(<Object>[asset('$_download/v1.4.0/app.apk', size: 1 << 40)])!.apk,
+        read(<Object>[
+          asset('$_download/v1.4.0/app.apk',
+              size: 1 << 40, digest: 'sha256:${'a' * 64}'),
+        ])!
+            .apk,
         isNull);
+    // Then the user gets the page of the release.
+    for (final String? digest in <String?>[null, 'sha256:', 'md5:abc']) {
+      expect(
+          read(<Object>[asset('$_download/v1.4.0/app.apk', digest: digest)])!
+              .apk,
+          isNull);
+    }
     expect(UpdateService.readRelease(_release('v1.4.0', prerelease: true)),
         isNull);
     expect(UpdateService.readRelease(_release('nightly')), isNull);
@@ -124,6 +136,7 @@ void main() {
               <String, dynamic>{
                 'browser_download_url': '$_download/v1.5.0/$name',
                 'size': 4,
+                'digest': 'sha256:${'a' * 64}',
               },
           ]),
           processor: processor,
@@ -357,8 +370,11 @@ void main() {
       addTearDown(() => temp.deleteSync(recursive: true));
     });
 
+    const String checksum =
+        '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a';
+
     Future<File> download(List<List<int>> chunks,
-            {String? sha256, bool Function()? isCancelled}) =>
+            {String? sha256 = checksum, bool Function()? isCancelled}) =>
         UpdateService(
           open: (_, __) async => Stream<List<int>>.fromIterable(chunks),
         ).download(
@@ -426,6 +442,7 @@ void main() {
               <int>[1, 2, 3]
             ]),
         () => download(<List<int>>[contents], sha256: '0' * 64),
+        () => download(<List<int>>[contents], sha256: null),
         () => download(<List<int>>[
               contents,
               <int>[5]
