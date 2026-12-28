@@ -86,6 +86,10 @@ A care task is something to do again and again, such as taking a medicine. It is
 
 A task in a folder that was deleted keeps the ID and is shown as being in no folder.
 
+The user only ever reads "reminders". All words for a rhythm and for when something is due come from [care_words.dart](../lib/features/care/care_words.dart), and what the form suggests from [care_suggestions.dart](../lib/features/care/care_suggestions.dart). The pages, `care_page.dart` and those next to it in `looks/pages`, and the row with "Done" are the same for all looks. The main screen lists only what is due or late, three at most; `CareListPage` lists all, also those in no folder.
+
+Tick through `tickCare`: it names the slot the user saw, ignores a second tap within a second, which would tick the time after that one, and offers to undo it. The form shows the next time with `withRhythm` and `careStatus` themselves, so it cannot differ from what is saved.
+
 ## Reminders
 
 [notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. The notification that stays visible shows a date and not a number of days, as nothing updates it while the app is closed.

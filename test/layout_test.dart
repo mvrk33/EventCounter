@@ -13,6 +13,9 @@ import 'package:event_counter/features/habits/widgets/habit_sheet.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/pages/care_form_page.dart';
+import 'package:event_counter/features/looks/pages/care_list_page.dart';
+import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
@@ -116,7 +119,8 @@ void main() {
         await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
     final Box<Folder> folders =
         await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
-    await Hive.openBox<CareTask>(HiveBoxes.care, bytes: none);
+    final Box<CareTask> care =
+        await Hive.openBox<CareTask>(HiveBoxes.care, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);
     final Box<dynamic> meta =
@@ -134,6 +138,39 @@ void main() {
     ]) {
       await folders.put(f.id, f.copyWith(order: folders.length));
     }
+    // Late with long names, ticked twice, and with more than three due.
+    CareTask pills = careTask('pills',
+            title: 'Blood pressure tablets before breakfast', folderId: 'full')
+        .copyWith(
+            start: DateTime(now.year, now.month, now.day - 9),
+            times: <int>[0, 480, 1439],
+            until: () => DateTime(now.year, now.month, now.day + 9),
+            again: CareAgain.halfHour,
+            notes: 'With a glass of water, after eating.');
+    for (final int minute in <int>[1, 2]) {
+      pills = pills.withEntry(
+          CareAction.done,
+          '${now.year}${'${now.month}'.padLeft(2, '0')}'
+          '${'${now.day}'.padLeft(2, '0')}0000',
+          now: DateTime(now.year, now.month, now.day, 0, minute));
+    }
+    await care.putAll(<String, CareTask>{
+      'pills': pills,
+      for (final (String id, int days) in const <(String, int)>[
+        ('nails', -1234), ('plants', -1), ('fleas', 0), ('worms', 0), //
+        ('filters', 4321),
+      ])
+        id: careTask(id,
+                title: 'Something to do for $id',
+                folderId: 'full',
+                every: 999,
+                unit: CareUnit.months,
+                from: CareFrom.done)
+            .copyWith(
+                again: CareAgain.daily,
+                start: DateTime(now.year, now.month, now.day + days)),
+      'paused': careTask('paused', title: 'Veterinarian').copyWith(paused: true),
+    });
     await habits.put('open', habit('open').copyWith(title: 'Walk'));
     await habits.put(
       'h',
@@ -169,6 +206,13 @@ void main() {
     'order of folders': FolderOrderPage.new,
     'events of a folder': () => const _FromMenu('Add or remove events'),
     'deleting a folder': () => const _FromMenu('Delete'),
+    'all reminders': CareListPage.new,
+    'late reminder': () => const CarePage(id: 'nails'),
+    'medicine': () => const CarePage(id: 'pills'),
+    'paused reminder': () => const CarePage(id: 'paused'),
+    'new reminder': CareFormPage.new,
+    'open form of a reminder': () => CareFormPage(
+        existing: Hive.box<CareTask>(HiveBoxes.care).get('nails')),
     'habit sheet': () => const Material(child: HabitSheet()),
     'login': LoginScreen.new,
     'restore': RestoreDataScreen.new,
@@ -180,8 +224,12 @@ void main() {
     for (final LookLayout layout in LookLayout.values)
       'today as ${layout.name}': lookLayoutProvider.overrideWith((_) => layout),
     'five weeks': fiveWeeksProvider.overrideWith((_) => true),
-    'event page':
-        notificationServiceProvider.overrideWithValue(_NotificationsOff()),
+    for (final String page in const <String>[
+      'event page',
+      'late reminder',
+      'open form of a reminder',
+    ])
+      page: notificationServiceProvider.overrideWithValue(_NotificationsOff()),
   };
 
   for (final AppLook look in AppLook.values) {
@@ -245,9 +293,31 @@ void main() {
               final String entry =
                   tester.widget<_FromMenu>(find.byType(_FromMenu)).label;
               await tester.tap(find.byTooltip('More'));
+              // The menu begins to open, and is open.
+              await tester.pump();
               await tester.pump(const Duration(seconds: 1));
               await tester.tap(find.text(entry).last);
               await tester.pump(const Duration(seconds: 1));
+            }
+            if (screen.key == 'open form of a reminder') {
+              // Not by dragging, which a field below the finger can take.
+              final ScrollPosition position = tester
+                  .state<ScrollableState>(find.byType(Scrollable).first)
+                  .position;
+              for (final String part in <String>[
+                'Start and end', 'Notification', 'Folder, look and notes', //
+              ]) {
+                for (int i = 0;
+                    i < 60 && find.text(part).hitTestable().evaluate().isEmpty;
+                    i++) {
+                  position.jumpTo(position.pixels + 60);
+                  await tester.pump();
+                }
+                await tester.tap(find.text(part));
+                await tester.pump(const Duration(seconds: 1));
+              }
+              position.jumpTo(0);
+              await tester.pump();
             }
             // Texts that appeared meanwhile may have needed another font.
             await tester.runAsync(GoogleFonts.pendingFonts);
@@ -255,9 +325,18 @@ void main() {
             checkText();
             // Lists only build what is visible.
             final Finder scrollables = find.byType(Scrollable);
-            for (int i = 0; i < 4 && scrollables.evaluate().isNotEmpty; i++) {
-              await tester.dragFrom(Offset(size.width / 2, size.height * 0.6),
-                  const Offset(0, -300));
+            final int pages = screen.key.contains('reminder') ? 12 : 4;
+            for (int i = 0; i < pages && scrollables.evaluate().isNotEmpty; i++) {
+              if (screen.key == 'open form of a reminder') {
+                // Its fields would take the drag.
+                final ScrollPosition position = tester
+                    .state<ScrollableState>(scrollables.first)
+                    .position;
+                position.jumpTo(position.pixels + size.height / 3);
+              } else {
+                await tester.dragFrom(Offset(size.width / 2, size.height * 0.6),
+                    const Offset(0, -300));
+              }
               await tester.pump(const Duration(milliseconds: 400));
               checkText();
             }

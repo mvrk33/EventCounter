@@ -34,7 +34,8 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 
 - **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
 - **Folders** for birthdays, pets, health and more, which events can go into by themselves
-- **Your view** of them: search, filter by category, sort, pin, and choose a list or cards
+- **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done
+- **Your view** of your events: search, filter by category, sort, pin, and choose a list or cards
 - **Habits** with daily check-ins, streaks and a reminder
 - **Home-screen widgets** on Android, in two sizes, that show the next event, a pinned one or one you choose
 - **Cloud backup and sync**, if you sign in with Google, Apple (on Apple devices) or email
@@ -44,11 +45,13 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 - **Five looks** with light and dark mode, and an accent and background of your choice
 - **Updates** from GitHub, found and installed in the app on Android
 
+A phone can hold back notifications, for example to save battery, so do not rely on this app alone for important medicine.
+
 ## How your data is handled
 
 Everything is saved on the phone first, so the app never waits for the network. If you sign in, changes are also sent to the cloud, and those made offline follow once you are connected.
 
-When two devices change the same event, the latest change wins. Habit check-ins from both devices are combined.
+When two devices change the same event, the latest change wins. Habit check-ins and ticked reminders from both devices are combined.
 
 ## Building the app
 
@@ -92,7 +95,7 @@ The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/
 | --- | --- |
 | `lib/app` | App setup and navigation |
 | `lib/core` | Accounts, sync, encryption and local storage |
-| `lib/features` | Events, habits, looks, notifications, sign-in and settings |
+| `lib/features` | Events, folders, reminders, habits, looks, notifications, sign-in and settings |
 | `lib/shared` | Theme, date helpers and common widgets |
 | `test` | Unit and widget tests |
 

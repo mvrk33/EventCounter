@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../care/care_suggestions.dart';
+import '../../care/providers/care_provider.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../folders/folder_index.dart';
@@ -13,6 +15,10 @@ import '../../folders/providers/folders_provider.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
+import '../views/quiet_parts.dart';
+import 'care_form_page.dart';
+import 'care_page.dart';
+import 'care_parts.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
 import 'folder_events_sheet.dart';
@@ -72,30 +78,36 @@ class _FolderPageState extends ConsumerState<FolderPage> {
       for (final DatedEvent item in ref.read(folderContentsProvider(folder.id)))
         item.event.id,
     ];
-    final bool? withEvents = await showDialog<bool>(
+    final List<String> tasks = <String>[
+      for (final DatedCare item in ref.read(careOfFolderProvider(folder.id)))
+        item.task.id,
+    ];
+    final bool? withContents = await showDialog<bool>(
       context: context,
-      builder: (_) => _DeleteDialog(folder: folder, count: events.length),
+      builder: (_) => _DeleteDialog(
+          folder: folder, events: events.length, tasks: tasks.length),
     );
-    if (withEvents == null || !mounted) return;
+    if (withContents == null || !mounted) return;
     final Future<dynamic>? closed = ModalRoute.of(context)?.completed;
     Navigator.of(context).pop();
     // Not while the page can still be seen: it would say that the folder is
     // gone.
     await closed;
     final String kept;
-    if (withEvents) {
-      final int deleted = (await folders.deleteFolderWithContents(folder.id,
-              events: events, tasks: const <String>[]))
-          .events;
-      kept = deleted == 0
+    if (withContents) {
+      final (events: int deleted, tasks: int deletedTasks) =
+          await folders.deleteFolderWithContents(folder.id,
+              events: events, tasks: tasks);
+      kept = deleted + deletedTasks == 0
           ? 'was deleted.'
-          : 'and ${DateHelpers.plural(deleted, 'event')} were deleted.';
+          : 'and ${_contents(deleted, deletedTasks)} were deleted.';
     } else {
       await folders.deleteFolder(folder.id);
-      kept = switch (events.length) {
+      kept = switch (events.length + tasks.length) {
         0 => 'was deleted.',
-        1 => 'was deleted. Its event is still there.',
-        final int count => 'was deleted. Its $count events are still there.',
+        1 => 'was deleted. Its ${_noun(events.length)} is still there.',
+        _ => 'was deleted. Its ${_contents(events.length, tasks.length)} are '
+            'still there.',
       };
     }
     // Whoever has just deleted it does not want to be asked for it again.
@@ -123,6 +135,7 @@ class _FolderPageState extends ConsumerState<FolderPage> {
     final Color color = views.pageColor(context, LookPage.folder);
     final Color? barColor = views.barColor(context);
     final List<EventGroup> groups = ref.watch(folderGroupsProvider(widget.id));
+    final List<DatedCare> care = ref.watch(careOfFolderProvider(widget.id));
     final bool isOne = ref.watch(
         foldersProvider.select((List<Folder> folders) => folders.length < 2));
     final List<String> categories = folder.canEdit
@@ -172,7 +185,34 @@ class _FolderPageState extends ConsumerState<FolderPage> {
                   ],
                 ),
               ),
-              if (groups.isEmpty) const SliverToBoxAdapter(child: _Nothing()),
+              if (summary.isEmpty) const SliverToBoxAdapter(child: _Nothing()),
+              if (care.isNotEmpty)
+                SliverSafeArea(
+                  top: false,
+                  bottom: false,
+                  sliver: SliverMainAxisGroup(slivers: <Widget>[
+                    SliverToBoxAdapter(
+                      child: LookWidth(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: QuietGroupTitle('Reminders',
+                              count: care.length, noun: 'reminder'),
+                        ),
+                      ),
+                    ),
+                    SliverList.builder(
+                      itemCount: care.length,
+                      itemBuilder: (_, int i) => LookWidth(
+                        // One that is held stays the same if another is done.
+                        key: ValueKey<String>(care[i].task.id),
+                        child: CareRow(
+                          care[i],
+                          onOpen: () => _open(CarePage(id: care[i].task.id)),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
               // Beside the camera when the phone is turned. The header draws up
               // to the edge.
               SliverSafeArea(
@@ -230,15 +270,79 @@ class _FolderPageState extends ConsumerState<FolderPage> {
         bottomNavigationBar: ColoredBox(
           color: style.box == null ? Colors.transparent : style.ground,
           child: LookBottomBar(
-            child: FilledButton.icon(
-              onPressed: () => _open(EventFormPage(folder: folder)),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Event', semanticsLabel: 'Add an event'),
+            child: _AddButtons(
+              isForCare: care.isNotEmpty || CareSuggestion.fits(folder),
+              onReminder: () => _open(CareFormPage(folder: folder)),
+              onEvent: () => _open(EventFormPage(folder: folder)),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// "event" or "reminder", for the only thing in a folder.
+String _noun(int events) => events > 0 ? 'event' : 'reminder';
+
+/// "3 reminders and 1 event".
+String _contents(int events, int tasks) => joined(<String>[
+      if (tasks > 0) DateHelpers.plural(tasks, 'reminder'),
+      if (events > 0) DateHelpers.plural(events, 'event'),
+    ]);
+
+/// Adds a reminder or an event. What such a folder is mostly for is stronger.
+class _AddButtons extends StatelessWidget {
+  const _AddButtons({
+    required this.isForCare,
+    required this.onReminder,
+    required this.onEvent,
+  });
+
+  final bool isForCare;
+  final VoidCallback onReminder;
+  final VoidCallback onEvent;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(String label, String spoken, VoidCallback onPressed,
+        {required bool isStrong}) {
+      const Icon icon = Icon(Icons.add_rounded);
+      final Widget text = Text(label, semanticsLabel: spoken);
+      const EdgeInsets padding = EdgeInsets.symmetric(horizontal: 10);
+      const Size size = Size(48, 54);
+      return isStrong
+          ? FilledButton.icon(
+              style:
+                  FilledButton.styleFrom(padding: padding, minimumSize: size),
+              onPressed: onPressed,
+              icon: icon,
+              label: text)
+          : OutlinedButton.icon(
+              style:
+                  OutlinedButton.styleFrom(padding: padding, minimumSize: size),
+              onPressed: onPressed,
+              icon: icon,
+              label: text);
+    }
+
+    final List<Widget> buttons = <Widget>[
+      button('Reminder', 'Add a reminder', onReminder, isStrong: isForCare),
+      button('Event', 'Add an event', onEvent, isStrong: !isForCare),
+    ];
+    return isTight(context)
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: buttons,
+          )
+        : Row(
+            spacing: 10,
+            children: <Widget>[
+              for (final Widget button in buttons) Expanded(child: button),
+            ],
+          );
   }
 }
 
@@ -285,7 +389,7 @@ class _Nothing extends StatelessWidget {
                 style: style.heading(
                     textStyle: TextStyle(
                         fontSize: 21, height: 1.25, color: style.ink))),
-            Text('Add an event, or choose this folder when you edit one.',
+            Text('Add something to do again and again, or an event.',
                 textAlign: TextAlign.center,
                 style: style.body(
                     textStyle: TextStyle(
@@ -297,31 +401,35 @@ class _Nothing extends StatelessWidget {
   }
 }
 
-/// Asks what to delete. Gives back whether the events go too, or null.
+/// Asks what to delete. Gives back whether what is in it goes too, or null.
 class _DeleteDialog extends StatefulWidget {
-  const _DeleteDialog({required this.folder, required this.count});
+  const _DeleteDialog(
+      {required this.folder, required this.events, required this.tasks});
 
   final Folder folder;
-  final int count;
+  final int events;
+  final int tasks;
 
   @override
   State<_DeleteDialog> createState() => _DeleteDialogState();
 }
 
 class _DeleteDialogState extends State<_DeleteDialog> {
-  bool _withEvents = false;
+  bool _withContents = false;
 
   @override
   Widget build(BuildContext context) {
-    final int count = widget.count;
+    final int events = widget.events;
+    final int tasks = widget.tasks;
+    final int count = events + tasks;
     return AlertDialog(
       title: Text('Delete the folder ${widget.folder.name}?'),
       scrollable: true,
       content: count == 0
           ? const Text('It is empty.')
           : RadioGroup<bool>(
-              groupValue: _withEvents,
-              onChanged: (bool? value) => setState(() => _withEvents = value!),
+              groupValue: _withContents,
+              onChanged: (bool? value) => setState(() => _withContents = value!),
               child: LookTiles(
                   child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -330,13 +438,13 @@ class _DeleteDialogState extends State<_DeleteDialog> {
                     contentPadding: EdgeInsets.zero,
                     value: false,
                     title: Text('Only the folder. '
-                        '${count == 1 ? 'Its event stays.' : 'Its events stay.'}'),
+                        '${count == 1 ? 'Its ${_noun(events)} stays.' : tasks == 0 ? 'Its events stay.' : events == 0 ? 'Its reminders stay.' : 'What is in it stays.'}'),
                   ),
                   RadioListTile<bool>(
                     contentPadding: EdgeInsets.zero,
                     value: true,
                     title: Text('The folder and its '
-                        '${count == 1 ? 'event' : '$count events'}'),
+                        '${count == 1 ? _noun(events) : _contents(events, tasks)}'),
                     // On a low screen, both answers should be seen at once.
                     subtitle: MediaQuery.sizeOf(context).height < 480
                         ? null
@@ -351,7 +459,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(_withEvents),
+          onPressed: () => Navigator.of(context).pop(_withContents),
           style: FilledButton.styleFrom(
               backgroundColor: Colors.red.shade700,
               foregroundColor: Colors.white),

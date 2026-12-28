@@ -2,16 +2,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../care/providers/care_provider.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../folders/providers/folder_summaries_provider.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
+import 'care_page.dart';
+import 'care_parts.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
 import 'folder_page.dart';
 import 'folder_parts.dart';
+import 'folder_texts.dart';
 import 'look_parts.dart';
 
 /// All events, to search, filter and sort.
@@ -124,6 +128,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         for (final FolderSummary folder in ref.watch(folderSummariesProvider))
           if (folder.folder.name.toLowerCase().contains(query)) folder,
     ];
+    // The same goes for reminders.
+    final List<DatedCare> care = <DatedCare>[
+      if (query.isNotEmpty && category == null)
+        for (final DatedCare item in ref.watch(datedCareProvider))
+          if ('${item.task.title} ${item.task.notes}'
+              .toLowerCase()
+              .contains(query))
+            item,
+    ];
     final LookStyle style = LookStyle.of(context);
     final LookViews views = ref.watch(lookViewsProvider);
     final Color? barColor = views.barColor(context);
@@ -198,7 +211,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ),
                 ),
               ),
-            if (found.isEmpty && folders.isEmpty)
+            if (found.isEmpty && folders.isEmpty && care.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
@@ -238,12 +251,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        '${<String>[
+                        '${joined(<String>[
                           if (folders.isNotEmpty)
                             DateHelpers.plural(folders.length, 'folder'),
-                          if (folders.isEmpty || found.isNotEmpty)
+                          if (care.isNotEmpty)
+                            DateHelpers.plural(care.length, 'reminder'),
+                          if (folders.isEmpty && care.isEmpty ||
+                              found.isNotEmpty)
                             DateHelpers.plural(found.length, 'event'),
-                        ].join(' and ')} found',
+                        ])} found',
                         style: Theme.of(context)
                             .textTheme
                             .bodyMedium
@@ -262,6 +278,23 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                           builder: (_) => FolderPage(id: folders[i].folder.id)),
+                    ),
+                  ),
+                ),
+              ),
+              SliverSafeArea(
+                top: false,
+                bottom: false,
+                sliver: SliverList.builder(
+                  itemCount: care.length,
+                  itemBuilder: (_, int i) => LookWidth(
+                    child: CareRow(
+                      care[i],
+                      showsFolder: true,
+                      onOpen: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => CarePage(id: care[i].task.id)),
+                      ),
                     ),
                   ),
                 ),
