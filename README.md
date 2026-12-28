@@ -16,7 +16,7 @@ For phones from recent years, take the file with `arm64` in its name. The one wi
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/calendar-today.png" width="240" alt="Today screen with a search bar, categories, three habits and the next event in 3 days"> | <img src="docs/screenshots/calendar-event.png" width="240" alt="Event screen with the days left, a checklist and notes"> | <img src="docs/screenshots/calendar-habits.png" width="240" alt="Habits screen with the streak and the last seven days of each habit"> |
 
-The app comes in four looks. Above is Calendar page; these are Scenes, in light and dark mode, and Sticker fun. The fourth is Classic, the original design.
+The app comes in four looks. Above is Calendar page; these are Scenes, in light and dark mode, and Sticker fun. The fourth is Classic, where every event is a little desk clock on a wooden shelf.
 
 | Scenes | Scenes, dark | Sticker fun |
 | :---: | :---: | :---: |

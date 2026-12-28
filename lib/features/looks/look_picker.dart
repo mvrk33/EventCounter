@@ -14,16 +14,14 @@ class LookPicker extends ConsumerWidget {
     final AppLook current = ref.watch(lookProvider);
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final LookStyle? style = LookStyle.maybeOf(context);
+    final LookStyle style = LookStyle.of(context);
     // Large words need more room than the picture above them.
     final double width = 110 * textScaleOf(context).clamp(1, 1.5);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       // Up to the edge of the screen, if there is no card around it.
-      clipBehavior: style?.box == null ? Clip.hardEdge : Clip.none,
-      padding: style == null
-          ? const EdgeInsets.fromLTRB(20, 14, 4, 14)
-          : const EdgeInsets.only(bottom: 8),
+      clipBehavior: style.box == null ? Clip.hardEdge : Clip.none,
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -71,8 +69,7 @@ class LookPicker extends ConsumerWidget {
                                       alignment: Alignment.topCenter,
                                       minHeight: 176,
                                       maxHeight: double.infinity,
-                                      child: look.views?.thumbnail(context) ??
-                                          const _ClassicThumbnail(),
+                                      child: look.views.thumbnail(context),
                                     ),
                                   ),
                                 ),
@@ -105,54 +102,6 @@ class LookPicker extends ConsumerWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ClassicThumbnail extends StatelessWidget {
-  const _ClassicThumbnail();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget box(double height, int color, {double width = double.infinity}) =>
-        Container(
-          width: width,
-          height: height,
-          margin: const EdgeInsets.only(bottom: 6),
-          decoration: BoxDecoration(
-              color: Color(color), borderRadius: BorderRadius.circular(8)),
-        );
-    return ColoredBox(
-      color: const Color(0xFFF3F4FB),
-      child: Padding(
-        padding: const EdgeInsets.all(9),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('Sunday',
-                style: lookFont(
-                    LookFontFamily.plusJakartaSans,
-                    const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF515B92)))),
-            const SizedBox(height: 4),
-            Row(children: <Widget>[
-              for (int i = 0; i < 3; i++) ...<Widget>[
-                Expanded(child: box(24, 0xFFE0E1F3)),
-                if (i < 2) const SizedBox(width: 5),
-              ],
-            ]),
-            box(44, 0xFFD9DAF8),
-            for (final int color in <int>[0xFF3FA79C, 0xFFEC4F85])
-              Row(children: <Widget>[
-                Expanded(child: box(20, 0xFFFFFFFF)),
-                const SizedBox(width: 5),
-                box(20, color, width: 20),
-              ]),
-          ],
-        ),
       ),
     );
   }

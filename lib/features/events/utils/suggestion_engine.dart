@@ -1,6 +1,5 @@
 import '../models/event_model.dart';
 import '../models/suggestion_result.dart';
-import 'event_emoji_bank.dart';
 import 'event_rules_data.dart';
 /// Lightweight, fully offline suggestion engine.
 /// Call [SuggestionEngine.analyze] on every debounce tick (300 ms).
@@ -71,12 +70,6 @@ class SuggestionEngine {
     }
     secondary.remove(top.categoryId);
 
-    // Emoji alternatives...
-    final List<String> emojiAlts = EventEmojiBank.alternatives(top.categoryId)
-        .where((String e) => e != top.emoji)
-        .take(4)
-        .toList(growable: false);
-
     final DateTime? suggestedDate = _extractDate(t.toLowerCase());
     final String? cleanedTitle = _cleanTitle(t, suggestedDate != null);
 
@@ -133,9 +126,7 @@ class SuggestionEngine {
       primaryCategory: top.categoryId,
       secondaryLabels: secondary.toList(growable: false),
       emoji: top.emoji,
-      emojiAlternatives: emojiAlts,
       primaryColor: top.primaryColor,
-      bgColor: top.bgColor,
       suggestedRecurrence: finalRecurrence,
       suggestedReminderDays: finalReminders,
       suggestedDate: suggestedDate,
@@ -145,9 +136,7 @@ class SuggestionEngine {
       requiresTravel: requiresTravel,
       suggestedVisualTheme: visualTheme,
       suggestedDuration: suggestedDuration,
-      confidence: topScore,
       isWholeWord: hits.first.isWhole,
-      isAmbiguous: isAmbiguous,
       disambiguationOptions: disambig,
     );
   }

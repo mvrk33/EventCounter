@@ -83,11 +83,8 @@ class LookStyle extends ThemeExtension<LookStyle> {
   /// For what is late or does not work, if not the usual red.
   final Color? error;
 
-  static LookStyle of(BuildContext context) => maybeOf(context)!;
-
-  /// Null in the old design, which is no look.
-  static LookStyle? maybeOf(BuildContext context) =>
-      Theme.of(context).extension<LookStyle>();
+  static LookStyle of(BuildContext context) =>
+      Theme.of(context).extension<LookStyle>()!;
 
   /// Around cards, choices and buttons.
   BorderSide get edge => outline == BorderSide.none
@@ -379,7 +376,7 @@ LookData lookDataOf(
     sorted: sort == EventSort.nearest
         ? null
         : <EventModel>[
-            for (final DatedEvent e in sortEvents(listed, sort, today)) e.event,
+            for (final DatedEvent e in sortEvents(listed, sort)) e.event,
           ],
     sort: sort,
     category: category,

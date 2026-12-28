@@ -295,7 +295,7 @@ void main() {
         expect(outline(other, <WidgetState>{}), Colors.transparent);
         expect(other.inputDecorationTheme.focusedBorder!.borderSide.color,
             other.colorScheme.primary);
-        final LookStyle card = look.views!.style(brightness);
+        final LookStyle card = look.views.style(brightness);
         expect(card.cardBox.color, card.card);
         expect(card.fieldEdge, card.edge);
       }

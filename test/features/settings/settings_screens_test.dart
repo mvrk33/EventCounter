@@ -6,14 +6,12 @@ import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
-import 'package:event_counter/features/events/screens/home_screen.dart';
 import 'package:event_counter/features/events/services/export_service.dart';
-import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:event_counter/features/settings/widgets/sync_paused_banner.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 // ignore: depend_on_referenced_packages
@@ -212,14 +210,7 @@ void main() {
       ..physicalSize = const Size(400, 2800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await showApp(
-        tester,
-        ProviderScope(
-          overrides: <Override>[
-            lookProvider.overrideWith((_) => AppLook.classic),
-          ],
-          child: const EventCounterApp(),
-        ));
+    await showApp(tester, const EventCounterApp());
     await tapText(tester, 'Settings');
     await tapText(tester, 'Alexandria');
     await tapText(tester, 'Sign Out');
@@ -280,7 +271,7 @@ void main() {
 
   testWidgets('reminders are not worked out again on every visit',
       (tester) async {
-    await showScreen(tester, const HomeScreen());
+    await showScreen(tester, const LookHome());
     await tapText(tester, 'Reminders');
     await tapText(tester, 'Board');
     final int before = notifications.reminderSyncs;
@@ -293,7 +284,7 @@ void main() {
       (tester) async {
     final _TestPrompt prompt = _TestPrompt();
     LocalAuthPlatform.instance = prompt;
-    await showScreen(tester, const HomeScreen());
+    await showScreen(tester, const LookHome());
     await tapText(tester, 'Settings');
     await tester.tap(find.byType(Switch));
     await settleApp(tester);

@@ -1,5 +1,4 @@
 ﻿/// Emoji candidates per category. Index 0 is the primary pick.
-/// The expanded suggestion banner shows indices 1–4 as quick alternatives.
 class EventEmojiBank {
   const EventEmojiBank._();
 

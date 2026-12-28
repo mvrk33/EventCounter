@@ -535,8 +535,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final EventsNotifier events = ref.read(eventsProvider.notifier);
     final bool hasTab =
-        ref.read(lookViewsProvider)?.pages.contains(LookPage.reminders) ??
-            false;
+        ref.read(lookViewsProvider).pages.contains(LookPage.reminders);
     final EventModel? before = widget.existing;
     final bool wantsNotifications = before == null
         ? event.reminderDays.isNotEmpty || event.liveNotification
@@ -593,8 +592,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final LookViews? views = ref.watch(lookViewsProvider);
-    if (views == null) return const SizedBox.shrink();
+    final LookViews views = ref.watch(lookViewsProvider);
     // The count and the quick dates change with the day.
     ref.watch(todayProvider);
     final EventModel event = _event;

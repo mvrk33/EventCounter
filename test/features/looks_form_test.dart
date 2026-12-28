@@ -5,6 +5,7 @@ import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/utils/suggestion_engine.dart';
+import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
@@ -445,7 +446,7 @@ void main() {
     await open(tester, const EventFormPage(), size: tall);
     await tester.enterText(find.byType(TextField).first, 'Dinner party');
     await tap(tester, find.text('Look and details'));
-    // Not guessed, although Classic would suggest them.
+    // Not guessed, although they are suggested.
     expect(find.text('Food'), findsWidgets);
     await tap(tester, find.text('Choose'));
     expect(find.text('AM'), findsNothing);
@@ -581,7 +582,8 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Zork');
     await tap(tester, find.text('Reminders'));
     for (final (String days, Matcher refused) in <(String, Matcher)>[
-      ('367', findsOneWidget),
+      for (final String none in <String>['', '0', '-3', 'ten', '367'])
+        (none, findsOneWidget),
       ('10', findsNothing),
     ]) {
       if (find.byType(AlertDialog).evaluate().isEmpty) {
@@ -630,6 +632,45 @@ void main() {
     expect((await save(tester)).checklist, <String>['Tent']);
     await close(tester);
   });
+
+  testWidgets('a started event is only thrown away after a question',
+      (WidgetTester tester) async {
+    // Nothing is typed yet: it just closes.
+    await open(tester, const EventFormPage());
+    await tap(tester, find.byTooltip('Close'));
+    expect(find.text('home'), findsOneWidget);
+
+    await open(tester, const EventFormPage());
+    await tester.enterText(find.byType(TextField).first, 'Zork');
+    await tap(tester, find.byTooltip('Close'));
+    expect(find.text('Discard this event?'), findsOneWidget);
+    await tap(tester, find.text('Keep editing'));
+    expect(field('Zork'), findsOneWidget);
+    await tap(tester, find.byTooltip('Close'));
+    await tap(tester, find.text('Discard'));
+    expect(find.byType(EventFormPage), findsNothing);
+    expect(events().length, 1);
+    await close(tester);
+  });
+
+  for (final (String label, Type opened) in <(String, Type)>[
+    ('Edit', EventFormPage),
+    ('Delete', AlertDialog),
+    ('Put on home screen', EventWidgetDialog),
+  ]) {
+    testWidgets('$label works right after an event is unpinned',
+        (WidgetTester tester) async {
+      await events().put('trip', trip.copyWith(isPinned: true, notes: ''));
+      await open(tester, const EventPage(id: 'trip'));
+      await tap(tester, find.byTooltip('Unpin'));
+      if (label == 'Delete') await tap(tester, find.byTooltip('More'));
+      await tap(
+          tester, label == 'Edit' ? find.byTooltip(label) : find.text(label));
+      expect(find.byType(opened), findsOneWidget);
+      expect(events().get('trip')!.isPinned, isFalse);
+      await close(tester);
+    });
+  }
 
   testWidgets('one of two equal items can be removed',
       (WidgetTester tester) async {
@@ -1164,7 +1205,7 @@ void main() {
     await close(tester);
   });
 
-  for (final AppLook look in AppLook.values.skip(1)) {
+  for (final AppLook look in AppLook.values) {
     for (final (Size size, double textScale) in <(Size, double)>[
       (const Size(320, 568), 1),
       (const Size(720, 340), 1),

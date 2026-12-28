@@ -160,6 +160,7 @@ void main() {
       final Box<dynamic> settings =
           await Hive.openBox<dynamic>(HiveBoxes.settings);
       await settings.put('security_app_lock_enabled_v1', locked);
+      await settings.put('board_view_mode_v1', 'grid');
       await Hive.close();
     });
     Hive.registerAdapter<EventModel>(EventModelAdapter(), override: true);
@@ -215,6 +216,9 @@ void main() {
       final EventModel read = events().get('e')!;
       expect((read.title, read.date, read.recurrence),
           ('Old', DateTime(2020, 2, 29), EventRecurrence.once));
+      final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
+      expect(settings.get('look'), 'classic');
+      expect(settings.get('look_layout_classic'), 'cards');
       await stop(tester);
     }
   });

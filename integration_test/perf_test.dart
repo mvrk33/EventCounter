@@ -8,10 +8,13 @@ import 'dart:ui';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
-import 'package:event_counter/features/events/screens/add_edit_event_screen.dart';
-import 'package:event_counter/features/events/screens/home_screen.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
-import 'package:event_counter/shared/theme/app_theme.dart';
+import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_board.dart';
+import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/pages/event_form_page.dart';
+import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -159,37 +162,46 @@ void main() {
     await measure('open_board', () async {
       await tester.pumpWidget(ProviderScope(
         child: MaterialApp(
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
+          theme: AppLook.classic.theme(Brightness.light),
+          darkTheme: AppLook.classic.theme(Brightness.dark),
           home: Builder(builder: (BuildContext c) {
             context = c;
-            return const HomeScreen();
+            return const LookHome();
           }),
         ),
       ));
       await wait(1500);
     });
     final ProviderContainer container =
-        ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
+        ProviderScope.containerOf(tester.element(find.byType(LookHome)));
 
     await measure('board_idle_5s', () => wait(5000));
     final Finder board = find.byType(CustomScrollView).first;
     await measure('board_scroll', () => scroll(board));
 
-    container.read(boardViewProvider.notifier).state = BoardViewMode.grid;
-    await wait(800);
-    await measure('grid_scroll', () => scroll(board));
-    container.read(boardViewProvider.notifier).state = BoardViewMode.list;
+    for (final LookLayout layout in <LookLayout>[
+      LookLayout.compact,
+      LookLayout.cards,
+    ]) {
+      container.read(lookLayoutProvider.notifier).state = layout;
+      await wait(800);
+      await measure('${layout.name}_scroll', () => scroll(board));
+    }
+    container.read(lookLayoutProvider.notifier).state = LookLayout.list;
     await wait(800);
 
+    final NavigatorState navigator = Navigator.of(context);
+    navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const SearchPage()));
+    await wait(1000);
     await measure('search_typing', () async {
       for (final String text in <String>['e', 'ev', 'event 1', 'event', '']) {
-        container
-            .read(eventFiltersProvider.notifier)
-            .update((EventFilters f) => f.copyWith(searchQuery: text));
+        await tester.enterText(find.byType(TextField), text);
         await wait(400);
       }
     });
+    navigator.pop();
+    await wait(600);
 
     await measure('switch_tabs', () async {
       for (final IconData icon in <IconData>[
@@ -207,10 +219,9 @@ void main() {
         () => scroll(find.byType(Scrollable).first, flings: 3));
     await measure('habits_idle_3s', () => wait(3000));
 
-    final NavigatorState navigator = Navigator.of(context);
     await measure('open_editor', () async {
       navigator.push(MaterialPageRoute<void>(
-          builder: (_) => const AddEditEventScreen()));
+          builder: (_) => const EventFormPage()));
       await wait(1000);
     });
     await measure('editor_typing', () async {
@@ -231,13 +242,14 @@ void main() {
     final Stopwatch filter = Stopwatch()..start();
     for (int i = 0; i < 50; i++) {
       container.invalidate(datedEventsProvider);
-      container.read(filteredEventsProvider);
+      container.read(boardDataProvider);
     }
     report['filter_sort_ms'] = filter.elapsedMicroseconds / 50 / 1000;
 
     final Stopwatch theme = Stopwatch()..start();
-    AppTheme.light();
-    AppTheme.dark();
+    for (final Brightness brightness in Brightness.values) {
+      buildLookTheme(AppLook.classic.views.style(brightness), brightness);
+    }
     report['build_themes_ms'] = theme.elapsedMicroseconds / 1000;
 
     report['rss_mb'] = ProcessInfo.currentRss / (1 << 20);

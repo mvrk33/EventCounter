@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
+import '../look.dart';
 import '../look_views.dart';
+import '../pages/look_parts.dart';
 
 /// The two halves of a flap, and what is written on them.
 typedef FlapColors = ({Color upper, Color lower, Color ink});
@@ -33,7 +35,6 @@ class DeskColors {
     required this.wood,
     required this.woodEdge,
     required this.tabMark,
-    required this.fieldLine,
     required this.recess,
     required this.emptyFlap,
     required this.eyes,
@@ -45,7 +46,6 @@ class DeskColors {
     wood: Color(0xFFB98A5E),
     woodEdge: Color(0xFF8C6440),
     tabMark: Color(0xFF8C6440),
-    fieldLine: Color(0xFF6F7E80),
     recess: Color(0xFF14181A),
     emptyFlap: (
       upper: Color(0xFFFFFFFF),
@@ -67,7 +67,6 @@ class DeskColors {
     wood: Color(0xFF7B5B40),
     woodEdge: Color(0xFF5A412D),
     tabMark: Color(0xFFC79A6E),
-    fieldLine: Color(0xFF7E8D8F),
     recess: Color(0xFF0C0F10),
     emptyFlap: (
       upper: Color(0xFF2E383A),
@@ -94,9 +93,6 @@ class DeskColors {
 
   /// The small shelf below the open tab.
   final Color tabMark;
-
-  /// Around fields and empty flaps, where the border says what they are.
-  final Color fieldLine;
 
   /// The window that the flaps lie in.
   final Color recess;
@@ -234,10 +230,6 @@ String spokenEvent(EventModel event, {bool withExact = false}) => <String>[
       if (event.category != 'Other') event.category,
       if (event.isPinned) 'pinned',
     ].join(', ');
-
-/// How much larger than usual small text is: Android enlarges large text less.
-double _textScale(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(14) / 14;
 
 /// Text that is part of a picture: exactly as high as its size, so that it can
 /// be centred on a flap.
@@ -535,6 +527,7 @@ class DeskTap extends StatefulWidget {
     required this.onTap,
     required this.radius,
     this.isOnClock = false,
+    this.isBehind = false,
     this.inset = EdgeInsets.zero,
     required this.child,
   });
@@ -544,6 +537,10 @@ class DeskTap extends StatefulWidget {
 
   /// A clock becomes lighter, the page darker.
   final bool isOnClock;
+
+  /// Whether [child] stands on the page and may have buttons of its own. Then
+  /// the page behind it is marked.
+  final bool isBehind;
 
   /// Of the part of [child] that is marked, such as a clock without its handle.
   final EdgeInsets inset;
@@ -564,30 +561,37 @@ class _DeskTapState extends State<DeskTap> {
   Widget build(BuildContext context) {
     final Color ink = LookStyle.of(context).ink;
     final EdgeInsets inset = widget.inset;
+    final Widget button = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: widget.onTap,
+        onFocusChange: _focus,
+        borderRadius: BorderRadius.circular(widget.radius),
+        splashFactory: NoSplash.splashFactory,
+        focusColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        highlightColor: widget.isOnClock
+            ? Colors.white.withValues(alpha: 0.12)
+            : ink.withValues(alpha: 0.08),
+        child: widget.isBehind ? widget.child : null,
+      ),
+    );
     return Stack(
       clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
       children: <Widget>[
-        widget.child,
-        Positioned.fill(
-          left: inset.left,
-          top: inset.top,
-          right: inset.right,
-          bottom: inset.bottom,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: widget.onTap,
-              onFocusChange: _focus,
-              borderRadius: BorderRadius.circular(widget.radius),
-              splashFactory: NoSplash.splashFactory,
-              focusColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              highlightColor: widget.isOnClock
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : ink.withValues(alpha: 0.08),
-            ),
+        if (widget.isBehind)
+          button
+        else ...<Widget>[
+          widget.child,
+          Positioned.fill(
+            left: inset.left,
+            top: inset.top,
+            right: inset.right,
+            bottom: inset.bottom,
+            child: button,
           ),
-        ),
+        ],
         if (_isFocused)
           Positioned.fill(
             left: inset.left - 4,
@@ -938,8 +942,56 @@ class _Half extends CustomClipper<Rect> {
   bool shouldReclip(_Half old) => isUpper != old.isUpper;
 }
 
+/// Builds again as each minute starts, and when the app returns to the front:
+/// the timer stands still while the phone sleeps.
+class EveryMinute extends StatefulWidget {
+  const EveryMinute({
+    super.key,
+    @visibleForTesting this.now = DateTime.now,
+    required this.builder,
+  });
+
+  final DateTime Function() now;
+  final Widget Function(BuildContext context, DateTime time) builder;
+
+  @override
+  State<EveryMinute> createState() => _EveryMinuteState();
+}
+
+class _EveryMinuteState extends State<EveryMinute> {
+  Timer? _timer;
+  late final AppLifecycleListener _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    _listener = AppLifecycleListener(onResume: _tick);
+    _wait();
+  }
+
+  void _wait() {
+    _timer?.cancel();
+    _timer = Timer(Duration(seconds: 60 - widget.now().second), _tick);
+  }
+
+  void _tick() {
+    setState(() {});
+    _wait();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _listener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, widget.now());
+}
+
 /// The time on flaps, 24 hours. Only this widget changes every minute.
-class LiveClock extends StatefulWidget {
+class LiveClock extends StatelessWidget {
   const LiveClock({
     super.key,
     this.scale = 1,
@@ -950,35 +1002,11 @@ class LiveClock extends StatefulWidget {
   final DateTime Function() now;
 
   @override
-  State<LiveClock> createState() => _LiveClockState();
-}
+  Widget build(BuildContext context) => EveryMinute(now: now, builder: _clock);
 
-class _LiveClockState extends State<LiveClock> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _wait();
-  }
-
-  void _wait() {
-    _timer = Timer(Duration(seconds: 60 - widget.now().second), () {
-      setState(() {});
-      _wait();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final double k = widget.scale;
-    final String time = DateFormat('HH:mm').format(widget.now());
+  Widget _clock(BuildContext context, DateTime now) {
+    final double k = scale;
+    final String time = DateFormat('HH:mm').format(now);
     final TextStyle digits = _digitStyle(context, 24 * k, darkFlap.ink);
     return Semantics(
       label: time,
@@ -1201,7 +1229,7 @@ class LargeClock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
-    final double textScale = _textScale(context);
+    final double textScale = textScaleOf(context);
     return Semantics(
       container: true,
       header: onTap == null,
@@ -1739,7 +1767,9 @@ class HabitFlap extends StatelessWidget {
                         )
                       : desk.emptyFlap,
                   10,
-                  border: isDone ? style.done : desk.fieldLine,
+                  border: isDone
+                      ? style.done
+                      : LookStyle.of(context).fieldEdge.color,
                   width: isDone ? 2 : 1.5,
                 ),
                 child: _Glyph(
@@ -1808,7 +1838,10 @@ class HabitTick extends StatelessWidget {
           dimension: 52,
           child: CustomPaint(
             painter: _FlapPainter(flap, 11,
-                border: isDone ? colors.body : desk.fieldLine, width: 2),
+                border: isDone
+                    ? colors.body
+                    : LookStyle.of(context).fieldEdge.color,
+                width: 2),
             child: Icon(Icons.check_rounded, size: 30, color: flap.ink),
           ),
         ),
@@ -1888,7 +1921,7 @@ class HabitDays extends StatelessWidget {
                   ? style.ink
                   : done[i]
                       ? colors.body
-                      : desk.fieldLine,
+                      : LookStyle.of(context).fieldEdge.color,
               width: isToday ? 2.5 : 1.5,
             ),
             child: done[i]
@@ -1928,12 +1961,16 @@ class PlusFlap extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.size = const Size(62, 54),
+    this.margin = EdgeInsets.zero,
   });
 
   /// "Add an event" or "Add a habit".
   final String label;
   final VoidCallback onTap;
   final Size size;
+
+  /// Around it, but a part of the button, where it is too low to be hit.
+  final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context) {
@@ -1950,6 +1987,7 @@ class PlusFlap extends StatelessWidget {
         child: Container(
           width: size.width,
           height: size.height,
+          margin: margin,
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: desk.recess,
@@ -1957,7 +1995,7 @@ class PlusFlap extends StatelessWidget {
             // The window is almost as dark as a dark bar.
             border: Theme.of(context).brightness == Brightness.dark
                 ? Border.all(
-                    color: desk.fieldLine,
+                    color: LookStyle.of(context).fieldEdge.color,
                     width: 1.5,
                     strokeAlign: BorderSide.strokeAlignOutside)
                 : null,
@@ -1966,6 +2004,143 @@ class PlusFlap extends StatelessWidget {
             painter: const _FlapPainter(yellowFlap, 10),
             child: Icon(Icons.add_rounded, size: 30, color: yellowFlap.ink),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The picture of this look for the settings, 110 x 180. Always in light
+/// colours, and without a theme: it is shown in the other looks as well.
+class DeskThumbnail extends StatelessWidget {
+  const DeskThumbnail({super.key});
+
+  static const Color _ground = Color(0xFFF6F8F6);
+  static const Color _text = Color(0xFF98A4A9);
+
+  static Widget _line(double width, double height, Color color) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+          color: color, borderRadius: BorderRadius.circular(height / 2)));
+
+  static Widget _number(String number, double size) => _Glyph(
+        number,
+        lookFont(
+          LookFontFamily.rubik,
+          TextStyle(
+              fontSize: size,
+              height: 1,
+              leadingDistribution: TextLeadingDistribution.even,
+              color: Colors.white),
+          weight: FontWeight.w700,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    const DeskColors desk = DeskColors.light;
+    const Rect digit = Rect.fromLTWH(3, 3, 32, 35);
+    const Rect words = Rect.fromLTWH(37, 3, 26, 35);
+    const Rect picture = Rect.fromLTWH(65, 3, 23, 35);
+    return SizedBox(
+      width: 110,
+      height: 180,
+      child: ColoredBox(
+        color: _ground,
+        child: Column(
+          children: <Widget>[
+            Container(
+              height: 86,
+              color: desk.wall,
+              padding: const EdgeInsets.fromLTRB(8, 10, 9, 0),
+              child: CustomPaint(
+                painter: _CasePainter(
+                  const _Case(
+                    lift: 10,
+                    bodyRadius: 13,
+                    handle: Size(34, 15),
+                    handleStroke: 4.5,
+                    handleRadius: 9,
+                    wheel: Rect.fromLTWH(0, 13, 4, 14),
+                    wheelRadius: 2,
+                    foot: Size(11, 5),
+                    footInset: 12,
+                    window: Rect.fromLTWH(5, 5, 83, 41),
+                    windowRadius: 9,
+                    flaps: <_Flap>[
+                      (rect: digit, colors: darkFlap, isFolded: false),
+                      (rect: words, colors: darkFlap, isFolded: false),
+                      (rect: picture, colors: creamFlap, isFolded: false),
+                    ],
+                    flapRadius: 6,
+                  ),
+                  ClockColors.of(0xFFC42F45, Brightness.light),
+                  desk.recess,
+                ),
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fromRect(
+                        rect: digit.translate(5, 15), child: _number('5', 33)),
+                    Positioned.fromRect(
+                      rect: words.translate(11, 15),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: <Widget>[
+                          _line(18, 4, Colors.white),
+                          _line(14, 4, Colors.white),
+                        ],
+                      ),
+                    ),
+                    Positioned.fromRect(
+                        rect: picture.translate(5, 15),
+                        child: Center(child: _line(13, 13, yellowFlap.lower))),
+                    Positioned(
+                        left: 9, top: 61, child: _line(46, 4, Colors.white)),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              height: 7,
+              color: desk.woodEdge,
+              alignment: Alignment.topCenter,
+              child: Container(height: 4.5, color: desk.wood),
+            ),
+            for (final (String number, int color) in const <(String, int)>[
+              ('46', 0xFF0A6F6A),
+              ('17', 0xFF0B6078),
+              ('8', 0xFF8A5A00),
+            ])
+              Container(
+                height: 22,
+                margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                decoration: BoxDecoration(
+                    border: Border(
+                        bottom: BorderSide(color: desk.wood, width: 2.5))),
+                child: Row(
+                  spacing: 8,
+                  children: <Widget>[
+                    Container(
+                      width: 32,
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                          color: ClockColors.of(color, Brightness.light).body,
+                          borderRadius: BorderRadius.circular(6)),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: desk.recess,
+                            borderRadius: BorderRadius.circular(4)),
+                        child: SizedBox.expand(child: _number(number, 13)),
+                      ),
+                    ),
+                    Expanded(child: _line(double.infinity, 4, _text)),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );

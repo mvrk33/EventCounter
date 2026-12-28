@@ -1,9 +1,9 @@
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
-import 'package:event_counter/features/events/screens/add_edit_event_screen.dart';
-import 'package:event_counter/features/events/screens/home_screen.dart';
-import 'package:event_counter/features/events/widgets/event_detail_modal.dart';
 import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
+import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -12,8 +12,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/fake_devices.dart' show event;
 import '../classic_app.dart';
 
-/// States that test/layout_test.dart does not get to: long counts, an opened
-/// suggestion and opened panels. An overflow fails the test.
+/// States that test/layout_test.dart does not get to: long counts, the dialog
+/// for a widget, and reminders that are on. An overflow fails the test.
 void main() {
   useClassicApp();
 
@@ -39,54 +39,31 @@ void main() {
   final Map<String, Future<void> Function(WidgetTester, Size)> screens =
       <String, Future<void> Function(WidgetTester, Size)>{
     for (final EventCountUnit unit in EventCountUnit.values)
-      'details in ${unit.name}': (WidgetTester tester, Size size) async {
-        await showScreen(
-            tester, Material(child: EventDetailModal(event: born(unit))),
-            size: size);
+      'event in ${unit.name}': (WidgetTester tester, Size size) async {
+        await eventsBox.put('born', born(unit));
+        await showScreen(tester, const EventPage(id: 'born'), size: size);
         await scrollThrough(tester);
       },
-    for (final BoardViewMode view in BoardViewMode.values)
-      'board as ${view.name}': (WidgetTester tester, Size size) async {
+    for (final LookLayout layout in LookLayout.values)
+      'board as ${layout.name}': (WidgetTester tester, Size size) async {
         await Hive.box<dynamic>(HiveBoxes.settings)
-            .put('board_view_mode_v1', view.name);
+            .put('look_layout_classic', layout.name);
         final DateTime now = DateTime.now();
         await eventsBox.putAll(<String, EventModel>{
           'born': born(EventCountUnit.days),
           'later': event('later')
               .copyWith(date: DateTime(now.year, now.month, now.day + 50)),
         });
-        await showScreen(tester, const HomeScreen(), size: size);
-        await tester.drag(
-            find.byType(CustomScrollView).first, const Offset(0, -500));
-        await settleApp(tester);
-        await tester.tap(find.byIcon(Icons.tune_rounded));
-        await settleApp(tester);
+        await showScreen(tester, const LookHome(), size: size);
         await scrollThrough(tester);
       },
-    'suggestion and advanced options': (WidgetTester tester, Size size) async {
-      await showScreen(tester, const AddEditEventScreen(), size: size);
-      await tester.enterText(
-          find.byType(TextField).first, 'Birthday dinner party tomorrow');
-      await settleApp(tester);
-      await tapText(tester, 'Tap Apply to auto-fill · Every year · Tomorrow');
-      expect(find.text('SWAP EMOJI'), findsOneWidget);
-      await tapText(tester, 'Apply');
-      final ScrollPosition position =
-          tester.state<ScrollableState>(find.byType(Scrollable).first).position;
-      while (find.text('Advanced options').evaluate().isEmpty) {
-        position.jumpTo(position.pixels + 200);
-        await tester.pump();
-      }
-      await tapText(tester, 'Advanced options');
-      await scrollThrough(tester);
-    },
     'widget dialog': (WidgetTester tester, Size size) async {
       await showScreen(
           tester, EventWidgetDialog(event: born(EventCountUnit.days)),
           size: size);
       await scrollThrough(tester);
     },
-    'alerts': (WidgetTester tester, Size size) async {
+    'reminders': (WidgetTester tester, Size size) async {
       await Hive.box<dynamic>(HiveBoxes.settings)
           .put('habit_reminder_minute', 20 * 60);
       await showScreen(tester, const NotificationsScreen(), size: size);

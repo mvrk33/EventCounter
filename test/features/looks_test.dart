@@ -333,15 +333,6 @@ void main() {
     });
   });
 
-  test('the text searched for in Classic does not hide events', () {
-    container.read(eventFiltersProvider.notifier).state =
-        const EventFilters(searchQuery: 'nothing like this');
-    expect(container.read(filteredEventsProvider), isEmpty);
-    final LookData data = container.read(boardDataProvider);
-    expect(data.next?.id, 'today');
-    expect(data.past, hasLength(2));
-  });
-
   test('a category without events counts as all', () async {
     final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
     void choose(String category) => container
@@ -456,7 +447,7 @@ void main() {
     // Each look has its own layout, which is kept.
     for (final AppLook look in <AppLook>[AppLook.scenes, AppLook.stickers]) {
       container.read(lookProvider.notifier).state = look;
-      expect(container.read(lookLayoutProvider), look.views!.usualLayout);
+      expect(container.read(lookLayoutProvider), look.views.usualLayout);
     }
     container.read(lookProvider.notifier).state = AppLook.calendar;
     expect(container.read(lookLayoutProvider), LookLayout.cards);
@@ -481,19 +472,15 @@ void main() {
     await close(tester);
   });
 
-  for (final AppLook look in <AppLook>[
-    AppLook.calendar,
-    AppLook.scenes,
-    AppLook.stickers,
-  ]) {
+  for (final AppLook look in AppLook.values) {
     test('the layout falls back to the usual one: ${look.name}', () async {
       container.read(lookProvider.notifier).state = look;
-      expect(container.read(lookLayoutProvider), look.views!.usualLayout);
+      expect(container.read(lookLayoutProvider), look.views.usualLayout);
       // Written by a later version.
       await Hive.box<dynamic>(HiveBoxes.settings)
           .put('look_layout_${look.name}', 'mosaic');
       container.invalidate(lookLayoutProvider);
-      expect(container.read(lookLayoutProvider), look.views!.usualLayout);
+      expect(container.read(lookLayoutProvider), look.views.usualLayout);
     });
 
     for (final Brightness brightness in Brightness.values) {
@@ -515,7 +502,7 @@ void main() {
             ),
           ));
           await settleLook(tester);
-          final LookStyle style = look.views!.style(brightness);
+          final LookStyle style = look.views.style(brightness);
           final Finder today = find.text('${now.day}').last;
           final Color box = (tester
                   .widget<Container>(find.ancestor(
@@ -621,7 +608,7 @@ void main() {
       await settleLook(tester);
     }
 
-    // As chosen in Classic, which also offers those without events.
+    // As if its last event had just been deleted.
     container
         .read(eventFiltersProvider.notifier)
         .update((EventFilters f) => f.copyWith(category: 'Travel'));
@@ -948,11 +935,7 @@ void main() {
     expect(container.read(settingsOpenProvider), isFalse);
   });
 
-  for (final AppLook look in <AppLook>[
-    AppLook.calendar,
-    AppLook.scenes,
-    AppLook.stickers,
-  ]) {
+  for (final AppLook look in AppLook.values) {
     testWidgets(
         'says that the backup is paused for another account: '
         '${look.name}', (WidgetTester tester) async {

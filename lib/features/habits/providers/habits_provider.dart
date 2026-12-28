@@ -80,22 +80,17 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   /// The latest copy: a sync may have changed [habit] since it was shown.
   HabitModel _latest(HabitModel habit) => _box.get(habit.id) ?? habit;
 
-  Future<void> checkInToday(HabitModel habit) => _setToday(habit, true);
-
-  /// Takes back today's check-in, on the user's other devices as well.
-  Future<void> undoToday(HabitModel habit) => _setToday(habit, false);
+  Future<void> checkInToday(HabitModel habit) async {
+    final HabitModel latest = _latest(habit);
+    final DateTime now = DateTime.now();
+    if (latest.isCheckedOn(now)) return;
+    await _syncService.syncHabit(latest.toggled(now).copyWith(updatedAt: now));
+  }
 
   /// Corrects a day, for example one that was forgotten.
   Future<void> toggleDay(HabitModel habit, DateTime day) async {
     await _syncService.syncHabit(
         _latest(habit).toggled(day).copyWith(updatedAt: DateTime.now()));
-  }
-
-  Future<void> _setToday(HabitModel habit, bool checked) async {
-    final HabitModel latest = _latest(habit);
-    final DateTime now = DateTime.now();
-    if (latest.isCheckedOn(now) == checked) return;
-    await _syncService.syncHabit(latest.toggled(now).copyWith(updatedAt: now));
   }
 
   Future<void> editHabit(

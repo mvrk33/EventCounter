@@ -124,11 +124,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final bool usesGitHub =
         ref.watch(usesGitHubUpdatesProvider).valueOrNull ?? false;
     final PinSecurityService pinSecurity = ref.read(pinSecurityServiceProvider);
-    final scheme = Theme.of(context).colorScheme;
     final user = authState.value;
     final bool isSignedIn = user != null;
 
-    final LookViews? views = ref.watch(lookViewsProvider);
+    final LookViews views = ref.watch(lookViewsProvider);
     final List<Widget> groups = <Widget>[
       _ProfileCard(user: user),
       _SettingsGroup(
@@ -136,13 +135,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         children: <Widget>[
           _SettingsRow(
             icon: Icons.sync_rounded,
-            iconColor: const Color(0xFF43A047),
             turns: _syncRotationController,
             title: 'Cloud Synchronization',
             subtitle: syncService.lastSyncedAt != null
                 ? 'Last: ${_formatDate(syncService.lastSyncedAt!)}'
                 : 'Keep your data backed up and in sync',
-            trailing: _RowButton(
+            trailing: LookRowButton(
               label: _isSyncingNow ? 'Syncing...' : 'Sync Now',
               onPressed: isSignedIn && !_isSyncingNow
                   ? () => _runSyncNow(syncService)
@@ -169,7 +167,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ],
       ),
       // The others have a tab for these.
-      if (views != null && !views.pages.contains(LookPage.reminders))
+      if (!views.pages.contains(LookPage.reminders))
         const _SettingsGroup(
           title: 'Reminders',
           children: <Widget>[_RemindersRow()],
@@ -179,11 +177,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         children: <Widget>[
           _SettingsRow(
             icon: Icons.download_rounded,
-            iconColor: const Color(0xFF1E88E5),
             title: 'Export as JSON',
             subtitle:
                 _describeBackup(backup.events.length, backup.habits.length),
-            trailing: _RowButton(
+            trailing: LookRowButton(
               label: 'Export',
               onPressed: backup.isEmpty
                   ? null
@@ -193,10 +190,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.table_chart_outlined,
-            iconColor: const Color(0xFF00897B),
             title: 'Export as CSV',
             subtitle: 'For spreadsheets',
-            trailing: _RowButton(
+            trailing: LookRowButton(
               label: 'Export',
               onPressed: backup.isEmpty
                   ? null
@@ -205,10 +201,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.upload_rounded,
-            iconColor: const Color(0xFFE53935),
             title: 'Import backup',
             subtitle: 'JSON or CSV files',
-            trailing: _RowButton(
+            trailing: LookRowButton(
               label: 'Import',
               onPressed: () => _import(syncService, pinSecurity),
             ),
@@ -220,7 +215,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         children: <Widget>[
           _SettingsRow(
             icon: Icons.lock_outline_rounded,
-            iconColor: const Color(0xFF5E35B1),
             title: 'End-to-end encryption',
             subtitle: !isSignedIn
                 ? 'Sign in to encrypt your cloud backup'
@@ -236,7 +230,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   },
             trailing: !isSignedIn
                 ? null
-                : _RowButton(
+                : LookRowButton(
                     label: switch (syncService.encryptionStatus) {
                       CloudEncryptionStatus.off => 'Turn on',
                       CloudEncryptionStatus.on => 'Manage',
@@ -254,7 +248,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.fingerprint_rounded,
-            iconColor: const Color(0xFF1565C0),
             title: 'Biometric Lock',
             subtitle: 'Locks the app. Widgets and notifications '
                 'can still show event names',
@@ -271,13 +264,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         children: <Widget>[
           _SettingsRow(
             icon: Icons.info_outline_rounded,
-            iconColor: scheme.primary,
             title: 'Version',
             subtitle:
                 version == null ? 'Event Counter' : 'Event Counter v$version',
             trailing: !usesGitHub
                 ? null
-                : _RowButton(
+                : LookRowButton(
                     label: 'Check now',
                     onPressed: _isLookingForUpdate ? null : _lookForUpdate,
                   ),
@@ -285,7 +277,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           if (usesGitHub)
             _SettingsRow(
               icon: Icons.system_update_alt_rounded,
-              iconColor: const Color(0xFF2E7D32),
               title: 'Look for updates',
               subtitle: 'Asks GitHub about once a day',
               trailing: Switch(
@@ -298,7 +289,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
           _SettingsRow(
             icon: Icons.privacy_tip_outlined,
-            iconColor: const Color(0xFF00796B),
             title: 'Privacy policy',
             subtitle: 'What data the app uses',
             sign: const Icon(Icons.chevron_right_rounded, size: 22),
@@ -306,7 +296,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.code_rounded,
-            iconColor: const Color(0xFF37474F),
             title: 'Open Source',
             subtitle: 'View on GitHub',
             sign: const Icon(Icons.arrow_outward_rounded, size: 18),
@@ -314,7 +303,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.auto_awesome_rounded,
-            iconColor: Colors.amber,
             title: 'Developer',
             subtitle: 'Venkata Rajesh Murala',
             sign: const Icon(Icons.favorite_rounded, size: 18),
@@ -324,82 +312,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ],
       ),
     ];
-    const String subtitle = 'Preferences & account management';
-    if (LookStyle.maybeOf(context) != null) {
-      return LookSettingsPage(
-        page: LookPage.settings,
-        title: 'Settings',
-        subtitle: subtitle,
-        children: groups,
-      );
-    }
-    return Scaffold(
-      body: SafeArea(
-        child: CustomScrollView(
-          // Stays where it is when the look changes.
-          key: const PageStorageKey<String>('settings'),
-          physics: const BouncingScrollPhysics(),
-          slivers: <Widget>[
-            // ── Header ────────────────────────────────────────────────────
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Settings',
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -1,
-                                ),
-                          ),
-                          Text(
-                            subtitle,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  color:
-                                      scheme.onSurface.withValues(alpha: 0.65),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer.withValues(alpha: 0.4),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.settings_outlined,
-                          color: scheme.primary, size: 24),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 24,
-                  children: groups,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return LookSettingsPage(
+      page: LookPage.settings,
+      title: 'Settings',
+      subtitle: 'Preferences & account management',
+      children: groups,
     );
   }
 
@@ -799,94 +716,28 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final LookStyle style = LookStyle.of(context);
     final User? user = this.user;
-    final String name = user?.displayName ?? 'Guest User';
-    final String account = user == null
-        ? 'Local only — tap to sign in'
-        : user.email ?? 'Signed in';
-    void open() => Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
-    if (LookStyle.maybeOf(context) case final LookStyle style) {
-      return LookSection(
-        child: LookRow(
-          leading: user == null
-              ? Icon(Icons.person_outline_rounded, size: 32, color: style.dim)
-              : _avatar(context, 20),
-          title: name,
-          titleStyle: style.heading(
-              textStyle:
-                  TextStyle(fontSize: 18, height: 1.2, color: style.ink)),
-          subtitle: account,
-          sign: Icon(Icons.chevron_right_rounded, size: 24, color: style.ink),
-          onTap: open,
-        ),
-      );
-    }
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.primary.withValues(alpha: 0.1),
-            scheme.primary.withValues(alpha: 0.02),
-          ],
-        ),
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.1)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: open,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: <Widget>[
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border:
-                      Border.all(color: scheme.primary.withValues(alpha: 0.2)),
-                ),
-                child: _avatar(context, 30),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      name,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                          ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      account,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.65),
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.arrow_forward_ios_rounded,
-                  size: 16, color: scheme.onSurface.withValues(alpha: 0.65)),
-            ],
-          ),
-        ),
+    return LookSection(
+      child: LookRow(
+        leading: user == null
+            ? Icon(Icons.person_outline_rounded, size: 32, color: style.dim)
+            : _avatar(context, 20),
+        title: user?.displayName ?? 'Guest User',
+        titleStyle: style.heading(
+            textStyle: TextStyle(fontSize: 18, height: 1.2, color: style.ink)),
+        subtitle: user == null
+            ? 'Local only — tap to sign in'
+            : user.email ?? 'Signed in',
+        sign: Icon(Icons.chevron_right_rounded, size: 24, color: style.ink),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const AccountScreen())),
       ),
     );
   }
 }
 
-/// A titled part of the settings: a [LookSection], or a card in the old design.
+/// A titled part of the settings.
 class _SettingsGroup extends StatelessWidget {
   const _SettingsGroup({
     required this.title,
@@ -900,72 +751,21 @@ class _SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (LookStyle.maybeOf(context) != null) {
-      return LookSection(
-        title: title,
-        isLast: isLast,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      );
-    }
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            title.toUpperCase(),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.primary.withValues(alpha: 0.85),
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.0,
-                ),
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.30),
-              width: 1,
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: <Widget>[
-              for (final (int i, Widget child) in children.indexed) ...<Widget>[
-                if (i > 0)
-                  Divider(
-                    indent: 56,
-                    height: 1,
-                    color: scheme.outlineVariant.withValues(alpha: 0.4),
-                  ),
-                child,
-              ],
-            ],
-          ),
-        ),
-      ],
+    return LookSection(
+      title: title,
+      isLast: isLast,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }
 
-/// A [LookRow], or a row with a coloured icon in the old design.
+/// A [LookRow] with one button or switch, and an icon that can turn.
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     this.icon,
-    this.iconColor = Colors.grey,
     this.turns,
     required this.title,
     this.subtitle,
@@ -976,7 +776,6 @@ class _SettingsRow extends StatelessWidget {
   });
 
   final IconData? icon;
-  final Color iconColor;
 
   /// Turns [icon] while something goes on.
   final Animation<double>? turns;
@@ -991,92 +790,22 @@ class _SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
     final Animation<double>? turns = this.turns;
-    Widget turning(Widget icon) =>
-        turns == null ? icon : RotationTransition(turns: turns, child: icon);
-    if (LookStyle.maybeOf(context) case final LookStyle style) {
-      return LookRow(
-        leading: icon == null
-            ? null
-            : turning(Icon(icon, size: 22, color: style.dim)),
-        title: title,
-        subtitle: subtitle,
-        trailing: <Widget>[if (trailing case final Widget trailing) trailing],
-        sign: sign,
-        onTap: onTap,
-        onLongPress: onLongPress,
-      );
-    }
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    return InkWell(
+    return LookRow(
+      icon: icon,
+      leading: turns == null
+          ? null
+          : RotationTransition(
+              turns: turns, child: Icon(icon, size: 22, color: style.dim)),
+      title: title,
+      subtitle: subtitle,
+      trailing: <Widget>[if (trailing case final Widget trailing) trailing],
+      sign: sign,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: turning(Icon(icon, color: iconColor, size: 18)),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: scheme.onSurface,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.68),
-                          ),
-                    ),
-                ],
-              ),
-            ),
-            if (trailing ?? sign case final Widget end) ...<Widget>[
-              const SizedBox(width: 8),
-              end,
-            ],
-          ],
-        ),
-      ),
     );
   }
-}
-
-class _RowButton extends StatelessWidget {
-  const _RowButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => LookStyle.maybeOf(context) != null
-      ? LookRowButton(label: label, onPressed: onPressed)
-      : OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          onPressed: onPressed,
-          child: Text(label),
-        );
 }
 
 /// Light, as the phone, or dark.
@@ -1088,7 +817,7 @@ class _BrightnessChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final LookStyle? style = LookStyle.maybeOf(context);
+    final LookStyle style = LookStyle.of(context);
     return SegmentedButton<ThemeMode>(
       selected: <ThemeMode>{mode},
       onSelectionChanged: (Set<ThemeMode> value) => onChanged(value.first),
@@ -1101,17 +830,12 @@ class _BrightnessChoice extends StatelessWidget {
         ])
           ButtonSegment<ThemeMode>(
             value: mode,
-            icon: Icon(icon, size: style == null ? 16 : 20),
+            icon: Icon(icon, size: 20),
             tooltip: label,
           ),
       ],
       showSelectedIcon: false,
-      style: style == null
-          ? SegmentedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-            )
-          : SegmentedButton.styleFrom(
+      style: SegmentedButton.styleFrom(
               // 50 x 48 each. There is no other way to the width.
               visualDensity: const VisualDensity(horizontal: -3.5),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,

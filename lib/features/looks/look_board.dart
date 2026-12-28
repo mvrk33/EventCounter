@@ -21,9 +21,25 @@ final StateProvider<LookLayout> lookLayoutProvider =
     StateProvider<LookLayout>((Ref ref) {
   final AppLook look = ref.watch(lookProvider);
   return LookLayout.values.asNameMap()[_saved(_layoutKey(look))] ??
-      look.views?.usualLayout ??
-      LookLayout.list;
+      look.views.usualLayout;
 });
+
+/// Until version 1.4.3 Classic had its own settings for this. Taken over once.
+Future<void> keepClassicLayout(Box<dynamic> settings) async {
+  const String modeKey = 'board_view_mode_v1';
+  const String cardsKey = 'home_card_view_v1';
+  // The grid did not follow the setting for the list.
+  final LookLayout? layout = settings.get(modeKey) == 'grid'
+      ? LookLayout.cards
+      : settings.get(cardsKey) == 'compact'
+          ? LookLayout.compact
+          : null;
+  final String key = _layoutKey(AppLook.classic);
+  if (layout != null && !settings.containsKey(key)) {
+    await settings.put(key, layout.name);
+  }
+  await settings.deleteAll(<String>[modeKey, cardsKey]);
+}
 
 Future<void> setLookLayout(WidgetRef ref, LookLayout layout) {
   ref.read(lookLayoutProvider.notifier).state = layout;
@@ -48,7 +64,7 @@ final Provider<List<String>> usedCategoriesProvider =
         ]));
 
 /// The chosen category, or null for all. The last event of the chosen one may
-/// be gone by now, and Classic also offers those without events.
+/// be gone by now.
 final Provider<String?> lookCategoryProvider = Provider<String?>((Ref ref) {
   final String category = ref.watch(
       eventFiltersProvider.select((EventFilters filters) => filters.category));
@@ -57,8 +73,6 @@ final Provider<String?> lookCategoryProvider = Provider<String?>((Ref ref) {
 });
 
 /// What the main screen shows: the events and habits as the user wants them.
-/// Category and order are the same as in Classic. The text searched for there is
-/// not used, as nothing here would say why events are missing.
 final Provider<LookData> boardDataProvider =
     Provider<LookData>((Ref ref) => lookDataOf(
           ref.watch(datedEventsProvider),

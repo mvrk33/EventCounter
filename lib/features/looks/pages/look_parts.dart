@@ -86,10 +86,10 @@ class LookSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final LookViews? views = ref.watch(lookViewsProvider);
+    final LookViews views = ref.watch(lookViewsProvider);
     final LookStyle style = LookStyle.of(context);
     final bool isTab = !Navigator.of(context).canPop();
-    final Widget? header = views?.pageHeader(
+    final Widget? header = views.pageHeader(
       context,
       page,
       title: title,
@@ -97,7 +97,7 @@ class LookSettingsPage extends ConsumerWidget {
       back: isTab ? null : const BackButton(),
       isOff: isOff,
     );
-    final Color? barColor = views?.barColor(context);
+    final Color? barColor = views.barColor(context);
     final Widget body = CustomScrollView(
       // Stays where it is when the look changes.
       key: PageStorageKey<String>(page.name),

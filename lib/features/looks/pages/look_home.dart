@@ -9,7 +9,6 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
-import '../../events/screens/home_screen.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/widgets/habit_sheet.dart';
 import '../../notifications/screens/notifications_screen.dart';
@@ -32,12 +31,8 @@ class LookHome extends ConsumerWidget {
   const LookHome({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final LookViews? views = ref.watch(lookViewsProvider);
-    return UpdateNotice(
-      child: views == null ? const HomeScreen() : LookShell(views: views),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) =>
+      UpdateNotice(child: LookShell(views: ref.watch(lookViewsProvider)));
 }
 
 class LookShell extends ConsumerStatefulWidget {

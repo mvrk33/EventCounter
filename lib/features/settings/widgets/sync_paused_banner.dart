@@ -40,7 +40,7 @@ class SyncPausedBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final SyncService sync = ref.read(syncServiceProvider);
-    final double side = LookStyle.maybeOf(context)?.sideSpace ?? 16;
+    final double side = LookStyle.of(context).sideSpace ?? 16;
     // Signing in with another account changes this, but not the box.
     ref.watch(authStateChangesProvider);
     return ValueListenableBuilder<Box<dynamic>>(

@@ -1,3 +1,4 @@
+import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
@@ -5,6 +6,7 @@ import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'classic_app.dart';
@@ -32,13 +34,18 @@ void main() {
             }),
           ));
 
-  Future<void> show(WidgetTester tester) => showApp(
-        tester,
-        MaterialApp(
-          theme: AppLook.calendar.theme(Brightness.light),
-          home: const SearchPage(),
-        ),
-      );
+  Future<void> show(WidgetTester tester,
+      {AppLook look = AppLook.calendar}) async {
+    await tester.runAsync(() =>
+        Hive.box<dynamic>(HiveBoxes.settings).put(lookSettingKey, look.name));
+    await showApp(
+      tester,
+      MaterialApp(
+        theme: look.theme(Brightness.light),
+        home: const SearchPage(),
+      ),
+    );
+  }
 
   List<String> titles(WidgetTester tester) => <String>[
         for (final ListTile tile
@@ -188,11 +195,7 @@ void main() {
     expect(find.byTooltip('Clear'), findsNothing);
   });
 
-  for (final AppLook look in <AppLook>[
-    AppLook.calendar,
-    AppLook.scenes,
-    AppLook.stickers,
-  ]) {
+  for (final AppLook look in AppLook.values) {
     for (final (Size size, double scale, double keyboard)
         in const <(Size, double, double)>[
       (Size(320, 600), 1, 0),
@@ -214,13 +217,7 @@ void main() {
             category: 'Anniversary');
         await add(tester, 'Moved to Hyderabad', -1890,
             category: 'Something of my own with a long name');
-        await showApp(
-          tester,
-          MaterialApp(
-            theme: look.theme(Brightness.light),
-            home: const SearchPage(),
-          ),
-        );
+        await show(tester, look: look);
         void check() {
           expect(tester.takeException(), isNull);
           // Text in too small a space is cut off without an error.

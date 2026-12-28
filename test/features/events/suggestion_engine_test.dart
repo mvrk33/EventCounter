@@ -178,7 +178,7 @@ void main() {
       'New job',
       'MRI scan',
     ]) {
-      expect(SuggestionEngine.analyze(name)!.isAmbiguous, isFalse,
+      expect(SuggestionEngine.analyze(name)!.disambiguationOptions, isEmpty,
           reason: name);
     }
   });
@@ -257,16 +257,15 @@ void main() {
         'Food');
     // A name is not ambiguous because a longer phrase holds a shorter one.
     for (final String name in <String>['Wedding anniversary', 'Car service']) {
-      expect(SuggestionEngine.analyze(name)!.isAmbiguous, isFalse,
+      expect(SuggestionEngine.analyze(name)!.disambiguationOptions, isEmpty,
           reason: name);
     }
   });
 
-  test('Classic can still offer what a part of a word suggests', () {
+  test('a part of a word is known as such', () {
     final SuggestionResult s = SuggestionEngine.analyze('Birthda')!;
     expect(s.isWholeWord, isFalse);
     expect(s.primaryCategory, 'Birthday');
     expect(s.suggestedRecurrence, EventRecurrence.yearly);
-    expect(s.copyWith(emoji: '🎈').isWholeWord, isFalse);
   });
 }

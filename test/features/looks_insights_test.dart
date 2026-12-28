@@ -27,7 +27,7 @@ void main() {
       subtitle: 'Rome and all the other places',
       event: event('Third'));
 
-  for (final AppLook look in AppLook.values.where((l) => l.views != null)) {
+  for (final AppLook look in AppLook.values) {
     late _Actions actions;
     setUp(() => actions = _Actions());
 
@@ -53,7 +53,7 @@ void main() {
               data: MediaQuery.of(c).copyWith(textScaler: scaler),
               child: Builder(
                   builder: (BuildContext c) => CustomScrollView(
-                      slivers: look.views!.today(c, data, actions))),
+                      slivers: look.views.today(c, data, actions))),
             ),
           ),
         ),

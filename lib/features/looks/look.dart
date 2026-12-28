@@ -7,6 +7,7 @@ import '../../core/hive_boxes.dart';
 import '../../shared/theme/app_theme.dart';
 import 'look_views.dart';
 import 'views/calendar_views.dart';
+import 'views/desk_views.dart';
 import 'views/scenes_views.dart';
 import 'views/stickers_views.dart';
 
@@ -15,7 +16,7 @@ const String lookSettingKey = 'look';
 /// The designs to choose from in the settings. They change how the app looks,
 /// not what it can do.
 enum AppLook {
-  classic('Classic', 'The design you know'),
+  classic('Classic', 'The little desk counter'),
   calendar('Calendar page', 'A friendly wall calendar'),
   scenes('Scenes', 'Postcards from the days ahead'),
   stickers('Sticker fun', 'Bright, chunky and cheerful');
@@ -25,23 +26,16 @@ enum AppLook {
   final String title;
   final String description;
 
-  /// Null for [classic], which has its own screens.
-  LookViews? get views => switch (this) {
-        AppLook.classic => null,
+  LookViews get views => switch (this) {
+        AppLook.classic => const DeskViews(),
         AppLook.calendar => const CalendarViews(),
         AppLook.scenes => const ScenesViews(),
         AppLook.stickers => const StickersViews(),
       };
 
-  ThemeData theme(Brightness brightness) {
-    final LookViews? views = this.views;
-    if (views == null) {
-      return brightness == Brightness.dark ? AppTheme.dark() : AppTheme.light();
-    }
-    // Built once: a new but equal theme would still animate the whole app.
-    return _themes[(this, brightness)] ??=
-        buildLookTheme(views.style(brightness), brightness);
-  }
+  /// Built once: a new but equal theme would still animate the whole app.
+  ThemeData theme(Brightness brightness) => _themes[(this, brightness)] ??=
+      buildLookTheme(views.style(brightness), brightness);
 
   static final Map<(AppLook, Brightness), ThemeData> _themes =
       <(AppLook, Brightness), ThemeData>{};
@@ -54,15 +48,15 @@ final StateProvider<AppLook> lookProvider = StateProvider<AppLook>((Ref ref) {
   return AppLook.values.asNameMap()[saved] ?? AppLook.classic;
 });
 
-/// How the look draws. Null for [AppLook.classic].
-final Provider<LookViews?> lookViewsProvider = Provider<LookViews?>(
+/// How the look draws.
+final Provider<LookViews> lookViewsProvider = Provider<LookViews>(
   (Ref ref) => ref.watch(lookProvider).views,
   // Follows the look where only a part of the app has another one.
   dependencies: <ProviderOrFamily>[lookProvider],
 );
 
-/// The classic design and the others have separate main screens. Whether the
-/// settings are open is kept here, as the look is changed from there.
+/// Whether the settings are open. Kept here, as the look is changed from there
+/// and the main screen is built anew with it.
 final StateProvider<bool> settingsOpenProvider =
     StateProvider<bool>((Ref ref) => false);
 

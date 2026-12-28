@@ -172,21 +172,6 @@ class DateHelpers {
     return joined.isEmpty ? '0 days' : joined;
   }
 
-  static String eventCountCompactDescription(EventModel event) {
-    final DateBreakdown breakdown = _eventBreakdown(event);
-    final String sign = breakdown.sign < 0 ? '-' : '';
-    final String suffix = isCountingDown(event) ? 'left' : 'since';
-    switch (event.countUnit) {
-      case EventCountUnit.days:
-        final int totalDays = _eventTotalDays(event);
-        return '$sign${totalDays}d $suffix';
-      case EventCountUnit.months:
-        return '$sign${breakdown.totalMonths}m ${breakdown.days}d $suffix';
-      case EventCountUnit.years:
-        return '$sign${breakdown.years}y ${breakdown.months}m ${breakdown.days}d $suffix';
-    }
-  }
-
   static List<DateTime> lastNDays(int days) {
     final DateTime today = normalizeDay(DateTime.now());
     return List<DateTime>.generate(

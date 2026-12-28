@@ -1,15 +1,7 @@
-import 'dart:typed_data';
-
-import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/models/suggestion_result.dart';
-import 'package:event_counter/features/events/screens/add_edit_event_screen.dart';
 import 'package:event_counter/features/events/utils/suggestion_engine.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('suggestions count in days and repeat only what comes back', () {
@@ -86,8 +78,8 @@ void main() {
         opened.copyWith(date: inDays(-5), mode: EventMode.countup);
     final EventModel saved = synced.withEdits(
         opened,
-        opened.copyWith(
-            date: inDays(20), checklist: <String>['Socks', 'Soap']));
+        opened
+            .copyWith(date: inDays(20), checklist: <String>['Socks', 'Soap']));
     expect(saved.mode, EventMode.countdown);
     expect(saved.checklist, <String>['Socks', 'Soap']);
   });
@@ -117,62 +109,7 @@ void main() {
     expect((saved.mode, saved.notes), (EventMode.countdown, 'Tickets'));
     // Chosen here: up from the first.
     expect(
-        passed
-            .withEdits(passed, yearly.copyWith(mode: EventMode.countup))
-            .mode,
+        passed.withEdits(passed, yearly.copyWith(mode: EventMode.countup)).mode,
         EventMode.countup);
-  });
-
-  testWidgets('leaving a started event asks first',
-      (WidgetTester tester) async {
-    final Uint8List none = Uint8List(0);
-    Hive.registerAdapter(EventModelAdapter());
-    await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
-    await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
-    await Hive.openBox<dynamic>(HiveBoxes.syncMeta, bytes: none);
-    addTearDown(Hive.close);
-
-    await tester.pumpWidget(ProviderScope(
-      child: MaterialApp(
-        home: Builder(
-          builder: (BuildContext context) => TextButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const AddEditEventScreen())),
-            child: const Text('open'),
-          ),
-        ),
-      ),
-    ));
-    Future<void> settle() async {
-      await tester.runAsync(GoogleFonts.pendingFonts);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
-    }
-
-    // Nothing typed yet: just close.
-    await tester.tap(find.text('open'));
-    await settle();
-    await tester.tap(find.byTooltip('Close'));
-    await settle();
-    expect(find.text('open'), findsOneWidget);
-
-    await tester.tap(find.text('open'));
-    await settle();
-    await tester.enterText(find.byType(TextField).first, 'Copenhagen');
-    await tester.pump();
-    await tester.tap(find.byTooltip('Close'));
-    await settle();
-    await tester.tap(find.text('Keep editing'));
-    await settle();
-    expect(find.text('Copenhagen'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Close'));
-    await settle();
-    await tester.tap(find.text('Discard'));
-    await settle();
-    expect(find.text('open'), findsOneWidget);
-    expect(find.text('Copenhagen'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 }

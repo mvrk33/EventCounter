@@ -111,13 +111,13 @@ class EventPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final LookViews? views = ref.watch(lookViewsProvider);
+    final LookViews views = ref.watch(lookViewsProvider);
     // The count changes with the day.
     ref.watch(todayProvider);
     final EventModel? event = ref.watch(eventsProvider.select(
         (List<EventModel> all) =>
             all.where((EventModel e) => e.id == id).firstOrNull));
-    if (views == null || event == null) {
+    if (event == null) {
       // Deleted meanwhile, for example on another device.
       return Scaffold(
         appBar: AppBar(),

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:event_counter/features/habits/models/habit_model.dart';
-import 'package:event_counter/features/habits/screens/habits_screen.dart';
+import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,13 +11,18 @@ import '../classic_app.dart';
 void main() {
   useClassicApp();
 
+  Future<void> showHabits(WidgetTester tester) async {
+    await showScreen(tester, const LookHome());
+    await tapText(tester, 'Habits');
+  }
+
   testWidgets('a habit can be deleted although a sync removes another one',
       (tester) async {
     await habitsBox.putAll(<String, HabitModel>{
       'a': habit('a').copyWith(title: 'Aaa'),
       'b': habit('b').copyWith(title: 'Bbb'),
     });
-    await showScreen(tester, const HabitsScreen());
+    await showHabits(tester);
     await tester.tap(find.byTooltip('Options for Bbb'));
     await settleApp(tester);
     await tapText(tester, 'Delete');
@@ -37,8 +42,8 @@ void main() {
   });
 
   testWidgets('a failed save is told and can be repeated', (tester) async {
-    await showScreen(tester, const HabitsScreen());
-    await tapText(tester, 'New habit');
+    await showHabits(tester);
+    await tapText(tester, 'Add a habit');
     sync.saveError = StateError('No space left on device');
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Walk');
     await tapText(tester, 'Create habit');
@@ -51,18 +56,8 @@ void main() {
 
   testWidgets('closing the sheet while it saves leaves the page below open',
       (tester) async {
-    await showScreen(
-      tester,
-      Builder(
-        builder: (BuildContext context) => TextButton(
-          onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const HabitsScreen())),
-          child: const Text('open'),
-        ),
-      ),
-    );
-    await tapText(tester, 'open');
-    await tapText(tester, 'New habit');
+    await showHabits(tester);
+    await tapText(tester, 'Add a habit');
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Walk');
     sync.saving = Completer<void>();
     await tester.tap(find.text('Create habit'));
@@ -72,7 +67,7 @@ void main() {
     sync.saving!.complete();
     await settleApp(tester);
     expect(find.text('Create habit'), findsNothing);
-    expect(find.byType(HabitsScreen), findsOneWidget);
+    expect(find.text('0 of 1 done today'), findsOneWidget);
     expect(habitsBox.values.single.title, 'Walk');
     await closeApp(tester);
   });

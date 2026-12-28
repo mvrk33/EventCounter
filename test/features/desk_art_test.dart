@@ -180,7 +180,8 @@ void main() {
           style.card,
           desk.wall
         ]) {
-          expect(_contrast(desk.fieldLine, ground), greaterThan(3.2));
+          expect(_contrast(_style(brightness).fieldLine!, ground),
+              greaterThan(3.2));
           expect(_contrast(desk.eyes.trim, ground), greaterThan(4));
         }
         expect(_contrast(desk.tabMark, style.card), greaterThan(5));

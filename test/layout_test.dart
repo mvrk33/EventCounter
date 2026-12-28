@@ -6,11 +6,7 @@ import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/auth/screens/login_screen.dart';
 import 'package:event_counter/features/auth/screens/restore_data_screen.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
-import 'package:event_counter/features/events/screens/add_edit_event_screen.dart';
-import 'package:event_counter/features/events/screens/home_screen.dart';
-import 'package:event_counter/features/events/widgets/event_detail_modal.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
-import 'package:event_counter/features/habits/screens/habits_screen.dart';
 import 'package:event_counter/features/habits/widgets/habit_sheet.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_board.dart';
@@ -23,7 +19,6 @@ import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
-import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -39,12 +34,6 @@ import 'core/fake_devices.dart';
 /// fails if anything does not fit.
 void main() {
   const Map<String, (Size, double)> phones = <String, (Size, double)>{
-    'small phone': (Size(360, 640), 1),
-    'landscape': (Size(720, 340), 1),
-    'large text': (Size(360, 740), 2),
-  };
-  // The newer looks have to fit on even smaller ones, and on tablets.
-  const Map<String, (Size, double)> lookPhones = <String, (Size, double)>{
     'small phone': (Size(320, 600), 1),
     'landscape': (Size(640, 320), 1),
     'large text': (Size(320, 600), 2),
@@ -138,27 +127,6 @@ void main() {
   tearDownAll(Hive.close);
 
   final Map<String, Widget Function()> screens = <String, Widget Function()>{
-    'login': LoginScreen.new,
-    'restore': RestoreDataScreen.new,
-    'board': HomeScreen.new,
-    'board as grid': () => ProviderScope(
-          overrides: <Override>[
-            boardViewProvider.overrideWith((_) => BoardViewMode.grid),
-          ],
-          child: const HomeScreen(),
-        ),
-    'habits': HabitsScreen.new,
-    'alerts': NotificationsScreen.new,
-    'settings': SettingsScreen.new,
-    'account': AccountScreen.new,
-    'event editor': () => AddEditEventScreen(existing: trip),
-    'event details': () => Material(child: EventDetailModal(event: trip)),
-    'habit sheet': () => const Material(child: HabitSheet()),
-  };
-
-  /// The pages that every look draws or colours itself.
-  final Map<String, Widget Function()> lookScreens =
-      <String, Widget Function()>{
     for (final LookLayout layout in LookLayout.values)
       'today as ${layout.name}': LookHome.new,
     'habits': () => const _OnTab('Habits'),
@@ -170,9 +138,13 @@ void main() {
     'form': EventFormPage.new,
     'habit page': () => const HabitPage(id: 'h'),
     'search': SearchPage.new,
+    'habit sheet': () => const Material(child: HabitSheet()),
+    'login': LoginScreen.new,
+    'restore': RestoreDataScreen.new,
+    'account': AccountScreen.new,
   };
 
-  /// What the user or the phone has set for one of the [lookScreens].
+  /// What the user or the phone has set for one of the [screens].
   final Map<String, Override> settings = <String, Override>{
     for (final LookLayout layout in LookLayout.values)
       'today as ${layout.name}': lookLayoutProvider.overrideWith((_) => layout),
@@ -182,13 +154,10 @@ void main() {
   };
 
   for (final AppLook look in AppLook.values) {
-    for (final MapEntry<String, (Size, double)> phone
-        in (look.views == null ? phones : lookPhones).entries) {
+    for (final MapEntry<String, (Size, double)> phone in phones.entries) {
       for (final MapEntry<String, Widget Function()> screen
-          in (look.views == null ? screens : lookScreens).entries) {
-        for (final Brightness brightness in look.views == null
-            ? <Brightness>[Brightness.light]
-            : Brightness.values) {
+          in screens.entries) {
+        for (final Brightness brightness in Brightness.values) {
           testWidgets(
               '${look.name} ${brightness.name}: ${screen.key} fits: ${phone.key}',
               (WidgetTester tester) async {

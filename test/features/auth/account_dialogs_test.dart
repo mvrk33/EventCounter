@@ -1,6 +1,5 @@
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/auth/widgets/other_account_choice.dart';
-import 'package:event_counter/features/habits/widgets/streak_calendar.dart';
 import 'package:event_counter/features/settings/widgets/delete_account_dialog.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,18 +162,5 @@ void main() {
     expect(decided, isTrue);
     expect(d.events.isEmpty, isTrue);
     expect(d.sync.hasOtherAccountData, isFalse);
-  });
-
-  testWidgets('the calendar header names the weekdays of its columns',
-      (WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(body: StreakCalendar(checkIns: <DateTime>[]))));
-    final List<String> letters = tester
-        .widgetList<Text>(find.byType(Text))
-        .map((Text t) => t.data!)
-        .where((String s) => 'MTWFS'.contains(s))
-        .toList();
-    expect(letters.length, 7);
-    expect(letters.last, 'MTWTFSS'[DateTime.now().weekday - 1]);
   });
 }

@@ -45,9 +45,11 @@ The constants for the default key must never change, or existing backups could n
 
 ## Looks
 
-A look changes how the app is drawn, not what it can do. Classic has its own screens. The others share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks. Which events it lists, in which order and layout, is worked out in [look_board.dart](../lib/features/looks/look_board.dart); the views only draw it.
+A look changes how the app is drawn, not what it can do. All four share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). Colours, fonts and shapes are in its `LookStyle`, from which the theme of the whole app is made, the settings and dialogs included. The members of `LookViews` that have a default are for a look that wants to draw more itself: Classic, for example, has its own tops for the settings and habits, and a tab for the reminders. What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks. Which events it lists, in which order and layout, is worked out in [look_board.dart](../lib/features/looks/look_board.dart); the views only draw it.
 
-To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1.
+In Classic, the little desk counter, every event is a small clock. [desk_views.dart](../lib/features/looks/views/desk_views.dart) lays out the pages, and [desk_art.dart](../lib/features/looks/views/desk_art.dart) paints the clocks and shelves. The colour an event was given is never changed, only the shade it is painted in.
+
+To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1. To see all pages of a look as pictures, run `flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=OUT=<folder>`.
 
 ## Reminders
 

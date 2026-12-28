@@ -23,12 +23,12 @@ class HabitPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final LookViews? views = ref.watch(lookViewsProvider);
+    final LookViews views = ref.watch(lookViewsProvider);
     final DateTime today = ref.watch(todayProvider);
     final HabitModel? habit = ref.watch(habitsProvider.select(
         (List<HabitModel> all) =>
             all.where((HabitModel h) => h.id == id).firstOrNull));
-    if (views == null || habit == null) {
+    if (habit == null) {
       return Scaffold(
         appBar: AppBar(),
         body: const Center(child: Text('This habit is no longer here.')),

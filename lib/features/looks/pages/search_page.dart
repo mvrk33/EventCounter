@@ -115,10 +115,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     ];
     _sortEvents(found);
     final LookStyle style = LookStyle.of(context);
-    final LookViews? views = ref.watch(lookViewsProvider);
-    final Color? barColor = views?.barColor(context);
+    final LookViews views = ref.watch(lookViewsProvider);
+    final Color? barColor = views.barColor(context);
     final double side = style.sideSpace ?? 16;
-    final Widget? picture = views?.emptyPicture(context);
+    final Widget? picture = views.emptyPicture(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -254,7 +254,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               builder: (_) => EventPage(id: event.id)),
                         );
                     final Widget? row =
-                        views?.searchRow(context, event, text, open);
+                        views.searchRow(context, event, text, open);
                     if (row != null) return row;
                     return ListTile(
                       titleTextStyle: style.body(
