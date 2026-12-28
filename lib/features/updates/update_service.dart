@@ -73,19 +73,29 @@ final FutureProvider<bool> usesGitHubUpdatesProvider =
 /// installs the APK, and only if it has the same signature as this app.
 class UpdateService {
   UpdateService({
-    Future<String> Function()? fetchLatest,
+    Future<String> Function(String url)? fetch,
     Future<Stream<List<int>>> Function(HttpClient client, String url)? open,
     DateTime Function()? now,
-  })  : _fetchLatest = fetchLatest ?? _fetchFromGitHub,
+  })  : _fetch = fetch ?? _fetchText,
         _open = open ?? _openUrl,
         _now = now ?? DateTime.now;
 
-  final Future<String> Function() _fetchLatest;
+  final Future<String> Function(String url) _fetch;
   final Future<Stream<List<int>>> Function(HttpClient client, String url) _open;
   final DateTime Function() _now;
 
   static const String _repository = 'mvrk33/EventCounter';
   static const String _releases = 'https://github.com/$_repository/releases';
+
+  /// A file of the latest release with the same description as [api].
+  @visibleForTesting
+  static const String description = '$_releases/latest/download/latest.json';
+
+  /// Answers only 60 times an hour for one address, and all phones of a mobile
+  /// network can have the same.
+  @visibleForTesting
+  static const String api =
+      'https://api.github.com/repos/$_repository/releases/latest';
 
   static const String _automaticKey = 'update_check';
   static const String _checkedKey = 'update_checked_at';
@@ -117,8 +127,17 @@ class UpdateService {
     return latest != null && isNewer(latest.version, installed) ? latest : null;
   }
 
-  /// The same for when the app is opened: at most once a day, only if the user
-  /// has not been told about that version, and without ever failing.
+  Future<String> _fetchLatest() async {
+    try {
+      return await _fetch(description);
+    } on HttpException catch (e) {
+      debugPrint('No description of the latest release: $e');
+      return _fetch(api);
+    }
+  }
+
+  /// The same as [check], for when the app is opened: at most once a day, only
+  /// if the user has not been told about that version, and without ever failing.
   Future<AppUpdate?> checkQuietly() async {
     try {
       if (!isAutomatic || _checkedRecently || !await isUsed) return null;
@@ -311,22 +330,17 @@ class UpdateService {
   /// GitHub requires a name. It says nothing about the user or the phone.
   static const String _userAgent = 'EventCounter';
 
-  static Future<String> _fetchFromGitHub() async {
+  static Future<String> _fetchText(String url) async {
     final HttpClient client = HttpClient()..userAgent = _userAgent;
     try {
-      return await _read(client).timeout(const Duration(seconds: 15));
+      return await _read(client, url).timeout(const Duration(seconds: 15));
     } finally {
       client.close(force: true);
     }
   }
 
-  static Future<String> _read(HttpClient client) async {
-    final HttpClientRequest request = await client.getUrl(
-        Uri.parse('https://api.github.com/repos/$_repository/releases/latest'));
-    final HttpClientResponse response = await request.close();
-    if (response.statusCode != HttpStatus.ok) {
-      throw HttpException('GitHub answered ${response.statusCode}');
-    }
+  static Future<String> _read(HttpClient client, String url) async {
+    final Stream<List<int>> response = await _openUrl(client, url);
     final BytesBuilder bytes = BytesBuilder(copy: false);
     await for (final List<int> chunk in response) {
       bytes.add(chunk);

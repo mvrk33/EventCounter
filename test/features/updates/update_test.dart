@@ -35,7 +35,7 @@ String _release(String tag, {List<Object>? assets, bool prerelease = false}) =>
 
 /// Finds version 9.0.0, and downloads and installs as the test wants.
 class _FakeUpdates extends UpdateService {
-  _FakeUpdates() : super(fetchLatest: () async => _release('v9.0.0'));
+  _FakeUpdates() : super(fetch: (_) async => _release('v9.0.0'));
 
   final Completer<File> file = Completer<File>();
   InstallStart answer = InstallStart.started;
@@ -110,13 +110,51 @@ void main() {
     expect(UpdateService.readRelease(_release('nightly')), isNull);
   });
 
+  test('the limited address is only asked if the release lacks the file',
+      () async {
+    final List<String> asked = <String>[];
+    UpdateService service(Map<String, Object> answers) => UpdateService(
+          fetch: (String url) async {
+            asked.add(url);
+            final Object answer = answers[url]!;
+            return answer is String ? answer : throw answer;
+          },
+        );
+
+    expect(
+        (await service(<String, Object>{
+          UpdateService.description: _release('v1.4.0'),
+        }).check())
+            ?.version,
+        '1.4.0');
+    expect(asked, <String>[UpdateService.description]);
+
+    asked.clear();
+    expect(
+        (await service(<String, Object>{
+          UpdateService.description: const HttpException('404'),
+          UpdateService.api: _release('v1.5.0'),
+        }).check())
+            ?.version,
+        '1.5.0');
+    expect(asked, <String>[UpdateService.description, UpdateService.api]);
+
+    asked.clear();
+    await expectLater(
+        service(<String, Object>{
+          UpdateService.description: const SocketException('offline'),
+        }).check(),
+        throwsA(isA<SocketException>()));
+    expect(asked, <String>[UpdateService.description]);
+  });
+
   group('looking for updates unasked', () {
     late DateTime now;
     late int requests;
     late String tag;
     UpdateService service() => UpdateService(
           now: () => now,
-          fetchLatest: () async {
+          fetch: (_) async {
             requests++;
             if (tag.isEmpty) throw const SocketException('offline');
             return _release(tag);
