@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
+import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
@@ -123,6 +124,15 @@ class ScenesViews extends LookViews {
                         hasPast: data.past.isNotEmpty, onAdd: actions.addEvent)
                   else
                     _Reel(events: scenes, onOpen: actions.openEvent),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 11, 20, 0),
+                    child: Text(
+                        <String>[
+                          shortDate(data.today),
+                          if (data.eventSummary != null) data.eventSummary!,
+                        ].join(' · '),
+                        style: _text(14, LookStyle.of(context).dim)),
+                  ),
                   if (notice != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -130,6 +140,8 @@ class ScenesViews extends LookViews {
                     ),
                   if (data.habits.isNotEmpty)
                     _HabitChips(data: data, onToggle: actions.toggleHabit),
+                  if (data.insights.isNotEmpty)
+                    _Insights(insights: data.insights, actions: actions),
                 ],
               ),
             ),
@@ -176,9 +188,7 @@ class ScenesViews extends LookViews {
               if (habits.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                      '${data.doneToday} of ${habits.length} done today',
-                      style: _text(14, style.dim)),
+                  child: Text(data.habitSummary!, style: _text(14, style.dim)),
                 ),
             ],
           ),
@@ -452,6 +462,7 @@ class _Scene extends StatelessWidget {
     required this.scale,
     required this.caption,
     this.event,
+    this.exact,
     this.numberSize = 0,
     this.buttons,
     this.inset = 0,
@@ -460,6 +471,9 @@ class _Scene extends StatelessWidget {
 
   final SceneArt art;
   final EventModel? event;
+
+  /// The count to the day, below the large number.
+  final String? exact;
   final double pictureHeight;
   final bool fills;
   final double scale;
@@ -511,6 +525,7 @@ class _Scene extends StatelessWidget {
                 top: top + (buttons == null || numberBesideButtons ? 2 : 54),
                 child: _SkyCount(
                   event: event,
+                  exact: exact,
                   colors: colors,
                   size: numberSize,
                   low: numberBesideButtons,
@@ -549,12 +564,14 @@ class _Scene extends StatelessWidget {
 class _SkyCount extends StatelessWidget {
   const _SkyCount({
     required this.event,
+    this.exact,
     required this.colors,
     required this.size,
     required this.low,
   });
 
   final EventModel event;
+  final String? exact;
   final SceneColors colors;
   final double size;
 
@@ -605,22 +622,34 @@ class _SkyCount extends StatelessWidget {
         child: FittedBox(
           alignment: Alignment.topLeft,
           fit: BoxFit.scaleDown,
-          child: count.isToday
-              ? number
-              : length < 3 && (low || !count.isPast)
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: <Widget>[
-                        number,
-                        const SizedBox(width: 10),
-                        unit,
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[number, unit],
-                    ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (length < 3 && (low || !count.isPast))
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: <Widget>[
+                    number,
+                    const SizedBox(width: 10),
+                    unit,
+                  ],
+                )
+              else ...<Widget>[number, if (!count.isToday) unit],
+              if (exact != null)
+                // A long one goes on below, to stay clear of the picture.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.54),
+                  child: Text(
+                    exact!.replaceAll(RegExp(r'(?<=\d) '), '\u00A0'),
+                    textScaler: MediaQuery.textScalerOf(context)
+                        .clamp(maxScaleFactor: 1.3),
+                    style: _text(15, colors.ink).copyWith(shadows: _rim(2)),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -788,9 +817,11 @@ class _ReelState extends State<_Reel> {
             itemBuilder: (BuildContext context, int i) {
               final EventModel event = widget.events[i];
               final String date = longDate(eventDate(event));
+              final String? exact = EventCount.exactly(event);
               return Semantics(
                 button: true,
                 label: '${event.title}, ${EventCount.of(event).sentence}, '
+                    '${exact == null ? '' : '$exact, '}'
                     '$date${event.isPinned ? ', pinned' : ''}',
                 onTap: () => widget.onOpen(event),
                 excludeSemantics: true,
@@ -800,6 +831,7 @@ class _ReelState extends State<_Reel> {
                     _Scene(
                       art: SceneArt.of(event, Theme.of(context).brightness),
                       event: event,
+                      exact: exact,
                       fills: true,
                       scale: scale,
                       numberSize: 128 * scale,
@@ -1180,6 +1212,129 @@ class _HabitChips extends StatelessWidget {
   }
 }
 
+/// What is worth knowing, as notes with a small stamp. Those that open
+/// something are cards like the habits above; the others lie flat on the page.
+class _Insights extends StatelessWidget {
+  const _Insights({required this.insights, required this.actions});
+
+  final List<Insight> insights;
+  final LookActions actions;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 2),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) =>
+              SingleChildScrollView(
+            key: const PageStorageKey<String>('insights'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: <Widget>[
+                  for (final Insight insight in insights)
+                    ConstrainedBox(
+                      // A card that is held stays the same one if a sync
+                      // changes the others.
+                      key: ValueKey<InsightKind>(insight.kind),
+                      // As much wider as text of this size gets: Android
+                      // enlarges large values less.
+                      constraints: BoxConstraints(
+                          maxWidth: math.min(
+                              constraints.maxWidth * 0.8,
+                              260 *
+                                  MediaQuery.textScalerOf(context).scale(14) /
+                                  14)),
+                      child: _card(context, insight),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _card(BuildContext context, Insight insight) {
+    final LookStyle style = LookStyle.of(context);
+    final EventModel? event = insight.event;
+    final HabitModel? habit = insight.habit;
+    final VoidCallback? onTap = event != null
+        ? () => actions.openEvent(event)
+        : habit != null
+            ? () => actions.openHabit(habit)
+            : null;
+    return _Shown(
+      builder: (_, SceneColors colors) => Semantics(
+        container: true,
+        button: onTap != null,
+        label: '${insight.title}, ${insight.subtitle}',
+        onTap: onTap,
+        excludeSemantics: true,
+        child: Material(
+          color: onTap == null ? Colors.transparent : colors.card,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 54),
+              padding: const EdgeInsets.fromLTRB(8, 7, 6, 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  CustomPaint(
+                    painter:
+                        StampPainter(onTap == null ? colors.card : colors.tint),
+                    child: SizedBox.square(
+                      dimension: 40,
+                      child: Center(
+                        child: insight.emoji != null
+                            ? Text(insight.emoji!,
+                                textScaler: TextScaler.noScaling,
+                                style: const TextStyle(fontSize: 19))
+                            : Icon(_icon(insight.kind),
+                                size: 21, color: colors.deep),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(insight.title,
+                            style: _text(14, style.ink, FontWeight.w700)),
+                        Text(insight.subtitle,
+                            style: _text(13, style.dim, FontWeight.w500)),
+                      ],
+                    ),
+                  ),
+                  if (onTap == null)
+                    const SizedBox(width: 6)
+                  else
+                    Icon(Icons.chevron_right_rounded,
+                        size: 22, color: style.dim),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static IconData _icon(InsightKind kind) => switch (kind) {
+        InsightKind.comingUp => Icons.event_repeat_rounded,
+        InsightKind.busyDay => Icons.calendar_month_rounded,
+        InsightKind.momentum => Icons.local_fire_department_rounded,
+        InsightKind.milestone => Icons.emoji_events_rounded,
+        InsightKind.balance => Icons.pie_chart_rounded,
+      };
+}
+
 /// The habit's own colour, or another one if an earlier habit has it already:
 /// many people never change it, and bands of one colour would run together.
 Color _bandColor(List<HabitModel> habits, int index) {
@@ -1218,6 +1373,7 @@ class _HabitBand extends StatelessWidget {
     final bool night = Theme.of(context).brightness == Brightness.dark;
     final LandColors colors = LandColors.of(color, night: night);
     final int streak = habit.currentStreakOn(today);
+    final String? best = bestStreakText(habit, today);
     final bool done = habit.isCheckedOn(today);
     final List<DateTime> days = DateHelpers.lastNDays(7);
     final List<bool> checked = <bool>[
@@ -1246,7 +1402,8 @@ class _HabitBand extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Expanded(child: _name(streak)),
+                  Expanded(
+                      child: _name(streak, best == null ? '' : ' · $best')),
                   _tick(done),
                   const SizedBox(width: 16),
                 ],
@@ -1260,7 +1417,7 @@ class _HabitBand extends StatelessWidget {
     );
   }
 
-  Widget _name(int streak) => Semantics(
+  Widget _name(int streak, String best) => Semantics(
         button: true,
         child: Material(
           type: MaterialType.transparency,
@@ -1279,7 +1436,7 @@ class _HabitBand extends StatelessWidget {
                               color: Colors.white))),
                   const SizedBox(height: 4),
                   if (streak == 0)
-                    Text('Start a new streak today',
+                    Text('Start a new streak today$best',
                         style: _text(16, Colors.white))
                   else
                     Text.rich(
@@ -1292,7 +1449,8 @@ class _HabitBand extends StatelessWidget {
                                     const TextStyle(fontSize: 40, height: 1.1)),
                           ),
                           TextSpan(
-                              text: '${streak == 1 ? 'day' : 'days'} in a row'),
+                              text: '${streak == 1 ? 'day' : 'days'} in a row'
+                                  '$best'),
                         ],
                       ),
                       style: _text(16, Colors.white),

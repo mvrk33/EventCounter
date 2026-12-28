@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
+import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
@@ -68,6 +71,7 @@ class CalendarViews extends LookViews {
       {Widget? notice}) {
     final LookStyle style = LookStyle.of(context);
     final EventModel? next = data.next;
+    final String? summary = data.eventSummary;
     return <Widget>[
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
@@ -76,10 +80,20 @@ class CalendarViews extends LookViews {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    DateFormat('EEEE d MMM').format(data.today),
-                    style: style.heading(
-                        textStyle: TextStyle(fontSize: 23, color: style.ink)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        DateFormat('EEEE d MMM').format(data.today),
+                        style: style.heading(
+                            textStyle:
+                                TextStyle(fontSize: 23, color: style.ink)),
+                      ),
+                      if (summary != null) ...<Widget>[
+                        _Summary(summary),
+                        const SizedBox(height: 8),
+                      ],
+                    ],
                   ),
                 ),
                 IconButton(
@@ -96,10 +110,13 @@ class CalendarViews extends LookViews {
               InkWell(
                 borderRadius: BorderRadius.circular(22),
                 onTap: () => actions.openEvent(next),
-                child: _CalendarPage(event: next),
+                child: _CalendarPage(
+                    event: next, exactly: EventCount.exactly(next)),
               )
             else
               _Empty(hasPast: data.past.isNotEmpty, onAdd: actions.addEvent),
+            if (data.insights.isNotEmpty)
+              _InsightRow(insights: data.insights, actions: actions),
             if (data.coming.isNotEmpty) const _Title('Coming up'),
             for (final EventModel event in data.coming)
               _EventRow(event: event, onTap: () => actions.openEvent(event)),
@@ -116,6 +133,7 @@ class CalendarViews extends LookViews {
   List<Widget> habits(
       BuildContext context, LookData data, LookActions actions) {
     final LookStyle style = LookStyle.of(context);
+    final String? summary = data.habitSummary;
     return <Widget>[
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
@@ -124,6 +142,7 @@ class CalendarViews extends LookViews {
             Text('Habits',
                 style: style.heading(
                     textStyle: TextStyle(fontSize: 23, color: style.ink))),
+            if (summary != null) _Summary(summary),
             const SizedBox(height: 8),
             if (data.habits.isEmpty) ...<Widget>[
               Text('Small things you want to do every day.',
@@ -346,11 +365,28 @@ class _Title extends StatelessWidget {
       );
 }
 
+/// The numbers of a page in one line, below its heading.
+class _Summary extends StatelessWidget {
+  const _Summary(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      style: Theme.of(context)
+          .textTheme
+          .bodyMedium
+          ?.copyWith(color: LookStyle.of(context).dim));
+}
+
 /// A calendar page: a band with the name, and the number below.
 class _CalendarPage extends StatelessWidget {
-  const _CalendarPage({required this.event});
+  const _CalendarPage({required this.event, this.exactly});
 
   final EventModel event;
+
+  /// The count to the day, if it should be shown.
+  final String? exactly;
 
   @override
   Widget build(BuildContext context) {
@@ -413,10 +449,148 @@ class _CalendarPage extends StatelessWidget {
                       .bodyLarge
                       ?.copyWith(color: style.dim, fontWeight: FontWeight.w600),
                 ),
+                if (exactly != null) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    exactly!,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: style.dim),
+                  ),
+                ],
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// What is worth knowing today, as small cards side by side.
+class _InsightRow extends StatelessWidget {
+  const _InsightRow({required this.insights, required this.actions});
+
+  final List<Insight> insights;
+  final LookActions actions;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            // As much wider as text of this size gets: Android enlarges large
+            // values less.
+            final double scale =
+                MediaQuery.textScalerOf(context).scale(14) / 14;
+            final double width = insights.length == 1
+                ? constraints.maxWidth
+                : math.min(228 * scale, constraints.maxWidth);
+            return SingleChildScrollView(
+              // Without it, the place in the page would be used here as well.
+              key: const PageStorageKey<String>('insights'),
+              scrollDirection: Axis.horizontal,
+              // The cards may go up to the edge of the screen.
+              clipBehavior: Clip.none,
+              child: IntrinsicHeight(
+                child: Row(
+                  spacing: 10,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final Insight insight in insights)
+                      SizedBox(
+                        // A card that is held stays the same one if a sync
+                        // changes the others.
+                        key: ValueKey<InsightKind>(insight.kind),
+                        width: width,
+                        child: _InsightCard(
+                          insight: insight,
+                          onTap: switch (insight) {
+                            Insight(:final EventModel event) => () =>
+                                actions.openEvent(event),
+                            Insight(:final HabitModel habit) => () =>
+                                actions.openHabit(habit),
+                            _ => null,
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+}
+
+/// A page that can be opened, or a plain note if there is no [onTap].
+class _InsightCard extends StatelessWidget {
+  const _InsightCard({required this.insight, required this.onTap});
+
+  final Insight insight;
+  final VoidCallback? onTap;
+
+  static IconData _icon(InsightKind kind) => switch (kind) {
+        InsightKind.comingUp => Icons.event_rounded,
+        InsightKind.busyDay => Icons.calendar_month_outlined,
+        InsightKind.momentum => Icons.local_fire_department_outlined,
+        InsightKind.milestone => Icons.emoji_events_outlined,
+        InsightKind.balance => Icons.pie_chart_outline_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final TextTheme text = Theme.of(context).textTheme;
+    final String? emoji = insight.emoji;
+    final bool opens = onTap != null;
+    return Semantics(
+      container: true,
+      button: opens,
+      child: Material(
+        color: opens ? style.card : style.soft.withValues(alpha: 0.6),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: opens ? BorderSide(color: style.line) : BorderSide.none,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 11, 10, 12),
+            child: Row(
+              children: <Widget>[
+                ExcludeSemantics(
+                  child: emoji == null
+                      ? Icon(_icon(insight.kind), color: style.link)
+                      : Text(emoji,
+                          textScaler: TextScaler.noScaling,
+                          style: const TextStyle(fontSize: 23)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(insight.title,
+                          style: text.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600)),
+                      Text(insight.subtitle,
+                          style: text.bodyMedium?.copyWith(color: style.dim)),
+                    ],
+                  ),
+                ),
+                if (opens) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: style.dim),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -613,6 +787,7 @@ class _HabitRow extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
     final bool done = habit.isCheckedOn(today);
     final int streak = habit.currentStreakOn(today);
+    final String? best = bestStreakText(habit, today);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration:
@@ -638,11 +813,15 @@ class _HabitRow extends StatelessWidget {
                                   style: text.titleMedium
                                       ?.copyWith(fontWeight: FontWeight.w600)),
                               Text(
-                                  streak == 0
-                                      ? (habit.checkIns.isEmpty
-                                          ? 'Start today'
-                                          : 'Start again today')
-                                      : '$streak-day streak',
+                                  <String>[
+                                    if (streak > 0)
+                                      '$streak-day streak'
+                                    else if (habit.checkIns.isEmpty)
+                                      'Start today'
+                                    else
+                                      'Start again today',
+                                    if (best != null) best,
+                                  ].join(' · '),
                                   style: text.bodyMedium
                                       ?.copyWith(color: style.dim)),
                             ],

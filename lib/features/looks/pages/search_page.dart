@@ -1,10 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/constants.dart';
+import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
+import '../../events/providers/filtered_events_provider.dart';
 import '../look_views.dart';
+import 'event_form_page.dart';
 import 'event_page.dart';
 
+/// All events, to search, filter and sort.
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
 
@@ -13,58 +18,201 @@ class SearchPage extends ConsumerStatefulWidget {
 }
 
 class _SearchPageState extends ConsumerState<SearchPage> {
-  String _query = '';
+  final TextEditingController _text = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+
+  /// Null for all.
+  String? _category;
+  EventSort _sort = EventSort.nearest;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Another list is read from its start.
+  void _show(VoidCallback change) {
+    setState(change);
+    _scroll.jumpTo(0);
+  }
+
+  void _sortEvents(List<EventModel> events) {
+    switch (_sort) {
+      case EventSort.nearest:
+        // The order of the main screen, which they have already.
+        break;
+      case EventSort.farthest:
+        final Map<String, DateTime> dates = <String, DateTime>{
+          for (final EventModel event in events) event.id: eventDate(event),
+        };
+        events.sort((EventModel a, EventModel b) =>
+            dates[b.id]!.compareTo(dates[a.id]!));
+      case EventSort.recentlyUpdated:
+        events.sort(
+            (EventModel a, EventModel b) => b.updatedAt.compareTo(a.updatedAt));
+      case EventSort.titleAz:
+        events.sort((EventModel a, EventModel b) =>
+            a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final LookData data = ref.watch(lookDataProvider);
+    final List<EventModel> all = <EventModel>[
+      if (data.next case final EventModel next) next,
+      ...data.coming,
+      ...data.past,
+    ];
+    final Set<String> used = <String>{
+      for (final EventModel event in all) event.category,
+    };
+    // In the order of the form, with unknown ones from a backup at the end.
+    final List<String> categories = <String>{
+      ...AppConstants.predefinedCategories,
+      ...used,
+    }.where(used.contains).toList();
+    // The last event of the chosen one may be gone by now.
+    final String? category =
+        categories.length > 1 && used.contains(_category) ? _category : null;
+    final String query = _text.text.trim().toLowerCase();
     final List<EventModel> found = <EventModel>[
-      for (final EventModel event in <EventModel>[
-        if (data.next case final EventModel next) next,
-        ...data.coming,
-        ...data.past,
-      ])
-        if ('${event.title} ${event.notes} ${event.category}'
-            .toLowerCase()
-            .contains(_query))
+      for (final EventModel event in all)
+        if ((category == null || event.category == category) &&
+            '${event.title} ${event.notes} ${event.category}'
+                .toLowerCase()
+                .contains(query))
           event,
     ];
+    _sortEvents(found);
+    final LookStyle style = LookStyle.of(context);
+
     return Scaffold(
       appBar: AppBar(
         title: TextField(
+          controller: _text,
           autofocus: true,
-          onChanged: (String text) =>
-              setState(() => _query = text.trim().toLowerCase()),
-          decoration: const InputDecoration(
+          onChanged: (_) => _show(() {}),
+          decoration: InputDecoration(
             hintText: 'Search events',
             filled: false,
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
+            suffixIcon: _text.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => _show(_text.clear),
+                  ),
           ),
         ),
+        actions: <Widget>[
+          PopupMenuButton<EventSort>(
+            tooltip: 'Sort',
+            icon: const Icon(Icons.sort_rounded),
+            onSelected: (EventSort sort) => _show(() => _sort = sort),
+            itemBuilder: (_) => <PopupMenuEntry<EventSort>>[
+              for (final EventSort sort in EventSort.values)
+                CheckedPopupMenuItem<EventSort>(
+                  value: sort,
+                  checked: sort == _sort,
+                  child: Text(sort.label),
+                ),
+            ],
+          ),
+        ],
       ),
-      body: found.isEmpty
-          ? const Center(child: Text('No events found'))
-          // Builds only what is on the screen, as this runs with every letter.
-          : ListView.builder(
-              itemCount: found.length,
-              itemBuilder: (_, int index) {
-                final EventModel event = found[index];
-                return ListTile(
-                  leading: Text(event.emoji,
-                      textScaler: TextScaler.noScaling,
-                      style: const TextStyle(fontSize: 26)),
-                  title: Text(event.title),
-                  subtitle: Text('${shortDate(eventDate(event))}, '
-                      '${EventCount.of(event).sentence}'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => EventPage(id: event.id)),
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          controller: _scroll,
+          // The keyboard covers half of the list.
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: <Widget>[
+            if (categories.length > 1)
+              SliverToBoxAdapter(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Row(
+                    spacing: 8,
+                    children: <Widget>[
+                      for (final String? choice in <String?>[
+                        null,
+                        ...categories
+                      ])
+                        LookChoice(
+                          label: choice ?? 'All',
+                          selected: choice == category,
+                          onTap: () => _show(() => _category = choice),
+                        ),
+                    ],
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+            if (found.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: Text('No events found')),
+              )
+            else ...<Widget>[
+              if (category != null || query.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        '${DateHelpers.plural(found.length, 'event')} found',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: style.dim),
+                      ),
+                    ),
+                  ),
+                ),
+              // Builds only what is on the screen, as this runs with every
+              // letter.
+              SliverSafeArea(
+                top: false,
+                sliver: SliverList.builder(
+                  itemCount: found.length,
+                  itemBuilder: (_, int index) {
+                    final EventModel event = found[index];
+                    return ListTile(
+                      titleTextStyle: style.body(
+                          textStyle: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: style.ink)),
+                      subtitleTextStyle: style.body(
+                          textStyle: TextStyle(fontSize: 13, color: style.dim)),
+                      leading: Text(event.emoji,
+                          textScaler: TextScaler.noScaling,
+                          style: const TextStyle(fontSize: 26)),
+                      title: Text(event.title),
+                      subtitle: Text(<String>[
+                        '${shortDate(eventDate(event))}, '
+                            '${EventCount.of(event).sentence}',
+                        if (event.category != 'Other') event.category,
+                      ].join(' · ')),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => EventPage(id: event.id)),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

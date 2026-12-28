@@ -7,6 +7,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/utils/suggestion_engine.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
@@ -98,10 +99,13 @@ void main() {
   /// Opens [page] above a page that says "home".
   Future<void> open(WidgetTester tester, Widget page,
       {AppLook look = AppLook.calendar,
-      Size size = const Size(400, 1400)}) async {
+      Size size = const Size(400, 1400),
+      double textScale = 1}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     container.read(lookProvider.notifier).state = look;
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
@@ -124,6 +128,40 @@ void main() {
   }
 
   Finder field(String text) => find.widgetWithText(TextField, text);
+
+  /// High enough for the whole form with everything open.
+  const Size tall = Size(400, 3400);
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await wait(tester);
+  }
+
+  Future<EventModel> save(WidgetTester tester) async {
+    final bool isNew = find.text('Save event').evaluate().isNotEmpty;
+    await tap(tester, find.text(isNew ? 'Save event' : 'Save'));
+    expect(find.byType(EventFormPage), findsNothing);
+    return isNew
+        ? events().values.singleWhere((EventModel e) => e.id != 'trip')
+        : events().get('trip')!;
+  }
+
+  /// With something to say in every row of the details.
+  final EventModel full = trip.copyWith(
+    title: 'Our first long journey together',
+    date: DateTime(now.year - 3, now.month, now.day - 40),
+    category: 'Travel',
+    mode: EventMode.countup,
+    recurrence: EventRecurrence.yearly,
+    countUnit: EventCountUnit.years,
+    duration: () => const Duration(minutes: 150),
+    requiresTravel: true,
+    mood: () => 'High Energy',
+    notes: 'By the sea',
+    checklist: <String>['Hotel', 'Hotel', 'Photos', 'Done'],
+    checklistDone: <String>['Done'],
+    createdAt: DateTime(now.year - 1, 3, 9),
+  );
 
   testWidgets('back does nothing while an event is saved',
       (WidgetTester tester) async {
@@ -150,7 +188,8 @@ void main() {
     // Saving is no reason to leave the app, but no reminder will come.
     expect(notifications.opensSettings, isFalse);
     expect(
-        find.textContaining(RegExp(r'^Zork: 7 days to go\. Notifications are off')),
+        find.textContaining(
+            RegExp(r'^Zork: 7 days to go\. Notifications are off')),
         findsOneWidget);
     await close(tester);
   });
@@ -303,7 +342,478 @@ void main() {
     await close(tester);
   });
 
+  /// The text of a section of the event page, row by row.
+  List<String> section(WidgetTester tester, String title) => tester
+      .widgetList<Text>(find.descendant(
+          of: find.ancestor(
+              of: find.text(title), matching: find.byType(LookSection)),
+          matching: find.byType(Text)))
+      .map((Text text) => text.data!)
+      .toList();
+
+  testWidgets('the event page shows the details that say something',
+      (WidgetTester tester) async {
+    await events().put('trip', full);
+    await open(tester, const EventPage(id: 'trip'), size: tall);
+    expect(section(tester, 'Details'), <String>[
+      'Details',
+      'Exactly', EventCount.exactly(full)!, //
+      'Next', longDate(full.nextOccurrenceDate), //
+      'Category', 'Travel', //
+      'Duration', '2 h 30 min', //
+      'Travel', 'Needed', //
+      'Mood', 'High energy', //
+      'Created', longDate(full.createdAt), //
+    ]);
+
+    final EventModel bare = EventModel.fromMap(<String, dynamic>{
+      'id': 'trip',
+      'title': 'Zork',
+      'date': DateTime(now.year, now.month, now.day + 9).toIso8601String(),
+      'recurrence': 'yearly',
+      'mood': 'Neutral',
+      'durationMinutes': 0,
+    });
+    await events().put('trip', bare);
+    await wait(tester);
+    expect(section(tester, 'Details'),
+        <String>['Details', 'Created', longDate(bare.createdAt)]);
+    await close(tester);
+  });
+
+  testWidgets('an anniversary that counts up says that it is today',
+      (WidgetTester tester) async {
+    await events().put(
+        'trip',
+        full.copyWith(
+            date: DateTime(now.year - 4, now.month, now.day),
+            recurrence: EventRecurrence.monthly));
+    await open(tester, const EventPage(id: 'trip'), size: tall);
+    expect(section(tester, 'Details'),
+        containsAllInOrder(<String>['Next', 'Today']));
+    await close(tester);
+  });
+
+  testWidgets('the tasks for the name are offered while there are none',
+      (WidgetTester tester) async {
+    const String offer = 'Add Passport, Charger, Toiletries, Tickets';
+    await open(tester, const EventPage(id: 'trip'), size: tall);
+    await tap(tester, find.text(offer));
+    expect(events().get('trip')!.checklist,
+        <String>['Passport', 'Charger', 'Toiletries', 'Tickets']);
+    expect(find.text(offer), findsNothing);
+
+    // One that counts up from the first time still comes back.
+    await events().put(
+        'trip',
+        full.copyWith(
+            title: "Mum's birthday", checklist: <String>[], notes: ''));
+    await wait(tester);
+    expect(find.text('Add Buy gift, Order cake, Send invites'), findsOneWidget);
+
+    // Nothing is left to prepare for what is over, nor known about a "Zork".
+    // A part of a word is not enough for an offer that stays.
+    for (final EventModel event in <EventModel>[
+      trip.copyWith(
+          date: DateTime(now.year - 1), mode: EventMode.countup, notes: ''),
+      trip.copyWith(title: 'Zork'),
+      trip.copyWith(title: 'Strip the paint'),
+    ]) {
+      await events().put('trip', event);
+      await wait(tester);
+      expect(find.text('Checklist'), findsOneWidget);
+      expect(find.byIcon(Icons.playlist_add_rounded), findsNothing);
+    }
+    await close(tester);
+  });
+
+  testWidgets('duration, travel and mood of a new event are saved',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Dinner party');
+    await tap(tester, find.text('More options'));
+    // Not guessed, although Classic would suggest them.
+    expect(find.text('Food'), findsWidgets);
+    await tap(tester, find.text('Choose'));
+    expect(find.text('AM'), findsNothing);
+    await tap(tester, find.text('OK'));
+    await tap(tester, find.text('Low energy'));
+    await tap(tester, find.text('Travel needed'));
+    final EventModel saved = await save(tester);
+    expect(saved.duration, const Duration(hours: 1));
+    expect(saved.mood, 'Low Energy');
+    expect(saved.requiresTravel, isTrue);
+    await close(tester);
+  });
+
+  for (final (Size size, double textScale) in <(Size, double)>[
+    (const Size(640, 320), 1),
+    (const Size(640, 320), 2),
+    (const Size(320, 568), 2),
+  ]) {
+    testWidgets(
+        'the duration can be confirmed on a small phone: '
+        '${size.width.round()} wide, text $textScale',
+        (WidgetTester tester) async {
+      await open(tester, EventFormPage(existing: full),
+          size: size, textScale: textScale);
+      for (final String text in <String>['More options', '2 h 30 min']) {
+        await tester.scrollUntilVisible(find.text(text), 100,
+            scrollable: find
+                .descendant(
+                    of: find.byType(ListView),
+                    matching: find.byType(Scrollable))
+                .first);
+        await tester.ensureVisible(find.text(text));
+        await wait(tester);
+        await tap(tester, find.text(text));
+      }
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      expect(find.text('OK').hitTestable(), findsOneWidget);
+      await tap(tester, find.text('OK'));
+      expect(find.byType(TimePickerDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  }
+
+  testWidgets('what a sync brings while the form is open is kept',
+      (WidgetTester tester) async {
+    await events().put('trip', full);
+    await open(tester, EventFormPage(existing: full), size: tall);
+    await tap(tester, find.text('More options'));
+    await tap(tester, find.text('Low energy'));
+    await tester.enterText(field('Add an item'), 'Tent');
+    await events().put(
+        'trip',
+        full.copyWith(
+            requiresTravel: false,
+            duration: () => null,
+            checklist: <String>['Hotel', 'Photos', 'Done', 'Boat']));
+    final EventModel saved = await save(tester);
+    expect(saved.mood, 'Low Energy');
+    expect(saved.requiresTravel, isFalse);
+    expect(saved.duration, isNull);
+    expect(
+        saved.checklist, <String>['Hotel', 'Photos', 'Done', 'Boat', 'Tent']);
+    expect(saved.checklistDone, <String>['Done']);
+    await close(tester);
+  });
+
+  testWidgets('tasks are not added to an event that a sync has deleted',
+      (WidgetTester tester) async {
+    await open(tester, const EventPage(id: 'trip'), size: tall);
+    await events().delete('trip');
+    await tester.tap(find.byIcon(Icons.playlist_add_rounded));
+    await wait(tester);
+    expect(events().containsKey('trip'), isFalse);
+    expect(find.text('This event is no longer here.'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('nothing is set that was not chosen',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Concert with Tom');
+    final EventModel saved = await save(tester);
+    expect(saved.duration, isNull);
+    expect(saved.mood, isNull);
+    expect(saved.requiresTravel, isFalse);
+    expect(saved.checklist, isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('an edit keeps what was not touched, and can remove the rest',
+      (WidgetTester tester) async {
+    final EventModel own = full.copyWith(
+        mood: () => 'Dreamy', duration: () => const Duration(hours: 30));
+    await events().put('trip', own);
+    await open(tester, EventFormPage(existing: own), size: tall);
+    await tester.enterText(
+        find.byType(TextField).first, "Rent, bills and Mum's birthday");
+    EventModel saved = await save(tester);
+    expect(
+        (saved.toJson()..remove('updatedAt')).toString(),
+        (own.copyWith(title: "Rent, bills and Mum's birthday").toJson()
+              ..remove('updatedAt'))
+            .toString());
+
+    await open(tester, EventFormPage(existing: saved), size: tall);
+    await tap(tester, find.text('More options'));
+    // Longer than a day, which the clock does not know.
+    await tap(tester, find.text('30 h'));
+    expect(
+        tester
+            .widget<TimePickerDialog>(find.byType(TimePickerDialog))
+            .initialTime
+            .hour,
+        23);
+    await tap(tester, find.text('Cancel'));
+    await tap(tester, find.text('Not set'));
+    await tap(tester, find.text('Low energy'));
+    await tap(tester, find.text('Dreamy'));
+    await tap(tester, find.text('None'));
+    await tap(tester, find.text('Travel needed'));
+    saved = await save(tester);
+    expect(saved.duration, isNull);
+    expect(saved.mood, isNull);
+    expect(saved.requiresTravel, isFalse);
+    await close(tester);
+  });
+
+  testWidgets('any number of days can be chosen for a reminder',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Zork');
+    await tap(tester, find.text('Reminders'));
+    for (final (String days, Matcher refused) in <(String, Matcher)>[
+      ('367', findsOneWidget),
+      ('10', findsNothing),
+    ]) {
+      if (find.byType(AlertDialog).evaluate().isEmpty) {
+        await tap(tester, find.text('Other'));
+      }
+      await tester.enterText(field('e.g. 10'), days);
+      await tap(tester, find.text('Add'));
+      expect(find.text('Enter a number from 1 to 366.'), refused);
+    }
+    // Stays on offer when it is taken back.
+    await tap(tester, find.text('10 days before'));
+    expect(find.text('10 days before'), findsOneWidget);
+    await tap(tester, find.text('10 days before'));
+    // One that is there already is not added twice.
+    await tap(tester, find.text('Other'));
+    await tester.enterText(field('e.g. 10'), '1');
+    await tap(tester, find.text('Add'));
+    expect((await save(tester)).reminderDays, <int>[0, 1, 10]);
+    await close(tester);
+  });
+
+  testWidgets('the to do list can be filled in the form',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Zork');
+    await tap(tester, find.text('More options'));
+    final Finder add = field('Add an item');
+    for (final String item in <String>['One', 'Two', 'One']) {
+      await tester.enterText(add, item);
+      await tap(tester, find.byTooltip('Add'));
+    }
+    expect(find.text('2 to do', findRichText: true), findsOneWidget);
+    await tester.enterText(add, ' Three ');
+    expect((await save(tester)).checklist, <String>['One', 'Two', 'Three']);
+    await close(tester);
+  });
+
+  testWidgets('an item that is only typed is not lost by closing',
+      (WidgetTester tester) async {
+    await open(tester, EventFormPage(existing: trip), size: tall);
+    await tap(tester, find.text('More options'));
+    await tester.enterText(field('Add an item'), 'Tent');
+    await tap(tester, find.byTooltip('Close'));
+    expect(find.text('Discard your changes?'), findsOneWidget);
+    await tap(tester, find.text('Keep editing'));
+    expect((await save(tester)).checklist, <String>['Tent']);
+    await close(tester);
+  });
+
+  testWidgets('one of two equal items can be removed',
+      (WidgetTester tester) async {
+    await events().put('trip', full);
+    await open(tester, EventFormPage(existing: full), size: tall);
+    await tap(tester, find.text('More options'));
+    await tap(tester, find.byTooltip('Remove Hotel').first);
+    final EventModel saved = await save(tester);
+    expect(saved.checklist, <String>['Hotel', 'Photos', 'Done']);
+    expect(saved.checklistDone, <String>['Done']);
+    await close(tester);
+  });
+
+  testWidgets('an item that is removed and added again is not done',
+      (WidgetTester tester) async {
+    await events().put('trip', full);
+    await open(tester, EventFormPage(existing: full), size: tall);
+    await tap(tester, find.text('More options'));
+    await tap(tester, find.byTooltip('Remove Done'));
+    await tester.enterText(field('Add an item'), 'Done');
+    await tap(tester, find.byTooltip('Add'));
+    final EventModel saved = await save(tester);
+    expect(saved.checklist, <String>['Hotel', 'Hotel', 'Photos', 'Done']);
+    expect(saved.checklistDone, isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('one of two equal items that are done stays done',
+      (WidgetTester tester) async {
+    final EventModel twice = full.copyWith(checklistDone: <String>['Hotel']);
+    await events().put('trip', twice);
+    await open(tester, EventFormPage(existing: twice), size: tall);
+    await tap(tester, find.text('More options'));
+    await tap(tester, find.byTooltip('Remove Hotel').first);
+    expect((await save(tester)).checklistDone, <String>['Hotel']);
+    await close(tester);
+  });
+
+  testWidgets('the folded options say what is set',
+      (WidgetTester tester) async {
+    await open(tester, EventFormPage(existing: full), size: tall);
+    expect(
+        find.text('Travel, counts in years, 2 h 30 min, travel needed, '
+            'high energy, 3 to do, notes'),
+        findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a guessed category can be seen without opening anything',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    expect(find.text('Look, to do list, notes'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Parents visit');
+    await wait(tester);
+    expect(find.text('Finance'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('emojis that fit the category can be tapped',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    final Finder name = find.byType(TextField).first;
+    await tester.enterText(name, 'Trip');
+    await tap(tester, find.text('More options'));
+    expect(find.text('🌍'), findsOneWidget);
+    await tap(tester, find.text('🌍'));
+    expect(field('🌍'), findsOneWidget);
+    // Chosen now, so another name does not replace it.
+    await tester.enterText(name, 'Gym');
+    await wait(tester);
+    expect(find.text('🏋️'), findsOneWidget);
+    expect((await save(tester)).emoji, '🌍');
+    await close(tester);
+  });
+
+  testWidgets('an own category has emojis to choose from as well',
+      (WidgetTester tester) async {
+    await open(tester, EventFormPage(existing: trip), size: tall);
+    await tap(tester, find.text('More options'));
+    await tap(tester, find.text('🎯'));
+    final EventModel saved = await save(tester);
+    expect(saved.emoji, '🎯');
+    expect(saved.category, 'My own');
+    await close(tester);
+  });
+
+  testWidgets('the name adds reminders until the user chooses some',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    final Finder name = find.byType(TextField).first;
+    for (final (String text, String days) in <(String, String)>[
+      ("Mum's birthday", 'On the day, 1 day before and 7 days before'),
+      // Its own days are 1 and 3, but none of the usual ones is lost.
+      ('Pay rent', 'On the day, 1 day before and 3 days before'),
+      ('Parents visit', 'On the day and 1 day before'),
+      ('Zork', 'On the day and 1 day before'),
+    ]) {
+      await tester.enterText(name, text);
+      await wait(tester);
+      expect(find.text('$days, at 9:00'), findsOneWidget, reason: text);
+    }
+    await tap(tester, find.text('Reminders'));
+    await tap(tester, find.text('1 day before'));
+    await tester.enterText(name, "Mum's birthday");
+    await wait(tester);
+    expect((await save(tester)).reminderDays, <int>[0]);
+    await close(tester);
+  });
+
+  testWidgets('only a whole word of the name makes a new event repeat',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    final Finder name = find.byType(TextField).first;
+    bool isOn(String label) => tester
+        .widget<LookChoice>(find.widgetWithText(LookChoice, label))
+        .selected;
+    for (final (String text, String repeat) in <(String, String)>[
+      ('Pay rent', 'Monthly'),
+      ('Parents visit', 'Once'),
+      ("Mum's birthday", 'Yearly'),
+      ('Taxi to airport', 'Once'),
+    ]) {
+      await tester.enterText(name, text);
+      await wait(tester);
+      expect(isOn(repeat), isTrue, reason: text);
+    }
+    expect((await save(tester)).recurrence, EventRecurrence.once);
+    await close(tester);
+  });
+
   for (final AppLook look in AppLook.values.skip(1)) {
+    for (final (Size size, double textScale) in <(Size, double)>[
+      (const Size(320, 568), 1),
+      (const Size(720, 340), 1),
+      (const Size(320, 640), 2),
+    ]) {
+      testWidgets(
+          'details and all options fit: ${look.name} '
+          '${size.width.round()} wide, text $textScale',
+          (WidgetTester tester) async {
+        await events().put('trip', full);
+        // An overflow is an error, but text that is cut off is not.
+        Future<void> scrollThrough() async {
+          final ScrollPosition position = tester
+              .state<ScrollableState>(find
+                  .descendant(
+                      of: find.byType(ListView),
+                      matching: find.byType(Scrollable))
+                  .first)
+              .position;
+          for (double y = 0;; y += 200) {
+            position.jumpTo(y.clamp(0, position.maxScrollExtent));
+            await tester.pump(const Duration(milliseconds: 400));
+            for (final RenderParagraph text in tester
+                .renderObjectList<RenderParagraph>(find.byType(RichText))) {
+              if (!text.hasSize || text.size.isEmpty) continue;
+              expect(text.didExceedMaxLines, isFalse,
+                  reason: 'Shortened: ${text.text.toPlainText()}');
+              expect(text.getMaxIntrinsicHeight(text.constraints.maxWidth),
+                  lessThanOrEqualTo(text.size.height + 1),
+                  reason: 'Cut off: ${text.text.toPlainText()}');
+            }
+            if (y >= position.maxScrollExtent) return;
+          }
+        }
+
+        for (final EventModel event in <EventModel>[
+          full,
+          trip.copyWith(notes: ''),
+        ]) {
+          await events().put('trip', event);
+          await open(tester, const EventPage(id: 'trip'),
+              look: look, size: size, textScale: textScale);
+          await scrollThrough();
+          expect(tester.takeException(), isNull);
+        }
+
+        await open(tester, EventFormPage(existing: full),
+            look: look, size: size, textScale: textScale);
+        for (final String fold in <String>['Reminders', 'More options']) {
+          await tester.scrollUntilVisible(find.text(fold), 100,
+              scrollable: find
+                  .descendant(
+                      of: find.byType(ListView),
+                      matching: find.byType(Scrollable))
+                  .first);
+          await tester.ensureVisible(find.text(fold));
+          await wait(tester);
+          await tap(tester, find.text(fold));
+        }
+        expect(find.byTooltip('Remove Photos', skipOffstage: false),
+            findsOneWidget);
+        await scrollThrough();
+        expect(tester.takeException(), isNull);
+        await close(tester);
+      });
+    }
+
     testWidgets('the name field says all it has to say: ${look.name}',
         (WidgetTester tester) async {
       await open(tester, const EventFormPage(),

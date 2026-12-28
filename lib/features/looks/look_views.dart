@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../shared/utils/date_helpers.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
+import '../events/providers/insights_provider.dart';
 import '../habits/models/habit_model.dart';
 import '../habits/providers/habits_provider.dart';
 
@@ -110,6 +111,16 @@ class EventCount {
   /// "days to go" or "days since"; empty today.
   String get phrase => isToday ? '' : '$unit ${isPast ? 'since' : 'to go'}';
 
+  /// The same count to the day, such as "1 year 2 months 3 days", or null if it
+  /// says no more than the number does.
+  static String? exactly(EventModel event) {
+    final EventCount count = EventCount.of(event);
+    if (count.isToday) return null;
+    final String exact = DateHelpers.eventCountPhrase(
+        event.copyWith(countUnit: EventCountUnit.years));
+    return exact == '${count.number} ${count.unit}' ? null : exact;
+  }
+
   /// For screen readers and messages.
   String get sentence => isToday ? 'today' : '$number $phrase';
 }
@@ -136,6 +147,9 @@ class LookData {
     required this.coming,
     required this.past,
     required this.habits,
+    this.insights = const <Insight>[],
+    this.eventCount = 0,
+    this.thisWeek = 0,
   });
 
   final DateTime today;
@@ -150,6 +164,35 @@ class LookData {
   final List<EventModel> past;
   final List<HabitModel> habits;
 
+  /// Without the next event, which is already shown large.
+  final List<Insight> insights;
+
+  /// All events, past ones included.
+  final int eventCount;
+
+  /// Those from today until this day next week.
+  final int thisWeek;
+
+  /// "12 events · 3 this week", or null without events.
+  String? get eventSummary => eventCount == 0
+      ? null
+      : <String>[
+          DateHelpers.plural(eventCount, 'event'),
+          if (thisWeek > 0) '$thisWeek this week',
+        ].join(' · ');
+
+  int get onStreak => habits
+      .where((HabitModel h) => h.currentStreakOn(today) > 0)
+      .length;
+
+  /// "1 of 3 done today · 2 on a streak", or null without habits.
+  String? get habitSummary => habits.isEmpty
+      ? null
+      : <String>[
+          '$doneToday of ${habits.length} done today',
+          if (onStreak > 0) '$onStreak on a streak',
+        ].join(' · ');
+
   bool get hasEvents => next != null || past.isNotEmpty;
   int get doneToday =>
       habits.where((HabitModel h) => h.isCheckedOn(today)).length;
@@ -157,9 +200,11 @@ class LookData {
 
 final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
   final DateTime today = ref.watch(todayProvider);
+  final List<DatedEvent> all = ref.watch(datedEventsProvider);
+  final Insight? returning = returningSoon(all, today);
   final List<EventModel> ahead = <EventModel>[];
   final List<EventModel> past = <EventModel>[];
-  for (final (:EventModel event, next: _) in ref.watch(datedEventsProvider)) {
+  for (final (:EventModel event, next: _) in all) {
     // An event made for today counts up already, but it is the star of the day.
     final bool isAhead = DateHelpers.isCountingDown(event) ||
         DateHelpers.sameDay(eventDate(event), today);
@@ -177,8 +222,23 @@ final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
     coming: pinnedFirst(ahead.skip(1)),
     past: pinnedFirst(past),
     habits: ref.watch(habitsProvider),
+    insights: <Insight>[
+      if (returning != null) returning,
+      ...ref
+          .watch(insightsProvider)
+          .where((Insight i) => i.kind != InsightKind.comingUp),
+    ],
+    eventCount: all.length,
+    thisWeek: countThisWeek(all, today),
   );
 });
+
+/// "best 12", if the best streak of [habit] was longer than the one now.
+String? bestStreakText(HabitModel habit, DateTime today) =>
+    habit.longestStreak >= 2 &&
+            habit.longestStreak > habit.currentStreakOn(today)
+        ? 'best ${habit.longestStreak}'
+        : null;
 
 /// What can be done on the main screens. Handled the same way in every look.
 abstract interface class LookActions {

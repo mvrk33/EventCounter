@@ -24,6 +24,7 @@ import '../../looks/look.dart';
 import '../../updates/update_dialog.dart';
 import '../../updates/update_service.dart';
 import '../../looks/look_picker.dart';
+import '../../notifications/notification_service.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../widgets/encryption_dialogs.dart';
 import '../widgets/sync_paused_banner.dart';
@@ -391,22 +392,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     if (!isClassic) ...<Widget>[
                       const _SectionHeader(label: 'REMINDERS'),
                       const SizedBox(height: 12),
-                      _SettingsGroup(
-                        children: <Widget>[
-                          InkWell(
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                  builder: (_) => const NotificationsScreen()),
-                            ),
-                            child: _SettingsRow(
-                              icon: Icons.notifications_rounded,
-                              iconColor: scheme.primary,
-                              title: 'Reminders',
-                              subtitle: 'Habits, mornings and permission',
-                              trailing: const Icon(Icons.chevron_right_rounded),
-                            ),
-                          ),
-                        ],
+                      const _SettingsGroup(
+                        children: <Widget>[_RemindersRow()],
                       ),
                       const SizedBox(height: 24),
                     ],
@@ -1202,6 +1189,77 @@ class _SettingsRow extends StatelessWidget {
             trailing!,
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Says how the reminders are set, and opens their page.
+class _RemindersRow extends ConsumerStatefulWidget {
+  const _RemindersRow();
+
+  @override
+  ConsumerState<_RemindersRow> createState() => _RemindersRowState();
+}
+
+class _RemindersRowState extends ConsumerState<_RemindersRow> {
+  late final AppLifecycleListener _listener;
+  bool _isAllowed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // The permission may have been changed in the settings of the phone.
+    _listener = AppLifecycleListener(onResume: _refresh);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _listener.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    bool isAllowed = true;
+    try {
+      isAllowed = await ref
+          .read(notificationServiceProvider)
+          .hasNotificationPermission();
+    } on Exception catch (error) {
+      debugPrint('The permission for notifications is not known: $error');
+    }
+    if (mounted) setState(() => _isAllowed = isAllowed);
+  }
+
+  Future<void> _open() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
+    );
+    if (mounted) await _refresh();
+  }
+
+  String get _summary {
+    if (!_isAllowed) return 'Notifications are off';
+    final NotificationService service = ref.read(notificationServiceProvider);
+    String at(int? minute) => minute == null
+        ? 'off'
+        : 'at ${TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context)}';
+    // Not "all off": those of the events are set with each event.
+    return 'Habits ${at(service.habitReminderMinute)}, '
+        'mornings ${at(service.isMorningReminderOn ? 8 * 60 : null)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: _open,
+      child: _SettingsRow(
+        icon: Icons.notifications_rounded,
+        iconColor: Theme.of(context).colorScheme.primary,
+        title: 'Reminders',
+        subtitle: _summary,
+        trailing: const Icon(Icons.chevron_right_rounded),
       ),
     );
   }

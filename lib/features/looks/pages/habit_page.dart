@@ -19,6 +19,37 @@ class HabitPage extends ConsumerWidget {
 
   final String id;
 
+  void _toggle(BuildContext context, DateTime day) {
+    HapticFeedback.lightImpact();
+    // Outlives this page, which may be closed before the message is.
+    final ProviderContainer container =
+        ProviderScope.containerOf(context, listen: false);
+    // Read anew each time: a sync or a quick second tap may have changed or
+    // deleted it.
+    HabitModel? latest() => container
+        .read(habitsProvider)
+        .where((HabitModel h) => h.id == id)
+        .firstOrNull;
+    final HabitModel? habit = latest();
+    if (habit == null) return;
+    container.read(habitsProvider.notifier).toggleDay(habit, day);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context)
+      ..clearSnackBars();
+    if (!habit.isCheckedOn(day)) return;
+    messenger.showSnackBar(SnackBar(
+      content: Text('Check-in on ${shortDate(day)} removed'),
+      persist: false,
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          final HabitModel? habit = latest();
+          if (habit == null || habit.isCheckedOn(day)) return;
+          container.read(habitsProvider.notifier).toggleDay(habit, day);
+        },
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final LookViews? views = ref.watch(lookProvider).views;
@@ -58,6 +89,8 @@ class HabitPage extends ConsumerWidget {
                       ref.read(habitsProvider.notifier);
                   final Future<dynamic>? closed =
                       ModalRoute.of(context)?.completed;
+                  // Its "Undo" is not for the habit.
+                  ScaffoldMessenger.of(context).clearSnackBars();
                   Navigator.of(context).pop();
                   // Not while the page can still be seen: it would say that
                   // the habit is gone.
@@ -92,10 +125,7 @@ class HabitPage extends ConsumerWidget {
                   _HabitCalendar(
                     habit: habit,
                     today: today,
-                    onTap: (DateTime day) {
-                      HapticFeedback.lightImpact();
-                      ref.read(habitsProvider.notifier).toggleDay(habit, day);
-                    },
+                    onTap: (DateTime day) => _toggle(context, day),
                   ),
                   const SizedBox(height: 10),
                   Text('Tap a day of the last week to change it.',

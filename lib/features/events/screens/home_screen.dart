@@ -16,7 +16,6 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/bottom_nav.dart';
 import '../../../shared/widgets/confirm_delete.dart';
 import '../../../shared/widgets/liquid_glass.dart';
-import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../habits/screens/habits_screen.dart';
 import '../../looks/look.dart';
@@ -26,6 +25,7 @@ import '../../settings/widgets/sync_paused_banner.dart';
 import '../models/event_model.dart';
 import '../providers/events_provider.dart';
 import '../providers/filtered_events_provider.dart';
+import '../providers/insights_provider.dart';
 import '../services/event_actions.dart';
 import '../widgets/event_detail_modal.dart';
 import '../widgets/event_widget_dialog.dart';
@@ -225,16 +225,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     final isStressed = ref.watch(userContextProvider
         .select((ctx) => ctx.stressLevel == UserStressLevel.high));
 
-    // Sorted by date, so the upcoming events are everything from the first one
-    // that is not in the past.
-    final int firstUpcoming =
-        events.indexWhere((DatedEvent e) => !e.next.isBefore(today));
-    final List<DatedEvent> upcoming = firstUpcoming < 0
-        ? const <DatedEvent>[]
-        : events.sublist(firstUpcoming);
-    final DateTime weekEnd = DateTime(today.year, today.month, today.day + 7);
-    final int thisWeekCount =
-        upcoming.takeWhile((DatedEvent e) => !e.next.isAfter(weekEnd)).length;
+    final int thisWeekCount = countThisWeek(events, today);
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -256,7 +247,7 @@ class _BoardTabState extends ConsumerState<_BoardTab>
               !isStressed)
             SliverToBoxAdapter(
               key: const ValueKey<String>('insights'),
-              child: _buildInsightDashboard(context, events, upcoming, habits),
+              child: _buildInsightDashboard(context),
             ),
 
           // ── Sync Banner ─────────────────────────────────────────────
@@ -510,9 +501,9 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
-  Widget _buildInsightDashboard(BuildContext context, List<DatedEvent> events,
-      List<DatedEvent> upcoming, List<HabitModel> habits) {
-    final insights = _generateIntelligentInsights(events, upcoming, habits);
+  Widget _buildInsightDashboard(BuildContext context) {
+    final insights =
+        ref.watch(insightsProvider).map(_inClassicStyle).toList(growable: false);
 
     if (insights.isEmpty) return const SizedBox.shrink();
 
@@ -597,132 +588,51 @@ class _BoardTabState extends ConsumerState<_BoardTab>
     );
   }
 
-  List<_DashboardInsight> _generateIntelligentInsights(List<DatedEvent> events,
-      List<DatedEvent> upcoming, List<HabitModel> habits) {
-    final List<_DashboardInsight> insights = [];
-    final today = ref.read(todayProvider);
-
-    // 1. Next Up (Primary Insight)
-    if (upcoming.isNotEmpty) {
-      final next = upcoming.first.event;
-      final diff = DateHelpers.daysBetween(today, upcoming.first.next);
-
-      insights.add(_DashboardInsight(
-        tag: 'COMING UP',
-        icon: Icons.auto_awesome_rounded,
-        title: next.title,
-        subtitle: diff == 0
-            ? 'Happening Today'
-            : 'In ${DateHelpers.plural(diff, 'day')}',
-        gradient: [const Color(0xFF6366F1), const Color(0xFF4338CA)],
-        backgroundEmoji: next.emoji,
-        width: 220,
-        titleSize: 14,
-        onTap: () => _showEventDetail(next),
-      ));
-    }
-
-    // 2. High Density Day
-    final Map<DateTime, int> dayCounts = {};
-    for (final e in upcoming) {
-      dayCounts[e.next] = (dayCounts[e.next] ?? 0) + 1;
-    }
-
-    DateTime? busyDay;
-    int maxCount = 0;
-    dayCounts.forEach((date, count) {
-      if (count > 1 && count > maxCount) {
-        maxCount = count;
-        busyDay = date;
-      }
-    });
-
-    if (busyDay != null && DateHelpers.daysBetween(today, busyDay!) <= 14) {
-      final dayName = DateFormat('EEEE').format(busyDay!);
-      insights.add(_DashboardInsight(
-        tag: 'BUSY DAY',
-        icon: Icons.calendar_month_rounded,
-        title: '$maxCount events on $dayName',
-        subtitle: busyDay == today ? 'Better get ready!' : 'Mark your calendar',
-        gradient: [const Color(0xFFEC4899), const Color(0xFFBE185D)],
-        width: 220,
-      ));
-    }
-
-    // 3. Habit Momentum
-    if (habits.isNotEmpty) {
-      HabitModel? topHabit;
-      int maxStreak = 0;
-      for (final h in habits) {
-        final int streak = h.currentStreakOn(DateTime.now());
-        if (streak > maxStreak) {
-          maxStreak = streak;
-          topHabit = h;
-        }
-      }
-
-      if (maxStreak >= 3) {
-        insights.add(_DashboardInsight(
-          tag: 'MOMENTUM',
-          icon: Icons.local_fire_department_rounded,
-          title: '$maxStreak Day Streak',
-          subtitle: 'Keep it up with ${topHabit!.title}!',
-          gradient: [const Color(0xFFF59E0B), const Color(0xFFD97706)],
-          backgroundEmoji: topHabit.emoji,
-          width: 220,
-          onTap: widget.onOpenHabits,
-        ));
-      }
-    }
-
-    // 4. Milestone Alert (Count-ups)
-    for (final (:event, next: _) in events) {
-      if (DateHelpers.isCountingDown(event)) continue;
-      final days = DateHelpers.daysBetween(event.date, today);
-      if (days > 0 && (days % 100 == 0 || days == 365 || days == 30)) {
-        insights.add(_DashboardInsight(
-          tag: 'MILESTONE',
-          icon: Icons.emoji_events_rounded,
-          title: '$days Days Since',
-          subtitle: event.title,
-          gradient: [const Color(0xFF10B981), const Color(0xFF059669)],
-          backgroundEmoji: '🎉',
-          width: 220,
-        ));
-        break; // Just show one milestone at a time
-      }
-    }
-
-    // 5. Category Balance
-    if (events.length > 5) {
-      final Map<String, int> catCounts = {};
-      for (final e in events) {
-        final String category = e.event.category;
-        catCounts[category] = (catCounts[category] ?? 0) + 1;
-      }
-
-      String? majorCat;
-      int catMax = 0;
-      catCounts.forEach((cat, count) {
-        if (count > catMax) {
-          catMax = count;
-          majorCat = cat;
-        }
-      });
-
-      if (majorCat != null && catMax > events.length / 2) {
-        insights.add(_DashboardInsight(
-          tag: 'BALANCE',
-          icon: Icons.pie_chart_rounded,
-          title: 'Focusing on $majorCat',
-          subtitle: 'That\'s $catMax of your markers!',
-          gradient: [const Color(0xFF8B5CF6), const Color(0xFF6D28D9)],
-          width: 220,
-        ));
-      }
-    }
-
-    return insights;
+  /// The colours and icons of this look.
+  _DashboardInsight _inClassicStyle(Insight insight) {
+    final EventModel? event = insight.event;
+    final (String tag, IconData icon, List<Color> gradient) =
+        switch (insight.kind) {
+      InsightKind.comingUp => (
+          'COMING UP',
+          Icons.auto_awesome_rounded,
+          const <Color>[Color(0xFF6366F1), Color(0xFF4338CA)],
+        ),
+      InsightKind.busyDay => (
+          'BUSY DAY',
+          Icons.calendar_month_rounded,
+          const <Color>[Color(0xFFEC4899), Color(0xFFBE185D)],
+        ),
+      InsightKind.momentum => (
+          'MOMENTUM',
+          Icons.local_fire_department_rounded,
+          const <Color>[Color(0xFFF59E0B), Color(0xFFD97706)],
+        ),
+      InsightKind.milestone => (
+          'MILESTONE',
+          Icons.emoji_events_rounded,
+          const <Color>[Color(0xFF10B981), Color(0xFF059669)],
+        ),
+      InsightKind.balance => (
+          'BALANCE',
+          Icons.pie_chart_rounded,
+          const <Color>[Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+        ),
+    };
+    return _DashboardInsight(
+      tag: tag,
+      icon: icon,
+      title: insight.title,
+      subtitle: insight.subtitle,
+      gradient: gradient,
+      backgroundEmoji: insight.emoji,
+      width: 220,
+      onTap: event != null
+          ? () => _showEventDetail(event)
+          : insight.habit != null
+              ? widget.onOpenHabits
+              : null,
+    );
   }
 
   // Removed _buildNextUpCard as it is replaced by _buildInsightDashboard
@@ -1821,7 +1731,6 @@ class _DashboardInsight {
     required this.gradient,
     this.backgroundEmoji,
     this.width = 200,
-    this.titleSize = 18,
     this.onTap,
   });
 
@@ -1832,7 +1741,6 @@ class _DashboardInsight {
   final List<Color> gradient;
   final String? backgroundEmoji;
   final double width;
-  final double titleSize;
   final VoidCallback? onTap;
 }
 

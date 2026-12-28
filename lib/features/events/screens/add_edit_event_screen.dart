@@ -15,6 +15,7 @@ import '../models/event_model.dart';
 import '../models/suggestion_result.dart';
 import '../providers/events_provider.dart';
 import '../utils/suggestion_engine.dart';
+import '../widgets/custom_day_dialog.dart';
 
 class AddEditEventScreen extends ConsumerStatefulWidget {
   const AddEditEventScreen({this.existing, super.key});
@@ -1212,7 +1213,7 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                     onPressed: () async {
-                      final int? days = await _showCustomDayDialog(context);
+                      final int? days = await showCustomDayDialog(context);
                       if (days != null) {
                         setState(() {
                           _chosen.add(_Choice.reminders);
@@ -1328,10 +1329,6 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
       ],
     );
   }
-
-  /// Shows a dialog asking the user for a custom number of days before the event.
-  Future<int?> _showCustomDayDialog(BuildContext context) => showDialog<int>(
-      context: context, builder: (_) => const _CustomDayDialog());
 
   Widget _buildNotesField(BuildContext context, ColorScheme scheme) {
     return _FormCard(
@@ -2083,65 +2080,6 @@ class _AddEditEventScreenState extends ConsumerState<AddEditEventScreen> {
 
 /// What a suggestion can fill in and the user can also set.
 enum _Choice { emoji, color, repeat, reminders, mood, duration }
-
-class _CustomDayDialog extends StatefulWidget {
-  const _CustomDayDialog();
-
-  @override
-  State<_CustomDayDialog> createState() => _CustomDayDialogState();
-}
-
-class _CustomDayDialogState extends State<_CustomDayDialog> {
-  /// NotificationService does not schedule reminders that are further ahead.
-  static const int _maxDays = 366;
-
-  final TextEditingController _days = TextEditingController();
-  String? _error;
-
-  void _add() {
-    final int? days = int.tryParse(_days.text.trim());
-    if (days == null || days < 1 || days > _maxDays) {
-      setState(() => _error = 'Enter a number from 1 to $_maxDays.');
-      return;
-    }
-    Navigator.of(context).pop(days);
-  }
-
-  @override
-  void dispose() {
-    _days.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Custom reminder'),
-      content: TextField(
-        controller: _days,
-        keyboardType: TextInputType.number,
-        autofocus: true,
-        decoration: InputDecoration(
-          hintText: 'e.g. 10',
-          suffixText: 'days before',
-          errorText: _error,
-          errorMaxLines: 3,
-          border: const OutlineInputBorder(),
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _add,
-          child: const Text('Add'),
-        ),
-      ],
-    );
-  }
-}
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({required this.icon, required this.label});

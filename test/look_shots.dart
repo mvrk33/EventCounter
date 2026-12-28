@@ -110,8 +110,16 @@ void main() {
       await event('Summer trip to Copenhagen', '🏝️', 23, 'Travel', 0xFF0A6F6A);
       await event('Final exam', '🎓', 41, 'Education', 0xFF1C5FB8);
       await event('Marathon', '🏃', 64, 'Fitness', 0xFFB24A00);
-      await event('Quit smoking', '🚭', -412, 'Health', 0xFF2F7A36);
+      await event('Quit smoking', '🚭', -400, 'Health', 0xFF2F7A36);
       await event('Moved to Hyderabad', '🏡', -1890, 'Home', 0xFF6B4A3F);
+      // For all kinds of insights: a day that comes again, a full day, and most
+      // events in one category.
+      await event('Our first date', '💕', -362, 'Travel', 0xFFC42F45,
+          <String, dynamic>{'recurrence': 'yearly'});
+      for (int i = 0; i < 6; i++) {
+        await event('Hike number ${i + 1}', '🥾', i < 2 ? 12 : 80 + 90 * i,
+            'Travel', 0xFF0A6F6A);
+      }
       HabitModel make(String id, String title, String emoji, List<int> ago) =>
           habit(id, checkIns: <DateTime>[
             for (final int d in ago) DateTime(now.year, now.month, now.day - d),
@@ -121,7 +129,9 @@ void main() {
           make('h1', 'Read 20 pages', '📚',
               <int>[for (int i = 0; i < 16; i++) i]));
       await habits.put(
-          'h2', make('h2', 'Morning walk', '👟', <int>[1, 2, 3, 6]));
+          'h2',
+          make('h2', 'Morning walk', '👟',
+              <int>[1, 2, 3, for (int i = 6; i < 18; i++) i]));
       await habits.put('h3', make('h3', 'Drink water', '💧', <int>[2, 3]));
       useCloud();
       sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
@@ -198,6 +208,19 @@ void main() {
         before: () => tester.tap(find.text('Settings').last));
     await shoot('8-dark-today', Brightness.dark, const LookHome());
     await shoot('9-dark-event', Brightness.dark, const EventPage(id: 'e2'));
+    await shoot('10-dark-habits', Brightness.dark, const LookHome(),
+        before: () => tester.tap(find.text('Habits').last));
+    // A single event far ahead: its count in years, and to the day.
+    await tester.runAsync(() async {
+      final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+      final EventModel far = events.get('e2')!.copyWith(
+          date: DateTime(now.year + 1, now.month + 2, now.day + 3),
+          countUnit: EventCountUnit.years);
+      await events.clear();
+      await events.put(far.id, far);
+    });
+    await shoot('11-today-years', light, const LookHome());
+    await shoot('12-dark-today-years', Brightness.dark, const LookHome());
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 3));
     await tester.runAsync(Hive.close);

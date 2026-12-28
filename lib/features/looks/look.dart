@@ -157,6 +157,11 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
       contentTextStyle: style.body(
           textStyle: TextStyle(fontSize: 15, height: 1.45, color: style.ink)),
     ),
+    popupMenuTheme: base.popupMenuTheme.copyWith(
+      labelTextStyle: WidgetStatePropertyAll<TextStyle>(style.body(
+          textStyle: TextStyle(
+              fontSize: 14, fontWeight: FontWeight.w500, color: style.ink))),
+    ),
     snackBarTheme: base.snackBarTheme.copyWith(
       contentTextStyle: style.body(
           textStyle: TextStyle(

@@ -8,7 +8,9 @@ import '../../events/models/event_model.dart';
 import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../events/utils/event_emoji_bank.dart';
 import '../../events/utils/suggestion_engine.dart';
+import '../../events/widgets/custom_day_dialog.dart';
 import '../../notifications/notification_service.dart';
 import '../look.dart';
 import '../look_views.dart';
@@ -43,6 +45,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   late final TextEditingController _emoji =
       TextEditingController(text: _draft.emoji);
 
+  /// An item of the to do list that is typed but not yet added.
+  final TextEditingController _item = TextEditingController();
+
   /// The event as it would be saved, apart from the texts.
   late EventModel _draft;
   late final EventModel _start;
@@ -54,6 +59,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   /// What the user picked is never replaced by a suggestion.
   final Set<String> _touched = <String>{};
   List<String> _offeredItems = const <String>[];
+
+  /// On offer besides [_reminderChoices], whether they are chosen or not.
+  late final Set<int> _ownReminders;
   bool _showsReminders = false;
   bool _showsMore = false;
   bool _saving = false;
@@ -80,12 +88,15 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           updatedAt: now,
         );
     _start = _draft;
+    _ownReminders = _start.reminderDays.toSet();
     _countUp = existing != null &&
         existing.recurrence != EventRecurrence.once &&
         existing.mode == EventMode.countup;
     _untouched = _event;
     if (existing != null) {
-      _touched.addAll(<String>['emoji', 'color', 'category', 'repeat', 'date']);
+      _touched.addAll(<String>[
+        'emoji', 'color', 'category', 'repeat', 'date', 'reminders', //
+      ]);
     }
   }
 
@@ -95,6 +106,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     _title.dispose();
     _notes.dispose();
     _emoji.dispose();
+    _item.dispose();
     super.dispose();
   }
 
@@ -114,6 +126,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       );
 
   bool get _isChanged {
+    if (_item.text.trim().isNotEmpty) return true;
     String contents(EventModel e) => (e
             .copyWith(
               reminderDays: e.reminderDays.toList()..sort(),
@@ -125,8 +138,20 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     return contents(_event) != contents(_untouched);
   }
 
+  void _addItem() {
+    final String item = _item.text.trim();
+    if (item.isEmpty) return;
+    _item.clear();
+    // Items are told apart by their text.
+    if (_draft.checklist.contains(item)) return;
+    _change('checklist',
+        _draft.copyWith(checklist: <String>[..._draft.checklist, item]));
+  }
+
   void _onTitle(String title) {
     final SuggestionResult? s = SuggestionEngine.analyze(title);
+    // "Parents visit" is not about rent, and does not come back every month.
+    final SuggestionResult? sure = s != null && s.isWholeWord ? s : null;
     setState(() {
       _error = null;
       _offeredItems = s?.suggestedChecklist ?? const <String>[];
@@ -143,7 +168,15 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       }
       if (!_touched.contains('repeat')) {
         _draft = _draft.copyWith(
-            recurrence: s?.suggestedRecurrence ?? EventRecurrence.once);
+            recurrence: sure?.suggestedRecurrence ?? EventRecurrence.once);
+      }
+      if (!_touched.contains('reminders')) {
+        final List<int> days = <int>{
+          ...plain.reminderDays,
+          ...?sure?.suggestedReminderDays,
+        }.toList()
+          ..sort();
+        _draft = _draft.copyWith(reminderDays: days);
       }
       if (!_touched.contains('date')) {
         _draft = _draft.copyWith(
@@ -199,6 +232,50 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     if (picked != null) _change('date', _draft.copyWith(date: picked));
   }
 
+  Future<void> _pickReminder() async {
+    final int? day = await showCustomDayDialog(context);
+    if (day == null) return;
+    _ownReminders.add(day);
+    _change(
+        'reminders',
+        _draft.copyWith(
+            reminderDays: <int>{..._draft.reminderDays, day}.toList()));
+  }
+
+  Future<void> _pickDuration() async {
+    final Duration? duration = _draft.duration;
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      helpText: 'Select duration',
+      // The clock needs more room than a small phone has when it is turned.
+      initialEntryMode: MediaQuery.sizeOf(context).height < 400
+          ? TimePickerEntryMode.input
+          : TimePickerEntryMode.dial,
+      initialTime: TimeOfDay(
+        // An imported event may last longer than a day.
+        hour: (duration?.inHours ?? 1).clamp(0, 23),
+        minute: (duration?.inMinutes ?? 0) % 60,
+      ),
+      // It is no time of the day, so there is no morning and afternoon. Larger
+      // numbers would overlap on the clock and push the buttons out.
+      builder: (BuildContext context, Widget? child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          alwaysUse24HourFormat: true,
+          textScaler:
+              MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    final Duration length =
+        Duration(hours: picked.hour, minutes: picked.minute);
+    _change(
+        'duration',
+        _draft.copyWith(
+            duration: () => length > Duration.zero ? length : null));
+  }
+
   /// The choice is about the day and repetition shown with it, so these stay.
   void _showSinceFirst(bool countUp) => setState(() {
         _touched.addAll(<String>['repeat', 'date']);
@@ -233,13 +310,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    final EventModel event = _event;
-    if (event.title.isEmpty) {
+    if (_title.text.trim().isEmpty) {
       setState(() => _error = 'Give it a name first, like "Paris trip".');
       // The message is at the top, next to the name.
       _scroll.jumpTo(0);
       return;
     }
+    _addItem();
+    final EventModel event = _event;
     setState(() => _saving = true);
     try {
       await _store(event);
@@ -292,7 +370,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         recurrence: event.recurrence,
         countUp: _countUp,
         liveNotification: event.liveNotification,
+        mood: event.mood,
         checklist: event.checklist,
+        requiresTravel: event.requiresTravel,
+        duration: event.duration,
       );
       messenger.showSnackBar(SnackBar(
           content: Text('${event.title}: ${EventCount.of(event).sentence}'
@@ -367,7 +448,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                 ),
                 _Fold(
                   title: 'More options',
-                  summary: 'Look, to do list, notes',
+                  summary: _summary(event),
                   isOpen: _showsMore,
                   onTap: () => setState(() => _showsMore = !_showsMore),
                   child: _more(event),
@@ -387,6 +468,26 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         ),
       ),
     );
+  }
+
+  /// What is set under "More options", as the category may be a guess.
+  String _summary(EventModel event) {
+    final int open = event.checklist
+        .where((String item) => !event.checklistDone.contains(item))
+        .length;
+    final String text = <String?>[
+      if (event.category != 'Other') event.category,
+      if (event.countUnit != EventCountUnit.days)
+        'counts in ${event.countUnit.name}',
+      durationText(event.duration),
+      if (event.requiresTravel) 'travel needed',
+      moodText(event.mood)?.toLowerCase(),
+      if (open > 0) '$open to do',
+      if (event.notes.isNotEmpty) 'notes',
+    ].nonNulls.join(', ');
+    return text.isEmpty
+        ? 'Look, to do list, notes'
+        : '${text[0].toUpperCase()}${text.substring(1)}';
   }
 
   Widget _choice(String label, bool selected, VoidCallback onTap) =>
@@ -452,7 +553,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Widget _reminders(EventModel event) {
     final List<int> days = <int>{
       ..._reminderChoices,
-      ..._start.reminderDays,
+      ..._ownReminders,
       ...event.reminderDays,
     }.toList()
       ..sort();
@@ -475,6 +576,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                 ]),
               ),
             ),
+          _choice('Other', false, _pickReminder),
         ]),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -494,6 +596,17 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       _start.category,
       event.category,
     }.toList();
+    final String? ownMood = _start.mood;
+    final Set<String?> moods = <String?>{
+      null, 'High Energy', 'Low Energy', //
+      if (ownMood != null && ownMood.isNotEmpty) ownMood,
+    };
+    final String? duration = durationText(event.duration);
+    // An own category has no emojis of its own.
+    final List<String> emojis = EventEmojiBank.alternatives(
+        AppConstants.predefinedCategories.contains(event.category)
+            ? event.category
+            : 'Other');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -502,6 +615,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           decoration: const InputDecoration(labelText: 'Emoji'),
           onChanged: _onEmoji,
         ),
+        const SizedBox(height: 6),
+        Wrap(children: <Widget>[
+          for (final String emoji in emojis.take(6))
+            _emojiChoice(emoji, event.emoji == emoji),
+        ]),
         const SizedBox(height: 14),
         const Text('Colour'),
         const SizedBox(height: 6),
@@ -559,9 +677,31 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
             _choice(label, event.countUnit == unit,
                 () => _change('unit', _draft.copyWith(countUnit: unit))),
         ]),
+        const SizedBox(height: 14),
+        const Text('To do list'),
+        for (final (int i, String item) in event.checklist.indexed)
+          Row(children: <Widget>[
+            Expanded(child: Text(item)),
+            IconButton(
+              tooltip: 'Remove $item',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () {
+                final List<String> left = event.checklist.toList()..removeAt(i);
+                _change(
+                  'checklist',
+                  _draft.copyWith(
+                    checklist: left,
+                    // Or it would be done already if it is added again.
+                    checklistDone:
+                        event.checklistDone.where(left.contains).toList(),
+                  ),
+                );
+              },
+            ),
+          ]),
         if (_offeredItems
             .any((String item) => !event.checklist.contains(item))) ...<Widget>[
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _change(
               'checklist',
@@ -574,34 +714,84 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                 textAlign: TextAlign.center),
           ),
         ],
-        if (event.checklist.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 14),
-          const Text('To do list'),
-          for (final String item in event.checklist)
-            Row(children: <Widget>[
-              Expanded(child: Text(item)),
-              IconButton(
-                tooltip: 'Remove $item',
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => _change(
-                  'checklist',
-                  _draft.copyWith(checklist: <String>[
-                    for (final String other in event.checklist)
-                      if (other != item) other,
-                  ]),
-                ),
-              ),
-            ]),
-        ],
+        const SizedBox(height: 8),
+        TextField(
+          controller: _item,
+          textCapitalization: TextCapitalization.sentences,
+          onSubmitted: (_) => _addItem(),
+          decoration: InputDecoration(
+            hintText: 'Add an item',
+            hintMaxLines: 3,
+            suffixIcon: IconButton(
+              tooltip: 'Add',
+              icon: const Icon(Icons.add_rounded),
+              onPressed: _addItem,
+            ),
+          ),
+        ),
         const SizedBox(height: 14),
         TextField(
           controller: _notes,
           minLines: 2,
           maxLines: 6,
           textCapitalization: TextCapitalization.sentences,
+          // Named in the summary.
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(labelText: 'Notes'),
         ),
+        const SizedBox(height: 14),
+        const Text('Duration'),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          _choice('Not set', duration == null,
+              () => _change('duration', _draft.copyWith(duration: () => null))),
+          _choice(duration ?? 'Choose', duration != null, _pickDuration),
+        ]),
+        const SizedBox(height: 14),
+        const Text('Mood'),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          for (final String? mood in moods)
+            _choice(moodText(mood) ?? mood ?? 'None', event.mood == mood,
+                () => _change('mood', _draft.copyWith(mood: () => mood))),
+        ]),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Travel needed'),
+          value: event.requiresTravel,
+          onChanged: (bool on) =>
+              _change('travel', _draft.copyWith(requiresTravel: on)),
+        ),
       ],
+    );
+  }
+
+  Widget _emojiChoice(String emoji, bool selected) {
+    final LookStyle style = LookStyle.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkResponse(
+        onTap: () {
+          _emoji.text = emoji;
+          _change('emoji', _draft.copyWith(emoji: emoji));
+        },
+        child: Container(
+          width: 48,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: selected
+              ? BoxDecoration(
+                  color: style.soft,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: style.accent, width: 2),
+                )
+              : null,
+          child: Text(emoji,
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(fontSize: 24)),
+        ),
+      ),
     );
   }
 }

@@ -212,7 +212,7 @@ void main() {
 
     await eventsBox.put('past', inDays(-100, eventsBox.get('past')!));
     await settleApp(tester);
-    expect(find.text('100 Days Since'), findsOneWidget);
+    expect(find.text('MILESTONE'), findsOneWidget);
     await closeApp(tester);
   });
 }

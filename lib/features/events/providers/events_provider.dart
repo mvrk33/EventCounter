@@ -199,13 +199,19 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     ]));
   }
 
-  /// Does nothing if there is one with the same text, as items are told apart
-  /// by it.
-  Future<void> addChecklistItem(EventModel event, String item) async {
+  Future<void> addChecklistItem(EventModel event, String item) =>
+      addChecklistItems(event, <String>[item]);
+
+  /// Leaves out those that are there already, as items are told apart by their
+  /// text.
+  Future<void> addChecklistItems(EventModel event, List<String> items) async {
     final EventModel? latest = _box.get(event.id);
-    if (latest == null || latest.checklist.contains(item)) return;
-    await updateEvent(
-        latest.copyWith(checklist: <String>[...latest.checklist, item]));
+    if (latest == null || items.every(latest.checklist.contains)) return;
+    await updateEvent(latest.copyWith(checklist: <String>[
+      ...latest.checklist,
+      for (final String item in items)
+        if (!latest.checklist.contains(item)) item,
+    ]));
   }
 
   Future<void> togglePinned(EventModel event) async {
@@ -219,11 +225,3 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
   Future<int> importEvents(List<EventModel> events) =>
       _syncService.importEvents(events);
 }
-
-// PERFORMANCE OPTIMIZATION: Memoized insights provider
-// Prevents expensive recalculation on every build
-final dashboardInsightsProvider = Provider<List<dynamic>>((ref) {
-  // In a real scenario, this would watch events/habits and calculate insights
-  // For now, it's just a placeholder to prevent build errors.
-  return [];
-});

@@ -1,0 +1,209 @@
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
+import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/pages/event_form_page.dart';
+import 'package:event_counter/features/looks/pages/search_page.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'classic_app.dart';
+
+void main() {
+  useClassicApp();
+
+  final DateTime now = DateTime.now();
+
+  /// Changed later than those added before.
+  Future<void> add(WidgetTester tester, String title, int days,
+          {String category = 'Other'}) =>
+      tester.runAsync(() => eventsBox.put(
+            title,
+            EventModel.fromMap(<String, dynamic>{
+              'id': title,
+              'title': title,
+              'date': DateTime(now.year, now.month, now.day + days)
+                  .toIso8601String(),
+              'mode': days < 0 ? 'countup' : 'countdown',
+              'category': category,
+              'updatedAt': now
+                  .add(Duration(minutes: eventsBox.length))
+                  .toIso8601String(),
+            }),
+          ));
+
+  Future<void> show(WidgetTester tester) => showApp(
+        tester,
+        MaterialApp(
+          theme: AppLook.calendar.theme(Brightness.light),
+          home: const SearchPage(),
+        ),
+      );
+
+  List<String> titles(WidgetTester tester) => <String>[
+        for (final ListTile tile
+            in tester.widgetList<ListTile>(find.byType(ListTile)))
+          (tile.title! as Text).data!,
+      ];
+
+  List<String> chips(WidgetTester tester) => <String>[
+        for (final LookChoice chip
+            in tester.widgetList<LookChoice>(find.byType(LookChoice)))
+          chip.label,
+      ];
+
+  Finder option(String label) =>
+      find.widgetWithText(CheckedPopupMenuItem<EventSort>, label);
+
+  testWidgets('shows the events of one category and says how many',
+      (WidgetTester tester) async {
+    await add(tester, 'Rome', 3, category: 'Travel');
+    await add(tester, 'Exam', 5, category: 'My own');
+    await add(tester, 'Oslo', 40, category: 'Travel');
+    await add(tester, 'Paint', 50);
+    await show(tester);
+    expect(chips(tester), <String>['All', 'Travel', 'Other', 'My own']);
+    expect(titles(tester), hasLength(4));
+    expect(find.textContaining('found'), findsNothing);
+
+    await tester.tap(find.widgetWithText(LookChoice, 'Travel'));
+    await settleApp(tester);
+    expect(titles(tester), <String>['Rome', 'Oslo']);
+    expect(find.text('2 events found'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'OSL');
+    await settleApp(tester);
+    expect(find.text('1 event found'), findsOneWidget);
+
+    // Without its last events the category is gone, and so is the filter.
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.runAsync(() => eventsBox.deleteAll(<String>['Rome', 'Oslo']));
+    await settleApp(tester);
+    expect(chips(tester), <String>['All', 'Other', 'My own']);
+    expect(titles(tester), <String>['Exam', 'Paint']);
+    expect(find.textContaining('found'), findsNothing);
+  });
+
+  testWidgets('needs two categories for a choice, and names all but Other',
+      (WidgetTester tester) async {
+    await add(tester, 'Rome', 3, category: 'Travel');
+    await show(tester);
+    expect(find.byType(LookChoice), findsNothing);
+    expect(find.textContaining('3 days to go · Travel'), findsOneWidget);
+    await add(tester, 'Paint', 50);
+    await settleApp(tester);
+    expect(find.byType(LookChoice), findsNWidgets(3));
+    expect(find.textContaining(RegExp(r'50 days to go$')), findsOneWidget);
+  });
+
+  testWidgets('can be sorted', (WidgetTester tester) async {
+    await add(tester, 'bath', 9);
+    await add(tester, 'Past', -3);
+    await add(tester, 'Attic', 60);
+    await add(tester, 'Long ago', -900);
+    await add(tester, 'Cinema', 2);
+    await show(tester);
+    Future<List<String>> by(String label) async {
+      await tester.tap(find.byTooltip('Sort'));
+      await settleApp(tester);
+      await tester.tap(option(label));
+      await settleApp(tester);
+      return titles(tester);
+    }
+
+    const List<String> nearest = <String>[
+      'Cinema', 'bath', 'Attic', 'Past', 'Long ago', //
+    ];
+    expect(titles(tester), nearest);
+    expect(await by('Farthest'),
+        <String>['Attic', 'bath', 'Cinema', 'Past', 'Long ago']);
+    expect(await by('Recently Updated'),
+        <String>['Cinema', 'Long ago', 'Attic', 'Past', 'bath']);
+    expect(await by('Title A–Z'),
+        <String>['Attic', 'bath', 'Cinema', 'Long ago', 'Past']);
+    expect(await by('Nearest'), nearest);
+  });
+
+  testWidgets('clears the text and starts at the top again',
+      (WidgetTester tester) async {
+    for (int i = 0; i < 40; i++) {
+      await add(tester, 'Event $i', i + 1);
+    }
+    await show(tester);
+    expect(find.byTooltip('Clear'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'event');
+    await settleApp(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await settleApp(tester);
+    expect(find.text('Event 0'), findsNothing);
+    await tester.tap(find.byTooltip('Clear'));
+    await settleApp(tester);
+    expect(find.text('Event 0'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty);
+    expect(find.byTooltip('Clear'), findsNothing);
+  });
+
+  for (final AppLook look in <AppLook>[
+    AppLook.calendar,
+    AppLook.scenes,
+    AppLook.stickers,
+  ]) {
+    for (final (Size size, double scale, double keyboard)
+        in const <(Size, double, double)>[
+      (Size(320, 600), 1, 0),
+      (Size(320, 600), 2, 260),
+      (Size(640, 320), 1, 180),
+      (Size(640, 320), 2, 0),
+    ]) {
+      testWidgets(
+          'everything fits: ${look.name}, $size, text $scale, '
+          'keyboard $keyboard', (WidgetTester tester) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1
+          ..viewInsets = FakeViewPadding(bottom: keyboard);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await add(tester, 'A summer trip to Copenhagen with the family', 400,
+            category: 'Anniversary');
+        await add(tester, 'Moved to Hyderabad', -1890,
+            category: 'Something of my own with a long name');
+        await showApp(
+          tester,
+          MaterialApp(
+            theme: look.theme(Brightness.light),
+            home: const SearchPage(),
+          ),
+        );
+        void check() {
+          expect(tester.takeException(), isNull);
+          // Text in too small a space is cut off without an error.
+          for (final RenderParagraph text in tester
+              .renderObjectList<RenderParagraph>(find.byType(RichText))) {
+            expect(text.getMaxIntrinsicHeight(text.constraints.maxWidth),
+                lessThanOrEqualTo(text.size.height + 1),
+                reason: text.text.toPlainText());
+          }
+        }
+
+        check();
+        await tester.enterText(find.byType(TextField), 'o');
+        await settleApp(tester);
+        expect(
+            find.text('2 events found', skipOffstage: false), findsOneWidget);
+        check();
+        await tester.tap(find.byTooltip('Sort'));
+        await settleApp(tester);
+        check();
+        await tester.tap(option('Farthest'));
+        await settleApp(tester);
+        await tester.enterText(find.byType(TextField), 'nothing like this');
+        await settleApp(tester);
+        expect(
+            find.text('No events found', skipOffstage: false), findsOneWidget);
+        check();
+      });
+    }
+  }
+}

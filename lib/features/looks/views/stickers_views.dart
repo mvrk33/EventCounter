@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
+import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
@@ -105,27 +106,34 @@ class StickersViews extends LookViews {
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
       {Widget? notice}) {
     final EventModel? next = data.next;
+    final String? summary = data.eventSummary;
     final List<EventModel> others = <EventModel>[...data.coming, ...data.past];
     return <Widget>[
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 6, 18, 14),
         sliver: SliverToBoxAdapter(
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: _Ends(
-                  start: const _PageTitle('Today'),
-                  end: _Pill(DateFormat('EEE d MMM').format(data.today)),
-                ),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _Ends(
+                      start: const _PageTitle('Today'),
+                      end: _Pill(DateFormat('EEE d MMM').format(data.today)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _IconBox(
+                    child: IconButton(
+                      tooltip: 'Search events',
+                      icon: const Icon(Icons.search_rounded),
+                      onPressed: actions.search,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              _IconBox(
-                child: IconButton(
-                  tooltip: 'Search events',
-                  icon: const Icon(Icons.search_rounded),
-                  onPressed: actions.search,
-                ),
-              ),
+              if (summary != null) _Summary(summary),
             ],
           ),
         ),
@@ -168,6 +176,10 @@ class StickersViews extends LookViews {
           },
         ),
       ],
+      if (data.insights.isNotEmpty)
+        SliverToBoxAdapter(
+          child: _InsightRow(insights: data.insights, actions: actions),
+        ),
       if (others.isNotEmpty) ...<Widget>[
         _Label(next == null ? 'Days since' : 'More events'),
         _TileRows(
@@ -192,9 +204,9 @@ class StickersViews extends LookViews {
   @override
   List<Widget> habits(
       BuildContext context, LookData data, LookActions actions) {
-    final LookStyle style = LookStyle.of(context);
     final int all = data.habits.length;
     final int left = all - data.doneToday;
+    final String? summary = data.habitSummary;
     return <Widget>[
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 10, 18, 14),
@@ -202,22 +214,17 @@ class StickersViews extends LookViews {
           children: <Widget>[
             _Ends(
               start: const _PageTitle('Habits'),
-              end: all == 0 ? null : _Pill('${data.doneToday} of $all today'),
-            ),
-            if (all > 0)
-              Padding(
-                padding: const EdgeInsets.only(left: 2, top: 6),
-                child: Text(
-                  left == 0
+              end: all == 0
+                  ? null
+                  : _Pill(left == 0
                       ? 'All done. High five!'
                       : left == all
                           ? 'Pick an easy one to start.'
                           : left == 1
                               ? 'Nearly there. One to go!'
-                              : 'Good start. $left to go!',
-                  style: _strong(16, style.ink),
-                ),
-              ),
+                              : 'Good start. $left to go!'),
+            ),
+            if (summary != null) _Summary(summary),
           ],
         ),
       ),
@@ -859,6 +866,19 @@ class _Pill extends StatelessWidget {
   }
 }
 
+/// How many there are, below the title of a page.
+class _Summary extends StatelessWidget {
+  const _Summary(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(left: 2, top: 4),
+        child: Text(text, style: _strong(15, LookStyle.of(context).dim)),
+      );
+}
+
 class _Label extends StatelessWidget {
   const _Label(this.text, {this.cheer});
 
@@ -954,6 +974,7 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final EventCount count = EventCount.of(event);
+    final String? exact = EventCount.exactly(event);
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
@@ -985,6 +1006,10 @@ class _Hero extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (exact != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(exact, style: _strong(16, _ink)),
+                ],
                 const SizedBox(height: 8),
                 _EventName(event.title, size: 24, color: _ink),
                 const SizedBox(height: 3),
@@ -1002,6 +1027,134 @@ class _Hero extends StatelessWidget {
                   _Sticker(event.emoji, size: 110, shape: _wavySeed(event.id))),
         ),
       ],
+    );
+  }
+}
+
+/// Worth knowing, next to each other: they share the width if all of them fit.
+class _InsightRow extends StatelessWidget {
+  const _InsightRow({required this.insights, required this.actions});
+
+  final List<Insight> insights;
+  final LookActions actions;
+
+  static const double _gap = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final double scale =
+        math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+    return LayoutBuilder(
+      builder: (_, BoxConstraints constraints) {
+        final double room = constraints.maxWidth - 36;
+        final double shared =
+            (room - _gap * (insights.length - 1)) / insights.length;
+        // Otherwise the edge of the next one shows that there are more.
+        final double width = math.max(
+            shared, math.min(220 * (1 + (scale - 1) * 0.7), room - 34));
+        return SingleChildScrollView(
+          // Without its own key it would share the position of the page.
+          key: const PageStorageKey<String>('insights'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 2, 20, 14),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final (int i, Insight insight)
+                    in insights.indexed) ...<Widget>[
+                  if (i > 0) const SizedBox(width: _gap),
+                  SizedBox(
+                    // A tap stays with its card if a sync changes the others.
+                    key: ValueKey<InsightKind>(insight.kind),
+                    width: width,
+                    child: _InsightCard(insight, onTap: _open(insight)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  VoidCallback? _open(Insight insight) {
+    final EventModel? event = insight.event;
+    final HabitModel? habit = insight.habit;
+    if (event != null) return () => actions.openEvent(event);
+    if (habit != null) return () => actions.openHabit(habit);
+    return null;
+  }
+}
+
+class _InsightCard extends StatelessWidget {
+  const _InsightCard(this.insight, {required this.onTap});
+
+  final Insight insight;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final int? color = insight.event?.color ?? insight.habit?.color;
+    final (String emoji, Color plain) = switch (insight.kind) {
+      InsightKind.comingUp => ('⏰', _pink),
+      InsightKind.busyDay => ('📅', _pink),
+      InsightKind.momentum => ('🔥', _sun),
+      InsightKind.milestone => ('🎉', _sun),
+      InsightKind.balance => ('🎯', _sun),
+    };
+    const EdgeInsets padding = EdgeInsets.fromLTRB(9, 9, 10, 10);
+    final Widget sticker = _Sticker(insight.emoji ?? emoji,
+        size: 42,
+        shape: insight.kind.index,
+        color: color == null ? plain : _bright(color));
+    final Widget words = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(insight.title,
+            style: StickersViews._heading(
+                textStyle:
+                    TextStyle(fontSize: 16, height: 1.15, color: style.ink))),
+        const SizedBox(height: 2),
+        Text(insight.subtitle, style: _strong(13.5, style.dim)),
+      ],
+    );
+    // Large text gets the whole width, below the picture.
+    final Widget content = _isLarge(context)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[sticker, const SizedBox(height: 8), words],
+          )
+        : Row(
+            children: <Widget>[
+              sticker,
+              const SizedBox(width: 10),
+              Expanded(child: words),
+            ],
+          );
+    if (onTap != null) {
+      return _Chunk(
+          color: style.card,
+          radius: 18,
+          padding: padding,
+          onTap: onTap,
+          child: content);
+    }
+    // Lies flat, as there is nothing to press.
+    return Semantics(
+      container: true,
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: style.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.fromBorderSide(style.outline.copyWith(width: 2.5)),
+        ),
+        child: content,
+      ),
     );
   }
 }
@@ -1239,6 +1392,8 @@ class _HabitCard extends StatelessWidget {
     final LookStyle style = LookStyle.of(context);
     final bool done = habit.isCheckedOn(today);
     final int streak = habit.currentStreakOn(today);
+    final String? best = bestStreakText(habit, today);
+    final String more = best == null ? '' : ' · $best';
     final Color bright = _bright(habit.color);
     // Large text gets the whole width, below the pictures.
     final bool isLarge = _isLarge(context);
@@ -1248,7 +1403,7 @@ class _HabitCard extends StatelessWidget {
         Text(habit.title, style: _strong(19, style.ink)),
         const SizedBox(height: 2),
         if (streak == 0)
-          Text('Fresh start today', style: _strong(15, style.dim))
+          Text('Fresh start today$more', style: _strong(15, style.dim))
         else
           Text.rich(
             TextSpan(
@@ -1257,7 +1412,7 @@ class _HabitCard extends StatelessWidget {
                   textStyle: TextStyle(fontSize: 20, color: style.ink)),
               children: <InlineSpan>[
                 TextSpan(
-                    text: streak == 1 ? ' day' : ' days in a row',
+                    text: '${streak == 1 ? ' day' : ' days in a row'}$more',
                     style: _strong(15, style.dim)),
               ],
             ),

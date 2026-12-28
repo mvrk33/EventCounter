@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/confirm_delete.dart';
 import '../../events/models/event_model.dart';
+import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../events/services/event_actions.dart';
+import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
 import '../look.dart';
 import '../look_views.dart';
@@ -27,6 +29,24 @@ String reminderText(List<int> days) {
       : '${parts.take(parts.length - 1).join(', ')} and ${parts.last}';
   return '${text[0].toUpperCase()}${text.substring(1)}, at 9:00';
 }
+
+/// "2 h 30 min", or null if there is nothing to say.
+String? durationText(Duration? duration) {
+  final int minutes = duration?.inMinutes ?? 0;
+  if (minutes <= 0) return null;
+  return <String>[
+    if (minutes >= 60) '${minutes ~/ 60} h',
+    if (minutes % 60 > 0) '${minutes % 60} min',
+  ].join(' ');
+}
+
+/// "High energy", or null for the neutral mood.
+String? moodText(String? mood) => switch (mood) {
+      null || '' || 'Neutral' => null,
+      'High Energy' => 'High energy',
+      'Low Energy' => 'Low energy',
+      _ => mood,
+    };
 
 class EventPage extends ConsumerWidget {
   const EventPage({super.key, required this.id});
@@ -54,6 +74,26 @@ class EventPage extends ConsumerWidget {
     }
   }
 
+  /// What the rest of the page does not say, without what says nothing.
+  List<(String, String)> _details(EventModel event) {
+    final String? exact = EventCount.exactly(event);
+    final String? duration = durationText(event.duration);
+    final String? mood = moodText(event.mood);
+    return <(String, String)>[
+      if (exact != null) ('Exactly', exact),
+      // The header shows the first date of these.
+      if (event.recurrence != EventRecurrence.once &&
+          !DateHelpers.isCountingDown(event) &&
+          !DateHelpers.sameDay(event.date, DateTime.now()))
+        ('Next', event.isToday ? 'Today' : longDate(event.nextOccurrenceDate)),
+      if (event.category != 'Other') ('Category', event.category),
+      if (duration != null) ('Duration', duration),
+      if (event.requiresTravel) ('Travel', 'Needed'),
+      if (mood != null) ('Mood', mood),
+      ('Created', longDate(event.createdAt)),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final LookViews? views = ref.watch(lookProvider).views;
@@ -72,6 +112,16 @@ class EventPage extends ConsumerWidget {
     final Color color = views.pageColor(context, LookPage.event, event: event);
     final List<String> items = event.checklist;
     final int done = items.where(event.checklistDone.contains).length;
+    final EventCount count = EventCount.of(event);
+    // Nothing is left to prepare for what is over and does not come back.
+    final bool isOver = count.isPast &&
+        !count.isToday &&
+        event.recurrence == EventRecurrence.once;
+    final SuggestionResult? s =
+        items.isEmpty && !isOver ? SuggestionEngine.analyze(event.title) : null;
+    // The offer stays on the page, so "Strip the paint" must not be a trip.
+    final List<String> offered =
+        s != null && s.isWholeWord ? s.suggestedChecklist : const <String>[];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: barStyleOn(color),
@@ -114,6 +164,7 @@ class EventPage extends ConsumerWidget {
               title: 'Checklist',
               trailing: items.isEmpty ? null : '$done of ${items.length}',
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   for (final String item in items)
                     LookCheckRow(
@@ -123,12 +174,33 @@ class EventPage extends ConsumerWidget {
                           .read(eventsProvider.notifier)
                           .toggleChecklistItem(event, item),
                     ),
+                  if (offered.isNotEmpty)
+                    TextButton.icon(
+                      // In line with the items.
+                      style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 8)),
+                      onPressed: () => ref
+                          .read(eventsProvider.notifier)
+                          .addChecklistItems(event, offered),
+                      icon: const Icon(Icons.playlist_add_rounded),
+                      label: Text('Add ${offered.join(', ')}'),
+                    ),
                   _AddItem(event: event),
                 ],
               ),
             ),
             if (event.notes.isNotEmpty)
               LookSection(title: 'Notes', child: Text(event.notes)),
+            LookSection(
+              title: 'Details',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (final (String label, String value) in _details(event))
+                    _Detail(label: label, value: value),
+                ],
+              ),
+            ),
             LookSection(
               title: 'Reminders',
               child: Text(<String>[
@@ -199,6 +271,31 @@ class LookSection extends StatelessWidget {
             child: child,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A row of the details, or two lines where the text is too large for one.
+class _Detail extends StatelessWidget {
+  const _Detail({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 16,
+          children: <Widget>[
+            Text(label, style: TextStyle(color: LookStyle.of(context).dim)),
+            Text(value),
+          ],
+        ),
       ),
     );
   }
