@@ -563,6 +563,10 @@ class _AddItemState extends ConsumerState<_AddItem>
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
           suffixIcon: IconButton(
             tooltip: 'Add',
+            // Without a card, the sign ends near the end of the lines.
+            padding: LookStyle.of(context).box == null
+                ? null
+                : const EdgeInsets.only(left: 20, right: 4),
             icon: const Icon(Icons.add_rounded),
             onPressed: _add,
           ),

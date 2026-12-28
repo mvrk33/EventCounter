@@ -2040,9 +2040,9 @@ class DeskThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const DeskColors desk = DeskColors.light;
-    const Rect digit = Rect.fromLTWH(3, 3, 32, 35);
-    const Rect words = Rect.fromLTWH(37, 3, 26, 35);
-    const Rect picture = Rect.fromLTWH(65, 3, 23, 35);
+    const Rect digit = Rect.fromLTWH(3, 3, 30, 35);
+    const Rect words = Rect.fromLTWH(35, 3, 23, 35);
+    const Rect picture = Rect.fromLTWH(60, 3, 20, 35);
     return SizedBox(
       width: 110,
       height: 180,
@@ -2083,14 +2083,14 @@ class DeskThumbnail extends StatelessWidget {
                     Positioned.fromRect(
                         rect: digit.translate(5, 15), child: _number('5', 33)),
                     Positioned.fromRect(
-                      rect: words.translate(11, 15),
+                      rect: words.translate(10, 15),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 8,
                         children: <Widget>[
-                          _line(18, 4, Colors.white),
                           _line(14, 4, Colors.white),
+                          _line(11, 4, Colors.white),
                         ],
                       ),
                     ),

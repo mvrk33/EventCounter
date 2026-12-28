@@ -1103,64 +1103,75 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     );
   }
 
+  /// In a look with one left edge, a choice begins there and not the space
+  /// around it.
+  Widget _atEdge({required double space, required Widget child}) =>
+      LookStyle.of(context).sideSpace == null
+          ? child
+          : Transform.translate(offset: Offset(-space, 0), child: child);
+
   Widget _colorChoice(int value, String label, bool selected) {
     final Color color = Color(value);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkResponse(
-        onTap: () => _change('color', _draft.copyWith(color: value)),
-        child: SizedBox.square(
-          dimension: 48,
-          child: Center(
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                // Or a colour like that of the card could not be seen.
-                border: Border.all(
-                    color: readableOn(LookStyle.of(context).card, color)),
+    return _atEdge(
+        space: 6,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: InkResponse(
+            onTap: () => _change('color', _draft.copyWith(color: value)),
+            child: SizedBox.square(
+              dimension: 48,
+              child: Center(
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    // Or a colour like that of the card could not be seen.
+                    border: Border.all(
+                        color: readableOn(LookStyle.of(context).card, color)),
+                  ),
+                  child: selected
+                      ? Icon(Icons.check_rounded, color: inkOn(color))
+                      : null,
+                ),
               ),
-              child: selected
-                  ? Icon(Icons.check_rounded, color: inkOn(color))
-                  : null,
             ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 
   Widget _emojiChoice(String emoji, bool selected) {
     final LookStyle style = LookStyle.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkResponse(
-        onTap: () {
-          _emoji.text = emoji;
-          _pickEmoji(emoji);
-        },
-        child: Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: selected
-              ? BoxDecoration(
-                  color: style.soft,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: style.accent, width: 2),
-                )
-              : null,
-          child: Text(emoji,
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(fontSize: 24)),
-        ),
-      ),
-    );
+    return _atEdge(
+        space: 8,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: InkResponse(
+            onTap: () {
+              _emoji.text = emoji;
+              _pickEmoji(emoji);
+            },
+            child: Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: selected
+                  ? BoxDecoration(
+                      color: style.soft,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: style.accent, width: 2),
+                    )
+                  : null,
+              child: Text(emoji,
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(fontSize: 24)),
+            ),
+          ),
+        ));
   }
 }
 

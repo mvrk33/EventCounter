@@ -208,6 +208,9 @@ class LookRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(title,
+            // Larger, "Synchronization" would be broken on a small phone.
+            textScaler:
+                MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.85),
             style: titleStyle ??
                 style.body(
                     textStyle: TextStyle(

@@ -530,7 +530,12 @@ class _Wall extends StatelessWidget {
         color: DeskColors.of(context).wall,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          // From below, so that an emoji is drawn in front of the shelf.
+          verticalDirection: VerticalDirection.up,
           children: <Widget>[
+            MediaQuery.sizeOf(context).height < 480
+                ? const DeskShelf.low()
+                : const DeskShelf.wide(),
             IconButtonTheme(
               data: IconButtonThemeData(
                   style: IconButton.styleFrom(
@@ -541,9 +546,6 @@ class _Wall extends StatelessWidget {
                 child: isWide ? child : LookWidth(child: child),
               ),
             ),
-            MediaQuery.sizeOf(context).height < 480
-                ? const DeskShelf.low()
-                : const DeskShelf.wide(),
           ],
         ),
       );
@@ -1715,6 +1717,23 @@ class _NavBar extends StatelessWidget {
     final bool isLow = screen.height < 480 && screen.width >= 560;
     // The words are not as long as each other. That only matters here.
     final bool isNarrow = screen.width < 360;
+    final double plusWidth = isLow
+        ? 100
+        : isNarrow
+            ? 66
+            : 74;
+    final double places =
+        math.min(screen.width - MediaQuery.paddingOf(context).horizontal, 880) -
+            plusWidth;
+    // All words get as small as "Reminders" has to be, the longest one. In bold
+    // it is 5.4 times as wide as its size.
+    final double labelSize = math.min(
+        MediaQuery.textScalerOf(context)
+            .clamp(maxScaleFactor: 1.3)
+            .scale(isNarrow ? 12 : 13),
+        isLow
+            ? double.infinity
+            : (places * (isNarrow ? 7 / 23 : 1 / 4) - 6) / 5.4);
     Widget item(LookPage page, String label, IconData icon, IconData openIcon,
             {int flex = 1}) =>
         Expanded(
@@ -1724,6 +1743,7 @@ class _NavBar extends StatelessWidget {
             icon: page == this.page ? openIcon : icon,
             isOpen: page == this.page,
             isLow: isLow,
+            labelSize: labelSize,
             onTap: () => onPage(page),
           ),
         );
@@ -1735,8 +1755,7 @@ class _NavBar extends StatelessWidget {
         top: false,
         // With the space below, the bar is 80 high.
         minimum: EdgeInsets.only(bottom: isLow ? 0 : 18),
-        child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.3,
+        child: MediaQuery.withNoTextScaling(
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
@@ -1756,11 +1775,7 @@ class _NavBar extends StatelessWidget {
                       Icons.local_fire_department_rounded,
                       flex: 5),
                   SizedBox(
-                    width: isLow
-                        ? 100
-                        : isNarrow
-                            ? 66
-                            : 74,
+                    width: plusWidth,
                     child: Padding(
                       padding: EdgeInsets.only(top: isLow ? 0 : 7),
                       child: Center(
@@ -1806,6 +1821,7 @@ class _NavItem extends StatelessWidget {
     required this.icon,
     required this.isOpen,
     required this.isLow,
+    required this.labelSize,
     required this.onTap,
   });
 
@@ -1815,6 +1831,9 @@ class _NavItem extends StatelessWidget {
 
   /// Then the word stands beside the icon.
   final bool isLow;
+
+  /// As it is drawn.
+  final double labelSize;
   final VoidCallback onTap;
 
   @override
@@ -1828,7 +1847,7 @@ class _NavItem extends StatelessWidget {
         label,
         style: _text(
           context,
-          MediaQuery.sizeOf(context).width < 360 ? 12 : 13,
+          labelSize,
           height: 1.2,
           weight: isOpen ? FontWeight.w700 : FontWeight.w500,
           color: color,

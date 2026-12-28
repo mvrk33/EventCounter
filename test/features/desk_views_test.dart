@@ -791,7 +791,7 @@ void main() {
         in <(Size, double, double)>[
       (const Size(412, 915), 1, 80),
       (const Size(320, 600), 1, 79),
-      (const Size(320, 600), 2, 84),
+      (const Size(320, 600), 2, 79),
       (const Size(640, 320), 1, 51.5),
       (const Size(640, 320), 2, 51.5),
       (const Size(1280, 800), 1, 80),
@@ -805,6 +805,8 @@ void main() {
         expect(size.height - tester.getTopLeft(find.byType(SafeArea).last).dy,
             closeTo(height, 2.5));
         expect(settings.right, lessThanOrEqualTo(size.width));
+        // No word is smaller than the others.
+        expect(tester.getRect(find.text('Reminders')).height, board.height);
         // Not across the whole of a tablet.
         expect(settings.right - board.left, lessThan(880));
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
