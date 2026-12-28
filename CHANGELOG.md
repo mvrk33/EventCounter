@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.3] - 2026-12-28
+
+Calendar page, Scenes and Sticker fun can now do what Classic can, and updates are smaller.
+
+### Added in the newer looks
+- The main screen has a search bar that stays in view, a filter by category, four orders, and a choice of list, compact list or cards. Each look remembers its own choice.
+- Events are listed under Pinned, This week, Later and Days since, with their number. Each one says its category, and the exact count if it is in months or years.
+- A bell opens the reminders. You can change the tab with a swipe, and a line says when changes from your other devices are on their way.
+- An event can be pinned and shared with one tap on its page, and "Add notes" opens the form at the right place. The form and the page say if notifications are off, and can turn them on.
+- The form shows the category it guessed, others that may fit, and can stop guessing. With "Dentist tomorrow" it offers "Dentist" as the name and keeps the date. There are more emojis, any colour you like, and items of a to do list can be ticked right away.
+- The list of habits can show five weeks of each, in the colour of the habit, and has a menu to edit and delete. If you take back a check-in, you can undo it.
+
+### Changed
+- Updates after this one are about 27 MB instead of 67 MB: the app downloads the file made for the processor of your phone. The page of each release has these files too.
+- In the newer looks, pinned events come first, also those that count the days since something.
+
+### Fixed
+- In the newer looks, removing "tomorrow" from the name of a new event no longer changes its date back.
+- In landscape, the pages of an event and a habit are no longer hidden behind the camera.
+
 ## [1.4.2] - 2026-12-28
 
 ### Changed

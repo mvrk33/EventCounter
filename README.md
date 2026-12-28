@@ -8,21 +8,24 @@ Count the days to what is coming, the days since what has been, and keep your da
 
 **[Download the latest APK](https://github.com/mvrk33/EventCounter/releases/latest)** for Android 7 or newer · [What's new](CHANGELOG.md) · [Privacy policy](https://mvrk33.github.io/EventCounter/privacy/)
 
+For phones from recent years, take the file with `arm64` in its name. The one without a processor in its name runs on every phone, but is more than twice as large.
+
 ## Screenshots
 
 | Today | An event | Habits |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/calendar-today.png" width="240" alt="Today screen with three habits, a birthday in 5 days and a list of coming events"> | <img src="docs/screenshots/calendar-event.png" width="240" alt="Event screen with the days left, a checklist, notes and reminders"> | <img src="docs/screenshots/calendar-habits.png" width="240" alt="Habits screen with the streak and the last seven days of each habit"> |
+| <img src="docs/screenshots/calendar-today.png" width="240" alt="Today screen with a search bar, categories, three habits and the next event in 3 days"> | <img src="docs/screenshots/calendar-event.png" width="240" alt="Event screen with the days left, a checklist and notes"> | <img src="docs/screenshots/calendar-habits.png" width="240" alt="Habits screen with the streak and the last seven days of each habit"> |
 
 The app comes in four looks. Above is Calendar page; these are Scenes, in light and dark mode, and Sticker fun. The fourth is Classic, the original design.
 
 | Scenes | Scenes, dark | Sticker fun |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/scenes-today.png" width="240" alt="Scenes look with an illustrated birthday cake"> | <img src="docs/screenshots/scenes-dark.png" width="240" alt="Scenes look in dark mode with the same picture at night"> | <img src="docs/screenshots/stickers-today.png" width="240" alt="Sticker fun look with colorful cards"> |
+| <img src="docs/screenshots/scenes-today.png" width="240" alt="Scenes look with an illustrated wedding and the events below it"> | <img src="docs/screenshots/scenes-dark.png" width="240" alt="Scenes look in dark mode with the same picture at night"> | <img src="docs/screenshots/stickers-today.png" width="240" alt="Sticker fun look with colorful cards"> |
 
 ## Features
 
 - **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
+- **Your view** of them: search, filter by category, sort, pin, and choose a list or cards
 - **Habits** with daily check-ins, streaks and a reminder
 - **Home-screen widgets** on Android, in two sizes, that show the next event, a pinned one or one you choose
 - **Cloud backup and sync**, if you sign in with Google, Apple (on Apple devices) or email
