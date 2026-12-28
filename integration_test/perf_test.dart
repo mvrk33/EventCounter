@@ -6,24 +6,31 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
+import 'package:event_counter/features/looks/views/tab_pictures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:intl/intl.dart';
 
 const int _eventCount = 300;
 const int _habitCount = 30;
+const int _folderCount = 30;
+const int _careCount = 50;
 
 /// CPU time used by all threads of this process so far, in milliseconds.
 int _cpuMs() {
@@ -80,10 +87,14 @@ void main() {
     Hive.init(dir.path);
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());
+    Hive.registerAdapter(FolderAdapter());
+    Hive.registerAdapter(CareTaskAdapter());
     final Box<EventModel> events =
         await Hive.openBox<EventModel>(HiveBoxes.events);
     final Box<HabitModel> habits =
         await Hive.openBox<HabitModel>(HiveBoxes.habits);
+    final Box<Folder> folders = await Hive.openBox<Folder>(HiveBoxes.folders);
+    final Box<CareTask> care = await Hive.openBox<CareTask>(HiveBoxes.care);
     await Hive.openBox<dynamic>(HiveBoxes.settings);
     await Hive.openBox<dynamic>(HiveBoxes.syncMeta);
 
@@ -103,6 +114,7 @@ void main() {
           reminderDays: const <int>[0, 1],
           countUnit: EventCountUnit.values[i % 3],
           recurrence: EventRecurrence.values[i % 4],
+          folderId: i % 3 == 0 ? 'f${i % _folderCount}' : null,
           createdAt: now,
           updatedAt: now,
         ),
@@ -121,6 +133,50 @@ void main() {
           currentStreak: 200,
           longestStreak: 200,
           createdAt: now,
+          updatedAt: now,
+        ),
+    });
+
+    await folders.putAll(<String, Folder>{
+      for (int i = 0; i < _folderCount; i++)
+        'f$i': Folder(
+          id: 'f$i',
+          name: 'Folder $i',
+          emoji: '🐶',
+          color: 0xFF3F51B5,
+          kindName: FolderKind.own.name,
+          order: i,
+          createdAt: now,
+          updatedAt: now,
+        ),
+    });
+    // Taken three times a day until yesterday, which is as much as is kept.
+    const List<int> times = <int>[8 * 60, 14 * 60, 20 * 60];
+    final Map<String, String> log = <String, String>{
+      for (int d = CareTask.maxLog ~/ times.length; d > 0; d--)
+        for (final int time in times)
+          if (DateTime(now.year, now.month, now.day - d, time ~/ 60)
+              case final DateTime at)
+            '${at.millisecondsSinceEpoch}-perf':
+                '${DateFormat('yyyyMMddHHmm').format(at)}|d'
+                    '|${at.millisecondsSinceEpoch}',
+    };
+    await care.putAll(<String, CareTask>{
+      for (int i = 0; i < _careCount; i++)
+        'c$i': CareTask(
+          id: 'c$i',
+          folderId: 'f${i % _folderCount}',
+          title: 'Medicine $i',
+          emoji: '💊',
+          color: 0xFF43A047,
+          every: 1,
+          unitName: CareUnit.days.name,
+          fromName: CareFrom.plan.name,
+          start: DateTime(now.year, now.month, now.day - 200),
+          times: times,
+          log: log,
+          createdAt: now,
+          editedAt: now,
           updatedAt: now,
         ),
     });
@@ -204,20 +260,31 @@ void main() {
     await wait(600);
 
     await measure('switch_tabs', () async {
-      for (final IconData icon in <IconData>[
-        Icons.local_fire_department_outlined,
-        Icons.notifications_none_rounded,
-        Icons.settings_outlined,
-        Icons.grid_view_outlined,
-        Icons.local_fire_department_outlined,
+      for (final LookPage page in <LookPage>[
+        LookPage.habits,
+        LookPage.reminders,
+        LookPage.settings,
+        LookPage.today,
+        LookPage.habits,
       ]) {
-        await tester.tap(find.byIcon(icon).last, warnIfMissed: false);
+        await tester.tap(find.byWidgetPredicate(
+            (Widget w) => w is TabPicture && w.page == page));
         await wait(700);
       }
     });
     await measure('habits_scroll',
         () => scroll(find.byType(Scrollable).first, flings: 3));
     await measure('habits_idle_3s', () => wait(3000));
+
+    await measure('open_reminder', () async {
+      navigator.push(MaterialPageRoute<void>(
+          builder: (_) => const CarePage(id: 'c0')));
+      await wait(1000);
+    });
+    await measure('reminder_scroll',
+        () => scroll(find.byType(Scrollable).first, flings: 2));
+    navigator.pop();
+    await wait(600);
 
     await measure('open_editor', () async {
       navigator.push(MaterialPageRoute<void>(

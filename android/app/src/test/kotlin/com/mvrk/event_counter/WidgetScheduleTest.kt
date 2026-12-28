@@ -1,0 +1,64 @@
+package com.mvrk.event_counter
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+
+class WidgetScheduleTest {
+    /** widget_counts_test.dart tests the app with the same examples. */
+    private val examples =
+        JSONObject(File("../../test/features/events/widget_counts.json").readText()).getJSONArray("counts")
+
+    private val today = LocalDate.of(2026, 12, 28)
+
+    private fun entry(first: String, title: String, repeats: String? = "once"): JSONObject =
+        JSONObject().put("d", first).put("t", title).put("e", "").apply { if (repeats != null) put("r", repeats) }
+
+    private fun shown(vararg entries: JSONObject) =
+        WidgetSchedule.countFor(JSONArray(entries.toList()).toString(), "days", today)
+
+    @Test
+    fun `a widget shows what the app counts`() {
+        for (i in 0 until examples.length()) {
+            val example = examples.getJSONObject(i)
+            val schedule = JSONArray().put(entry(example.getString("first"), "Event", example.getString("repeats")))
+            for (unit in listOf("days", "months", "years")) {
+                val count = WidgetSchedule.countFor(
+                    schedule.toString(), unit, LocalDate.parse(example.getString("today"))
+                )!!
+                assertEquals("$unit $example", example.getString(unit), "${count.number} ${count.unit}")
+                val isPast = example.getString("is") == "since"
+                assertEquals("$example", if (isPast) "since" else "left", count.direction)
+                assertEquals("$example", example.getString("is") == "today", count.isToday)
+            }
+        }
+    }
+
+    @Test
+    fun `the soonest event is shown, today included`() {
+        val trip = entry("2027-01-05", "trip")
+        val birthday = entry("1990-12-30", "birthday", "yearly")
+        assertEquals("birthday", shown(trip, birthday, entry("2026-12-27", "over"))?.title)
+        assertEquals("now", shown(trip, birthday, entry("2026-12-28", "now"))?.title)
+    }
+
+    @Test
+    fun `if everything is over, the latest is shown`() {
+        val count = shown(entry("2020-01-01", "old"), entry("2026-12-20", "recent"))!!
+        assertEquals("recent 8 since", "${count.title} ${count.number} ${count.direction}")
+    }
+
+    @Test
+    fun `nothing is shown without events, for damaged data and for an old list that has run out`() {
+        assertNull(shown())
+        assertNull(WidgetSchedule.countFor(null, "days", today))
+        assertNull(WidgetSchedule.countFor("no list", "days", today))
+        assertNull(shown(entry("no day", "x")))
+        // Versions up to 1.3.0 listed every time of an event that repeats.
+        assertNull(shown(entry("2026-12-01", "gym", null), entry("2026-12-08", "gym", null)))
+    }
+}
