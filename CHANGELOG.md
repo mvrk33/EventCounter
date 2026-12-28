@@ -4,22 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## [1.5.0] - 2026-12-28
 
-Classic has a new design, and events can go into folders.
+A new design that puts your event and its number first, folders for your events, and colours of your choice.
 
 ### Added
-- Folders for your events, in every look: Birthdays, Home, Health, Pet, Car or your own, with an emoji and a colour. A folder can collect events by itself, such as everything about pets, and you can add or take out single ones.
-- The app offers a folder when it is worth it, such as for three birthdays. You find "New folder" in the menu for the view and in the form of an event.
+- Five new looks: Classic, Tiles, Full colour, Night and Number blocks. Your next event stands on top with a large number and a picture that fits, such as a cake with candles, a beach or a wedding. Swipe it to see the events after it.
+- Look and colours: choose an accent and a background, or mix your own. The accent also changes the colours of your events, folders and pictures, so that they go together. There is true black, stronger text, and a way back to the original colours.
+- Folders for your events: Birthdays, Home, Health, Pet, Car or your own, with an emoji and a colour. A folder can collect events by itself, such as everything about pets, and you can add or take out single ones. The app offers one when it is worth it, such as for three birthdays.
 - Folders are part of the backup, of exported files and of the search. Update all your phones, so that every one of them shows your folders.
 - From the next update on, the app shows once what is new after it is installed.
 
 ### Changed
-- Classic is a small desk counter now: every event is a clock with flip numbers on a shelf, and folders are the drawers of the desk. It uses the same pages as the other looks, so an event opens as a page. Your choice of list, compact list or cards is kept.
+- The main screen is calmer: search, order and view are two small icons, and habits have only their own tab.
 - Updates are shown in one card with the size, what is new and the progress. "Not today" asks again the next day, "Later" leaves it to you.
-- Settings and reminders have the design of the look you chose. "Inbox" is called Reminders.
+- "Inbox" is called Reminders and is a tab in every look. Settings and reminders have the design of the look you chose.
 - The app knows more words about pets and health when it guesses a category, such as deworming and rabies.
 
 ### Removed
-- In Classic, the search has a page of its own, the filter only offers categories with events, and holding an insight no longer shows a preview: a tap opens the event.
+- The looks Calendar page, Scenes and Sticker fun, and the old Classic. If you used one of them, you now have the new Classic, with the list or cards you had chosen. Events, habits and settings stay as they are.
 
 ### Fixed
 - A notice about an update waits until the app is unlocked.
