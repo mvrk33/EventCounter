@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/utils/date_helpers.dart';
 import '../../care/care_status.dart';
 import '../../care/care_words.dart';
 import '../../care/models/care_task.dart';
@@ -80,7 +81,10 @@ class CareRow extends ConsumerWidget {
         ),
       ],
     );
-    final Widget? button = slot == null
+    // One for another day would soon be ticked by mistake, which is bad for
+    // medicine. Its own page can still do it early.
+    final Widget? button = slot == null ||
+            !(status.isOpen || DateHelpers.sameDay(slot.at, DateTime.now()))
         ? null
         : CareDoneButton(
             name: task.title,

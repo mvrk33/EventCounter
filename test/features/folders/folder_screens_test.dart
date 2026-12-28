@@ -309,6 +309,18 @@ void main() {
     });
   });
 
+  testWidgets('the names of its reminders can be hidden',
+      (WidgetTester tester) async {
+    await addFolder(tester, 'Health');
+    for (final bool hides in <bool>[true, false]) {
+      await show(tester, FolderFormPage(existing: foldersBox.get('Health')));
+      await tapText(tester, 'Hide the names of reminders');
+      await tapText(tester, 'Save');
+      expect(foldersBox.get('Health')!.hideNames, hides);
+      await closeApp(tester);
+    }
+  });
+
   testWidgets('an edit changes only what was touched',
       (WidgetTester tester) async {
     await addFolder(tester, 'Dog', categories: <String>['Pet']);

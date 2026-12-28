@@ -132,8 +132,10 @@ void main() {
         ]) {
           expect(find.text(text, findRichText: true), findsOneWidget);
         }
-        // What is paused cannot be ticked.
+        // What is paused cannot be ticked, and nor can the one for another day,
+        // which would soon happen by mistake.
         expect(done('Coat'), findsNothing);
+        expect(done('Fleas'), findsNothing);
         expect(
             tester
                 .getSize(find
