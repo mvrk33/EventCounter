@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- If a data file is damaged, the app keeps a copy, opens what it can and says so. Before, it could fail to start or lose events without a word.
+- Backup files edited in a spreadsheet program can be imported, also with semicolons or tabs between the columns.
+
+### Changed
+- Turning off the app lock asks for your fingerprint or PIN, and turning off encryption asks for confirmation.
+- While the app lock is on, the list of recent apps does not show your events. On Android 12 and older this also prevents screenshots.
+- The notification that stays visible shows the date of the event instead of a number of days, which was wrong as soon as the app had not been opened for a day.
+- Exported files are no longer kept in the app.
+- Widgets for a single event have a solid background that is dark enough for the text.
+- If something keeps your backup from syncing, the app says what it is and asks what to do.
+
+### Fixed
+- An event or habit that you changed or deleted during a sync no longer comes back in its old form.
+- Changes are uploaded even if the app is closed right after saving.
+- Importing an older backup no longer replaces newer changes from other devices.
+- If the encryption key disappears from your account, the app asks what to do instead of uploading a readable backup.
+- Months and years are right for dates at the end of a month: from January 31 to March 31 are 2 months.
+- Reminders are set once you allow notifications in the Android settings, and those of repeating events reach further ahead. If notifications are off, the app says so when you save an event with reminders.
+- Saving an event no longer opens the settings of the phone, and refusing notifications no longer brings up the question twice.
+- Widgets for repeating events stay right however long the app is not opened.
+- Closing the form while an event is being saved no longer gets stuck or closes the wrong page.
+- In Classic, Edit and Delete work after pinning or unpinning an event in its details.
+- A backup file with unusual IDs no longer keeps the app from starting.
+- Items from two accounts used on one phone are kept apart, and end-to-end encrypted items are not moved to an account without encryption unless you agree.
+- A deleted account stays empty, also if another phone is still signed in to it.
+- Text is no longer cut off on small phones and with large text.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added

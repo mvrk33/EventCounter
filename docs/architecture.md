@@ -12,7 +12,6 @@ The screens read their data from [Riverpod](https://riverpod.dev) providers. The
 | --- | --- |
 | `events_box`, `habits_box` | Events and habits |
 | `settings_box` | Settings, including the look and the app lock |
-| `categories_box` | Nothing at the moment |
 | `sync_meta_box` | What sync has to remember, such as deletions that still need uploading |
 
 ## Dates
@@ -27,8 +26,10 @@ All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
 - **Conflicts:** the version changed last wins. Check-ins of a habit are combined from both versions.
+- **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
 - **Deletions:** a deleted item leaves a marker in the cloud. Without it, another device would upload the item again. An edit made after the deletion wins.
-- **Offline:** changes are uploaded by the next full sync once there is a connection.
+- **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.
+- **Imports:** items from a backup file keep the time in the file, so a newer edit on another device wins. Importing an item that was deleted brings it back.
 - **Changing accounts:** if the phone holds items of another account, nothing is synced until the user decides what happens to them.
 
 ## Encryption
@@ -37,6 +38,8 @@ Cloud data is always stored encrypted with AES-256-GCM, but there are two very d
 
 - **By default**, the key is derived from the user's account ID, which is also part of the storage path. This hides the content from a casual look and nothing more. What protects the data is [firestore.rules](../firestore.rules).
 - **With end-to-end encryption**, a random key encrypts the data. The cloud only stores that key locked with the user's passphrase, using PBKDF2 with 600,000 rounds. The passphrase never leaves the phone and cannot be recovered. Item IDs and times of change stay readable.
+
+Turning encryption off leaves a proof in the cloud that only a device with the key can write. If the key is gone without that proof, sync pauses and the user decides. Never upload readable data because something is missing.
 
 The constants for the default key must never change, or existing backups could no longer be read.
 
@@ -48,10 +51,14 @@ To add one, implement `LookViews` in `lib/features/looks/views` and add it to `A
 
 ## Reminders
 
-[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs.
+[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. The notification that stays visible shows a date and not a number of days, as nothing updates it while the app is closed.
 
 ## Home-screen widgets
 
-Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves a list of coming days for each widget, and the Kotlin code in `android/app/src/main/kotlin` counts from it. This keeps the number right even if the app is not opened for a long time.
+Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time.
 
-While the app lock is on, the list of events to choose from is not shared with the home screen.
+While the app lock is on, the list of events to choose from is not shared with the home screen, and widgets only know the name of the event they show, not of those that follow.
+
+## Damaged files
+
+If a Hive file cannot be read completely, `openHiveBox` in [hive_boxes.dart](../lib/core/hive_boxes.dart) keeps a copy before it opens the rest, and the user is told. Nothing is erased without asking.
