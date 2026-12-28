@@ -1289,6 +1289,16 @@ class _Extras extends StatelessWidget {
     // As much wider as the text gets.
     final double noteWidth = math.min(236 * math.max(1, textScaleOf(context)),
         MediaQuery.sizeOf(context).width - 40);
+    Widget note(Insight insight) => SizedBox(
+          // One that is held stays the same if a sync changes the others.
+          key: ValueKey<InsightKind>(insight.kind),
+          width: noteWidth,
+          child: _Note(
+            insight: insight,
+            onTap: insightTap(insight, actions),
+            onRefuse: insightRefusal(insight, actions),
+          ),
+        );
     return SingleChildScrollView(
       // Without its own key it would share the position of the page.
       key: const PageStorageKey<String>('extras'),
@@ -1297,6 +1307,9 @@ class _Extras extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: <Widget>[
+          // A question, so it must be seen without scrolling.
+          for (final Insight insight in data.insights)
+            if (insight.kind == InsightKind.folder) note(insight),
           if (all > 0) ...<Widget>[
             ClockWithEyes(done == all ? DeskEyes.smiling : DeskEyes.sideways,
                 width: 66),
@@ -1319,16 +1332,7 @@ class _Extras extends StatelessWidget {
             ),
           ],
           for (final Insight insight in data.insights)
-            SizedBox(
-              // One that is held stays the same if a sync changes the others.
-              key: ValueKey<InsightKind>(insight.kind),
-              width: noteWidth,
-              child: _Note(
-                insight: insight,
-                onTap: insightTap(insight, actions),
-                onRefuse: insightRefusal(insight, actions),
-              ),
-            ),
+            if (insight.kind != InsightKind.folder) note(insight),
         ],
       ),
     );

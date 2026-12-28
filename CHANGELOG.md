@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 Classic has a new design, and events can go into folders.
 
 ### Added
-- Folders for your events, in every look: Birthdays, Home, Health, Pets, Car or your own, with an emoji and a colour. A folder can collect events by itself, such as everything about pets, and you can add or take out single ones.
+- Folders for your events, in every look: Birthdays, Home, Health, Pet, Car or your own, with an emoji and a colour. A folder can collect events by itself, such as everything about pets, and you can add or take out single ones.
 - The app offers a folder when it is worth it, such as for three birthdays. You find "New folder" in the menu for the view and in the form of an event.
 - Folders are part of the backup, of exported files and of the search. Update all your phones, so that every one of them shows your folders.
 - After an update, the app shows once what is new.
