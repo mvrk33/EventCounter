@@ -81,12 +81,12 @@ extension _Around on _Pen {
         tree(84, _floor, 0.7, 0x338866);
         tree(330, _floor, 0.85, 0x338866);
         at(_middle, _floor - 82 * _fit(140), _fit(140),
-            () => _envelope(accent, lit(0xFFCC55)));
+            () => _envelope(accent, bright(0xFFCC55)));
       case Scene.birthday:
         _garland();
-        _balloon(_left, 104, 22, c(0xFFC93C), _floor - 78);
+        _balloon(_left, 104, 22, any(0xFFC93C), _floor - 78);
         _balloon(_right + 6 * _size, 92, 25, accent, _floor - 62);
-        _balloon(332, quiet.bottom + 22, 17, c(0x1F8A86), _floor - 12);
+        _balloon(332, quiet.bottom + 22, 17, any(0x1F8A86), _floor - 12);
         at(88, _floor, 0.92, () {
           canvas.translate(-73, -254);
           _gift();
@@ -113,7 +113,7 @@ extension _Around on _Pen {
           (_left - 8, 118, 1.5), (_left + 16, 140, 1), //
           (_right - 14, 112, 1), (_right + 8, 134, 1.6),
         ]) {
-          heart(x, y, size * _size, size > 1.2 ? accent : c(0xF59AB0));
+          heart(x, y, size * _size, size > 1.2 ? accent : any(0xF59AB0));
         }
         tree(104, _floor, 0.72, 0x74B585);
         tree(62, _floor, 0.5, 0x5FA878);
@@ -198,7 +198,8 @@ extension _Around on _Pen {
         at(_middle, _floor, _fit(149), () => _fir(true));
         for (final (double x, double height, Color color)
             in <(double, double, Color)>[
-          (144, 22, accent), (252, 26, c(0x3E7CC0)), (280, 17, c(0xD9423A)), //
+          (144, 22, accent), (252, 26, any(0x3E7CC0)),
+          (280, 17, any(0xD9423A)), //
         ]) {
           box(x, _floor - height, 23, height, color, 2);
           box(x + 9, _floor - height, 5, height, c(0xFFE9B8));
@@ -232,7 +233,7 @@ extension _Around on _Pen {
     line(
         'M${view.left - 4} ${sag(view.left - 4)}Q$_middle ${2 * 28 - 1} '
         '${view.right + 4} ${sag(view.right + 4)}',
-        byNight(c(0x882255), c(0xC08AA0)),
+        byNight(any(0x882255), any(0xC08AA0)),
         1.8);
     final int count = (view.width / 52).round();
     for (int i = 0; i < count; i++) {
@@ -248,7 +249,12 @@ extension _Around on _Pen {
         fill(
             'M${x - long / 2 - 1} ${y - 1}h${long + 2}'
             'l${-long / 2 - 1} ${long * 0.95}z',
-            <Color>[c(0xFFC93C), c(0x1F8A86), accent, c(0x6A5BC0)][i % 4]);
+            <Color>[
+              any(0xFFC93C),
+              any(0x1F8A86),
+              accent,
+              any(0x6A5BC0)
+            ][i % 4]);
       }
     }
   }
@@ -259,7 +265,7 @@ extension _Around on _Pen {
     line(
         'M$x ${y + r}q${r * 0.35} ${(end - y - r) * 0.5} ${-r * 0.2} '
         '${end - y - r}',
-        c(0x882255),
+        any(0x882255),
         1.8);
     fill('M${x - r * 0.2} ${y + r * 1.24}h${r * 0.4}l${-r * 0.2}-${r * 0.3}z',
         color);
@@ -306,7 +312,7 @@ extension _Around on _Pen {
       final double height = between(40 + i, 6, 11);
       line('M$x ${_floor}v-$height', c(0x2A7A55), 1.8);
       dot(x, _floor - height, 3.2,
-          <Color>[accent, c(0xF59AB0), c(0xFFC93C)][i % 3]);
+          <Color>[accent, any(0xF59AB0), any(0xFFC93C)][i % 3]);
     }
   }
 
@@ -321,7 +327,7 @@ extension _Around on _Pen {
       (352, 40, 0.6, 0x6C8CA8),
     ].indexed) {
       final double height = high * part;
-      box(x, _floor - height, w, height, c(color), 3);
+      box(x, _floor - height, w, height, any(color), 3);
       final int columns = (w - 6) ~/ 11;
       for (int n = 0; n < columns * ((height - 14) ~/ 15); n++) {
         final bool isOn = _chance(art.seed, 400 + i * 60 + n, 5) < 2;
@@ -344,7 +350,7 @@ extension _Around on _Pen {
       (_right - 10, 104), (_right + 12, 146),
     ].indexed) {
       at(x, y, 1.7 * _size, () {
-        final Color color = i.isEven ? accent : c(0x6A5BC0);
+        final Color color = i.isEven ? accent : any(0x6A5BC0);
         line('M3 0v-15l9-3v14', color, 2.2);
         dot(0, 0, 3.6, color);
         dot(9, -3, 3.6, color);
@@ -354,8 +360,8 @@ extension _Around on _Pen {
 
   void _amp(double x) {
     box(x, _floor - 66, 54, 66, c(0x3A3F5C), 6);
-    dot(x + 27, _floor - 50, 8, c(0x8A8FC0));
-    dot(x + 27, _floor - 23, 16, c(0x8A8FC0));
+    dot(x + 27, _floor - 50, 8, any(0x8A8FC0));
+    dot(x + 27, _floor - 23, 16, any(0x8A8FC0));
     dot(x + 27, _floor - 23, 6, c(0x3A3F5C));
   }
 
@@ -363,7 +369,7 @@ extension _Around on _Pen {
     line(
         'M${x - 42} ${_floor - 54}h30M${x - 27} ${_floor - 54}v54'
         'M${x + 16} ${_floor - 62}h32M${x + 32} ${_floor - 62}v62',
-        c(0xD99A2B),
+        any(0xD99A2B),
         3);
     dot(x, _floor - 24, 24, accent);
     dot(x, _floor - 24, 17, c(0xFFEEDD));
@@ -378,7 +384,7 @@ extension _Around on _Pen {
       if (night) glow(x, y + r, r * 1.3);
       dot(x, y + r, r * 0.32, lit(0xFFD977));
       fill('M${x - r} ${y + r}a$r ${r * 0.9} 0 0 1 ${2 * r} 0z',
-          i == 0 ? c(0x3E7C78) : c(0xE3A02E));
+          i == 0 ? any(0x3E7C78) : any(0xE3A02E));
     }
   }
 
@@ -409,7 +415,7 @@ extension _Around on _Pen {
       canvas.translate(isCat ? -295.0 : -301.0, -254);
       isCat ? _basket() : _kennel();
     });
-    dot(134, _floor - 9, 9, isCat ? accent : c(0xD9423A));
+    dot(134, _floor - 9, 9, isCat ? accent : any(0xD9423A));
     line('M126 ${_floor - 11}q9 5 16-1', c(0xFFFFFF), 1.8);
     near(() => at(_middle, _floor, _fit(110), () {
           canvas
@@ -434,9 +440,11 @@ extension _Around on _Pen {
     // With the glow around it.
     final double radius = math.min(36, (_beside - _left - 3) / 1.15);
     _burst(_left, 78, radius, art.accent, 12);
-    _burst(_right, 70, radius, byNight(_rgb(0x6A5BC0), lit(0x9BB8FF)), 12);
-    _burst(84, _floor - 52, 34, byNight(_rgb(0xE08A1E), lit(0xFFCC55)), 12);
-    _burst(324, _floor - 50, 38, byNight(_rgb(0x1F8A86), lit(0x7FE0D0)), 14);
+    _burst(_right, 70, radius, byNight(bright(0x6A5BC0), bright(0x9BB8FF)), 12);
+    _burst(
+        84, _floor - 52, 34, byNight(bright(0xE08A1E), bright(0xFFCC55)), 12);
+    _burst(
+        324, _floor - 50, 38, byNight(bright(0x1F8A86), bright(0x7FE0D0)), 14);
     // Little lamps, the largest one in the middle.
     for (final (double x, double size) in const <(double, double)>[
       (146, 1.3), (266, 1.3), (_middle, 2.6), //

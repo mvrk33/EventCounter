@@ -10,7 +10,7 @@ import 'look_parts.dart';
 /// [color] of a folder where white text stands on it: it can be read, and the
 /// folder can be told from the page.
 Color folderColor(BuildContext context, int color) => readableOn(Colors.white,
-    readableOn(LookStyle.of(context).ground, Color(color | 0xFF000000)),
+    readableOn(LookStyle.of(context).ground, lookColour(context, color)),
     contrast: 4.5);
 
 /// A small folder with its emoji in front. Only a picture.
@@ -26,7 +26,7 @@ class FolderPicture extends StatelessWidget {
     return ExcludeSemantics(
       child: CustomPaint(
         painter: _PicturePainter(
-          readableOn(style.card, Color(folder.color | 0xFF000000)),
+          readableOn(style.card, lookColour(context, folder.color)),
           style.card,
         ),
         child: SizedBox(

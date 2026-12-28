@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/hive_boxes.dart';
 import '../../shared/theme/app_theme.dart';
+import 'look_colours.dart';
 import 'look_views.dart';
 import 'views/blocks_views.dart';
 import 'views/classic_views.dart';
@@ -37,13 +38,17 @@ enum AppLook {
       };
 
   /// Built once: a new but equal theme would still animate the whole app.
-  ThemeData theme(Brightness brightness) {
+  ThemeData theme(Brightness brightness,
+      [LookColours colours = const LookColours()]) {
     final Brightness shown = views.onlyBrightness ?? brightness;
-    return _themes[(this, shown)] ??= buildLookTheme(views.style(shown), shown);
+    // Trying many colours must not keep them all.
+    if (_themes.length > 40) _themes.clear();
+    return _themes[(this, shown, colours)] ??=
+        buildLookTheme(styleWith(views.style(shown), colours), shown);
   }
 
-  static final Map<(AppLook, Brightness), ThemeData> _themes =
-      <(AppLook, Brightness), ThemeData>{};
+  static final Map<(AppLook, Brightness, LookColours), ThemeData> _themes =
+      <(AppLook, Brightness, LookColours), ThemeData>{};
 }
 
 final StateProvider<AppLook> lookProvider = StateProvider<AppLook>((Ref ref) {
@@ -81,7 +86,7 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
   ).copyWith(
     primary: style.accent,
     onPrimary: style.onAccent,
-    primaryContainer: style.doneSoft,
+    primaryContainer: style.chosen ?? style.doneSoft,
     onPrimaryContainer: style.ink,
     surface: style.card,
     onSurface: style.ink,

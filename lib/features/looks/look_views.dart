@@ -12,6 +12,7 @@ import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
 import '../habits/models/habit_model.dart';
 import '../habits/providers/habits_provider.dart';
+import 'colour_scheme.dart';
 import 'pages/folder_parts.dart';
 
 typedef LookFont = TextStyle Function({TextStyle? textStyle});
@@ -45,6 +46,8 @@ class LookStyle extends ThemeExtension<LookStyle> {
     this.fieldLine,
     this.sideSpace,
     this.error,
+    this.chosen,
+    this.scheme,
   });
 
   final Color ground;
@@ -87,6 +90,13 @@ class LookStyle extends ThemeExtension<LookStyle> {
   /// For what is late or does not work, if not the usual red.
   final Color? error;
 
+  /// Behind chips and the like that are chosen, if not [doneSoft].
+  final Color? chosen;
+
+  /// The colours of events, folders and pictures for the accent of the user.
+  /// Null for their own. See [lookColour].
+  final ColourScheme? scheme;
+
   static LookStyle of(BuildContext context) =>
       Theme.of(context).extension<LookStyle>()!;
 
@@ -108,8 +118,57 @@ class LookStyle extends ThemeExtension<LookStyle> {
         boxShadow: shadow,
       );
 
+  /// Null keeps what there is. Only what the user can change.
   @override
-  LookStyle copyWith() => this;
+  LookStyle copyWith({
+    Color? ground,
+    Color? card,
+    Color? soft,
+    Color? ink,
+    Color? dim,
+    Color? line,
+    Color? accent,
+    Color? onAccent,
+    Color? link,
+    Color? button,
+    Color? onButton,
+    Color? done,
+    LookFont? body,
+    BorderSide? outline,
+    BoxDecoration? box,
+    Color? fieldLine,
+    Color? error,
+    Color? chosen,
+    ColourScheme? scheme,
+  }) =>
+      LookStyle(
+        ground: ground ?? this.ground,
+        card: card ?? this.card,
+        soft: soft ?? this.soft,
+        ink: ink ?? this.ink,
+        dim: dim ?? this.dim,
+        line: line ?? this.line,
+        accent: accent ?? this.accent,
+        onAccent: onAccent ?? this.onAccent,
+        link: link ?? this.link,
+        button: button ?? this.button,
+        onButton: onButton ?? this.onButton,
+        done: done ?? this.done,
+        onDone: onDone,
+        doneSoft: doneSoft,
+        cardRadius: cardRadius,
+        buttonRadius: buttonRadius,
+        heading: heading,
+        body: body ?? this.body,
+        outline: outline ?? this.outline,
+        shadow: shadow,
+        box: box ?? this.box,
+        fieldLine: fieldLine ?? this.fieldLine,
+        sideSpace: sideSpace,
+        error: error ?? this.error,
+        chosen: chosen ?? this.chosen,
+        scheme: scheme ?? this.scheme,
+      );
 
   @override
   LookStyle lerp(covariant LookStyle? other, double t) =>
@@ -438,6 +497,12 @@ String? bestStreakText(HabitModel habit, DateTime today) =>
         : habit.longestStreak > habit.currentStreakOn(today)
             ? 'best ${habit.longestStreak}'
             : 'your best';
+
+/// The [stored] colour of an event, folder or habit as it is drawn with the
+/// accent of the user. Every look has to go through this one.
+Color lookColour(BuildContext context, int stored) =>
+    LookStyle.of(context).scheme?.colourOf(stored) ??
+    Color(stored | 0xFF000000);
 
 /// A version of [color] that can be told from [ground]: 3 to 1 for shapes, 4.5
 /// to 1 for text.

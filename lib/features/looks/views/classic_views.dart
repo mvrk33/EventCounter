@@ -78,20 +78,27 @@ class ClassicViews extends QuietViews {
       brightness == Brightness.dark ? _dark : _light;
 
   @override
-  QuietMarks marks(BuildContext context, EventModel? event) => (
-        plus: _orange,
-        onPlus: Colors.white,
-        chosen: LookStyle.of(context).ink,
-      );
+  QuietMarks marks(BuildContext context, EventModel? event) {
+    final LookStyle style = LookStyle.of(context);
+    // Unless the user has chosen an accent.
+    final bool isOwn = style.scheme != null;
+    return (
+      plus: isOwn ? style.accent : _orange,
+      onPlus: isOwn ? style.onAccent : Colors.white,
+      chosen: style.ink,
+    );
+  }
 
   @override
   (Alignment, double) get dots => (Alignment.bottomCenter, QuietViews.side);
 
   /// Of the large number.
   static Color _numberColor(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFFFF8A5E)
-          : _orange;
+      LookStyle.of(context).scheme != null
+          ? LookStyle.of(context).accent
+          : Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFFFF8A5E)
+              : _orange;
 
   @override
   Widget star(BuildContext context, QuietStar star) => Column(

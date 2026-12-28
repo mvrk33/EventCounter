@@ -1,5 +1,7 @@
 // Writes pictures of a look: flutter test test/look_shots.dart
 //   --dart-define=LOOK=classic --dart-define=OUT=C:/some/folder
+// Only the colours the user can choose: --dart-define=COLOURS=true
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +12,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
@@ -17,7 +20,9 @@ import 'package:event_counter/features/looks/pages/folder_form_page.dart';
 import 'package:event_counter/features/looks/pages/folder_order_page.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/looks/pages/look_colours_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:flutter/rendering.dart';
@@ -160,7 +165,10 @@ void main() {
           key: key,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: look.theme(brightness),
+            theme: look.theme(
+                brightness,
+                LookColours.fromStored(Hive.box<dynamic>(HiveBoxes.settings)
+                    .get(lookColoursKey))),
             builder: (BuildContext context, Widget? child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                   padding: const EdgeInsets.only(top: 34, bottom: 14)),
@@ -210,6 +218,63 @@ void main() {
     final Box<Folder> folders = Hive.box<Folder>(HiveBoxes.folders);
     final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
 
+    if (const bool.fromEnvironment('COLOURS')) {
+      for (final (int i, (String, int) f) in const <(String, int)>[
+        ('Birthdays', 0xFFC42F45),
+        ('Dog', 0xFF6B4A3F),
+        ('Trips', 0xFF0B6078),
+      ].indexed) {
+        await keep(() => folders.put(
+            'c$i',
+            folder('c$i', name: f.$1, categories: <String>['Travel'])
+                .copyWith(color: f.$2, order: i)));
+      }
+      for (final MapEntry<String, Tint?>(key: String name, value: Tint? tint)
+          in readyAccents.entries) {
+        await keep(() => settings.put(
+            lookColoursKey, LookColours(accent: tint).toStored()));
+        for (final Brightness b in Brightness.values) {
+          await shoot('$name-${b.name}', b, const LookHome());
+          await shoot('$name-list-${b.name}', b, const LookHome(),
+              before: () => scroll(420));
+        }
+      }
+      for (final (String name, LookColours colours) in <(String, LookColours)>[
+        ('original', const LookColours()),
+        (
+          'own',
+          const LookColours(
+              accent: Tint(295, 75),
+              background: Tint(85, 75),
+              trueBlack: true,
+              strongText: true)
+        ),
+      ]) {
+        await keep(() => settings.put(lookColoursKey, colours.toStored()));
+        for (final Brightness b in Brightness.values) {
+          // On top of another one, as they are no tabs.
+          Future<void> open(String as, Widget page, [double by = 0]) =>
+              shoot('$as-$name-${b.name}', b, const Scaffold(),
+                  before: () async {
+                unawaited(Navigator.of(tester.element(find.byType(Scaffold)))
+                    .push(MaterialPageRoute<void>(builder: (_) => page)));
+                await tester.pumpAndSettle();
+                if (by > 0) await scroll(by);
+              });
+          await open('page', const LookColoursPage());
+          await open('page2', const LookColoursPage(), 600);
+          await open('mix', const OwnColourPage(isAccent: true));
+          await open('mix2', const OwnColourPage(isAccent: false));
+          await shoot('home-$name-${b.name}', b, const LookHome());
+          await shoot('form-$name-${b.name}', b, const EventFormPage(),
+              before: () => scroll(600));
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+      await tester.runAsync(Hive.close);
+      return;
+    }
     await shoot('plain', light, const LookHome());
     await keep(() async {
       for (final (String id, String name, String emoji, int color, String of)

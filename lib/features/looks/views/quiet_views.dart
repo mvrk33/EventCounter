@@ -46,8 +46,8 @@ abstract class QuietViews extends LookViews {
   SceneArt art(BuildContext context, EventModel? event) {
     final Brightness brightness = Theme.of(context).brightness;
     return event == null
-        ? SceneArt.empty(brightness)
-        : SceneArt.of(event, brightness);
+        ? SceneArt.empty(brightness, scheme: LookStyle.of(context).scheme)
+        : SceneArt.of(event, brightness, LookStyle.of(context).scheme);
   }
 
   /// Of the words and signs in the sky of a picture that goes up to the top.

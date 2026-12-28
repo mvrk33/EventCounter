@@ -6,6 +6,7 @@ import '../look_views.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
+import 'scene_art.dart';
 
 /// Every event is a tile in its colour.
 class TilesViews extends QuietViews {
@@ -94,7 +95,7 @@ class TilesViews extends QuietViews {
           borderRadius: BorderRadius.circular(24),
           child: ColoredBox(
             color: shapeColor(
-                context, star.event?.color ?? star.art.accent.toARGB32()),
+                context, star.event?.color ?? SceneArt.emptyColor),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -149,7 +150,7 @@ class TilesViews extends QuietViews {
           BuildContext context, EventModel event, VoidCallback onTap) =>
       QuietCompactRow(event,
           color: readableOn(
-              LookStyle.of(context).ground, Color(event.color | 0xFF000000),
+              LookStyle.of(context).ground, lookColour(context, event.color),
               contrast: 4.5),
           onTap: onTap);
 

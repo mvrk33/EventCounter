@@ -33,7 +33,7 @@ TextScaler quietScaler(BuildContext context, double size, double largest) =>
 /// The colour of an event for a shape on the page: white text can be read on
 /// it, and it can be told from the page.
 Color shapeColor(BuildContext context, int color) => readableOn(Colors.white,
-    readableOn(LookStyle.of(context).ground, Color(color | 0xFF000000)),
+    readableOn(LookStyle.of(context).ground, lookColour(context, color)),
     contrast: 4.5);
 
 /// What screen readers say for an event, wherever it is shown. [withExact] if
