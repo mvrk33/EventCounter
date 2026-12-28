@@ -3,8 +3,20 @@ import 'care_status.dart';
 import 'models/care_task.dart';
 import 'services/care_reminders.dart';
 
-/// For how long reminders are planned ahead.
+/// For how long reminders are planned ahead at least.
 const int carePlanDays = 60;
+
+/// For how long those of [task] are planned: three times its rhythm, if that is
+/// longer. Otherwise something yearly would ask to open the app after 60 days.
+int _planDays(CareTask task) {
+  final int days = switch (task.unit) {
+    CareUnit.weeks => 7,
+    CareUnit.months => 31,
+    CareUnit.years => 366,
+    _ => 1,
+  };
+  return (3 * days * task.every).clamp(carePlanDays, 20 * 366);
+}
 
 /// What Android is to show from [now] on for [tasks], if the app is not opened
 /// again. With [isAppLocked], all names are hidden.
@@ -18,30 +30,37 @@ CareReminderPlan careReminderPlan({
   final Map<String, Folder> folderOf = <String, Folder>{
     for (final Folder folder in folders) folder.id: folder,
   };
-  // At the time at which it asks to open the app, if that is needed.
-  final DateTime end = zone.at(
-      zone.dayOf(now).add(const Duration(days: carePlanDays)), careDayReminder);
   final List<CareReminderTask> planned = <CareReminderTask>[];
   final List<CareReminder> reminders = <CareReminder>[];
-  bool goesOn = false;
+  // When it asks to open the app, because more would follow for a task.
+  DateTime? end;
   for (final CareTask task in tasks) {
     if (!task.remind) continue;
     final CareStatus status = careStatus(task, now, zone: zone);
     final CareSlot? next = status.slot;
     if (next == null) continue;
     final bool isFromDone = task.from == CareFrom.done;
+    // A rhythm can begin long after today.
+    final DateTime begin = next.at.isAfter(now) ? next.at : now;
+    final DateTime taskEnd = zone.at(
+        zone.dayOf(begin).add(Duration(days: _planDays(task))),
+        careDayReminder);
     final Map<String, CareSlot> slots = <String, CareSlot>{
       // One that is open stays on the screen only if it is in the plan. The one
       // of a task that counts from the last time can be years ahead.
       if (status.isOpen || isFromDone) next.name: next,
       if (!isFromDone)
-        for (final CareSlot slot in careReminders(task, now, end, zone: zone))
+        for (final CareSlot slot in careReminders(task, now, taskEnd, zone: zone))
           slot.name: slot,
     }
       // Kotlin has no name for these.
       ..removeWhere((_, CareSlot slot) => slot.at.year > 9999);
     // Android works out by itself what follows for the others.
-    if (!isFromDone && hasCareReminders(task, end, zone: zone)) goesOn = true;
+    if (!isFromDone &&
+        (end == null || taskEnd.isBefore(end)) &&
+        hasCareReminders(task, taskEnd, zone: zone)) {
+      end = taskEnd;
+    }
     if (slots.isEmpty) continue;
 
     final Folder? folder = folderOf[task.folderId];
@@ -68,7 +87,7 @@ CareReminderPlan careReminderPlan({
     }
   }
   return CareReminderPlan(
-      tasks: planned, reminders: reminders, end: goesOn ? end : null);
+      tasks: planned, reminders: reminders, end: end);
 }
 
 CareReminderRepeat _repeatOf(CareTask task) {

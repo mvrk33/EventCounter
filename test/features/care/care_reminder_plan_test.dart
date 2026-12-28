@@ -171,13 +171,20 @@ void main() {
     expect(course.reminders.first.at, DateTime(2026, 12, 28, 9));
     expect(course.end, isNull);
 
-    // Too far ahead for the plan, but not forgotten.
+    // Something rare does not ask to open the app before its time.
     final CareReminderPlan yearly = plan(<CareTask>[
       _task('a', start: DateTime(2027, 9), unit: CareUnit.years),
     ]);
-    expect(yearly.reminders, isEmpty);
-    expect(yearly.tasks, isEmpty);
-    expect(yearly.end, DateTime(2027, 2, 26, 9));
+    expect(slots(yearly), <String>['20270901', '20280901', '20290901', '20300901']);
+    expect(yearly.end, DateTime(2030, 9, 3, 9));
+
+    // The one that runs out first decides, also with others that begin later.
+    final CareReminderPlan both = plan(<CareTask>[
+      _task('a', start: DateTime(2027, 9), unit: CareUnit.years),
+      _task('b', start: DateTime(2026, 12, 28)),
+    ], at: DateTime(2026, 12, 28, 7));
+    expect(both.end, DateTime(2027, 2, 26, 9));
+    expect(slots(both), contains('20270901'));
   });
 
   test('keeps what is open, once, and leaves out what is ticked or missed', () {

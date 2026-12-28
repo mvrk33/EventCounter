@@ -157,7 +157,7 @@ class CareReminderPlan {
 
   final List<CareReminderTask> tasks;
 
-  /// In any order. Those of the coming 60 days, and also the open one of a task
+  /// In any order. Those of the coming time, and also the open one of a task
   /// if its time has passed: without it, its notification disappears. One that is
   /// new here and already late is not shown by itself, but "again" applies to it.
   ///
