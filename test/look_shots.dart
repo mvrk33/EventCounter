@@ -12,8 +12,12 @@ import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/folder_form_page.dart';
+import 'package:event_counter/features/looks/pages/folder_order_page.dart';
+import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -214,6 +218,87 @@ void main() {
     await shoot('9-dark-event', Brightness.dark, const EventPage(id: 'e2'));
     await shoot('10-dark-habits', Brightness.dark, const LookHome(),
         before: () => tester.tap(find.text('Habits').last));
+
+    // Folders: the usual one with a few events, a long name, and an empty one.
+    await tester.runAsync(() async {
+      final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+      final Box<Folder> folders = Hive.box<Folder>(HiveBoxes.folders);
+      for (final (int i, (String, String, int, int) pet)
+          in const <(String, String, int, int)>[
+        ("Bruno's deworming", '💊', 7, 0xFF6B4A3F),
+        ("Trim Bruno's nails", '✂️', 19, 0xFF6A45B0),
+        ('Dog park with Milo', '🎾', 27, 0xFF2F7A36),
+        ('Bruno came home', '🏡', -940, 0xFF1C5FB8),
+      ].indexed) {
+        final (String title, String emoji, int days, int color) = pet;
+        await events.put(
+            'p$i',
+            events.get('e3')!.copyWith(
+                id: 'p$i',
+                title: title,
+                emoji: emoji,
+                color: color,
+                category: 'Pet',
+                date: DateTime(now.year, now.month, now.day + days),
+                mode: days < 0 ? EventMode.countup : EventMode.countdown));
+      }
+      Future<void> add(String id, String name, String emoji, int color,
+              List<String> categories) =>
+          folders.put(
+              id,
+              folder(id, name: name, categories: categories)
+                  .copyWith(emoji: emoji, color: color, order: folders.length));
+      await add('kind-birthdays', 'Birthdays', '🎂', 0xFFA8327D,
+          <String>['Birthday']);
+      await add('dog', 'Dog', '🐶', 0xFF6B4A3F, <String>['Pet']);
+      await add('trips', 'Travels with the whole family', '🧳', 0xFF0A6F6A,
+          <String>['Travel']);
+      await add('bike', 'Cycling', '🚲', 0xFF0B6078, <String>[]);
+      // A colour that is close to a dark page.
+      await add('home', 'Home', '🏠', 0xFF1E2A78, <String>['Home']);
+    });
+    final Finder page = find.byType(Scrollable).first;
+    for (final Brightness b in <Brightness>[light, Brightness.dark]) {
+      final String name = b == light ? 'folders' : 'folders-dark';
+      await shoot('$name-1-today', b, const LookHome());
+      await shoot('$name-2-scrolled', b, const LookHome(),
+          before: () => tester.drag(page, const Offset(0, -330)));
+      await shoot('$name-3-folder', b, const FolderPage(id: 'dog'));
+      await shoot('$name-4-empty', b, const FolderPage(id: 'bike'));
+      await shoot('$name-5-new', b, const FolderFormPage(kind: FolderKind.pet));
+      await shoot('$name-6-new-scrolled', b,
+          const FolderFormPage(kind: FolderKind.health),
+          before: () => tester.drag(page, const Offset(0, -600)));
+      await shoot('$name-7-delete', b, const FolderPage(id: 'dog'),
+          before: () async {
+        await tester.tap(find.byTooltip('More'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+      });
+      await shoot('$name-8-events', b, const FolderPage(id: 'dog'),
+          before: () async {
+        await tester.tap(find.byTooltip('More'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add or remove events').last);
+      });
+      await shoot('$name-9-order', b, const FolderOrderPage());
+      await shoot('$name-10-search', b, const SearchPage(),
+          before: () => tester.enterText(find.byType(TextField), 'o'));
+      await shoot('$name-11-event-form', b,
+          EventFormPage(folder: Hive.box<Folder>(HiveBoxes.folders).get('dog')),
+          before: () async {
+        await tester.drag(page, const Offset(0, -500));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Look and details'));
+        await tester.pumpAndSettle();
+        await tester.drag(page, const Offset(0, -500));
+      });
+      await shoot('$name-12-event', b, const EventPage(id: 'p0'),
+          before: () => tester.drag(page, const Offset(0, -400)));
+      await shoot('$name-13-menu', b, const LookHome(),
+          before: () => tester.tap(find.byTooltip('View')));
+    }
+
     // A single event far ahead: its count in years, and to the day.
     await tester.runAsync(() async {
       final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);

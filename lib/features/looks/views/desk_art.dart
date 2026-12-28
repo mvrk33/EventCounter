@@ -34,6 +34,7 @@ class DeskColors {
     required this.wall,
     required this.wood,
     required this.woodEdge,
+    required this.woodHandle,
     required this.tabMark,
     required this.recess,
     required this.emptyFlap,
@@ -45,6 +46,7 @@ class DeskColors {
     wall: Color(0xFFD8E5E1),
     wood: Color(0xFFB98A5E),
     woodEdge: Color(0xFF8C6440),
+    woodHandle: Color(0xFF50351F),
     tabMark: Color(0xFF8C6440),
     recess: Color(0xFF14181A),
     emptyFlap: (
@@ -66,6 +68,7 @@ class DeskColors {
     wall: Color(0xFF1F2829),
     wood: Color(0xFF7B5B40),
     woodEdge: Color(0xFF5A412D),
+    woodHandle: Color(0xFFD9AE84),
     tabMark: Color(0xFFC79A6E),
     recess: Color(0xFF0C0F10),
     emptyFlap: (
@@ -90,6 +93,9 @@ class DeskColors {
   final Color wall;
   final Color wood;
   final Color woodEdge;
+
+  /// Of a drawer.
+  final Color woodHandle;
 
   /// The small shelf below the open tab.
   final Color tabMark;
@@ -1553,6 +1559,123 @@ class DeskShelf extends StatelessWidget {
           Positioned(left: 0, right: 0, bottom: 0, child: shelf),
           Padding(padding: EdgeInsets.only(bottom: height), child: child),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Drawers
+// ---------------------------------------------------------------------------
+
+/// What a drawer is pulled out with: a bar that hangs on two small plates.
+class DrawerHandle extends StatelessWidget {
+  /// On the wood of the desk.
+  const DrawerHandle.small({super.key})
+      : color = null,
+        size = const Size(34, 17);
+
+  /// On the front of an open drawer.
+  const DrawerHandle.large(Color this.color, {super.key})
+      : size = const Size(112, 31);
+
+  /// Null for a colour that can be seen on wood.
+  final Color? color;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: size,
+        painter: _HandlePainter(color ?? DeskColors.of(context).woodHandle),
+      );
+}
+
+class _HandlePainter extends CustomPainter {
+  const _HandlePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double height = size.height;
+    final double stroke = height * 0.29;
+    final Size plate = Size(height * 0.5, height * 0.36);
+    // The bar goes through the middle of the plates.
+    final double inset = plate.width / 2;
+    final double bottom = height - stroke / 2;
+    final double radius = height * 0.5;
+    final Paint fill = Paint()..color = color;
+    canvas.drawPath(
+        Path()
+          ..moveTo(inset, plate.height / 2)
+          ..lineTo(inset, bottom - radius)
+          ..arcToPoint(Offset(inset + radius, bottom),
+              radius: Radius.circular(radius), clockwise: false)
+          ..lineTo(size.width - inset - radius, bottom)
+          ..arcToPoint(Offset(size.width - inset, bottom - radius),
+              radius: Radius.circular(radius), clockwise: false)
+          ..lineTo(size.width - inset, plate.height / 2),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke);
+    for (final double left in <double>[0, size.width - plate.width]) {
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Offset(left, 0) & plate, Radius.circular(plate.height / 2)),
+          fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HandlePainter old) => old.color != color;
+}
+
+/// The front of a drawer in the colour of a folder, to stand on a [DeskShelf].
+class SmallDrawer extends StatelessWidget {
+  const SmallDrawer(this.emoji, this.color, {super.key});
+
+  final String emoji;
+
+  /// As it is stored.
+  final int color;
+
+  @override
+  Widget build(BuildContext context) {
+    final ClockColors colors =
+        ClockColors.of(color, Theme.of(context).brightness);
+    return ExcludeSemantics(
+      child: Container(
+        width: 104,
+        height: 72,
+        decoration: BoxDecoration(
+          color: colors.body,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+          border: Border(
+              top: BorderSide(color: DeskColors.of(context).recess, width: 5)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: <Widget>[
+            Container(
+              width: 46,
+              height: 34,
+              decoration: BoxDecoration(
+                color: creamFlap.upper,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: colors.frame, width: 2.5),
+              ),
+              child: _Glyph(
+                  emoji,
+                  const TextStyle(
+                      fontSize: 20,
+                      height: 1,
+                      leadingDistribution: TextLeadingDistribution.even)),
+            ),
+            CustomPaint(
+                size: const Size(44, 14), painter: _HandlePainter(colors.trim)),
+          ],
+        ),
       ),
     );
   }

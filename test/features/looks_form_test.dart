@@ -11,6 +11,7 @@ import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/look_fields.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/rendering.dart';
@@ -966,7 +967,7 @@ void main() {
     expect(saved.date, DateTime(now.year, now.month, now.day + 7));
     expect(saved.category, 'Other');
     expect(saved.emoji, '⭐');
-    expect(saved.color, eventColors[7]);
+    expect(saved.color, lookColors[7]);
     expect(saved.reminderDays, <int>[0, 1]);
     // This was chosen.
     expect(saved.recurrence, EventRecurrence.monthly);
@@ -1095,8 +1096,8 @@ void main() {
 
     expect(await colourOf(isPicked: true), Colors.indigo.shade500.toARGB32());
     final int guessed = await colourOf(isPicked: false);
-    expect(eventColors, contains(guessed));
-    expect(guessed, isNot(eventColors[7]));
+    expect(lookColors, contains(guessed));
+    expect(guessed, isNot(lookColors[7]));
     await close(tester);
   });
 

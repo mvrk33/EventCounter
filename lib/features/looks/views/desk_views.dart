@@ -7,9 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
+import '../../folders/models/folder.dart';
+import '../../folders/providers/folder_summaries_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/folder_parts.dart';
 import '../pages/habit_parts.dart';
 import '../pages/look_parts.dart';
 import 'desk_art.dart';
@@ -122,6 +125,8 @@ class DeskViews extends LookViews {
       const _StatusBar(),
       SliverToBoxAdapter(
           child: _BoardTop(data: data, actions: actions, desk: desk)),
+      if (data.folders.isNotEmpty)
+        SliverToBoxAdapter(child: folderRow(context, data.folders, actions)),
       if (data.next == null)
         SliverToBoxAdapter(
             child: _Nothing(data: data, onAdd: actions.addEvent)),
@@ -140,18 +145,8 @@ class DeskViews extends LookViews {
       ],
       if (extras != null && !isExtrasLate) extras,
       for (final (int i, EventGroup group) in groups.indexed) ...<Widget>[
-        _padded(desk, _GroupTitle(group, isLow: desk.isLow)),
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: desk.side),
-          sliver: data.layout == LookLayout.cards
-              ? _EventCards(events: group.events, onOpen: actions.openEvent)
-              : _EventRows(
-                  events: group.events,
-                  isCompact: data.layout == LookLayout.compact,
-                  hasColumns: desk.hasColumns,
-                  onOpen: actions.openEvent,
-                ),
-        ),
+        ...eventGroups(
+            context, <EventGroup>[group], data.layout, actions.openEvent),
         if (extras != null && isExtrasLate && i == 0) extras,
       ],
       if (groups.fold(0, (int sum, EventGroup g) => sum + g.events.length) >= 4)
@@ -166,6 +161,34 @@ class DeskViews extends LookViews {
       const SliverToBoxAdapter(child: SizedBox(height: 24)),
     ];
   }
+
+  @override
+  List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
+      LookLayout layout, ValueChanged<EventModel> onOpen) {
+    final _Desk desk = _Desk.of(context);
+    return <Widget>[
+      for (final EventGroup group in groups) ...<Widget>[
+        _padded(desk, _GroupTitle(group, isLow: desk.isLow)),
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: desk.side),
+          sliver: layout == LookLayout.cards
+              ? _EventCards(events: group.events, onOpen: onOpen)
+              : _EventRows(
+                  events: group.events,
+                  isCompact: layout == LookLayout.compact,
+                  hasColumns: desk.hasColumns,
+                  onOpen: onOpen,
+                ),
+        ),
+      ],
+    ];
+  }
+
+  @override
+  Widget folderRow(BuildContext context, List<FolderSummary> folders,
+          LookActions actions) =>
+      _Drawers(
+          folders: folders, actions: actions, side: _Desk.of(context).side);
 
   static Widget _padded(_Desk desk, Widget child) => SliverToBoxAdapter(
         child: Padding(
@@ -366,6 +389,39 @@ class DeskViews extends LookViews {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  @override
+  Widget folderHeader(BuildContext context, FolderSummary folder,
+          {required Widget back, required List<Widget> actions}) =>
+      _OpenDrawer(folder: folder, back: back, actions: actions);
+
+  @override
+  Widget folderFormHeader(BuildContext context, Folder draft,
+      {required String title, required Widget close}) {
+    final bool tight = isTight(context);
+    return _Wall(
+      hasStatusBar: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 20, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: close),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Padding(
+                  padding: const EdgeInsets.only(bottom: 21),
+                  child: _Title(title, 23, largest: 36)),
+            ),
+            if (!tight) ...<Widget>[
+              const SizedBox(width: 12),
+              SmallDrawer(draft.emoji, draft.color),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -874,6 +930,267 @@ class _Nothing extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// Folders
+// ---------------------------------------------------------------------------
+
+/// The folders are the drawers of the desk, right under the wide shelf. The
+/// wood goes on where there are no more of them.
+class _Drawers extends StatelessWidget {
+  const _Drawers({
+    required this.folders,
+    required this.actions,
+    required this.side,
+  });
+
+  final List<FolderSummary> folders;
+  final LookActions actions;
+  final double side;
+
+  static const double _gap = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final DeskColors desk = DeskColors.of(context);
+    final Color ink = LookStyle.of(context).ink;
+    // The gap behind a drawer is the edge of the wood.
+    Widget face({required VoidCallback onTap, required Widget child}) =>
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border:
+                Border(right: BorderSide(color: desk.woodEdge, width: _gap)),
+          ),
+          child: DeskTap(
+            onTap: onTap,
+            radius: 0,
+            isBehind: true,
+            child: Padding(
+              padding: const EdgeInsets.only(right: _gap),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: child,
+              ),
+            ),
+          ),
+        );
+    return Container(
+      decoration: BoxDecoration(
+        color: desk.wood,
+        border: Border(bottom: BorderSide(color: desk.woodEdge, width: _gap)),
+      ),
+      child: FolderRow(
+        folders: folders,
+        actions: actions,
+        spacing: 0,
+        // The emoji of the first one is where everything else begins.
+        padding: EdgeInsets.only(left: side - 14),
+        card: (FolderSummary folder, VoidCallback onTap) => FolderButton(
+          label: folder.spoken,
+          onTap: onTap,
+          child: face(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 122),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 5, 11, 5),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  spacing: 11,
+                  children: <Widget>[
+                    Row(
+                      spacing: 10,
+                      children: <Widget>[
+                        Text(folder.folder.emoji,
+                            textScaler: TextScaler.noScaling,
+                            style: const TextStyle(fontSize: 22, height: 1.2)),
+                        FolderWords(
+                          folder,
+                          spacing: 0,
+                          name: _text(context, 15,
+                              height: 1.2, weight: FontWeight.w500),
+                          status: _text(context, 13, height: 1.25),
+                        ),
+                      ],
+                    ),
+                    const DrawerHandle.small(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        add: (VoidCallback onTap) => FolderButton(
+          label: newFolderLabel,
+          onTap: onTap,
+          child: face(
+            onTap: onTap,
+            child:
+                SizedBox(width: 56, child: Icon(Icons.add_rounded, color: ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The top of the page of a folder: its drawer, pulled out, with what is in it
+/// looking over the edge.
+class _OpenDrawer extends StatelessWidget {
+  const _OpenDrawer({
+    required this.folder,
+    required this.back,
+    required this.actions,
+  });
+
+  final FolderSummary folder;
+  final Widget back;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isLow = MediaQuery.sizeOf(context).height < 480;
+    final DeskColors desk = DeskColors.of(context);
+    return ColoredBox(
+      color: desk.wall,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SafeArea(
+            bottom: false,
+            child: LookWidth(
+              child: IconButtonTheme(
+                data: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                        foregroundColor: LookStyle.of(context).ink)),
+                child: _Buttons(back: back, actions: actions),
+              ),
+            ),
+          ),
+          if (folder.count == 0)
+            ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                // Its feet are in the drawer.
+                heightFactor: 0.82,
+                child: Padding(
+                  padding: EdgeInsets.only(top: isLow ? 0 : 14),
+                  child: ClockWithEyes(DeskEyes.down, width: isLow ? 82 : 118),
+                ),
+              ),
+            )
+          else if (folder.emojis.isNotEmpty && !isLow)
+            ExcludeSemantics(
+              child: SizedBox(
+                height: 41,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    maxHeight: 80,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: 34,
+                      children: <Widget>[
+                        for (final String emoji in folder.emojis)
+                          Text(emoji,
+                              textScaler: TextScaler.noScaling,
+                              style:
+                                  const TextStyle(fontSize: 44, height: 1.2)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          // The opening of the drawer.
+          ColoredBox(color: desk.recess, child: const SizedBox(height: 9)),
+          _DrawerFace(folder: folder, isLow: isLow),
+          if (isLow) const DeskShelf.low() else const DeskShelf.wide(),
+        ],
+      ),
+    );
+  }
+}
+
+/// The front of a drawer over the whole width, in the colour of the folder.
+class _DrawerFace extends StatelessWidget {
+  const _DrawerFace({required this.folder, required this.isLow});
+
+  final FolderSummary folder;
+  final bool isLow;
+
+  @override
+  Widget build(BuildContext context) {
+    final ClockColors colors =
+        ClockColors.of(folder.folder.color, Theme.of(context).brightness);
+    final Widget label = Container(
+      padding: const EdgeInsets.fromLTRB(15, 7, 20, 8),
+      decoration: BoxDecoration(
+        color: creamFlap.upper,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(
+            color: colors.frame,
+            width: 4,
+            strokeAlign: BorderSide.strokeAlignOutside),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 11,
+        children: <Widget>[
+          ExcludeSemantics(
+            child: Text(folder.folder.emoji,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(fontSize: 25, height: 1.2)),
+          ),
+          Flexible(
+            child: Semantics(
+              header: true,
+              child: Text(
+                folder.folder.name,
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 36 / 25),
+                style: LookStyle.of(context).heading(
+                    textStyle: TextStyle(
+                        fontSize: 25, height: 1.15, color: creamFlap.ink)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final Widget details = Text(folder.details,
+        textAlign: TextAlign.center,
+        style: _text(context, 15, height: 1.3, color: Colors.white));
+    return ColoredBox(
+      color: colors.body,
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: Padding(
+          padding:
+              EdgeInsets.fromLTRB(24, isLow ? 11 : 14, 24, isLow ? 10 : 17),
+          child: isLow
+              ? Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 20,
+                  runSpacing: 8,
+                  children: <Widget>[label, details],
+                )
+              : Column(
+                  children: <Widget>[
+                    label,
+                    const SizedBox(height: 13),
+                    details,
+                    const SizedBox(height: 13),
+                    DrawerHandle.large(colors.trim),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Between the wall and the events
 // ---------------------------------------------------------------------------
 
@@ -1008,13 +1325,8 @@ class _Extras extends StatelessWidget {
               width: noteWidth,
               child: _Note(
                 insight: insight,
-                onTap: switch (insight) {
-                  Insight(:final EventModel event) => () =>
-                      actions.openEvent(event),
-                  Insight(:final HabitModel habit) => () =>
-                      actions.openHabit(habit),
-                  _ => null,
-                },
+                onTap: insightTap(insight, actions),
+                onRefuse: insightRefusal(insight, actions),
               ),
             ),
         ],
@@ -1025,13 +1337,15 @@ class _Extras extends StatelessWidget {
 
 /// Something worth knowing. Has an arrow only if it can be opened.
 class _Note extends StatelessWidget {
-  const _Note({required this.insight, required this.onTap});
+  const _Note({required this.insight, required this.onTap, this.onRefuse});
 
   final Insight insight;
   final VoidCallback? onTap;
+  final VoidCallback? onRefuse;
 
   static IconData _icon(InsightKind kind) => switch (kind) {
         InsightKind.comingUp => Icons.event_rounded,
+        InsightKind.folder => Icons.folder_outlined,
         InsightKind.busyDay => Icons.calendar_month_outlined,
         InsightKind.momentum => Icons.local_fire_department_outlined,
         InsightKind.milestone => Icons.emoji_events_outlined,
@@ -1079,7 +1393,9 @@ class _Note extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (onTap != null)
+                  if (onRefuse case final VoidCallback onRefuse)
+                    RefuseButton(onPressed: onRefuse)
+                  else if (onTap != null)
                     Icon(Icons.chevron_right_rounded,
                         size: 20, color: style.dim),
                 ],

@@ -5,12 +5,15 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../look_board.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
+import 'folder_parts.dart';
 
 /// The search, the order and the layout of the main screen.
 class EventToolsBar extends ConsumerWidget {
-  const EventToolsBar({super.key, required this.onSearch});
+  const EventToolsBar(
+      {super.key, required this.onSearch, required this.onNewFolder});
 
   final VoidCallback onSearch;
+  final VoidCallback onNewFolder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -80,6 +83,12 @@ class EventToolsBar extends ConsumerWidget {
               (layout, layout.label),
           ],
           onSelected: (LookLayout layout) => setLookLayout(ref, layout),
+          // Where folders can be found before there are any.
+          action: (
+            Icons.create_new_folder_outlined,
+            newFolderLabel,
+            onNewFolder
+          ),
         ),
       ],
     );
@@ -94,6 +103,7 @@ class _Menu<T> extends StatelessWidget {
     required this.options,
     required this.onSelected,
     this.changedTo,
+    this.action,
   });
 
   final String tooltip;
@@ -104,6 +114,9 @@ class _Menu<T> extends StatelessWidget {
 
   /// What it is set to, if that is not the usual.
   final String? changedTo;
+
+  /// Something to do, below the options.
+  final (IconData, String, VoidCallback)? action;
 
   @override
   Widget build(BuildContext context) {
@@ -124,6 +137,27 @@ class _Menu<T> extends StatelessWidget {
             checked: option == value,
             child: Text(label),
           ),
+        if (action
+            case (
+              final IconData icon,
+              final String label,
+              final VoidCallback onTap
+            )) ...<PopupMenuEntry<T>>[
+          const PopupMenuDivider(),
+          PopupMenuItem<T>(
+            onTap: onTap,
+            // As the options above, with their ticks.
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              titleTextStyle: Theme.of(context)
+                  .popupMenuTheme
+                  .labelTextStyle
+                  ?.resolve(<WidgetState>{}),
+              leading: Icon(icon, color: style.ink),
+              title: Text(label),
+            ),
+          ),
+        ],
       ],
     );
   }

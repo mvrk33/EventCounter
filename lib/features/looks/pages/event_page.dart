@@ -11,10 +11,13 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../../events/services/event_actions.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
+import '../../folders/models/folder.dart';
+import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
+import 'folder_page.dart';
 import 'look_parts.dart';
 
 /// "On the day and 1 day before, at 9:00".
@@ -128,6 +131,7 @@ class EventPage extends ConsumerWidget {
     final List<String> items = event.checklist;
     final int done = items.where(event.checklistDone.contains).length;
     final EventCount count = EventCount.of(event);
+    final Folder? folder = ref.watch(folderOfProvider(event.id));
     // Nothing is left to prepare for what is over and does not come back.
     final bool isOver = count.isPast &&
         !count.isToday &&
@@ -239,6 +243,7 @@ class EventPage extends ConsumerWidget {
                             for (final (String label, String value)
                                 in _details(event))
                               _Detail(label: label, value: value),
+                            if (folder != null) _FolderDetail(folder: folder),
                           ],
                         ),
                       ),
@@ -450,6 +455,50 @@ class _Detail extends StatelessWidget {
             Text(label, style: TextStyle(color: LookStyle.of(context).dim)),
             Text(value),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The folder the event is in, which can be opened from here.
+class _FolderDetail extends StatelessWidget {
+  const _FolderDetail({required this.folder});
+
+  final Folder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => FolderPage(id: folder.id))),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                spacing: 4,
+                children: <Widget>[
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 16,
+                      children: <Widget>[
+                        Text('Folder', style: TextStyle(color: style.dim)),
+                        Text('${folder.emoji} ${folder.name}',
+                            style: TextStyle(color: style.link)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: style.dim),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

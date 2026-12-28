@@ -1,4 +1,3 @@
-import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,27 +11,30 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../../events/utils/event_emoji_bank.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/custom_day_dialog.dart';
+import '../../folders/folder_index.dart';
+import '../../folders/models/folder.dart';
+import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_page.dart';
+import 'folder_form_page.dart';
+import 'folder_parts.dart';
+import 'look_fields.dart';
 import 'look_parts.dart';
-
-/// Colours that work in every look, with white text on them.
-const List<int> eventColors = <int>[
-  0xFFC42F45, 0xFFB24A00, 0xFF8A5A00, 0xFF2F7A36, //
-  0xFF0A6F6A, 0xFF0B6078, 0xFF1C5FB8, 0xFF1E2A78,
-  0xFF6A45B0, 0xFFA8327D, 0xFF6B4A3F, 0xFF4A5468,
-];
 
 /// Creates an event, or edits [existing]: name and date first, the rest folded.
 class EventFormPage extends ConsumerStatefulWidget {
-  const EventFormPage({super.key, this.existing, this.opensNotes = false});
+  const EventFormPage(
+      {super.key, this.existing, this.opensNotes = false, this.folder});
 
   final EventModel? existing;
 
   /// For someone who wants to write them, as they are folded otherwise.
   final bool opensNotes;
+
+  /// Where a new event is put.
+  final Folder? folder;
 
   @override
   ConsumerState<EventFormPage> createState() => _EventFormPageState();
@@ -40,12 +42,6 @@ class EventFormPage extends ConsumerStatefulWidget {
 
 class _EventFormPageState extends ConsumerState<EventFormPage> {
   static const List<int> _reminderChoices = <int>[0, 1, 3, 7, 14, 30];
-
-  /// For any event, below those of its category.
-  static const List<String> _commonEmojis = <String>[
-    '❤️', '🎂', '🎉', '✈️', '⭐', '💼', //
-    '🎓', '🩺', '🏆', '💪', '🏠', '🎁',
-  ];
 
   /// The small word before a day, which goes with it: "Dentist on Friday".
   static final RegExp _beforeDay = RegExp(
@@ -63,8 +59,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       TextEditingController(text: widget.existing?.title);
   late final TextEditingController _notes =
       TextEditingController(text: widget.existing?.notes);
-  late final TextEditingController _emoji =
-      TextEditingController(text: _draft.emoji);
 
   /// An item of the to do list that is typed but not yet added.
   final TextEditingController _item = TextEditingController();
@@ -94,9 +88,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   /// On offer besides [_reminderChoices], whether they are chosen or not.
   late final Set<int> _ownReminders;
 
-  /// On offer besides [eventColors], whether they are chosen or not.
-  late final Set<int> _ownColors;
-
   /// The permission may be changed in the settings of the phone.
   late final AppLifecycleListener _listener;
   bool _isAllowed = true;
@@ -111,24 +102,28 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     super.initState();
     final DateTime now = DateTime.now();
     final EventModel? existing = widget.existing;
+    final Folder? folder = widget.folder;
+    // Most likely of the kind that is in the folder already.
+    final String category =
+        folder?.categories.length == 1 ? folder!.categories.single : 'Other';
     _draft = existing ??
         EventModel(
           id: '',
           title: '',
           date: DateTime(now.year, now.month, now.day + 7),
-          category: 'Other',
-          color: eventColors[7],
-          emoji: '⭐',
+          category: category,
+          color: lookColors[7],
+          emoji: category == 'Other' ? '⭐' : EventEmojiBank.primary(category),
           notes: '',
           mode: EventMode.countdown,
           reminderDays: const <int>[0, 1],
           countUnit: EventCountUnit.days,
+          folderId: folder?.id,
           createdAt: now,
           updatedAt: now,
         );
     _start = _draft;
     _ownReminders = _start.reminderDays.toSet();
-    _ownColors = <int>{_start.color};
     _emojiFollows = <String>{'⭐', EventEmojiBank.primary(_start.category)}
         .contains(_start.emoji);
     _countUp = existing != null &&
@@ -150,7 +145,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     _scroll.dispose();
     _title.dispose();
     _notes.dispose();
-    _emoji.dispose();
     _item.dispose();
     super.dispose();
   }
@@ -179,7 +173,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
               checklistDone: e.checklistDone.toList()..sort(),
             )
             .toJson()
-          ..remove(EventFields.updatedAt))
+          ..remove(EventFields.updatedAt)
+          // Not chosen is the same as chosen back.
+          ..removeWhere((_, dynamic value) => value == null))
         .toString();
     return contents(_event) != contents(_untouched);
   }
@@ -243,10 +239,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     _guess = s;
     _likelyCategories = _categoriesFor(s);
     if (!_touched.contains('color')) {
-      _draft = _draft.copyWith(color: _nearest(s?.primaryColor));
+      _draft = _draft.copyWith(
+          color: s == null ? _start.color : nearestLookColor(s.primaryColor));
     }
     if (!_touched.contains('category')) {
-      _draft = _draft.copyWith(category: s?.primaryCategory ?? 'Other');
+      _draft = _draft.copyWith(category: s?.primaryCategory ?? _start.category);
       // Once the category is chosen, its emoji stays too.
       if (!_touched.contains('emoji')) _setEmoji(s?.emoji ?? _start.emoji);
     }
@@ -266,7 +263,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   void _setEmoji(String emoji) {
     _draft = _draft.copyWith(emoji: emoji);
-    _emoji.text = emoji;
   }
 
   /// Takes back what was guessed, and leaves the name alone from now on.
@@ -337,56 +333,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
             : EventEmojiBank.primary(category));
       });
 
-  /// The colour of the form that comes closest to a suggested one.
-  static int _nearest(int? color) {
-    if (color == null) return eventColors[7];
-    final Color wanted = Color(color);
-    double distance(int other) {
-      final Color c = Color(other);
-      double square(double x) => x * x;
-      return square(c.r - wanted.r) +
-          square(c.g - wanted.g) +
-          square(c.b - wanted.b);
-    }
-
-    return eventColors
-        .reduce((int a, int b) => distance(a) <= distance(b) ? a : b);
-  }
-
-  /// Keeps one symbol: a new one replaces the old, and words are no symbol.
-  void _onEmoji(String text) {
-    if (text.trim().isEmpty) return;
-    // The new one may stand before the old one.
-    final List<String> added = text.characters.toList();
-    _draft.emoji.characters.forEach(added.remove);
-    // Digits such as 1️⃣ are symbols because of the marks that follow them.
-    final RegExp noSymbol =
-        RegExp(r'^[\p{L}\p{N}\p{P}\p{Z}\s][^\uFE0F\u20E3]*$', unicode: true);
-    final String emoji = added.lastWhere((String c) => !noSymbol.hasMatch(c),
-        orElse: () => _draft.emoji);
-    _emoji.value = TextEditingValue(
-        text: emoji, selection: TextSelection.collapsed(offset: emoji.length));
-    _pickEmoji(emoji);
-  }
-
   void _pickEmoji(String emoji) {
     _emojiFollows = false;
     _change('emoji', _draft.copyWith(emoji: emoji));
-  }
-
-  Future<void> _pickColor() async {
-    final Color picked = await showColorPickerDialog(
-      context,
-      Color(_draft.color),
-      // Large enough for a finger.
-      width: 48,
-      height: 48,
-    );
-    final int color = picked.toARGB32();
-    // The old one if the dialog was cancelled.
-    if (!mounted || color == _draft.color) return;
-    _ownColors.add(color);
-    _change('color', _draft.copyWith(color: color));
   }
 
   Future<void> _pickDate() async {
@@ -482,25 +431,12 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Future<void> _close() async {
     if (_saving) return;
     if (_isChanged) {
-      final bool? discard = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext dialogContext) => AlertDialog(
-          title: Text(widget.existing == null
+      final bool discard = await confirmDiscard(
+          context,
+          widget.existing == null
               ? 'Discard this event?'
-              : 'Discard your changes?'),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep editing'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Discard'),
-            ),
-          ],
-        ),
-      );
-      if (discard != true) return;
+              : 'Discard your changes?');
+      if (!discard) return;
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -577,6 +513,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         checklistDone: event.checklistDone,
         requiresTravel: event.requiresTravel,
         duration: event.duration,
+        folderId: event.folderId,
       );
       messenger.showSnackBar(SnackBar(
           content: Text('${event.title}: ${EventCount.of(event).sentence}'
@@ -596,7 +533,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     // The count and the quick dates change with the day.
     ref.watch(todayProvider);
     final EventModel event = _event;
-    final LookStyle style = LookStyle.of(context);
     final Color color = views.pageColor(context, LookPage.form, event: event);
     final bool isSilent = !_isAllowed &&
         (event.reminderDays.isNotEmpty || event.liveNotification);
@@ -667,22 +603,12 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                   ],
                 ),
               )),
-          bottomNavigationBar: DecoratedBox(
-              decoration: BoxDecoration(
-                // Without cards, nothing else ends the page above the button.
-                border: style.box == null ? null : Border(top: style.edge),
-              ),
-              child: SafeArea(
-                child: LookWidth(
-                    child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                  child: FilledButton(
-                    onPressed: _saving ? null : _save,
-                    child:
-                        Text(widget.existing == null ? 'Save event' : 'Save'),
-                  ),
-                )),
-              )),
+          bottomNavigationBar: LookBottomBar(
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(widget.existing == null ? 'Save event' : 'Save'),
+            ),
+          ),
         ),
       ),
     );
@@ -715,7 +641,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         durationText(event.duration),
         if (event.requiresTravel) 'travel needed',
         moodText(event.mood)?.toLowerCase(),
-      ], 'Emoji, colour, category');
+        if (ref.watch(folderIndexProvider).folderOf(event)
+            case final Folder folder)
+          'folder ${folder.name}',
+      ], 'Emoji, colour, category, folder');
 
   Widget _choice(String label, bool selected, VoidCallback onTap) =>
       LookChoice(label: label, selected: selected, onTap: onTap);
@@ -1036,34 +965,15 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          controller: _emoji,
-          decoration: const InputDecoration(labelText: 'Emoji'),
-          onChanged: _onEmoji,
-        ),
-        const SizedBox(height: 6),
-        Wrap(children: <Widget>[
-          for (final String emoji in emojis)
-            _emojiChoice(emoji, event.emoji == emoji),
-        ]),
-        const SizedBox(height: 6),
-        Wrap(children: <Widget>[
-          for (final String emoji in _commonEmojis)
-            if (!emojis.contains(emoji))
-              _emojiChoice(emoji, event.emoji == emoji),
-        ]),
+        EmojiField(emoji: event.emoji, fitting: emojis, onPicked: _pickEmoji),
         const SizedBox(height: 14),
         const Text('Colour'),
         const SizedBox(height: 6),
-        Wrap(spacing: 4, runSpacing: 4, children: <Widget>[
-          for (final (int i, int color) in eventColors.indexed)
-            _colorChoice(color, 'Colour ${i + 1}', color == event.color),
-          for (final (int i, int color)
-              in _ownColors.where((int c) => !eventColors.contains(c)).indexed)
-            _colorChoice(color, i == 0 ? 'Own colour' : 'Own colour ${i + 1}',
-                color == event.color),
-          _choice('Other colour', false, _pickColor),
-        ]),
+        ColorField(
+          color: event.color,
+          onPicked: (int color) =>
+              _change('color', _draft.copyWith(color: color)),
+        ),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
           initialValue: event.category,
@@ -1074,6 +984,16 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
               DropdownMenuItem<String>(value: category, child: Text(category)),
           ],
           onChanged: (String? category) => _chooseCategory(category ?? 'Other'),
+        ),
+        const SizedBox(height: 14),
+        _folder(event),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: _addFolder,
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: const Text(newFolderLabel),
+          ),
         ),
         const SizedBox(height: 14),
         if (offer != null) offer,
@@ -1103,75 +1023,47 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     );
   }
 
-  /// In a look with one left edge, a choice begins there and not the space
-  /// around it.
-  Widget _atEdge({required double space, required Widget child}) =>
-      LookStyle.of(context).sideSpace == null
-          ? child
-          : Transform.translate(offset: Offset(-space, 0), child: child);
-
-  Widget _colorChoice(int value, String label, bool selected) {
-    final Color color = Color(value);
-    return _atEdge(
-        space: 6,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: label,
-          child: InkResponse(
-            onTap: () => _change('color', _draft.copyWith(color: value)),
-            child: SizedBox.square(
-              dimension: 48,
-              child: Center(
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    // Or a colour like that of the card could not be seen.
-                    border: Border.all(
-                        color: readableOn(LookStyle.of(context).card, color)),
-                  ),
-                  child: selected
-                      ? Icon(Icons.check_rounded, color: inkOn(color))
-                      : null,
-                ),
-              ),
-            ),
+  /// Which folder the event is in, for as long as the user says nothing else
+  /// that of its category.
+  Widget _folder(EventModel event) {
+    final FolderIndex index = ref.watch(folderIndexProvider);
+    final Folder? collector = index.collectorOf(event.category);
+    final bool isIn = event.folderId == null || index.folderOf(event) != null;
+    // In a record, as a menu has no entry for null.
+    final (String?,) value = (isIn ? event.folderId : EventModel.noFolder,);
+    return DropdownButtonFormField<(String?,)>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Folder'),
+      items: <DropdownMenuItem<(String?,)>>[
+        // Without a folder for the category, this is the same as none.
+        if (collector != null || isIn)
+          DropdownMenuItem<(String?,)>(
+            value: (null,),
+            child: Text(
+                collector == null ? 'None' : 'By category: ${collector.name}'),
           ),
-        ));
+        if (collector != null || !isIn)
+          const DropdownMenuItem<(String?,)>(
+              value: (EventModel.noFolder,), child: Text('None')),
+        for (final Folder folder in ref.watch(foldersProvider))
+          DropdownMenuItem<(String?,)>(
+            value: (folder.id,),
+            child: Text('${folder.emoji} ${folder.name}',
+                overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: ((String?,)? choice) => _setFolder(choice?.$1),
+    );
   }
 
-  Widget _emojiChoice(String emoji, bool selected) {
-    final LookStyle style = LookStyle.of(context);
-    return _atEdge(
-        space: 8,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: InkResponse(
-            onTap: () {
-              _emoji.text = emoji;
-              _pickEmoji(emoji);
-            },
-            child: Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: selected
-                  ? BoxDecoration(
-                      color: style.soft,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: style.accent, width: 2),
-                    )
-                  : null,
-              child: Text(emoji,
-                  textScaler: TextScaler.noScaling,
-                  style: const TextStyle(fontSize: 24)),
-            ),
-          ),
-        ));
+  void _setFolder(String? id) =>
+      _change('folder', _draft.copyWith(folderId: () => id));
+
+  Future<void> _addFolder() async {
+    final Folder? made = await Navigator.of(context).push<Folder>(
+        MaterialPageRoute<Folder>(builder: (_) => const FolderFormPage()));
+    if (made != null && mounted) _setFolder(made.id);
   }
 }
 
@@ -1186,7 +1078,9 @@ class LookChoice extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null if it cannot be chosen.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1194,6 +1088,7 @@ class LookChoice extends StatelessWidget {
     final BorderRadius radius = BorderRadius.circular(style.buttonRadius);
     return Semantics(
       button: true,
+      enabled: onTap != null,
       selected: selected,
       child: Material(
         color: selected ? style.accent : style.card,
@@ -1220,7 +1115,13 @@ class LookChoice extends StatelessWidget {
                       textStyle: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: selected ? style.onAccent : style.ink,
+                        color: selected
+                            ? style.onAccent
+                            : onTap == null
+                                ? style.dim
+                                : style.ink,
+                        decoration:
+                            onTap == null ? TextDecoration.lineThrough : null,
                       ),
                     ),
                   ),

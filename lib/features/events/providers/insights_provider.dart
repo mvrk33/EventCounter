@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../models/event_model.dart';
 import 'filtered_events_provider.dart';
 
 /// In the order in which they are shown.
-enum InsightKind { comingUp, busyDay, momentum, milestone, balance }
+enum InsightKind { comingUp, folder, busyDay, momentum, milestone, balance }
 
 /// Something worth knowing about the user's events and habits. Every look draws
 /// the same ones in its own way.
@@ -22,7 +23,17 @@ class Insight {
     this.emoji,
     this.event,
     this.habit,
+    this.offer,
   });
+
+  /// Asks whether the user wants a folder.
+  Insight.offer(FolderOffer this.offer)
+      : kind = InsightKind.folder,
+        title = offer.label,
+        subtitle = 'Put them in a folder?',
+        emoji = offer.kind.emoji,
+        event = null,
+        habit = null;
 
   final InsightKind kind;
   final String title;
@@ -32,6 +43,9 @@ class Insight {
   /// What to open with a tap, if anything.
   final EventModel? event;
   final HabitModel? habit;
+
+  /// The folder that can be made with a tap, or refused for good.
+  final FolderOffer? offer;
 }
 
 /// How many events come up from today until this day next week.

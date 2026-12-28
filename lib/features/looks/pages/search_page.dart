@@ -4,11 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../folders/providers/folder_summaries_provider.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
+import 'folder_page.dart';
+import 'folder_parts.dart';
+import 'look_parts.dart';
 
 /// All events, to search, filter and sort.
 class SearchPage extends ConsumerStatefulWidget {
@@ -114,6 +118,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           event,
     ];
     _sortEvents(found);
+    // A folder has no category, and all of them are on the main screen.
+    final List<FolderSummary> folders = <FolderSummary>[
+      if (query.isNotEmpty && category == null)
+        for (final FolderSummary folder in ref.watch(folderSummariesProvider))
+          if (folder.folder.name.toLowerCase().contains(query)) folder,
+    ];
     final LookStyle style = LookStyle.of(context);
     final LookViews views = ref.watch(lookViewsProvider);
     final Color? barColor = views.barColor(context);
@@ -188,7 +198,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ),
                 ),
               ),
-            if (found.isEmpty)
+            if (found.isEmpty && folders.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
@@ -228,7 +238,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        '${DateHelpers.plural(found.length, 'event')} found',
+                        '${<String>[
+                          if (folders.isNotEmpty)
+                            DateHelpers.plural(folders.length, 'folder'),
+                          if (folders.isEmpty || found.isNotEmpty)
+                            DateHelpers.plural(found.length, 'event'),
+                        ].join(' and ')} found',
                         style: Theme.of(context)
                             .textTheme
                             .bodyMedium
@@ -237,6 +252,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ),
                   ),
                 ),
+              SliverSafeArea(
+                top: false,
+                bottom: false,
+                sliver: SliverList.builder(
+                  itemCount: folders.length,
+                  itemBuilder: (_, int i) => _FolderRow(
+                    folder: folders[i],
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => FolderPage(id: folders[i].folder.id)),
+                    ),
+                  ),
+                ),
+              ),
               // Builds only what is on the screen, as this runs with every
               // letter.
               SliverSafeArea(
@@ -280,4 +309,31 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
     );
   }
+}
+
+/// A folder among the results.
+class _FolderRow extends StatelessWidget {
+  const _FolderRow({required this.folder, required this.onTap});
+
+  final FolderSummary folder;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => LookWidth(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: LookStyle.of(context).sideSpace ?? 16),
+          child: FolderButton(
+            label: folder.spoken,
+            onTap: onTap,
+            child: LookRow(
+              leading: FolderPicture(folder.folder),
+              title: folder.folder.name,
+              subtitle: folder.details,
+              sign: const Icon(Icons.chevron_right_rounded),
+              onTap: onTap,
+            ),
+          ),
+        ),
+      );
 }

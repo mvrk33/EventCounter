@@ -4,6 +4,9 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/hive_boxes.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
+import '../folders/providers/folder_offers_provider.dart';
+import '../folders/providers/folder_summaries_provider.dart';
+import '../folders/providers/folders_provider.dart';
 import '../habits/providers/habits_provider.dart';
 import 'look.dart';
 import 'look_views.dart';
@@ -84,4 +87,14 @@ final Provider<LookData> boardDataProvider =
               .select((EventFilters filters) => filters.sort)),
           layout: ref.watch(lookLayoutProvider),
           fiveWeeks: ref.watch(fiveWeeksProvider),
+          folders: ref.watch(folderSummariesProvider),
+          // One question at a time.
+          offer: ref.watch(folderOffersProvider).firstOrNull,
         ));
+
+/// The events in the folder with this id, as its page shows them.
+final AutoDisposeProviderFamily<List<EventGroup>, String> folderGroupsProvider =
+    Provider.autoDispose.family<List<EventGroup>, String>(
+        (Ref ref, String folderId) => folderGroups(
+            ref.watch(folderContentsProvider(folderId)),
+            ref.watch(todayProvider)));

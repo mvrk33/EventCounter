@@ -8,9 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
+import '../../folders/providers/folder_summaries_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/folder_parts.dart';
 import '../pages/habit_parts.dart';
 import 'scenes_art.dart';
 
@@ -80,7 +82,8 @@ class ScenesViews extends LookViews {
         LookPage.event || LookPage.form => _colorsOf(context, event).tint,
         LookPage.habits ||
         LookPage.reminders ||
-        LookPage.settings =>
+        LookPage.settings ||
+        LookPage.folder =>
           LookStyle.of(context).ground,
       };
 
@@ -166,6 +169,11 @@ class ScenesViews extends LookViews {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       child: notice,
                     ),
+                  if (data.folders.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 2),
+                      child: folderRow(context, data.folders, actions),
+                    ),
                   if (data.habits.isNotEmpty)
                     _HabitChips(data: data, onToggle: actions.toggleHabit),
                   if (data.insights.isNotEmpty)
@@ -173,21 +181,8 @@ class ScenesViews extends LookViews {
                 ],
               ),
             ),
-            for (final EventGroup group in data.groups) ...<Widget>[
-              SliverToBoxAdapter(
-                  child: _Title(group.title, count: group.events.length)),
-              if (data.layout == LookLayout.cards)
-                _cards(context, group.events, actions.openEvent)
-              else
-                SliverList.builder(
-                  itemCount: group.events.length,
-                  itemBuilder: (_, int i) => _EventRow(
-                    event: group.events[i],
-                    isSmall: data.layout == LookLayout.compact,
-                    onTap: () => actions.openEvent(group.events[i]),
-                  ),
-                ),
-            ],
+            ...eventGroups(
+                context, data.groups, data.layout, actions.openEvent),
             // The colour of the scene goes on to the end of the screen.
             const SliverFillRemaining(
                 hasScrollBody: false, child: SizedBox(height: 20)),
@@ -196,6 +191,45 @@ class ScenesViews extends LookViews {
       ),
     ];
   }
+
+  @override
+  List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
+          LookLayout layout, ValueChanged<EventModel> onOpen) =>
+      <Widget>[
+        for (final EventGroup group in groups) ...<Widget>[
+          SliverToBoxAdapter(
+              child: _Title(group.title, count: group.events.length)),
+          if (layout == LookLayout.cards)
+            _cards(context, group.events, onOpen)
+          else
+            SliverList.builder(
+              itemCount: group.events.length,
+              itemBuilder: (_, int i) => _EventRow(
+                event: group.events[i],
+                isSmall: layout == LookLayout.compact,
+                onTap: () => onOpen(group.events[i]),
+              ),
+            ),
+        ],
+      ];
+
+  @override
+  Widget folderRow(BuildContext context, List<FolderSummary> folders,
+          LookActions actions) =>
+      FolderRow(
+        folders: folders,
+        actions: actions,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        spacing: 9,
+        card: (FolderSummary folder, VoidCallback onTap) =>
+            _FolderCard(folder: folder, onTap: onTap),
+        add: (VoidCallback onTap) => _AddFolder(onTap: onTap),
+      );
+
+  @override
+  Widget folderHeader(BuildContext context, FolderSummary folder,
+          {required Widget back, required List<Widget> actions}) =>
+      _FolderHeader(folder: folder, back: back, actions: actions);
 
   /// Rows of cards, each as high as its longest name needs.
   Widget _cards(BuildContext context, List<EventModel> events,
@@ -1556,6 +1590,248 @@ class _HabitChips extends StatelessWidget {
   }
 }
 
+/// A folder with a small scene looking out of it: the emoji on a hill.
+class _FolderCard extends StatelessWidget {
+  const _FolderCard({required this.folder, required this.onTap});
+
+  final FolderSummary folder;
+  final VoidCallback onTap;
+
+  /// Where the front of the folder begins.
+  static const double _front = 52;
+
+  @override
+  Widget build(BuildContext context) => FolderButton(
+        label: folder.spoken,
+        onTap: onTap,
+        child: CustomPaint(
+          painter: _FolderPainter(
+            folderColor(context, folder.folder.color),
+            front: _front,
+            isNight: Theme.of(context).brightness == Brightness.dark,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 126),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _FolderEmoji(folder.folder.emoji, height: _front, size: 34),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                      child: FolderWords(
+                        folder,
+                        name: ScenesViews._heading(
+                            textStyle: const TextStyle(
+                                fontSize: 16,
+                                height: 1.2,
+                                color: Colors.white)),
+                        status: _text(14, Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Stands on the front of its folder. As wide as that lets it be.
+class _FolderEmoji extends StatelessWidget {
+  const _FolderEmoji(this.emoji, {required this.height, required this.size});
+
+  final String emoji;
+  final double height;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox(
+          height: height,
+          width: 126,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Text(emoji,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: size, height: 1.1)),
+          ),
+        ),
+      );
+}
+
+/// Back with a tab, a window with sky, sun and hills, and the front.
+class _FolderPainter extends CustomPainter {
+  const _FolderPainter(this.color,
+      {required this.front, required this.isNight, this.isLarge = false});
+
+  final Color color;
+
+  /// Where the front begins.
+  final double front;
+  final bool isNight;
+  final bool isLarge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double tab = isLarge ? 14 : 9;
+    final double frame = isLarge ? 12 : 8;
+    final Radius radius = Radius.circular(isLarge ? 22 : 14);
+    final double w = size.width;
+    final Paint back = Paint()..color = Color.lerp(color, Colors.black, 0.24)!;
+    canvas
+      ..drawRRect(
+          RRect.fromLTRBR(0, 0, math.min(w * 0.42, 150), size.height, radius),
+          back)
+      ..drawRRect(RRect.fromLTRBR(0, tab, w, size.height, radius), back);
+
+    final Rect window =
+        Rect.fromLTRB(frame, tab + frame * 0.7, w - frame, front + radius.y);
+    final Color sky = isNight
+        ? Color.lerp(color, const Color(0xFF101A30), 0.72)!
+        : Color.lerp(color, Colors.white, 0.8)!;
+    Paint hill(double strength) => Paint()
+      ..color = Color.lerp(sky, color, isNight ? strength + 0.1 : strength)!;
+    final double h = front - window.top;
+    canvas
+      ..save()
+      ..clipRRect(
+          RRect.fromRectAndRadius(window, Radius.circular(isLarge ? 12 : 7)))
+      ..drawRect(window, Paint()..color = sky)
+      ..drawCircle(
+          Offset(w * 0.84, window.top + h * 0.34),
+          h * 0.16,
+          Paint()
+            ..color =
+                isNight ? const Color(0xFFFFF0B8) : const Color(0xFFFFCB5C))
+      ..drawOval(
+          Rect.fromCenter(
+              center: Offset(w * 0.2, front + h * 0.3),
+              width: w * 0.95,
+              height: h * 1.35),
+          hill(0.26))
+      ..drawOval(
+          Rect.fromCenter(
+              center: Offset(w * 0.86, front + h * 0.45),
+              width: w,
+              height: h * 1.3),
+          hill(0.4))
+      ..restore()
+      ..drawRRect(RRect.fromLTRBR(0, front, w, size.height, radius),
+          Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_FolderPainter old) =>
+      old.color != color ||
+      old.front != front ||
+      old.isNight != isNight ||
+      old.isLarge != isLarge;
+}
+
+class _AddFolder extends StatelessWidget {
+  const _AddFolder({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FolderButton(
+        label: newFolderLabel,
+        onTap: onTap,
+        child: Padding(
+          // The tab is above the others.
+          padding: const EdgeInsets.only(top: 9),
+          child: _Shown(
+            builder: (_, SceneColors colors) => Material(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: SizedBox(
+                  width: 54,
+                  child: Icon(Icons.add_rounded, color: colors.deep),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// The folder over the whole width of its page.
+class _FolderHeader extends StatelessWidget {
+  const _FolderHeader({
+    required this.folder,
+    required this.back,
+    required this.actions,
+  });
+
+  final FolderSummary folder;
+  final Widget back;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isLow = MediaQuery.sizeOf(context).height < 480;
+    final double front = isLow ? 74 : 142;
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(children: <Widget>[back, const Spacer(), ...actions]),
+            const SizedBox(height: 4),
+            CustomPaint(
+              painter: _FolderPainter(
+                folderColor(context, folder.folder.color),
+                front: front,
+                isNight: Theme.of(context).brightness == Brightness.dark,
+                isLarge: true,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: _FolderEmoji(folder.folder.emoji,
+                        height: front, size: isLow ? 44 : 88),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: <Widget>[
+                        Semantics(
+                          header: true,
+                          child: Text(folder.folder.name,
+                              style: ScenesViews._heading(
+                                  textStyle: const TextStyle(
+                                      fontSize: 27,
+                                      height: 1.15,
+                                      color: Colors.white))),
+                        ),
+                        Text(folder.details, style: _text(15, Colors.white)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// What is worth knowing, as notes with a small stamp. Those that open
 /// something are cards like the habits above; the others lie flat on the page.
 class _Insights extends StatelessWidget {
@@ -1602,20 +1878,17 @@ class _Insights extends StatelessWidget {
 
   Widget _card(BuildContext context, Insight insight) {
     final LookStyle style = LookStyle.of(context);
-    final EventModel? event = insight.event;
-    final HabitModel? habit = insight.habit;
-    final VoidCallback? onTap = event != null
-        ? () => actions.openEvent(event)
-        : habit != null
-            ? () => actions.openHabit(habit)
-            : null;
+    final VoidCallback? onTap = insightTap(insight, actions);
+    final VoidCallback? onRefuse = insightRefusal(insight, actions);
     return _Shown(
       builder: (_, SceneColors colors) => Semantics(
         container: true,
         button: onTap != null,
-        label: '${insight.title}, ${insight.subtitle}',
-        onTap: onTap,
-        excludeSemantics: true,
+        label:
+            onRefuse == null ? '${insight.title}, ${insight.subtitle}' : null,
+        onTap: onRefuse == null ? onTap : null,
+        // The button inside has to be heard as well.
+        excludeSemantics: onRefuse == null,
         child: Material(
           color: onTap == null ? Colors.transparent : colors.card,
           borderRadius: BorderRadius.circular(16),
@@ -1656,7 +1929,9 @@ class _Insights extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (onTap == null)
+                  if (onRefuse != null)
+                    RefuseButton(onPressed: onRefuse)
+                  else if (onTap == null)
                     const SizedBox(width: 6)
                   else
                     Icon(Icons.chevron_right_rounded,
@@ -1672,6 +1947,7 @@ class _Insights extends StatelessWidget {
 
   static IconData _icon(InsightKind kind) => switch (kind) {
         InsightKind.comingUp => Icons.event_repeat_rounded,
+        InsightKind.folder => Icons.folder_outlined,
         InsightKind.busyDay => Icons.calendar_month_rounded,
         InsightKind.momentum => Icons.local_fire_department_rounded,
         InsightKind.milestone => Icons.emoji_events_rounded,

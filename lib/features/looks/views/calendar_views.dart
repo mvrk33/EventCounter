@@ -10,6 +10,7 @@ import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/folder_parts.dart';
 import '../pages/habit_parts.dart';
 import '../pages/look_parts.dart';
 
@@ -117,27 +118,37 @@ class CalendarViews extends LookViews {
                 onAdd: actions.addEvent,
               ),
       ),
+      if (data.folders.isNotEmpty)
+        _box(const EdgeInsets.only(top: 14),
+            folderRow(context, data.folders, actions)),
       if (data.insights.isNotEmpty)
         _box(_sides, _InsightRow(insights: data.insights, actions: actions)),
-      for (final EventGroup group in data.groups) ...<Widget>[
-        _box(_sides, _GroupTitle(group)),
-        SliverPadding(
-          padding: _sides,
-          sliver: data.layout == LookLayout.cards
-              ? _EventCards(events: group.events, onOpen: actions.openEvent)
-              : SliverList.builder(
-                  itemCount: group.events.length,
-                  itemBuilder: (_, int i) => _EventRow(
-                    event: group.events[i],
-                    isCompact: data.layout == LookLayout.compact,
-                    onTap: () => actions.openEvent(group.events[i]),
-                  ),
-                ),
-        ),
-      ],
+      ...eventGroups(context, data.groups, data.layout, actions.openEvent),
       const SliverToBoxAdapter(child: SizedBox(height: 24)),
     ];
   }
+
+  @override
+  List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
+          LookLayout layout, ValueChanged<EventModel> onOpen) =>
+      <Widget>[
+        for (final EventGroup group in groups) ...<Widget>[
+          _box(_sides, _GroupTitle(group)),
+          SliverPadding(
+            padding: _sides,
+            sliver: layout == LookLayout.cards
+                ? _EventCards(events: group.events, onOpen: onOpen)
+                : SliverList.builder(
+                    itemCount: group.events.length,
+                    itemBuilder: (_, int i) => _EventRow(
+                      event: group.events[i],
+                      isCompact: layout == LookLayout.compact,
+                      onTap: () => onOpen(group.events[i]),
+                    ),
+                  ),
+          ),
+        ],
+      ];
 
   static const EdgeInsets _sides = EdgeInsets.symmetric(horizontal: 18);
 
@@ -602,13 +613,8 @@ class _InsightRow extends StatelessWidget {
                         width: width,
                         child: _InsightCard(
                           insight: insight,
-                          onTap: switch (insight) {
-                            Insight(:final EventModel event) => () =>
-                                actions.openEvent(event),
-                            Insight(:final HabitModel habit) => () =>
-                                actions.openHabit(habit),
-                            _ => null,
-                          },
+                          onTap: insightTap(insight, actions),
+                          onRefuse: insightRefusal(insight, actions),
                         ),
                       ),
                   ],
@@ -622,13 +628,16 @@ class _InsightRow extends StatelessWidget {
 
 /// A page that can be opened, or a plain note if there is no [onTap].
 class _InsightCard extends StatelessWidget {
-  const _InsightCard({required this.insight, required this.onTap});
+  const _InsightCard(
+      {required this.insight, required this.onTap, this.onRefuse});
 
   final Insight insight;
   final VoidCallback? onTap;
+  final VoidCallback? onRefuse;
 
   static IconData _icon(InsightKind kind) => switch (kind) {
         InsightKind.comingUp => Icons.event_rounded,
+        InsightKind.folder => Icons.folder_outlined,
         InsightKind.busyDay => Icons.calendar_month_outlined,
         InsightKind.momentum => Icons.local_fire_department_outlined,
         InsightKind.milestone => Icons.emoji_events_outlined,
@@ -678,7 +687,9 @@ class _InsightCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (opens) ...<Widget>[
+                if (onRefuse case final VoidCallback onRefuse)
+                  RefuseButton(onPressed: onRefuse)
+                else if (opens) ...<Widget>[
                   const SizedBox(width: 4),
                   Icon(Icons.chevron_right_rounded, size: 20, color: style.dim),
                 ],

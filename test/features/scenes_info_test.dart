@@ -1,6 +1,7 @@
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
 import 'package:event_counter/features/events/providers/insights_provider.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
@@ -714,4 +715,13 @@ class _Actions implements LookActions {
 
   @override
   void toggleFiveWeeks() => opened.add('weeks');
+
+  @override
+  void openFolder(Folder folder) => opened.add(folder.id);
+
+  @override
+  void addFolder([FolderKind? kind]) => opened.add('new ${kind?.name}');
+
+  @override
+  void refuseFolder(FolderKind kind) => opened.add('no ${kind.name}');
 }

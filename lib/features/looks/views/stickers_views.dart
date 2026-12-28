@@ -7,9 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
+import '../../folders/models/folder.dart';
+import '../../folders/providers/folder_summaries_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/folder_parts.dart';
 import '../pages/habit_parts.dart';
 
 const Color _ink = Color(0xFF1E1A3A);
@@ -177,6 +180,8 @@ class StickersViews extends LookViews {
                 ),
         ),
       ),
+      if (data.folders.isNotEmpty)
+        SliverToBoxAdapter(child: folderRow(context, data.folders, actions)),
       if (data.habits.isNotEmpty) ...<Widget>[
         _Label('Habits', cheer: _cheer(data)),
         _TileRows(
@@ -196,27 +201,58 @@ class StickersViews extends LookViews {
         SliverToBoxAdapter(
           child: _InsightRow(insights: data.insights, actions: actions),
         ),
-      for (final EventGroup group in data.groups) ...<Widget>[
-        _Label(group.title, count: group.events.length),
-        _events(group.events, data.layout, actions),
-      ],
+      ...eventGroups(context, data.groups, data.layout, actions.openEvent),
       const SliverToBoxAdapter(child: SizedBox(height: 16)),
     ];
   }
+
+  @override
+  List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
+          LookLayout layout, ValueChanged<EventModel> onOpen) =>
+      <Widget>[
+        for (final EventGroup group in groups) ...<Widget>[
+          _Label(group.title, count: group.events.length),
+          _events(group.events, layout, onOpen),
+        ],
+      ];
+
+  @override
+  Widget folderRow(BuildContext context, List<FolderSummary> folders,
+          LookActions actions) =>
+      FolderRow(
+        folders: folders,
+        actions: actions,
+        // The stickers stick out at the top, the shadows at the bottom.
+        padding: const EdgeInsets.fromLTRB(16, 6, 20, 16),
+        spacing: 12,
+        card: (FolderSummary folder, VoidCallback onTap) =>
+            _FolderSticker(folder: folder, onTap: onTap),
+        add: (VoidCallback onTap) => _AddFolder(onTap: onTap),
+      );
+
+  @override
+  Widget folderHeader(BuildContext context, FolderSummary folder,
+          {required Widget back, required List<Widget> actions}) =>
+      _FolderHeader(folder: folder, back: back, actions: actions);
+
+  @override
+  Widget folderFormHeader(BuildContext context, Folder draft,
+          {required String title, required Widget close}) =>
+      _FolderFormHeader(draft: draft, title: title, close: close);
 
   /// This look has always had tiles.
   @override
   LookLayout get usualLayout => LookLayout.cards;
 
-  static Widget _events(
-      List<EventModel> events, LookLayout layout, LookActions actions) {
+  static Widget _events(List<EventModel> events, LookLayout layout,
+      ValueChanged<EventModel> onOpen) {
     if (layout == LookLayout.cards) {
       return _TileRows(
         titles: <String>[for (final EventModel e in events) e.title],
         titleSize: _EventTile.titleSize,
         widest: 260,
-        builder: (int i) => _EventTile(
-            event: events[i], onTap: () => actions.openEvent(events[i])),
+        builder: (int i) =>
+            _EventTile(event: events[i], onTap: () => onOpen(events[i])),
       );
     }
     final bool isCompact = layout == LookLayout.compact;
@@ -229,7 +265,7 @@ class StickersViews extends LookViews {
           child: _EventRow(
             event: events[i],
             isCompact: isCompact,
-            onTap: () => actions.openEvent(events[i]),
+            onTap: () => onOpen(events[i]),
           ),
         ),
       ),
@@ -1140,6 +1176,320 @@ class _Hero extends StatelessWidget {
   }
 }
 
+/// A bright folder with the emoji as a sticker on its corner. Like the other
+/// stickers, it goes down when it is tapped.
+class _FolderSticker extends StatefulWidget {
+  const _FolderSticker({required this.folder, required this.onTap});
+
+  final FolderSummary folder;
+  final VoidCallback onTap;
+
+  @override
+  State<_FolderSticker> createState() => _FolderStickerState();
+}
+
+class _FolderStickerState extends State<_FolderSticker> {
+  bool _held = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final FolderSummary folder = widget.folder;
+    final double down = _held ? 3 : 0;
+    return FolderButton(
+      label: folder.spoken,
+      onTap: widget.onTap,
+      child: Transform.translate(
+        offset: Offset(down, down),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            CustomPaint(
+              painter: _FolderPainter.of(context, folder.folder.color,
+                  shadow: 4 - down),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(17),
+                  onTap: widget.onTap,
+                  onHighlightChanged: (bool held) =>
+                      setState(() => _held = held),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 124),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(13, 29, 13, 11),
+                      child: _FolderText(folder, size: 16),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: -5,
+              right: -4,
+              child: IgnorePointer(
+                child: _Sticker(folder.folder.emoji,
+                    size: 42, shape: _seed(folder.folder.id)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Name and status on a bright folder, always dark on light.
+class _FolderText extends StatelessWidget {
+  const _FolderText(this.folder, {required this.size});
+
+  final FolderSummary folder;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: folderNameWidth(context)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: <Widget>[
+            Text(folder.folder.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: StickersViews._heading(
+                    textStyle:
+                        TextStyle(fontSize: size, height: 1.1, color: _ink))),
+            _FolderPill(folder.status, size: 13.5),
+          ],
+        ),
+      );
+}
+
+class _FolderPill extends StatelessWidget {
+  const _FolderPill(this.text, {required this.size});
+
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _ink, width: 2),
+        ),
+        child: Text(text, style: _strong(size, _ink)),
+      );
+}
+
+/// The outline of a folder: its tab ends in a slope.
+class _FolderPainter extends CustomPainter {
+  const _FolderPainter({
+    required this.color,
+    required this.outline,
+    required this.shadowColor,
+    required this.shadow,
+    this.isLarge = false,
+  });
+
+  factory _FolderPainter.of(BuildContext context, int color,
+      {required double shadow, bool isLarge = false}) {
+    final LookStyle style = LookStyle.of(context);
+    return _FolderPainter(
+      color: _bright(color),
+      outline: style.outline,
+      shadowColor: style.shadow.first.color,
+      shadow: shadow,
+      isLarge: isLarge,
+    );
+  }
+
+  final Color color;
+  final BorderSide outline;
+  final Color shadowColor;
+  final double shadow;
+  final bool isLarge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double r = isLarge ? 24 : 17;
+    final double drop = isLarge ? 18 : 12;
+    final double inset = outline.width / 2;
+    final double w = size.width - inset;
+    final double h = size.height - inset;
+    final double tab = math.min(size.width * 0.4, 150);
+    final Radius corner = Radius.circular(r);
+    final Path path = Path()
+      ..moveTo(inset, h - r)
+      ..lineTo(inset, inset + r)
+      ..arcToPoint(Offset(inset + r, inset), radius: corner)
+      ..lineTo(tab, inset)
+      ..cubicTo(tab + drop * 0.8, inset, tab + drop * 0.8, inset + drop,
+          tab + drop * 1.8, inset + drop)
+      ..lineTo(w - r, inset + drop)
+      ..arcToPoint(Offset(w, inset + drop + r), radius: corner)
+      ..lineTo(w, h - r)
+      ..arcToPoint(Offset(w - r, h), radius: corner)
+      ..lineTo(inset + r, h)
+      ..arcToPoint(Offset(inset, h - r), radius: corner)
+      ..close();
+    final Paint edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = outline.width
+      ..color = shadowColor;
+    final Path below = path.shift(Offset(shadow, shadow));
+    canvas
+      ..drawPath(below, Paint()..color = shadowColor)
+      ..drawPath(below, edge)
+      ..drawPath(path, Paint()..color = color)
+      ..drawPath(path, edge..color = outline.color);
+  }
+
+  @override
+  bool shouldRepaint(_FolderPainter old) =>
+      old.color != color ||
+      old.outline != outline ||
+      old.shadowColor != shadowColor ||
+      old.shadow != shadow ||
+      old.isLarge != isLarge;
+}
+
+class _AddFolder extends StatelessWidget {
+  const _AddFolder({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    return Padding(
+      // As high as the folders without their tabs.
+      padding: const EdgeInsets.only(top: 12),
+      child: _Chunk(
+        color: style.card,
+        radius: 17,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        label: newFolderLabel,
+        onTap: onTap,
+        child: Icon(Icons.add_rounded, color: style.ink),
+      ),
+    );
+  }
+}
+
+/// The folder over the whole width of its page.
+class _FolderHeader extends StatelessWidget {
+  const _FolderHeader({
+    required this.folder,
+    required this.back,
+    required this.actions,
+  });
+
+  final FolderSummary folder;
+  final Widget back;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isLarge = _isLarge(context);
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 20, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                _IconBox(child: back),
+                const Spacer(),
+                for (final Widget action in actions) ...<Widget>[
+                  const SizedBox(width: 10),
+                  _IconBox(child: action),
+                ],
+              ],
+            ),
+            const SizedBox(height: 20),
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                CustomPaint(
+                  painter: _FolderPainter.of(context, folder.folder.color,
+                      shadow: 4, isLarge: true),
+                  child: Padding(
+                    // Beside the sticker, or below it.
+                    padding: isLarge
+                        ? const EdgeInsets.fromLTRB(18, 84, 18, 18)
+                        : const EdgeInsets.fromLTRB(20, 40, 112, 22),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      heightFactor: 1,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 9,
+                        children: <Widget>[
+                          Semantics(
+                            header: true,
+                            child: _EventName(folder.folder.name,
+                                size: 28, color: _ink),
+                          ),
+                          _FolderPill(folder.details, size: 15),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: -10,
+                  right: -2,
+                  child: _Sticker(folder.folder.emoji,
+                      size: isLarge ? 84 : 104, shape: _seed(folder.folder.id)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FolderFormHeader extends StatelessWidget {
+  const _FolderFormHeader({
+    required this.draft,
+    required this.title,
+    required this.close,
+  });
+
+  final Folder draft;
+  final String title;
+  final Widget close;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: Row(
+            children: <Widget>[
+              _IconBox(child: close),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: _EventName(title,
+                      size: 24, color: LookStyle.of(context).ink),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _Sticker(draft.emoji,
+                  size: 72, shape: 0, color: _bright(draft.color)),
+            ],
+          ),
+        ),
+      );
+}
+
 /// Worth knowing, next to each other: they share the width if all of them fit.
 class _InsightRow extends StatelessWidget {
   const _InsightRow({required this.insights, required this.actions});
@@ -1176,7 +1526,9 @@ class _InsightRow extends StatelessWidget {
                     // A tap stays with its card if a sync changes the others.
                     key: ValueKey<InsightKind>(insight.kind),
                     width: width,
-                    child: _InsightCard(insight, onTap: _open(insight)),
+                    child: _InsightCard(insight,
+                        onTap: insightTap(insight, actions),
+                        onRefuse: insightRefusal(insight, actions)),
                   ),
                 ],
               ],
@@ -1186,21 +1538,14 @@ class _InsightRow extends StatelessWidget {
       },
     );
   }
-
-  VoidCallback? _open(Insight insight) {
-    final EventModel? event = insight.event;
-    final HabitModel? habit = insight.habit;
-    if (event != null) return () => actions.openEvent(event);
-    if (habit != null) return () => actions.openHabit(habit);
-    return null;
-  }
 }
 
 class _InsightCard extends StatelessWidget {
-  const _InsightCard(this.insight, {required this.onTap});
+  const _InsightCard(this.insight, {required this.onTap, this.onRefuse});
 
   final Insight insight;
   final VoidCallback? onTap;
+  final VoidCallback? onRefuse;
 
   @override
   Widget build(BuildContext context) {
@@ -1208,6 +1553,7 @@ class _InsightCard extends StatelessWidget {
     final int? color = insight.event?.color ?? insight.habit?.color;
     final (String emoji, Color plain) = switch (insight.kind) {
       InsightKind.comingUp => ('⏰', _pink),
+      InsightKind.folder => ('📁', _sun),
       InsightKind.busyDay => ('📅', _pink),
       InsightKind.momentum => ('🔥', _sun),
       InsightKind.milestone => ('🎉', _sun),
@@ -1230,17 +1576,30 @@ class _InsightCard extends StatelessWidget {
         Text(insight.subtitle, style: _strong(13.5, style.dim)),
       ],
     );
+    final Widget? refuse =
+        onRefuse == null ? null : RefuseButton(onPressed: onRefuse!);
     // Large text gets the whole width, below the picture.
     final Widget content = _isLarge(context)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[sticker, const SizedBox(height: 8), words],
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  sticker,
+                  const Spacer(),
+                  if (refuse != null) refuse
+                ],
+              ),
+              const SizedBox(height: 8),
+              words,
+            ],
           )
         : Row(
             children: <Widget>[
               sticker,
               const SizedBox(width: 10),
               Expanded(child: words),
+              if (refuse != null) refuse,
             ],
           );
     if (onTap != null) {

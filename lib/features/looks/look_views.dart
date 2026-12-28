@@ -7,8 +7,12 @@ import '../../shared/utils/date_helpers.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
+import '../folders/models/folder.dart';
+import '../folders/providers/folder_offers_provider.dart';
+import '../folders/providers/folder_summaries_provider.dart';
 import '../habits/models/habit_model.dart';
 import '../habits/providers/habits_provider.dart';
+import 'pages/folder_parts.dart';
 
 typedef LookFont = TextStyle Function({TextStyle? textStyle});
 
@@ -221,6 +225,7 @@ class LookData {
     this.category,
     this.layout = LookLayout.list,
     this.fiveWeeks = false,
+    this.folders = const <FolderSummary>[],
   });
 
   final DateTime today;
@@ -248,6 +253,9 @@ class LookData {
 
   /// Whether the list of habits shows five weeks of each instead of one.
   final bool fiveWeeks;
+
+  /// In the order of the user. All of them, whatever is chosen above the events.
+  final List<FolderSummary> folders;
 
   /// The events below the large one.
   late final List<EventGroup> groups = _groups();
@@ -343,6 +351,8 @@ LookData lookDataOf(
   EventSort sort = EventSort.nearest,
   LookLayout layout = LookLayout.list,
   bool fiveWeeks = false,
+  List<FolderSummary> folders = const <FolderSummary>[],
+  FolderOffer? offer,
 }) {
   final List<DatedEvent> listed = category == null
       ? all
@@ -387,12 +397,32 @@ LookData lookDataOf(
     // events.
     insights: category != null
         ? const <Insight>[]
-        : insights
-            .where((Insight i) => i.kind != InsightKind.comingUp)
-            .toList(),
+        : <Insight>[
+            if (offer != null) Insight.offer(offer),
+            ...insights.where((Insight i) => i.kind != InsightKind.comingUp),
+          ],
+    folders: folders,
     eventCount: all.length,
     thisWeek: countThisWeek(all, today),
   );
+}
+
+/// The events of a folder, sorted by next occurrence, below the headings of the
+/// main screen. There is no large one here, so all that are ahead are together.
+List<EventGroup> folderGroups(List<DatedEvent> contents, DateTime today) {
+  final List<EventModel> coming = <EventModel>[];
+  final List<EventModel> past = <EventModel>[];
+  for (final (:EventModel event, next: _) in contents) {
+    final EventModel? ahead = aheadOf(event, today);
+    if (ahead != null) coming.add(ahead);
+    if (ahead != event) past.add(event);
+  }
+  past.sort(
+      (EventModel a, EventModel b) => eventDate(b).compareTo(eventDate(a)));
+  return <EventGroup>[
+    if (coming.isNotEmpty) (title: 'Coming up', events: coming),
+    if (past.isNotEmpty) (title: 'Days since', events: past),
+  ];
 }
 
 /// "best 12", or "your best" if that is the streak now.
@@ -436,12 +466,34 @@ abstract interface class LookActions {
   void addEvent();
   void addHabit();
   void search();
+  void openFolder(Folder folder);
+
+  /// Opens the page for a new folder, prepared for [kind] if it is given.
+  void addFolder([FolderKind? kind]);
+
+  /// Never offers such a folder again.
+  void refuseFolder(FolderKind kind);
 
   /// Permission for notifications, and the daily reminders.
   void openReminders();
 
   /// Shows five weeks of each habit in the list instead of one, or back.
   void toggleFiveWeeks();
+}
+
+/// What a tap on [insight] does, or null if there is nothing to open.
+VoidCallback? insightTap(Insight insight, LookActions actions) =>
+    switch (insight) {
+      Insight(:final EventModel event) => () => actions.openEvent(event),
+      Insight(:final HabitModel habit) => () => actions.openHabit(habit),
+      Insight(:final FolderOffer offer) => () => actions.addFolder(offer.kind),
+      _ => null,
+    };
+
+/// Closes [insight] for good, if it is a question.
+VoidCallback? insightRefusal(Insight insight, LookActions actions) {
+  final FolderOffer? offer = insight.offer;
+  return offer == null ? null : () => actions.refuseFolder(offer.kind);
 }
 
 /// The parts of the main screen that work the same in every look.
@@ -459,7 +511,7 @@ class LookTools {
 }
 
 /// The page a colour or bar is for.
-enum LookPage { today, habits, reminders, settings, event, form }
+enum LookPage { today, habits, reminders, settings, event, form, folder }
 
 /// How a look draws the parts that make it what it is. The views only draw:
 /// data comes in as arguments, and every tap goes to [LookActions].
@@ -488,6 +540,27 @@ abstract class LookViews {
   /// [tools] is null while there are no events.
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
       {Widget? notice, LookTools? tools});
+
+  /// Groups of events with their headings, as slivers.
+  List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
+      LookLayout layout, ValueChanged<EventModel> onOpen);
+
+  /// The folders in one row that scrolls sideways to the edges of the screen,
+  /// with a last small part that adds one. Used by [today], if there are any.
+  Widget folderRow(BuildContext context, List<FolderSummary> folders,
+          LookActions actions) =>
+      FolderRow(folders: folders, actions: actions);
+
+  /// The top of the page of a folder, up to the edges of the screen, status bar
+  /// included.
+  Widget folderHeader(BuildContext context, FolderSummary folder,
+          {required Widget back, required List<Widget> actions}) =>
+      FolderHeader(folder: folder, back: back, actions: actions);
+
+  /// The folder being made or changed, above the form.
+  Widget folderFormHeader(BuildContext context, Folder draft,
+          {required String title, required Widget close}) =>
+      FolderFormHeader(draft: draft, title: title, close: close);
 
   /// Until the user chooses one.
   LookLayout get usualLayout => LookLayout.list;

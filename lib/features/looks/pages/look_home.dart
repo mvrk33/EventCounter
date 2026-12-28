@@ -9,6 +9,8 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../folders/models/folder.dart';
+import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/widgets/habit_sheet.dart';
 import '../../notifications/screens/notifications_screen.dart';
@@ -21,6 +23,8 @@ import '../look_views.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
 import 'event_tools.dart';
+import 'folder_form_page.dart';
+import 'folder_page.dart';
 import 'habit_page.dart';
 import 'habit_parts.dart';
 import 'look_parts.dart';
@@ -132,6 +136,20 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void search() => _open<void>(const SearchPage());
 
   @override
+  void openFolder(Folder folder) => _open<void>(FolderPage(id: folder.id));
+
+  @override
+  Future<void> addFolder([FolderKind? kind]) async {
+    final Folder? made = await _open<Folder>(FolderFormPage(kind: kind));
+    // Shows what is in it already.
+    if (made != null && mounted) openFolder(made);
+  }
+
+  @override
+  void refuseFolder(FolderKind kind) =>
+      ref.read(refusedFolderOffersProvider.notifier).refuse(kind);
+
+  @override
   void openReminders() => widget.views.pages.contains(LookPage.reminders)
       ? _goTo(LookPage.reminders)
       : _open<void>(const NotificationsScreen());
@@ -212,7 +230,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
                               tools: data.eventCount == 0
                                   ? null
                                   : LookTools(
-                                      bar: EventToolsBar(onSearch: search),
+                                      bar: EventToolsBar(
+                                          onSearch: search,
+                                          onNewFolder: addFolder),
                                       filter: hasCategories
                                           ? CategoryFilter(
                                               padding: EdgeInsets.symmetric(
