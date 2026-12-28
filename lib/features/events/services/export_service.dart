@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/pin_security_service.dart';
+import '../../folders/models/folder.dart';
 import '../../habits/models/habit_model.dart';
 import '../models/event_model.dart';
 
@@ -15,23 +16,25 @@ class BackupData {
   const BackupData({
     this.events = const <EventModel>[],
     this.habits = const <HabitModel>[],
+    this.folders = const <Folder>[],
     this.unreadable = 0,
   });
 
   final List<EventModel> events;
   final List<HabitModel> habits;
+  final List<Folder> folders;
 
   /// Items that were left out because something in them could not be read, for
   /// example a date after a spreadsheet program changed how dates are written.
   final int unreadable;
 
-  bool get isEmpty => events.isEmpty && habits.isEmpty;
+  bool get isEmpty => events.isEmpty && habits.isEmpty && folders.isEmpty;
 }
 
 class ExportService {
   const ExportService();
 
-  /// One table for both kinds of rows; cells that do not apply stay empty.
+  /// One table for all kinds of rows; cells that do not apply stay empty.
   static const List<String> _csvHeader = <String>[
     'type',
     'id',
@@ -59,10 +62,24 @@ class ExportService {
     'longestStreak',
     'createdAt',
     'updatedAt',
+    // Since 1.5.0
+    'folderId',
+    'kind',
+    'categories',
+    'order',
+    'hideNames',
+    'needs',
+    'other',
   ];
 
+  // Versions up to 1.4.3 take a row that is not a habit for an event. As the
+  // date of a folder is empty, they leave it out.
   static const String _eventRow = 'event';
   static const String _habitRow = 'habit';
+  static const String _folderRow = 'folder';
+
+  /// In the column folderId, as an empty cell says that nothing was chosen.
+  static const String _noFolderCell = 'none';
 
   String buildJson(BackupData data) {
     return jsonEncode(<String, dynamic>{
@@ -72,6 +89,9 @@ class ExportService {
           .toList(growable: false),
       'habits': data.habits
           .map((HabitModel h) => h.toJson())
+          .toList(growable: false),
+      'folders': data.folders
+          .map((Folder f) => f.toJson())
           .toList(growable: false),
     });
   }
@@ -86,6 +106,9 @@ class ExportService {
             'checklist': e.checklist.isEmpty ? '' : jsonEncode(e.checklist),
             'checklistDone':
                 e.checklistDone.isEmpty ? '' : jsonEncode(e.checklistDone),
+            'folderId': e.folderId == EventModel.noFolder
+                ? _noFolderCell
+                : e.folderId,
           }),
       ...data.habits.map((HabitModel h) => <String, dynamic>{
             ...h.toJson(),
@@ -93,6 +116,14 @@ class ExportService {
             'dayLog': jsonEncode(h.dayLog),
             'checkIns':
                 (h.toJson()['checkIns'] as List<String>).join('|'),
+          }),
+      ...data.folders.map((Folder f) => <String, dynamic>{
+            ...f.toJson(),
+            'type': _folderRow,
+            'title': f.name,
+            'date': '',
+            'categories': jsonEncode(f.categories),
+            'other': f.other.isEmpty ? '' : jsonEncode(f.other),
           }),
     ];
     return const ListToCsvConverter().convert(<List<dynamic>>[
@@ -291,7 +322,7 @@ class ExportService {
     }
 
     if (decoded is List<dynamic>) {
-      return _backupFrom(decoded, const <dynamic>[]);
+      return _backupFrom(decoded);
     }
 
     if (decoded is! Map) {
@@ -309,15 +340,19 @@ class ExportService {
 
     final dynamic eventsNode = map['events'] ?? map['data'] ?? map['items'];
     final dynamic habitsNode = map['habits'];
-    if (eventsNode is List<dynamic> || habitsNode is List<dynamic>) {
+    final dynamic foldersNode = map['folders'];
+    if (eventsNode is List<dynamic> ||
+        habitsNode is List<dynamic> ||
+        foldersNode is List<dynamic>) {
       return _backupFrom(
         eventsNode is List<dynamic> ? eventsNode : const <dynamic>[],
-        habitsNode is List<dynamic> ? habitsNode : const <dynamic>[],
+        habits: habitsNode is List<dynamic> ? habitsNode : const <dynamic>[],
+        folders: foldersNode is List<dynamic> ? foldersNode : const <dynamic>[],
       );
     }
 
     if (_looksLikeEventMap(map)) {
-      return _backupFrom(<dynamic>[map], const <dynamic>[]);
+      return _backupFrom(<dynamic>[map]);
     }
 
     return const BackupData();
@@ -403,6 +438,7 @@ class ExportService {
 
     final List<Map<String, dynamic>> events = <Map<String, dynamic>>[];
     final List<Map<String, dynamic>> habits = <Map<String, dynamic>>[];
+    final List<Map<String, dynamic>> folders = <Map<String, dynamic>>[];
     int unreadable = 0;
     for (final List<dynamic> row in rows.skip(1)) {
       if (row.every((dynamic value) => value.toString().trim().isEmpty)) {
@@ -437,6 +473,8 @@ class ExportService {
         'durationMinutes',
         'currentStreak',
         'longestStreak',
+        'order',
+        'needs',
       ]) {
         convert(column, (String? cell) => int.tryParse(cell ?? ''));
       }
@@ -449,6 +487,20 @@ class ExportService {
         habits.add(item);
         continue;
       }
+      if (item['type'] == _folderRow) {
+        convert('hideNames', (String? cell) => _parseBool(cell ?? ''));
+        convert('categories', _parseChecklist);
+        convert('other', _parseMap);
+        folders.add(<String, dynamic>{
+          // Not the cells of other kinds of rows, which a folder would keep.
+          for (final String column in _folderColumns)
+            if (item.containsKey(column)) column: item[column],
+          FolderFields.name: item['title'],
+          ...?(item['other'] as Map<dynamic, dynamic>?)
+              ?.cast<String, dynamic>(),
+        });
+        continue;
+      }
       for (final String column in <String>[
         'isPinned',
         'liveNotification',
@@ -459,17 +511,40 @@ class ExportService {
       convert('reminderDays', (String? cell) => _parseReminderDays(cell ?? ''));
       convert('checklist', _parseChecklist);
       convert('checklistDone', _parseChecklist);
+      if (item['folderId'] == null) {
+        // Nothing was chosen, which must not undo a choice made on this device.
+        item.remove('folderId');
+      } else if (item['folderId'] == _noFolderCell) {
+        item['folderId'] = EventModel.noFolder;
+      }
       events.add(item);
     }
 
-    return _backupFrom(events, habits, unreadable: unreadable);
+    return _backupFrom(events,
+        habits: habits, folders: folders, unreadable: unreadable);
   }
+
+  /// The columns of a folder that have the names of its fields.
+  static const List<String> _folderColumns = <String>[
+    FolderFields.id,
+    FolderFields.emoji,
+    FolderFields.color,
+    FolderFields.kind,
+    FolderFields.categories,
+    FolderFields.order,
+    FolderFields.hideNames,
+    FolderFields.createdAt,
+    FolderFields.updatedAt,
+    FolderFields.needs,
+  ];
 
   /// Leaves out items that cannot be read, for example because of their date.
   /// Guessing one would move the event or lose check-ins, and could replace a
   /// correct copy on this device.
-  BackupData _backupFrom(List<dynamic> events, List<dynamic> habits,
-      {int unreadable = 0}) {
+  BackupData _backupFrom(List<dynamic> events,
+      {List<dynamic> habits = const <dynamic>[],
+      List<dynamic> folders = const <dynamic>[],
+      int unreadable = 0}) {
     bool isDamaged = false;
     List<T> readAll<T>(
         List<dynamic> items, T? Function(Map<String, dynamic>) read) {
@@ -508,12 +583,26 @@ class ExportService {
               hasDayLog: habit.hasDayLog)
           : habit;
     });
-    if (isDamaged && readableEvents.isEmpty && readableHabits.isEmpty) {
+    final List<Folder> readableFolders =
+        readAll(folders, (Map<String, dynamic> map) {
+      final Folder folder = Folder.fromMap(map);
+      final Map<String, dynamic> complete = folder.toJson();
+      // Fails for what could not be saved, such as a number that is too large.
+      jsonEncode(complete);
+      return _lacksFields(map, complete)
+          ? folder.copyWith(updatedAt: _justBefore(folder.updatedAt))
+          : folder;
+    });
+    if (isDamaged &&
+        readableEvents.isEmpty &&
+        readableHabits.isEmpty &&
+        readableFolders.isEmpty) {
       throw const FormatException('This backup file is damaged.');
     }
     return BackupData(
       events: readableEvents,
       habits: readableHabits,
+      folders: readableFolders,
       unreadable: unreadable,
     );
   }

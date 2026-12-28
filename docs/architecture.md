@@ -24,6 +24,7 @@ An event or check-in belongs to a calendar day, not to a moment. Always go throu
 
 All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
+- **Kinds:** events and habits go through the same code. What differs between them is in the list `_kinds`.
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
 - **Conflicts:** the version changed last wins. Check-ins of a habit are combined from both versions.
 - **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
@@ -31,6 +32,7 @@ All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 - **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.
 - **Imports:** items from a backup file keep the time in the file, so a newer edit on another device wins. Importing an item that was deleted brings it back.
 - **Changing accounts:** if the phone holds items of another account, nothing is synced until the user decides what happens to them.
+- **Older versions:** other phones of the same account may never be updated. `test/legacy` has the sync of an earlier release, and the random tests let it take part. Its files must stay as they were released.
 
 ## Encryption
 

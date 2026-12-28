@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/habits/providers/habits_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,10 @@ import 'fake_devices.dart';
 /// last change of each item left. After changing sync, try more, for example
 /// with --dart-define=SEEDS=300, and one with --dart-define=FIRST=37
 /// --dart-define=SEEDS=1 to see what it does.
+///
+/// Each kind of run is also done with one or two devices that still have 1.4.3,
+/// as not everybody updates all of theirs, and with folders, which those do not
+/// know.
 const int _seeds = int.fromEnvironment('SEEDS', defaultValue: 12);
 const int _first = int.fromEnvironment('FIRST');
 const int _steps = 60;
@@ -22,16 +27,24 @@ void main() {
 
   /// [overlapping]: things are done while uploads and syncs are running.
   /// [automatic]: nobody ever asks for a sync, the app is only opened.
+  /// [withOld]: not all devices have been updated.
+  /// [withFolders]: folders are changed too, and events put into them.
   void check(String name,
       {bool overlapping = false,
       bool automatic = false,
-      bool failing = false}) {
+      bool failing = false,
+      bool withOld = false,
+      bool withFolders = false}) {
     test(name, () async {
       final List<String> wrong = <String>[];
       for (int seed = _first; seed < _first + _seeds; seed++) {
         useCloud();
         final _Run run = _Run(Random(seed),
-            overlapping: overlapping, automatic: automatic, failing: failing);
+            overlapping: overlapping,
+            automatic: automatic,
+            failing: failing,
+            withOld: withOld,
+            withFolders: withFolders);
         final List<String> differences = await run.play();
         if (differences.isNotEmpty) wrong.add('seed $seed: $differences');
         if (_seeds == 1) printOnFailure(run.log.join('\n'));
@@ -40,22 +53,38 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 10)));
   }
 
-  check('devices end up the same');
-  check('also when uploads fail part-way', failing: true);
-  check('also with changes during uploads', overlapping: true);
-  check('also if the app is only opened', automatic: true);
+  void checkAll({bool withOld = false, bool withFolders = false}) {
+    check('devices end up the same',
+        withOld: withOld, withFolders: withFolders);
+    check('also when uploads fail part-way',
+        failing: true, withOld: withOld, withFolders: withFolders);
+    check('also with changes during uploads',
+        overlapping: true, withOld: withOld, withFolders: withFolders);
+    check('also if the app is only opened',
+        automatic: true, withOld: withOld, withFolders: withFolders);
+  }
+
+  checkAll();
+  group('with 1.4.3 on some devices:', () => checkAll(withOld: true));
+  group('with folders:', () => checkAll(withFolders: true));
+  group('with folders, and 1.4.3 on some devices:',
+      () => checkAll(withOld: true, withFolders: true));
 }
 
 class _Run {
   _Run(this.random,
       {required this.overlapping,
       required this.automatic,
-      required this.failing});
+      required this.failing,
+      required this.withOld,
+      required this.withFolders});
 
   final Random random;
   final bool overlapping;
   final bool automatic;
   final bool failing;
+  final bool withOld;
+  final bool withFolders;
 
   final List<Device> devices = <Device>[];
   final List<String> log = <String>[];
@@ -68,6 +97,17 @@ class _Run {
   // whether days are checked in.
   final Map<String, String?> titles = <String, String?>{};
   final Map<String, Map<int, bool>> days = <String, Map<int, bool>>{};
+
+  // The name of each folder, or null if deleted, and the folder of each event
+  // after a change by a device that knew it. Then the last one wins as a whole.
+  final Map<String, String?> folderNames = <String, String?>{};
+  final Map<String, String?> folderOf = <String, String?>{};
+
+  /// All folders that were chosen for an event. One of them must be left after a
+  /// change by a device that did not know the choice, but not for those in
+  /// [mayLeaveFolder]: no device may still have had it when they came back.
+  final Map<String, Set<String?>> choices = <String, Set<String?>>{};
+  final Set<String> mayLeaveFolder = <String>{};
 
   /// Events that were imported while another device had not uploaded yet that it
   /// had deleted them. Imported items do not count as edited now, or they would
@@ -88,8 +128,11 @@ class _Run {
       Future<void>.delayed(Duration(milliseconds: milliseconds));
 
   Future<List<String>> play() async {
+    final int oldDevices = withOld ? 1 + random.nextInt(2) : 0;
     for (int i = 0; i < 3; i++) {
-      final Device d = await newDevice(isQuick: true);
+      final Device d = i < oldDevices
+          ? await oldDevice(isQuick: true)
+          : await newDevice(isQuick: true);
       await d.sync.markRestoreScreenCompleted();
       if (overlapping) d.pin.beforeEach = () => pause(random.nextInt(25));
       devices.add(d);
@@ -146,7 +189,50 @@ class _Run {
   T pick<T>(Iterable<dynamic> of) =>
       of.elementAt(random.nextInt(of.length)) as T;
 
+  /// Takes note of the folder that a change of [event] saves with it.
+  void noteFolder(EventModel event) {
+    if (event.hasFolderField) {
+      folderOf[event.id] = event.folderId;
+      (choices[event.id] ??= <String?>{}).add(event.folderId);
+    } else {
+      folderOf.remove(event.id);
+    }
+  }
+
+  Future<String?> changeFolders(Device d, int step) async {
+    if (!d.knowsFolders) return null;
+    final int choice = random.nextInt(100);
+    if (choice < 50) {
+      if (d.events.isEmpty) return null;
+      final String? folderId = pick<String?>(<String?>[
+        ...d.folders.keys, 'gone', EventModel.noFolder, //
+      ]);
+      final EventModel changed = d.events
+          .get(pick<String>(d.events.keys))!
+          .copyWith(folderId: () => folderId, updatedAt: DateTime.now());
+      // The last change wins as a whole, with the title this device has.
+      titles[changed.id] = changed.title;
+      noteFolder(changed);
+      await change(d.sync.syncEvent(changed));
+      return 'put ${changed.id} into $folderId';
+    }
+    final String id = choice < 60
+        ? FolderKind.health.firstId
+        : choice < 75 || d.folders.isEmpty
+            ? 'folder $step'
+            : pick<String>(d.folders.keys);
+    if (choice >= 90 && d.folders.containsKey(id)) {
+      folderNames[id] = null;
+      await change(d.sync.deleteFolder(id));
+      return 'delete $id';
+    }
+    folderNames[id] = 'name $step';
+    await change(d.sync.syncFolder(folder(id, name: 'name $step')));
+    return 'save $id';
+  }
+
   Future<String?> act(Device d, int step) async {
+    if (withFolders && random.nextInt(4) == 0) return changeFolders(d, step);
     final String title = 'title $step';
     final int choice = random.nextInt(100);
     final bool online = d.connectivity.online;
@@ -161,6 +247,12 @@ class _Run {
       final String id = pick<String>(d.events.keys);
       final bool deletes = choice >= 28;
       titles[id] = deletes ? null : title;
+      if (deletes) {
+        folderOf.remove(id);
+        mayLeaveFolder.add(id);
+      } else {
+        noteFolder(d.events.get(id)!);
+      }
       await change(deletes
           ? d.sync.deleteEvent(id)
           : d.sync.syncEvent(d.events
@@ -240,7 +332,13 @@ class _Run {
     if (choice < 94 && !startedFresh && !automatic) {
       return 'clears the backup: ${await d.sync.clearCloudBackup()}';
     }
-    if (choice < 96 && !overlapping && await d.sync.synchronize()) {
+    // An old device can upload an event without its folder, and leaves folders
+    // behind when it changes the encryption. That is only put right by a device
+    // that has them, so they must not all have been removed.
+    if (choice < 96 &&
+        !overlapping &&
+        !(withOld && withFolders) &&
+        await d.sync.synchronize()) {
       startedFresh = true;
       await d.sync.startFresh();
       return 'starts fresh';
@@ -254,7 +352,14 @@ class _Run {
       files.add(d.events.values.toList());
       return 'saves a file';
     }
-    final List<EventModel> file = files[random.nextInt(files.length)];
+    final List<EventModel> file = <EventModel>[
+      for (final EventModel e in files[random.nextInt(files.length)])
+        // Adding a choice of folder to another version makes that up to 51 ms
+        // newer. Here, unlike with people, it could then win over the next edit.
+        if (d.events.get(e.id)?.hasFolderField == e.hasFolderField ||
+            !d.events.containsKey(e.id))
+          e,
+    ];
     final Map<String, EventModel?> before = <String, EventModel?>{
       for (final EventModel e in file) e.id: d.events.get(e.id),
     };
@@ -264,6 +369,8 @@ class _Run {
       if (titles[e.id] == null &&
           !identical(d.events.get(e.id), before[e.id])) {
         titles[e.id] = e.title;
+        folderOf.remove(e.id);
+        mayLeaveFolder.add(e.id);
         if (devices.any((Device other) =>
             other != d &&
             (other.meta.get('deleted_events') as Map<dynamic, dynamic>? ??
@@ -303,6 +410,39 @@ class _Run {
       });
       if (d.meta.get('pending_sync') == true) found.add('$i is not done');
     }
-    return found;
+    return found..addAll(folderDifferences());
+  }
+
+  Iterable<String> folderDifferences() sync* {
+    final List<Device> updated =
+        devices.where((Device d) => d.knowsFolders).toList();
+    for (final Device d in updated) {
+      final int i = devices.indexOf(d);
+      for (final String id in <String>{
+        ...folderNames.keys,
+        ...d.folders.keys.cast<String>(),
+      }) {
+        final String? here = d.folders.get(id)?.name;
+        if (here != updated.first.folders.get(id)?.name) {
+          yield '$id is $here on $i and different elsewhere';
+        }
+        if (here != folderNames[id]) {
+          yield '$id is $here on $i, not ${folderNames[id]}';
+        }
+      }
+      for (final EventModel e in d.events.values) {
+        final String? here = e.folderId;
+        if (here != updated.first.events.get(e.id)?.folderId) {
+          yield '${e.id} is in $here on $i and elsewhere in another folder';
+        }
+        if (folderOf.containsKey(e.id)
+            ? here != folderOf[e.id]
+            : !mayLeaveFolder.contains(e.id) &&
+                !(choices[e.id] ?? <String?>{null}).contains(here)) {
+          yield '${e.id} is in $here on $i, not in ${folderOf[e.id]} or one of '
+              '${choices[e.id]}';
+        }
+      }
+    }
   }
 }

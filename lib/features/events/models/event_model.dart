@@ -66,6 +66,7 @@ class EventFields {
   static const String requiresTravel = 'requiresTravel';
   static const String visualTheme = 'visualTheme';
   static const String durationMinutes = 'durationMinutes';
+  static const String folderId = 'folderId';
 }
 
 class EventModel {
@@ -91,7 +92,9 @@ class EventModel {
     this.requiresTravel = false,
     this.visualTheme,
     this.duration,
-  });
+    this.folderId,
+    bool? hasFolderField,
+  }) : hasFolderField = hasFolderField ?? folderId != null;
 
   final String id;
   final String title;
@@ -129,6 +132,18 @@ class EventModel {
 
   /// Predicted length of the event.
   final Duration? duration;
+
+  /// The folder the user chose, or [noFolder]. Null if they never did: then the
+  /// event is in the folder that collects its category, if there is one. An id
+  /// without a folder counts as no folder.
+  final String? folderId;
+
+  /// Whether [folderId] was ever set, also back to null. If not, another version
+  /// of this event may know better: 1.4.3 and before lose the folder.
+  final bool hasFolderField;
+
+  /// The [folderId] of an event that must not be in any folder.
+  static const String noFolder = '';
 
   /// Whether an event counts down or up. One-time events follow their date. For
   /// repeating ones it is a choice: down to the next occurrence, or, once they
@@ -219,6 +234,7 @@ class EventModel {
     bool? requiresTravel,
     String? Function()? visualTheme,
     Duration? Function()? duration,
+    String? Function()? folderId,
   }) {
     return EventModel(
       id: id ?? this.id,
@@ -242,6 +258,8 @@ class EventModel {
       requiresTravel: requiresTravel ?? this.requiresTravel,
       visualTheme: visualTheme != null ? visualTheme() : this.visualTheme,
       duration: duration != null ? duration() : this.duration,
+      folderId: folderId != null ? folderId() : this.folderId,
+      hasFolderField: folderId != null || hasFolderField,
     );
   }
 
@@ -295,6 +313,8 @@ class EventModel {
       requiresTravel: pick((EventModel e) => e.requiresTravel),
       visualTheme: () => pick((EventModel e) => e.visualTheme),
       duration: () => pick((EventModel e) => e.duration),
+      folderId:
+          before.folderId == after.folderId ? null : () => after.folderId,
     );
   }
 
@@ -321,6 +341,7 @@ class EventModel {
       EventFields.requiresTravel: requiresTravel,
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
+      if (hasFolderField) EventFields.folderId: folderId,
     };
   }
 
@@ -347,6 +368,7 @@ class EventModel {
       EventFields.requiresTravel: requiresTravel,
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
+      if (hasFolderField) EventFields.folderId: folderId,
     };
   }
 
@@ -374,6 +396,7 @@ class EventModel {
       EventFields.requiresTravel: requiresTravel,
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
+      if (hasFolderField) EventFields.folderId: folderId,
     };
   }
 
@@ -409,6 +432,8 @@ class EventModel {
       duration: map[EventFields.durationMinutes] != null
           ? Duration(minutes: (map[EventFields.durationMinutes] as num).toInt())
           : null,
+      folderId: map[EventFields.folderId]?.toString(),
+      hasFolderField: map.containsKey(EventFields.folderId),
     );
   }
 
@@ -496,6 +521,9 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
           fields[19] == null ? null : Duration(minutes: fields[19] as int),
       // field 20 added in 1.2.0
       checklistDone: (fields[20] as List?)?.cast<String>() ?? const <String>[],
+      // field 21 added in 1.5.0, and only there once a folder was chosen
+      folderId: fields[21] as String?,
+      hasFolderField: fields.containsKey(21),
     );
   }
 
@@ -509,7 +537,7 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
   @override
   void write(BinaryWriter writer, EventModel obj) {
     writer
-      ..writeByte(21) // total fields
+      ..writeByte(obj.hasFolderField ? 22 : 21) // total fields
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -552,5 +580,10 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       ..write(obj.duration?.inMinutes)
       ..writeByte(20)
       ..write(obj.checklistDone);
+    if (obj.hasFolderField) {
+      writer
+        ..writeByte(21)
+        ..write(obj.folderId);
+    }
   }
 }

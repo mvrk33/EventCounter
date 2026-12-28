@@ -144,6 +144,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     bool requiresTravel = false,
     String? visualTheme,
     Duration? duration,
+    String? folderId,
   }) async {
     final DateTime now = DateTime.now();
     final EventMode mode = EventModel.modeFor(date, recurrence, countUp: countUp);
@@ -166,6 +167,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       requiresTravel: requiresTravel,
       visualTheme: visualTheme,
       duration: duration,
+      folderId: folderId,
       createdAt: now,
       updatedAt: now,
     );

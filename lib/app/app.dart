@@ -206,14 +206,20 @@ class _DamageScreenState extends State<_DamageScreen> {
   List<DamagedBox> get damaged => error?.damaged ?? const <DamagedBox>[];
 
   /// What the files hold, for example "events and habits".
-  static String _contentsOf(Iterable<DamagedBox> boxes) => <String>{
-        for (final DamagedBox box in boxes)
-          switch (box.name) {
-            HiveBoxes.events => 'events',
-            HiveBoxes.habits => 'habits',
-            _ => 'settings',
-          },
-      }.join(' and ');
+  static String _contentsOf(Iterable<DamagedBox> boxes) {
+    final List<String> names = <String>{
+      for (final DamagedBox box in boxes)
+        switch (box.name) {
+          HiveBoxes.events => 'events',
+          HiveBoxes.habits => 'habits',
+          HiveBoxes.folders => 'folders',
+          _ => 'settings',
+        },
+    }.toList();
+    return names.length < 3
+        ? names.join(' and ')
+        : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+  }
 
   /// Only this file holds the app lock.
   static bool _haveSettings(List<DamagedBox> boxes) =>
