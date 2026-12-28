@@ -728,12 +728,17 @@ void main() {
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null));
-      await add(tester, made('Nails', 0));
+      for (int i = 0; i < 7; i++) {
+        await add(tester, made('Nails $i', i));
+      }
       await show(tester, const NotificationsScreen());
+      // The reminders themselves, what is due first.
+      expect(find.byType(CareRow), findsNWidgets(5));
+      expect(find.text('Nails 0'), findsOneWidget);
       expect(find.text('Reminders in folders'), findsOneWidget);
       await tapText(tester, 'Allow exact times');
       expect(calls, contains('openExactAlarmSettings'));
-      await tester.tap(find.byType(Switch).last);
+      await tester.tap(find.byType(Switch).first);
       await settleApp(tester);
       expect(
           containerOf(tester, NotificationsScreen)
@@ -741,7 +746,7 @@ void main() {
           isFalse);
       // Nothing comes late if nothing comes.
       expect(find.text('Allow exact times'), findsNothing);
-      await tapText(tester, 'All reminders');
+      await tapText(tester, 'All 7 reminders');
       expect(find.byType(CareListPage), findsOneWidget);
       await tapText(tester, 'Reminder');
       // The form says it too, before it is saved.

@@ -34,8 +34,6 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   bool _isInitialized = false;
 
-  static const String _firstLaunchPromptKey = 'notifications_prompted_once';
-
   bool get _isSupportedPlatform {
     return !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
@@ -134,21 +132,6 @@ class NotificationService {
     } on MissingPluginException {
       return true;
     }
-  }
-
-  Future<void> requestPermissionsOnFirstLaunch() async {
-    if (!_isSupportedPlatform) {
-      return;
-    }
-
-    final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
-    final bool alreadyPrompted = settings.get(_firstLaunchPromptKey, defaultValue: false) == true;
-    if (alreadyPrompted) {
-      return;
-    }
-
-    await settings.put(_firstLaunchPromptKey, true);
-    await requestPermissions(openSettings: false);
   }
 
   // ── Scheduled reminder notifications ───────────────────────────────────────

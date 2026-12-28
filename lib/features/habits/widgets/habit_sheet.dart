@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../looks/pages/look_fields.dart';
 import '../models/habit_model.dart';
 import '../providers/habits_provider.dart';
 
@@ -25,22 +26,12 @@ class HabitSheet extends ConsumerStatefulWidget {
 }
 
 class _HabitSheetState extends ConsumerState<HabitSheet> {
-  static const List<(String, Color)> _colors = <(String, Color)>[
-    ('Orange', Colors.orange),
-    ('Red', Colors.red),
-    ('Pink', Colors.pink),
-    ('Purple', Colors.deepPurple),
-    ('Blue', Colors.blue),
-    ('Teal', Colors.teal),
-    ('Green', Colors.green),
-    ('Brown', Colors.brown),
-  ];
+  static const String _usual = '🌱';
 
   late final TextEditingController _title =
       TextEditingController(text: widget.existing?.title);
-  late final TextEditingController _emoji =
-      TextEditingController(text: widget.existing?.emoji ?? '🌱');
-  late int _color = widget.existing?.color ?? Colors.orange.toARGB32();
+  late String _emoji = widget.existing?.emoji ?? _usual;
+  late int _color = widget.existing?.color ?? lookColors[1];
   String? _error;
 
   /// A second tap while saving would create the habit twice.
@@ -49,7 +40,6 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
   @override
   void dispose() {
     _title.dispose();
-    _emoji.dispose();
     super.dispose();
   }
 
@@ -62,7 +52,7 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
     }
     setState(() => _saving = true);
     final ModalRoute<Object?>? sheet = ModalRoute.of(context);
-    final String emoji = _emoji.text.trim().isEmpty ? '🌱' : _emoji.text.trim();
+    final String emoji = _emoji.trim().isEmpty ? _usual : _emoji.trim();
     final HabitsNotifier habits = ref.read(habitsProvider.notifier);
     final HabitModel? existing = widget.existing;
     try {
@@ -117,24 +107,17 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _emoji,
-            decoration: const InputDecoration(labelText: 'Emoji'),
+          EmojiField(
+            emoji: _emoji,
+            fitting: const <String>['🌱', '📚', '👟', '💧', '🧘', '😴'],
+            onPicked: (String emoji) => setState(() => _emoji = emoji),
           ),
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 4,
-            children: <Widget>[
-              for (final (String name, Color color) in _colors)
-                IconButton(
-                  tooltip: name,
-                  isSelected: color.toARGB32() == _color,
-                  onPressed: () => setState(() => _color = color.toARGB32()),
-                  icon: Icon(Icons.circle, color: color, size: 32),
-                  selectedIcon:
-                      Icon(Icons.check_circle, color: color, size: 32),
-                ),
-            ],
+          const SizedBox(height: 14),
+          const Text('Colour'),
+          const SizedBox(height: 6),
+          ColorField(
+            color: _color,
+            onPicked: (int color) => setState(() => _color = color),
           ),
           const SizedBox(height: 24),
           FilledButton(

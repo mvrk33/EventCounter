@@ -10,6 +10,7 @@ import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
+import 'package:event_counter/features/auth/screens/login_screen.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -446,6 +447,13 @@ void main() {
     await unfold('care-form-reminding', 'Notification', 420);
     await unfold('care-form-look', 'Folder, look and notes', 420);
     await shoot('care-form-edit', light, CareFormPage(existing: care.get('pills')));
+    await shoot('welcome', light, const LoginScreen());
+    await shoot('dark-welcome', Brightness.dark, const LoginScreen());
+    await shoot('habit-sheet', light, const LookHome(), before: () async {
+      await tester.tap(find.text('Habits').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add a habit'));
+    });
     await shoot('care-settings', light, const Scaffold(),
         before: () async {
       unawaited(Navigator.of(tester.element(find.byType(Scaffold))).push(

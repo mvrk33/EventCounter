@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
 import '../../../core/auth_service.dart';
 import '../../../shared/utils/links.dart';
+import '../../looks/app_icon_picture.dart';
+import '../../looks/look_views.dart';
+import '../../looks/pages/look_parts.dart';
 import '../widgets/email_auth_dialog.dart';
 
 /// The first screen: start right away, or sign in to back up.
@@ -19,8 +21,6 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  static const Color _navy = Color(0xFF1E2A78);
-
   bool _busy = false;
 
   void _startAsGuest() {
@@ -56,14 +56,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final AuthService auth = ref.read(authServiceProvider);
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final LookStyle style = LookStyle.of(context);
     final TextTheme text = Theme.of(context).textTheme;
     final bool offersApple = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.macOS);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: barStyleOn(style.ground),
       child: Scaffold(
+        backgroundColor: style.ground,
         // Fills the screen, and scrolls where it is too small.
         body: CustomScrollView(
           slivers: <Widget>[
@@ -73,32 +75,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Expanded(
-                    child: ColoredBox(
-                      color: _navy,
-                      child: SafeArea(
-                        bottom: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              const _SamplePage(),
-                              const SizedBox(height: 24),
-                              Text(
-                                'Every moment counted',
-                                textAlign: TextAlign.center,
-                                style: text.headlineLarge
-                                    ?.copyWith(color: Colors.white),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Countdowns and habits in one place',
-                                textAlign: TextAlign.center,
-                                style: text.bodyLarge?.copyWith(
-                                    color: const Color(0xFFDFE3FF)),
-                              ),
-                            ],
-                          ),
+                    child: SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 32, 24, 20),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            // The one on the home screen, so that it is clear
+                            // at once which app this is.
+                            const ExcludeSemantics(
+                                child: AppIconPicture(AppIcon.classic,
+                                    size: 148)),
+                            const SizedBox(height: 28),
+                            Text(
+                              'Every day that counts',
+                              textAlign: TextAlign.center,
+                              style: text.headlineLarge
+                                  ?.copyWith(color: style.ink),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Events, habits and reminders in one place',
+                              textAlign: TextAlign.center,
+                              style:
+                                  text.bodyLarge?.copyWith(color: style.dim),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -176,48 +179,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A page of a calendar, which shows at once what the app is for.
-class _SamplePage extends StatelessWidget {
-  const _SamplePage();
-
-  @override
-  Widget build(BuildContext context) {
-    TextStyle style(double size, FontWeight weight, Color color) =>
-        GoogleFonts.plusJakartaSans(
-            fontSize: size, fontWeight: weight, color: color, height: 1.1);
-    return ExcludeSemantics(
-      child: MediaQuery.withNoTextScaling(
-        child: Container(
-          width: 160,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            children: <Widget>[
-              Container(
-                width: double.infinity,
-                color: const Color(0xFFC42F45),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text('✈️ Holiday',
-                    textAlign: TextAlign.center,
-                    style: style(16, FontWeight.w800, Colors.white)),
-              ),
-              const SizedBox(height: 8),
-              Text('23',
-                  style: style(68, FontWeight.w800, const Color(0xFF171A2E))),
-              Text('days to go',
-                  style: style(15, FontWeight.w600, const Color(0xFF555B75))),
-              const SizedBox(height: 14),
-            ],
-          ),
         ),
       ),
     );

@@ -294,7 +294,7 @@ void main() {
     expect(isSettingsOpen(tester), isFalse);
 
     await tester.fling(
-        find.text('Live event alerts'), const Offset(-300, 0), 1200);
+        find.text('When to tell you'), const Offset(-300, 0), 1200);
     await settleApp(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(isSettingsOpen(tester), isTrue);
@@ -318,7 +318,7 @@ void main() {
     phone.isAllowed = false;
     await show(tester, const LookHome());
     await tapOn(tester, find.text('Tab 2'));
-    expect(find.textContaining('permissions. (off)'), findsOneWidget);
+    expect(find.textContaining('again (off)'), findsOneWidget);
     expect(
         tester
             .widgetList<Switch>(find.byType(Switch))
@@ -326,9 +326,10 @@ void main() {
         everyElement(isNull));
     expect(find.text('Change'), findsNothing);
     phone.isAllowed = true;
-    await tapOn(tester, find.text('Allow'));
+    await tapOn(tester, find.text('Allow notifications'));
     expect(phone.requests, 1);
-    expect(find.text('Notifications are enabled'), findsOneWidget);
+    // Nothing to say about what works.
+    expect(find.text('Notifications are off'), findsNothing);
     expect(find.textContaining('(off)'), findsNothing);
     expect(find.text('Change'), findsOneWidget);
     expect(
