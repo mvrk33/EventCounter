@@ -2,6 +2,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/event_actions.dart';
 import 'package:event_counter/features/events/services/event_share_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/fake_devices.dart' show event;
@@ -12,14 +13,22 @@ void main() {
     final DateTime today = DateTime(now.year, now.month, now.day);
     final EventModel trip =
         event('e').copyWith(category: 'Travel', date: today);
+    // It is looked at on other days too, so the date is always there.
+    String dated(DateTime day) => DateFormat('EEEE d MMMM y').format(day);
     for (final EventMode mode in EventMode.values) {
-      expect(shareSubtitle(trip.copyWith(mode: mode)), 'Travel • Today');
+      expect(shareSubtitle(trip.copyWith(mode: mode)),
+          'Travel • Today\n${dated(today)}');
     }
+    final DateTime before = DateTime(now.year, now.month, now.day - 3);
+    expect(
+        shareSubtitle(trip.copyWith(date: before, mode: EventMode.countup)),
+        'Travel • 3 days since\n${dated(before)}');
+    // In the words of the app, which never names the category "Other".
+    final DateTime after = DateTime(now.year, now.month, now.day + 5);
     expect(
         shareSubtitle(trip.copyWith(
-            date: DateTime(now.year, now.month, now.day - 3),
-            mode: EventMode.countup)),
-        'Travel • 3 days since');
+            date: after, mode: EventMode.countdown, category: 'Other')),
+        '5 days to go\n${dated(after)}');
   });
 
   testWidgets('a very long title fits on the shared picture',

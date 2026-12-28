@@ -1,4 +1,5 @@
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenshot/screenshot.dart';
 
@@ -6,12 +7,14 @@ import '../../../shared/utils/date_helpers.dart';
 import '../models/event_model.dart';
 import 'event_share_service.dart';
 
-/// The line below the title on a shared picture.
+/// The lines below the title on a shared picture. With the date and its year, as
+/// the number is only right on the day it is shared.
 String shareSubtitle(EventModel event) {
-  final bool isToday =
-      DateHelpers.sameDay(DateHelpers.effectiveDate(event), DateTime.now());
-  return '${event.category} • '
-      '${isToday ? 'Today' : DateHelpers.eventCountDescription(event)}';
+  final DateTime date = DateHelpers.effectiveDate(event);
+  final bool isToday = DateHelpers.sameDay(date, DateTime.now());
+  return '${event.category == 'Other' ? '' : '${event.category} • '}'
+      '${isToday ? 'Today' : DateHelpers.eventCountDescription(event)}\n'
+      '${DateFormat('EEEE d MMMM y').format(date)}';
 }
 
 /// Shares a picture of [event].

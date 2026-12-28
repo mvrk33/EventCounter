@@ -129,7 +129,7 @@ class DateHelpers {
 
   static String eventCountDescription(EventModel event) {
     final String phrase = eventCountPhrase(event);
-    final String suffix = isCountingDown(event) ? 'left' : 'since';
+    final String suffix = isCountingDown(event) ? 'to go' : 'since';
     return '$phrase $suffix';
   }
 
