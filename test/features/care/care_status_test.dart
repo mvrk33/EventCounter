@@ -2,22 +2,8 @@ import 'package:event_counter/features/care/care_status.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/data/latest.dart' as tz;
-import 'package:timezone/timezone.dart' as tz;
 
-/// A phone in another place, whatever the zone of this computer is.
-class _Zone extends CareZone {
-  _Zone(String name) : _place = tz.getLocation(name);
-
-  final tz.Location _place;
-
-  @override
-  DateTime local(int year, int month, int day, int hour, int minute) =>
-      tz.TZDateTime(_place, year, month, day, hour, minute);
-
-  @override
-  DateTime momentOf(int milliseconds) =>
-      tz.TZDateTime.fromMillisecondsSinceEpoch(_place, milliseconds);
-}
+import 'care_zone.dart';
 
 CareTask _task({
   int every = 1,
@@ -310,20 +296,20 @@ void main() {
     });
 
     test('are real ones, also when the clock changes and when travelling', () {
-      final CareZone berlin = _Zone('Europe/Berlin');
+      final CareZone berlin = ZoneOf('Europe/Berlin');
       // 23:00, in the night in which 2:00 becomes 3:00.
       final DateTime tick = DateTime.utc(2026, 3, 28, 22);
       final CareTask task = done(hours, tick, zone: berlin);
       final CareSlot next = careStatus(task, tick, zone: berlin).slot!;
       expect(next.at.toUtc(), DateTime.utc(2026, 3, 29, 6));
       expect((next.at.hour, next.at.minute), (8, 0));
-      expect(careStatus(task, tick, zone: _Zone('Asia/Tokyo')).slot!.name,
+      expect(careStatus(task, tick, zone: ZoneOf('Asia/Tokyo')).slot!.name,
           next.name);
     });
   });
 
   group('when the clock changes', () {
-    final CareZone berlin = _Zone('Europe/Berlin');
+    final CareZone berlin = ZoneOf('Europe/Berlin');
     final CareTask task = _task(
         start: DateTime(2026, 1, 1), times: <int>[_at(2, 30), _at(8), _at(20)]);
 
@@ -392,8 +378,8 @@ void main() {
     final CareTask task = _task(start: DateTime(2026, 5, 1), times: <int>[_at(8)]);
     final DateTime now = DateTime.utc(2026, 5, 3, 7);
     final CareStatus here =
-        careStatus(task, now, zone: _Zone('Europe/Berlin'));
-    final CareStatus there = careStatus(task, now, zone: _Zone('Asia/Tokyo'));
+        careStatus(task, now, zone: ZoneOf('Europe/Berlin'));
+    final CareStatus there = careStatus(task, now, zone: ZoneOf('Asia/Tokyo'));
     expect(here.slot!.name, '202605030800');
     expect(there.slot!.name, here.slot!.name);
     expect(there.slot!.at.toUtc(), DateTime.utc(2026, 5, 2, 23));

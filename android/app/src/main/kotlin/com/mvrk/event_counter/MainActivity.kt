@@ -21,7 +21,6 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONException
 import java.io.File
-import java.io.IOException
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDateTime
@@ -118,9 +117,9 @@ class MainActivity : FlutterFragmentActivity() {
             try {
                 val answer = action().takeIf { it != Unit }
                 runOnUiThread { result.success(answer) }
-            } catch (e: IOException) {
-                runOnUiThread { result.error("care", e.message, null) }
-            } catch (e: JSONException) {
+            } catch (e: Exception) {
+                // Not only files: Android can refuse an alarm or a notification. The app asks again.
+                Log.w("EventCounter", "Care reminders failed", e)
                 runOnUiThread { result.error("care", e.message, null) }
             }
         }

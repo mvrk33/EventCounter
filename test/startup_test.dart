@@ -9,6 +9,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/main.dart' as app;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 // ignore: depend_on_referenced_packages
@@ -191,8 +192,16 @@ void main() {
   }
 
   Future<void> stop(WidgetTester tester) async {
+    final Iterable<UncontrolledProviderScope> scopes = tester
+        .widgetList<UncontrolledProviderScope>(
+            find.byType(UncontrolledProviderScope))
+        .toList();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+    // What lives as long as the app, such as the care reminders.
+    for (final UncontrolledProviderScope scope in scopes) {
+      scope.container.dispose();
+    }
     bool isClosed = false;
     Hive.close().then((_) => isClosed = true).ignore();
     await pumpUntil(tester, () => isClosed);
@@ -219,6 +228,26 @@ void main() {
     bytes[at] ^= 0xFF;
     file(HiveBoxes.events).writeAsBytesSync(bytes);
   }
+
+  testStart('reads what was ticked in notifications at the start',
+      (WidgetTester tester) async {
+    const MethodChannel channel = MethodChannel('event_counter/app');
+    final List<String> calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (MethodCall call) async {
+      calls.add(call.method);
+      return call.method == 'readCareInbox' ? <String>[] : null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    // Also while the app is locked.
+    await seed(tester, <EventModel>[event('e')], locked: true);
+    await start(tester);
+    await pumpUntil(tester, () => calls.contains('setCarePlan'));
+    expect(calls.indexOf('readCareInbox'),
+        lessThan(calls.indexOf('setCarePlan')));
+    await stop(tester);
+  });
 
   testStart('opens data from other versions', (WidgetTester tester) async {
     final EventModel old =

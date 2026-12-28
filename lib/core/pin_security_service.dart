@@ -73,6 +73,10 @@ class PinSecurityService {
     return (_settingsBox?.get(_appLockKey) as bool?) ?? false;
   }
 
+  /// Tells when the app lock was turned on or off.
+  Listenable? get appLockChanges =>
+      _settingsBox?.listenable(keys: <String>[_appLockKey]);
+
   Future<void> setAppLockEnabled(bool enabled) async {
     if (_settingsBox == null) return;
     await _settingsBox.put(_appLockKey, enabled);
