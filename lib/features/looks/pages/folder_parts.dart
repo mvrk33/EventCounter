@@ -10,13 +10,8 @@ import 'look_parts.dart';
 /// [color] of a folder where white text stands on it: it can be read, and the
 /// folder can be told from the page.
 Color folderColor(BuildContext context, int color) => readableOn(Colors.white,
-    readableOn(LookStyle.of(context).ground, Color(color | 0xFF000000)),
+    readableOn(LookStyle.of(context).ground, lookColour(context, color)),
     contrast: 4.5);
-
-/// How wide the name of a folder in a row may get before it is cut off.
-double folderNameWidth(BuildContext context) => math.min(
-    170 * math.max(1, textScaleOf(context)),
-    MediaQuery.sizeOf(context).width * 0.6);
 
 /// A small folder with its emoji in front. Only a picture.
 class FolderPicture extends StatelessWidget {
@@ -31,7 +26,7 @@ class FolderPicture extends StatelessWidget {
     return ExcludeSemantics(
       child: CustomPaint(
         painter: _PicturePainter(
-          readableOn(style.card, Color(folder.color | 0xFF000000)),
+          readableOn(style.card, lookColour(context, folder.color)),
           style.card,
         ),
         child: SizedBox(
@@ -87,80 +82,37 @@ class FolderRow extends StatelessWidget {
     super.key,
     required this.folders,
     required this.actions,
-    this.padding = const EdgeInsets.symmetric(horizontal: 18),
-    this.spacing = 10,
-    this.card,
-    this.add,
+    required this.side,
   });
 
   final List<FolderSummary> folders;
   final LookActions actions;
 
-  /// Around the folders, inside the part that scrolls.
-  final EdgeInsets padding;
-  final double spacing;
-
-  /// How the look draws a folder, if not as a plain card.
-  final Widget Function(FolderSummary folder, VoidCallback onTap)? card;
-  final Widget Function(VoidCallback onTap)? add;
+  /// Left and right of the folders, inside the part that scrolls.
+  final double side;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
         // Without its own key it would share the position of the page.
         key: const PageStorageKey<String>('folders'),
         scrollDirection: Axis.horizontal,
-        padding: padding,
+        padding: EdgeInsets.symmetric(horizontal: side),
         child: IntrinsicHeight(
           child: Row(
-            spacing: spacing,
+            spacing: 10,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               for (final FolderSummary folder in folders)
                 KeyedSubtree(
                   // One that is held stays the same if a sync moves it.
                   key: ValueKey<String>(folder.folder.id),
-                  child: card?.call(
-                          folder, () => actions.openFolder(folder.folder)) ??
-                      _FolderCard(
-                          folder: folder,
-                          onTap: () => actions.openFolder(folder.folder)),
+                  child: _FolderCard(
+                      folder: folder,
+                      onTap: () => actions.openFolder(folder.folder)),
                 ),
-              add?.call(actions.addFolder) ??
-                  _AddCard(onTap: actions.addFolder),
+              _AddFolder(onTap: actions.addFolder),
             ],
           ),
-        ),
-      );
-}
-
-/// Name and status of a folder in a row. Screen readers hear them from
-/// [FolderButton].
-class FolderWords extends StatelessWidget {
-  const FolderWords(
-    this.folder, {
-    super.key,
-    required this.name,
-    required this.status,
-    this.spacing = 1,
-  });
-
-  final FolderSummary folder;
-  final TextStyle name;
-  final TextStyle status;
-  final double spacing;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: folderNameWidth(context)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: spacing,
-          children: <Widget>[
-            Text(folder.folder.name,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: name),
-            Text(folder.status, style: status),
-          ],
         ),
       );
 }
@@ -191,39 +143,62 @@ class FolderButton extends StatelessWidget {
 
 const String newFolderLabel = 'New folder';
 
+/// A folder with a small picture looking out of it: the emoji on a hill.
 class _FolderCard extends StatelessWidget {
   const _FolderCard({required this.folder, required this.onTap});
 
   final FolderSummary folder;
   final VoidCallback onTap;
 
+  /// Where the front of the folder begins.
+  static const double _front = 42;
+
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
+    TextStyle words(double size, FontWeight weight) => style.body(
+        textStyle: TextStyle(
+            fontSize: size,
+            height: 1.25,
+            fontWeight: weight,
+            color: Colors.white));
     return FolderButton(
       label: folder.spoken,
       onTap: onTap,
-      child: _Card(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
-          child: Row(
-            spacing: 9,
-            children: <Widget>[
-              FolderPicture(folder.folder),
-              FolderWords(
-                folder,
-                name: style.body(
-                    textStyle: TextStyle(
-                        fontSize: 15,
-                        height: 1.25,
-                        fontWeight: FontWeight.w700,
-                        color: style.ink)),
-                status: style.body(
-                    textStyle: TextStyle(
-                        fontSize: 13, height: 1.25, color: style.dim)),
+      child: CustomPaint(
+        painter: _FolderPainter(
+          folderColor(context, folder.folder.color),
+          front: _front,
+          isNight: Theme.of(context).brightness == Brightness.dark,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(13),
+            onTap: onTap,
+            child: SizedBox(
+              // As much wider as the text gets.
+              width: 106 * math.max(1, textScaleOf(context)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _FolderEmoji(folder.folder.emoji, height: _front, size: 27),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(11, 5, 8, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(folder.folder.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: words(15, FontWeight.w600)),
+                        Text(folder.status, style: words(13, FontWeight.w400)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -231,8 +206,100 @@ class _FolderCard extends StatelessWidget {
   }
 }
 
-class _AddCard extends StatelessWidget {
-  const _AddCard({required this.onTap});
+/// Stands on the front of its folder.
+class _FolderEmoji extends StatelessWidget {
+  const _FolderEmoji(this.emoji, {required this.height, required this.size});
+
+  final String emoji;
+  final double height;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Text(emoji,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: size, height: 1.1)),
+          ),
+        ),
+      );
+}
+
+/// Back with a tab, a window with sky, sun and hills, and the front.
+class _FolderPainter extends CustomPainter {
+  const _FolderPainter(this.color,
+      {required this.front, required this.isNight, this.isLarge = false});
+
+  final Color color;
+
+  /// Where the front begins.
+  final double front;
+  final bool isNight;
+  final bool isLarge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double tab = isLarge ? 14 : 9;
+    final double frame = isLarge ? 12 : 8;
+    final Radius radius = Radius.circular(isLarge ? 22 : 14);
+    final double w = size.width;
+    final Paint back = Paint()..color = Color.lerp(color, Colors.black, 0.24)!;
+    canvas
+      ..drawRRect(
+          RRect.fromLTRBR(0, 0, math.min(w * 0.42, 150), size.height, radius),
+          back)
+      ..drawRRect(RRect.fromLTRBR(0, tab, w, size.height, radius), back);
+
+    final Rect window =
+        Rect.fromLTRB(frame, tab + frame * 0.7, w - frame, front + radius.y);
+    final Color sky = isNight
+        ? Color.lerp(color, const Color(0xFF101A30), 0.72)!
+        : Color.lerp(color, Colors.white, 0.8)!;
+    Paint hill(double strength) => Paint()
+      ..color = Color.lerp(sky, color, isNight ? strength + 0.1 : strength)!;
+    final double h = front - window.top;
+    canvas
+      ..save()
+      ..clipRRect(
+          RRect.fromRectAndRadius(window, Radius.circular(isLarge ? 12 : 7)))
+      ..drawRect(window, Paint()..color = sky)
+      ..drawCircle(
+          Offset(w * 0.84, window.top + h * 0.34),
+          h * 0.16,
+          Paint()
+            ..color =
+                isNight ? const Color(0xFFFFF0B8) : const Color(0xFFFFCB5C))
+      ..drawOval(
+          Rect.fromCenter(
+              center: Offset(w * 0.2, front + h * 0.3),
+              width: w * 0.95,
+              height: h * 1.35),
+          hill(0.26))
+      ..drawOval(
+          Rect.fromCenter(
+              center: Offset(w * 0.86, front + h * 0.45),
+              width: w,
+              height: h * 1.3),
+          hill(0.4))
+      ..restore()
+      ..drawRRect(RRect.fromLTRBR(0, front, w, size.height, radius),
+          Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_FolderPainter old) =>
+      old.color != color ||
+      old.front != front ||
+      old.isNight != isNight ||
+      old.isLarge != isLarge;
+}
+
+class _AddFolder extends StatelessWidget {
+  const _AddFolder({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -240,44 +307,21 @@ class _AddCard extends StatelessWidget {
   Widget build(BuildContext context) => FolderButton(
         label: newFolderLabel,
         onTap: onTap,
-        child: _Card(
-          onTap: onTap,
-          child: SizedBox(
-            width: 52,
-            child: Icon(Icons.add_rounded, color: LookStyle.of(context).dim),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(13),
+            child: SizedBox(
+              width: 48,
+              child: Icon(Icons.add_rounded, color: LookStyle.of(context).dim),
+            ),
           ),
         ),
       );
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.onTap, required this.child});
-
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    return Material(
-      color: style.card,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: style.edge,
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-/// The page of a folder begins with the folder itself, in its colour.
+/// The page of a folder begins with the folder itself, over the whole width.
 class FolderHeader extends StatelessWidget {
   const FolderHeader({
     super.key,
@@ -293,89 +337,63 @@ class FolderHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
-    final Widget emoji = ExcludeSemantics(
-      child: Container(
-        width: 62,
-        height: 62,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-            color: style.card, borderRadius: BorderRadius.circular(18)),
-        child: Text(folder.folder.emoji,
-            textScaler: TextScaler.noScaling,
-            style: const TextStyle(fontSize: 34, height: 1.2)),
-      ),
-    );
-    final Widget words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 2,
-      children: <Widget>[
-        Semantics(
-          header: true,
-          child: Text(folder.folder.name,
-              style: style.heading(
-                  textStyle: const TextStyle(
-                      fontSize: 26, height: 1.15, color: Colors.white))),
-        ),
-        Text(folder.details,
-            style: style.body(
-                textStyle: const TextStyle(
-                    fontSize: 15,
-                    height: 1.3,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white))),
-      ],
-    );
+    final bool isLow = MediaQuery.sizeOf(context).height < 480;
+    final double front = isLow ? 74 : 142;
     return SafeArea(
       bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(children: <Widget>[back, const Spacer(), ...actions]),
-            const SizedBox(height: 6),
-            CustomPaint(
-              painter: _FrontPainter(folderColor(context, folder.folder.color)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 34, 16, 18),
-                child: isTight(context)
-                    ? Column(
+      child: LookWidth(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(children: <Widget>[back, const Spacer(), ...actions]),
+              const SizedBox(height: 4),
+              CustomPaint(
+                painter: _FolderPainter(
+                  folderColor(context, folder.folder.color),
+                  front: front,
+                  isNight: Theme.of(context).brightness == Brightness.dark,
+                  isLarge: true,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _FolderEmoji(folder.folder.emoji,
+                        height: front, size: isLow ? 44 : 88),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 10,
-                        children: <Widget>[emoji, words],
-                      )
-                    : Row(
-                        spacing: 14,
-                        children: <Widget>[Expanded(child: words), emoji],
+                        spacing: 2,
+                        children: <Widget>[
+                          Semantics(
+                            header: true,
+                            child: Text(folder.folder.name,
+                                style: style.heading(
+                                    textStyle: const TextStyle(
+                                        fontSize: 26,
+                                        height: 1.2,
+                                        color: Colors.white))),
+                          ),
+                          Text(folder.details,
+                              style: style.body(
+                                  textStyle: const TextStyle(
+                                      fontSize: 15,
+                                      height: 1.35,
+                                      color: Colors.white))),
+                        ],
                       ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
-}
-
-/// A folder as wide as the page: its back with the tab, and its front.
-class _FrontPainter extends CustomPainter {
-  const _FrontPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint back = Paint()..color = Color.lerp(color, Colors.black, 0.24)!;
-    RRect box(double left, double top, double right) => RRect.fromLTRBR(
-        left, top, right, size.height, const Radius.circular(20));
-    canvas
-      ..drawRRect(box(0, 0, math.min(150, size.width * 0.4)), back)
-      ..drawRRect(box(0, 12, size.width), back)
-      ..drawRRect(box(0, 20, size.width), Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_FrontPainter old) => old.color != color;
 }
 
 /// The title of a form with the folder as it will look.
@@ -397,7 +415,7 @@ class FolderFormHeader extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 20, 14),
+        padding: const EdgeInsets.fromLTRB(11, 4, 24, 14),
         child: Row(
           children: <Widget>[
             close,
@@ -416,19 +434,4 @@ class FolderFormHeader extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Refuses the offer of a folder for good.
-class RefuseButton extends StatelessWidget {
-  const RefuseButton({super.key, required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: 'No, thanks',
-        icon: const Icon(Icons.close_rounded, size: 20),
-        color: LookStyle.of(context).dim,
-        onPressed: onPressed,
-      );
 }

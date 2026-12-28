@@ -12,6 +12,7 @@ import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
 import '../habits/models/habit_model.dart';
 import '../habits/providers/habits_provider.dart';
+import 'colour_scheme.dart';
 import 'pages/folder_parts.dart';
 
 typedef LookFont = TextStyle Function({TextStyle? textStyle});
@@ -46,6 +47,7 @@ class LookStyle extends ThemeExtension<LookStyle> {
     this.sideSpace,
     this.error,
     this.chosen,
+    this.scheme,
   });
 
   final Color ground;
@@ -91,6 +93,10 @@ class LookStyle extends ThemeExtension<LookStyle> {
   /// Behind chips and the like that are chosen, if not [doneSoft].
   final Color? chosen;
 
+  /// The colours of events, folders and pictures for the accent of the user.
+  /// Null for their own. See [lookColour].
+  final ColourScheme? scheme;
+
   static LookStyle of(BuildContext context) =>
       Theme.of(context).extension<LookStyle>()!;
 
@@ -133,6 +139,7 @@ class LookStyle extends ThemeExtension<LookStyle> {
     Color? fieldLine,
     Color? error,
     Color? chosen,
+    ColourScheme? scheme,
   }) =>
       LookStyle(
         ground: ground ?? this.ground,
@@ -160,6 +167,7 @@ class LookStyle extends ThemeExtension<LookStyle> {
         sideSpace: sideSpace,
         error: error ?? this.error,
         chosen: chosen ?? this.chosen,
+        scheme: scheme ?? this.scheme,
       );
 
   @override
@@ -274,6 +282,7 @@ class LookData {
     this.sorted,
     this.sort = EventSort.nearest,
     this.category,
+    this.categories = const <String>[],
     this.layout = LookLayout.list,
     this.fiveWeeks = false,
     this.folders = const <FolderSummary>[],
@@ -300,6 +309,9 @@ class LookData {
 
   /// If only the events of one category are shown.
   final String? category;
+
+  /// Those in use, to choose from.
+  final List<String> categories;
   final LookLayout layout;
 
   /// Whether the list of habits shows five weeks of each instead of one.
@@ -399,6 +411,7 @@ LookData lookDataOf(
   required List<HabitModel> habits,
   required List<Insight> insights,
   String? category,
+  List<String> categories = const <String>[],
   EventSort sort = EventSort.nearest,
   LookLayout layout = LookLayout.list,
   bool fiveWeeks = false,
@@ -441,6 +454,7 @@ LookData lookDataOf(
           ],
     sort: sort,
     category: category,
+    categories: categories,
     layout: layout,
     fiveWeeks: fiveWeeks,
     habits: habits,
@@ -484,6 +498,12 @@ String? bestStreakText(HabitModel habit, DateTime today) =>
             ? 'best ${habit.longestStreak}'
             : 'your best';
 
+/// The [stored] colour of an event, folder or habit as it is drawn with the
+/// accent of the user. Every look has to go through this one.
+Color lookColour(BuildContext context, int stored) =>
+    LookStyle.of(context).scheme?.colourOf(stored) ??
+    Color(stored | 0xFF000000);
+
 /// A version of [color] that can be told from [ground]: 3 to 1 for shapes, 4.5
 /// to 1 for text.
 Color readableOn(Color ground, Color color, {double contrast = 3}) {
@@ -517,6 +537,9 @@ abstract interface class LookActions {
   void addEvent();
   void addHabit();
   void search();
+
+  /// Lists only the events of [category], or all of them again.
+  void showCategory(String? category);
   void openFolder(Folder folder);
 
   /// Opens the page for a new folder, prepared for [kind] if it is given.
@@ -524,9 +547,6 @@ abstract interface class LookActions {
 
   /// Never offers such a folder again.
   void refuseFolder(FolderKind kind);
-
-  /// Permission for notifications, and the daily reminders.
-  void openReminders();
 
   /// Shows five weeks of each habit in the list instead of one, or back.
   void toggleFiveWeeks();
@@ -547,22 +567,16 @@ VoidCallback? insightRefusal(Insight insight, LookActions actions) {
   return offer == null ? null : () => actions.refuseFolder(offer.kind);
 }
 
-/// The parts of the main screen that work the same in every look.
-@immutable
-class LookTools {
-  const LookTools({required this.bar, this.filter});
-
-  /// The search and the menus for order and layout. Stays in view while the
-  /// events scroll, so it needs the colour of the page behind it.
-  final Widget bar;
-
-  /// The categories to choose from, in one row that scrolls sideways to the
-  /// edges of the screen. Null if there is no choice.
-  final Widget? filter;
-}
-
 /// The page a colour or bar is for.
 enum LookPage { today, habits, reminders, settings, event, form, folder }
+
+/// The pages of the bar, from left to right.
+const List<LookPage> lookTabs = <LookPage>[
+  LookPage.today,
+  LookPage.habits,
+  LookPage.reminders,
+  LookPage.settings,
+];
 
 /// How a look draws the parts that make it what it is. The views only draw:
 /// data comes in as arguments, and every tap goes to [LookActions].
@@ -571,36 +585,25 @@ abstract class LookViews {
 
   LookStyle style(Brightness brightness);
 
-  /// The tabs of the bar, from left to right. [LookPage.today] comes first. A
-  /// look without a tab for the reminders has them in the settings.
-  List<LookPage> get pages => const <LookPage>[
-        LookPage.today,
-        LookPage.habits,
-        LookPage.settings,
-      ];
+  /// Set if the look is the same by day and by night.
+  Brightness? get onlyBrightness => null;
 
   /// Behind the whole page, status bar included. [event] on its own page.
   Color pageColor(BuildContext context, LookPage page, {EventModel? event});
 
   /// Behind the status bar where a page has scrolled below it, and behind the
-  /// search. Null if there is nothing behind them but the page.
-  Color? barColor(BuildContext context) => null;
+  /// search. Null if there is nothing behind them but the page. [event] on its
+  /// own page.
+  Color? barColor(BuildContext context, {EventModel? event}) => null;
 
   /// The first tab, as slivers of one scroll view. Starts below the status bar
   /// unless [drawsBehindStatusBar]. [notice] goes near the top if it is set.
-  /// [tools] is null while there are no events.
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
-      {Widget? notice, LookTools? tools});
+      {Widget? notice});
 
   /// Groups of events with their headings, as slivers.
   List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
       LookLayout layout, ValueChanged<EventModel> onOpen);
-
-  /// The folders in one row that scrolls sideways to the edges of the screen,
-  /// with a last small part that adds one. Used by [today], if there are any.
-  Widget folderRow(BuildContext context, List<FolderSummary> folders,
-          LookActions actions) =>
-      FolderRow(folders: folders, actions: actions);
 
   /// The top of the page of a folder, up to the edges of the screen, status bar
   /// included.
@@ -659,10 +662,10 @@ abstract class LookViews {
   Widget formHeader(BuildContext context, EventModel draft,
       {required Widget close});
 
-  /// The bar with the [pages], counted from 0, and the add button.
+  /// The bar with the [lookTabs] and the add button.
   Widget navBar(BuildContext context,
-      {required int tab,
-      required ValueChanged<int> onTab,
+      {required LookPage page,
+      required ValueChanged<LookPage> onPage,
       required VoidCallback onAdd});
 
   /// A small picture for the settings, about 100 wide and 180 high.

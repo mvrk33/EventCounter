@@ -143,7 +143,7 @@ class HabitWeeks extends StatelessWidget {
           Row(
             children: <Widget>[
               for (final DateTime day in days.skip(week * 7).take(7))
-                Expanded(child: _day(style, day)),
+                Expanded(child: _day(context, style, day)),
             ],
           ),
       ],
@@ -157,13 +157,13 @@ class HabitWeeks extends StatelessWidget {
     );
   }
 
-  Widget _day(LookStyle style, DateTime day) {
+  Widget _day(BuildContext context, LookStyle style, DateTime day) {
     final bool checked = habit.isCheckedOn(day);
     final bool canChange =
         onTap != null && DateHelpers.daysBetween(day, today) < 7;
     final bool isToday = DateHelpers.sameDay(day, today);
     final Color done =
-        color ?? readableOn(ground ?? style.card, Color(habit.color));
+        color ?? readableOn(ground ?? style.card, lookColour(context, habit.color));
     final Widget box = Container(
       height: onTap == null ? 26 : 44,
       margin: const EdgeInsets.all(2),

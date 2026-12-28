@@ -22,7 +22,6 @@ import '../look_board.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
-import 'event_tools.dart';
 import 'folder_form_page.dart';
 import 'folder_page.dart';
 import 'habit_page.dart';
@@ -49,7 +48,6 @@ class LookShell extends ConsumerStatefulWidget {
 }
 
 class _LookShellState extends ConsumerState<LookShell> implements LookActions {
-  /// Not its number, which differs between the looks.
   late LookPage _page =
       ref.read(settingsOpenProvider) ? LookPage.settings : LookPage.today;
 
@@ -68,7 +66,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   /// with the next event in it, and hide the others.
   void _forgetUnusedCategory(String? category) {
     if (category == null && ref.read(eventFiltersProvider).category != 'All') {
-      _showAllCategories();
+      showCategory(null);
     }
   }
 
@@ -99,12 +97,20 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   late bool _isPaused =
       SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
 
+  /// Whether the user has closed the notice, until backup stops once more.
+  bool _isPauseClosed = false;
+
   /// The box changes several times with every sync, which must not draw the
   /// whole page again.
   void _checkPaused() {
     final bool isPaused =
         SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
-    if (isPaused != _isPaused) setState(() => _isPaused = isPaused);
+    if (isPaused != _isPaused) {
+      setState(() {
+        _isPaused = isPaused;
+        _isPauseClosed = false;
+      });
+    }
   }
 
   Future<T?> _open<T>(Widget page) =>
@@ -118,13 +124,14 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     final String? category = await _open<String>(const EventFormPage());
     if (!mounted || category == null) return;
     // Where the new event is.
-    if (ref.read(lookCategoryProvider) != category) _showAllCategories();
+    if (ref.read(lookCategoryProvider) != category) showCategory(null);
     _goTo(LookPage.today);
   }
 
-  void _showAllCategories() => ref
-      .read(eventFiltersProvider.notifier)
-      .update((EventFilters filters) => filters.copyWith(category: 'All'));
+  @override
+  void showCategory(String? category) =>
+      ref.read(eventFiltersProvider.notifier).update((EventFilters filters) =>
+          filters.copyWith(category: category ?? 'All'));
 
   @override
   void openHabit(HabitModel habit) => _open<void>(HabitPage(id: habit.id));
@@ -150,11 +157,6 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       ref.read(refusedFolderOffersProvider.notifier).refuse(kind);
 
   @override
-  void openReminders() => widget.views.pages.contains(LookPage.reminders)
-      ? _goTo(LookPage.reminders)
-      : _open<void>(const NotificationsScreen());
-
-  @override
   void toggleFiveWeeks() => setFiveWeeks(ref, !ref.read(fiveWeeksProvider));
 
   @override
@@ -177,17 +179,29 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     setState(() => _page = page);
   }
 
+  Widget? _notice() {
+    if (_isPaused) {
+      return _isPauseClosed
+          ? null
+          : SyncPausedBanner(
+              onClose: () => setState(() => _isPauseClosed = true));
+    }
+    return _isSyncing
+        ? LookNotice(
+            icon: Icons.sync_rounded,
+            title: 'Looking for changes from your other devices',
+            onClose: () => setState(() => _isSyncing = false),
+          )
+        : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(lookCategoryProvider,
         (_, String? category) => _forgetUnusedCategory(category));
     final LookViews views = widget.views;
-    final List<LookPage> pages = views.pages;
     final LookPage page = _page;
-    final int tab = pages.indexOf(page);
     final LookData data = ref.watch(boardDataProvider);
-    final bool hasCategories = ref.watch(usedCategoriesProvider
-        .select((List<String> categories) => categories.length > 1));
     final Color color = views.pageColor(context, page);
     // Signing in with another account in the settings changes this, but not the
     // box.
@@ -205,8 +219,8 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           backgroundColor: color,
           body: _SwipeTabs(
             onSwipe: (int by) {
-              final int next = tab + by;
-              if (next >= 0 && next < pages.length) _goTo(pages[next]);
+              final int next = lookTabs.indexOf(page) + by;
+              if (next >= 0 && next < lookTabs.length) _goTo(lookTabs[next]);
             },
             child: switch (page) {
               LookPage.settings => const SettingsScreen(),
@@ -220,28 +234,8 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
                       key: PageStorageKey<LookPage>(page),
                       slivers: page == LookPage.today
                           ? views.today(context, data, this,
-                              // Only while there is something to say, so that
-                              // the views need not leave room for nothing.
-                              notice: _isPaused
-                                  ? const SyncPausedBanner()
-                                  : _isSyncing
-                                      ? const _SyncNotice()
-                                      : null,
-                              tools: data.eventCount == 0
-                                  ? null
-                                  : LookTools(
-                                      bar: EventToolsBar(
-                                          onSearch: search,
-                                          onNewFolder: addFolder),
-                                      filter: hasCategories
-                                          ? CategoryFilter(
-                                              padding: EdgeInsets.symmetric(
-                                                  horizontal:
-                                                      LookStyle.of(context)
-                                                              .sideSpace ??
-                                                          18))
-                                          : null,
-                                    ))
+                              // Only while there is something to say.
+                              notice: _notice())
                           : views.habits(context, data, this),
                     ),
                   ),
@@ -250,8 +244,8 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           ),
           bottomNavigationBar: views.navBar(
             context,
-            tab: tab,
-            onTab: (int tab) => _goTo(pages[tab]),
+            page: page,
+            onPage: _goTo,
             onAdd: page == LookPage.habits ? addHabit : addEvent,
           ),
         ),
@@ -294,31 +288,4 @@ class _SwipeTabsState extends State<_SwipeTabs> {
           child: widget.child,
         ),
       );
-}
-
-class _SyncNotice extends StatelessWidget {
-  const _SyncNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    return Padding(
-      padding:
-          EdgeInsets.symmetric(horizontal: style.sideSpace ?? 18, vertical: 6),
-      child: Row(
-        children: <Widget>[
-          SizedBox.square(
-            dimension: 16,
-            child: CircularProgressIndicator(strokeWidth: 2, color: style.dim),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('Looking for changes from your other devices',
-                style: style.body(
-                    textStyle: TextStyle(fontSize: 14, color: style.dim))),
-          ),
-        ],
-      ),
-    );
-  }
 }

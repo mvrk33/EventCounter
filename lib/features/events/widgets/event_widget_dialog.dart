@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
-import '../../looks/views/calendar_views.dart';
+import '../../looks/look_views.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
 
@@ -32,7 +32,8 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
     super.initState();
     _transparent = false;
     // Solid, as the wallpaper behind it can have any colour.
-    _bgColor = readableEventColor(widget.event);
+    _bgColor =
+        readableOn(Colors.white, Color(widget.event.color), contrast: 4.5);
     _showEmoji = true;
     _showTitle = true;
     _countUnit = 'days';

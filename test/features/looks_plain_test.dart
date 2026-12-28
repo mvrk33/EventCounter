@@ -11,7 +11,7 @@ import 'package:event_counter/features/looks/pages/habit_parts.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/look_parts.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
-import 'package:event_counter/features/looks/views/calendar_views.dart';
+import 'package:event_counter/features/looks/views/classic_views.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:flutter/semantics.dart';
@@ -26,7 +26,7 @@ import '../core/fake_devices.dart' show habit;
 import 'classic_app.dart';
 
 /// A look without cards that uses everything a look may leave out.
-class PlainLook extends CalendarViews {
+class PlainLook extends ClassicViews {
   const PlainLook();
 
   static TextStyle _heading({TextStyle? textStyle}) =>
@@ -70,15 +70,7 @@ class PlainLook extends CalendarViews {
       brightness == Brightness.dark ? _dark : _light;
 
   @override
-  List<LookPage> get pages => const <LookPage>[
-        LookPage.today,
-        LookPage.habits,
-        LookPage.reminders,
-        LookPage.settings,
-      ];
-
-  @override
-  Color barColor(BuildContext context) =>
+  Color barColor(BuildContext context, {EventModel? event}) =>
       Theme.of(context).brightness == Brightness.dark
           ? const Color(0xFF1F2829)
           : const Color(0xFFD8E5E1);
@@ -119,17 +111,17 @@ class PlainLook extends CalendarViews {
 
   @override
   Widget navBar(BuildContext context,
-          {required int tab,
-          required ValueChanged<int> onTab,
+          {required LookPage page,
+          required ValueChanged<LookPage> onPage,
           required VoidCallback onAdd}) =>
       SafeArea(
         child: Row(children: <Widget>[
-          for (final (int i, LookPage page) in pages.indexed)
+          for (final (int i, LookPage tab) in lookTabs.indexed)
             Expanded(
               child: TextButton(
-                onPressed: () => onTab(i),
-                child: Text(tab == i ? '[$i]' : 'Tab $i',
-                    semanticsLabel: page.name),
+                onPressed: () => onPage(tab),
+                child: Text(tab == page ? '[$i]' : 'Tab $i',
+                    semanticsLabel: tab.name),
               ),
             ),
         ]),
@@ -287,23 +279,11 @@ void main() {
       expect(fields.focusedBorder!.borderSide,
           BorderSide(color: style.ink, width: 2));
       expect(theme.colorScheme.error, style.error);
-      // The others are as they were.
-      for (final AppLook look in <AppLook>[
-        AppLook.calendar, AppLook.scenes, AppLook.stickers, //
-      ]) {
-        final ThemeData other = look.theme(brightness);
-        expect(outline(other, <WidgetState>{}), Colors.transparent);
-        expect(other.inputDecorationTheme.focusedBorder!.borderSide.color,
-            other.colorScheme.primary);
-        final LookStyle card = look.views.style(brightness);
-        expect(card.cardBox.color, card.card);
-        expect(card.fieldEdge, card.edge);
-      }
     }
     await tester.runAsync(GoogleFonts.pendingFonts);
   });
 
-  testWidgets('a look can have a tab for the reminders',
+  testWidgets('the reminders have a tab',
       (WidgetTester tester) async {
     await show(tester, const LookHome());
     await tapOn(tester, find.text('Tab 2'));
@@ -330,21 +310,6 @@ void main() {
     await tester.binding.handlePopRoute();
     await settleApp(tester);
     expect(find.text('[0]'), findsOneWidget);
-    // The bell of the main screen leads to the tab, not to a second page.
-    (tester.state(find.byType(LookShell)) as LookActions).openReminders();
-    await settleApp(tester);
-    expect(find.text('[2]'), findsOneWidget);
-    await closeApp(tester);
-  });
-
-  testWidgets('without such a tab, the settings lead to the reminders',
-      (WidgetTester tester) async {
-    await show(tester, const LookHome(), views: const CalendarViews());
-    await tapOn(tester, find.text('Settings').last);
-    expect(isSettingsOpen(tester), isTrue);
-    await tapText(tester, 'Daily reminders');
-    expect(find.byType(NotificationsScreen), findsOneWidget);
-    expect(find.byType(BackButton), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -439,21 +404,20 @@ void main() {
     await show(tester, const LookHome());
     expect(
         left(find.descendant(
-            of: find.byType(CategoryFilter),
-            matching: find.byType(LookChoice))),
-        20);
+            of: find.byType(CategoryLine), matching: find.text('All'))),
+        24);
     await closeApp(tester);
     await show(tester, const EventPage(id: 'Rome'),
         size: const Size(412, 1600));
     for (final String title in <String>['Notes', 'Details', 'Reminders']) {
-      expect(left(find.text(title)), 20, reason: title);
+      expect(left(find.text(title)), 24, reason: title);
     }
     await closeApp(tester);
     await show(tester, const EventFormPage(), size: const Size(412, 1600));
     for (final String title in <String>['When', 'Reminders']) {
-      expect(left(find.text(title)), 20, reason: title);
+      expect(left(find.text(title)), 24, reason: title);
     }
-    expect(left(find.byType(TextField)), 20);
+    expect(left(find.byType(TextField)), 24);
     await closeApp(tester);
 
     // The lines do not go across a whole tablet.
@@ -461,8 +425,8 @@ void main() {
     expect(
         tester.getRect(find.byType(FilledButton)),
         within<Rect>(
-            distance: 40, from: const Rect.fromLTWH(320, 730, 640, 54)));
-    expect(left(find.text('When')), 320);
+            distance: 40, from: const Rect.fromLTWH(324, 730, 632, 54)));
+    expect(left(find.text('When')), 324);
     await closeApp(tester);
   });
 
@@ -480,37 +444,31 @@ void main() {
     await closeApp(tester);
   });
 
-  for (final (String where, LookViews views) in const <(String, LookViews)>[
-    ('under Reminders.', PlainLook()),
-    ('under Settings > Reminders.', CalendarViews()),
-  ]) {
-    testWidgets('the form says where to turn the reminders on: $where',
-        (WidgetTester tester) async {
-      phone.isAllowed = false;
-      await show(
-          tester,
-          Builder(
-            builder: (BuildContext context) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const EventFormPage())),
-                child: const Text('Open'),
-              ),
-            ),
+  testWidgets('the form says where to turn the reminders on',
+      (WidgetTester tester) async {
+    phone.isAllowed = false;
+    await show(
+      tester,
+      Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const EventFormPage())),
+            child: const Text('Open'),
           ),
-          views: views);
-      await tapOn(tester, find.text('Open'));
-      await tester.enterText(find.byType(TextField).first, 'Rome');
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Save event'));
-        await pumpEventQueue();
-      });
-      await settleApp(tester);
-      expect(find.textContaining('Turn them on $where'), findsOneWidget);
-      await closeApp(tester);
+        ),
+      ),
+    );
+    await tapOn(tester, find.text('Open'));
+    await tester.enterText(find.byType(TextField).first, 'Rome');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save event'));
+      await pumpEventQueue();
     });
-  }
+    await settleApp(tester);
+    expect(find.textContaining('Turn them on under Reminders'), findsOneWidget);
+    await closeApp(tester);
+  });
 
   testWidgets('a setting has its switch beside it, or below large words',
       (WidgetTester tester) async {
@@ -572,9 +530,9 @@ void main() {
   testWidgets('a change of the look keeps the settings open',
       (WidgetTester tester) async {
     await tester.runAsync(() => Hive.box<dynamic>(HiveBoxes.settings)
-        .put(lookSettingKey, AppLook.calendar.name));
+        .put(lookSettingKey, AppLook.classic.name));
     final StateProvider<LookViews> views =
-        StateProvider<LookViews>((Ref ref) => const CalendarViews());
+        StateProvider<LookViews>((Ref ref) => const ClassicViews());
     await showApp(
       tester,
       ProviderScope(
@@ -589,7 +547,6 @@ void main() {
       ),
     );
     await tapOn(tester, find.text('Settings').last);
-    // It is the third tab here, and the fourth there.
     ProviderScope.containerOf(tester.element(find.byType(LookHome)))
         .read(views.notifier)
         .state = const PlainLook();

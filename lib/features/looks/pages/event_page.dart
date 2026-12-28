@@ -128,6 +128,7 @@ class EventPage extends ConsumerWidget {
       );
     }
     final Color color = views.pageColor(context, LookPage.event, event: event);
+    final Color? barColor = views.barColor(context, event: event);
     final List<String> items = event.checklist;
     final int done = items.where(event.checklistDone.contains).length;
     final EventCount count = EventCount.of(event);
@@ -143,11 +144,11 @@ class EventPage extends ConsumerWidget {
         s != null && s.isWholeWord ? s.suggestedChecklist : const <String>[];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: barStyleOn(color),
+      value: barStyleOn(barColor ?? color),
       child: Scaffold(
         backgroundColor: color,
         body: StatusBarStrip(
-            color: views.barColor(context),
+            color: barColor,
             child: ListView(
               padding: EdgeInsets.zero,
               children: <Widget>[
@@ -268,7 +269,7 @@ class EventPage extends ConsumerWidget {
                       ),
                       LookWidth(
                           child: Padding(
-                        padding: EdgeInsets.fromLTRB(20, 4, 20,
+                        padding: EdgeInsets.fromLTRB(24, 4, 24,
                             20 + MediaQuery.paddingOf(context).bottom),
                         child: FilledButton.icon(
                           onPressed: () => showDialog<void>(
@@ -392,7 +393,7 @@ class LookSection extends StatelessWidget {
     final bool isCard = style.box == null;
     return LookWidth(
       child: Container(
-        margin: EdgeInsets.fromLTRB(20, 0, 20, isCard ? 14 : 0),
+        margin: EdgeInsets.fromLTRB(24, 0, 24, isCard ? 14 : 0),
         padding: switch ((isCard, title)) {
           (true, null) =>
             const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -615,7 +616,7 @@ class _AddItemState extends ConsumerState<_AddItem>
             // Without a card, the sign ends near the end of the lines.
             padding: LookStyle.of(context).box == null
                 ? null
-                : const EdgeInsets.only(left: 20, right: 4),
+                : const EdgeInsets.only(left: 24, right: 8),
             icon: const Icon(Icons.add_rounded),
             onPressed: _add,
           ),

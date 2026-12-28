@@ -28,12 +28,12 @@ void main() {
       await habitsBox.put(
           'h', habit('h', checkIns: <DateTime>[yesterday, now]));
       await Hive.box<dynamic>(HiveBoxes.settings)
-          .put(lookSettingKey, AppLook.calendar.name);
+          .put(lookSettingKey, AppLook.classic.name);
     });
     await showApp(
       tester,
       MaterialApp(
-        theme: AppLook.calendar.theme(Brightness.light),
+        theme: AppLook.classic.theme(Brightness.light),
         home: const Scaffold(body: Text('home')),
       ),
     );
@@ -74,6 +74,11 @@ void main() {
 
   testWidgets('the message goes by itself, and does not come for a check-in',
       (WidgetTester tester) async {
+    // The message must not lie over the days.
+    tester.view
+      ..physicalSize = const Size(400, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await open(tester);
     await tapYesterday(tester);
     await tapYesterday(tester);

@@ -5,6 +5,7 @@ import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/folders/providers/folder_summaries_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
@@ -51,7 +52,7 @@ void main() {
               .copyWith(order: foldersBox.length)));
 
   Future<void> show(WidgetTester tester, Widget page,
-      {AppLook look = AppLook.calendar,
+      {AppLook look = AppLook.classic,
       Size size = const Size(400, 2800)}) async {
     await tester.runAsync(() =>
         Hive.box<dynamic>(HiveBoxes.settings).put(lookSettingKey, look.name));
@@ -106,7 +107,7 @@ void main() {
         final double top = tester.getTopLeft(find.byType(FolderRow)).dy;
         expect(tester.getTopLeft(named('Rome').first).dy, lessThan(top));
 
-        // In the same place, whatever is chosen above the events.
+        // They stay, whatever is chosen above the events.
         final ProviderContainer container =
             ProviderScope.containerOf(tester.element(find.byType(LookShell)));
         for (final EventFilters filters in const <EventFilters>[
@@ -117,7 +118,7 @@ void main() {
           await settleApp(tester);
           expect(spoken('Folder Dog, in 9 days'), findsOneWidget);
           expect(tester.getTopLeft(find.byType(FolderRow)).dy,
-              moreOrLessEquals(top, epsilon: 1));
+              greaterThan(tester.getBottomLeft(find.byType(StarReel)).dy - 1));
         }
 
         await tester.tap(spoken('Folder Dog, in 9 days'));
@@ -198,7 +199,7 @@ void main() {
       await add(tester, 'Vet', 9, category: 'Pet');
       await add(tester, 'Dog food', 12, category: 'Pet');
       await show(tester, const LookHome());
-      await tester.tap(find.byTooltip('View'));
+      await tester.tap(find.byTooltip('Order and view'));
       await settleApp(tester);
       await tapText(tester, 'New folder');
       expect(find.byType(FolderFormPage), findsOneWidget);
@@ -534,8 +535,7 @@ void main() {
     });
   }
 
-  // Classic has the colours of its clocks, and Sticker fun writes in black.
-  for (final AppLook look in <AppLook>[AppLook.calendar, AppLook.scenes]) {
+  for (final AppLook look in AppLook.values) {
     for (final Brightness brightness in Brightness.values) {
       testWidgets(
           'the words on folders can be read: ${look.name} ${brightness.name}',

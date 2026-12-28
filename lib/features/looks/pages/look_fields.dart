@@ -1,31 +1,12 @@
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../colour_scheme.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
 import 'look_parts.dart';
 
-/// Colours that work in every look, with white text on them.
-const List<int> lookColors = <int>[
-  0xFFC42F45, 0xFFB24A00, 0xFF8A5A00, 0xFF2F7A36, //
-  0xFF0A6F6A, 0xFF0B6078, 0xFF1C5FB8, 0xFF1E2A78,
-  0xFF6A45B0, 0xFFA8327D, 0xFF6B4A3F, 0xFF4A5468,
-];
-
-/// The one of [lookColors] that comes closest to [color].
-int nearestLookColor(int color) {
-  final Color wanted = Color(color);
-  double distance(int other) {
-    final Color c = Color(other);
-    double square(double x) => x * x;
-    return square(c.r - wanted.r) +
-        square(c.g - wanted.g) +
-        square(c.b - wanted.b);
-  }
-
-  return lookColors
-      .reduce((int a, int b) => distance(a) <= distance(b) ? a : b);
-}
+export '../colour_scheme.dart' show lookColors, nearestLookColor;
 
 /// Asks before a form with changes is closed without saving them.
 Future<bool> confirmDiscard(BuildContext context, String title) async =>
@@ -64,7 +45,7 @@ class LookBottomBar extends StatelessWidget {
       child: SafeArea(
         child: LookWidth(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
             child: child,
           ),
         ),
@@ -230,7 +211,7 @@ class _ColorFieldState extends State<ColorField> {
   }
 
   Widget _choice(int value, String label) {
-    final Color color = Color(value);
+    final Color color = lookColour(context, value);
     final bool selected = value == widget.color;
     return _AtEdge(
       space: 6,

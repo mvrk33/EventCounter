@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
-import '../../habits/models/habit_model.dart';
+import '../colour_scheme.dart';
+import '../look_views.dart' show readableOn;
 
 /// The places an event can be pictured at. All are drawn in the same units:
 /// 360 wide, with the band for the name starting at [SceneArt.horizon].
@@ -246,7 +247,7 @@ enum Scene {
       }
     }
     for (final (Scene scene, _, _, String category) in _signs) {
-      if (category == event.category) return scene;
+      if (category.isNotEmpty && category == event.category) return scene;
     }
     return Scene.balloon;
   }
@@ -388,15 +389,27 @@ class SceneColors {
     required this.onDeep,
   });
 
-  factory SceneColors.of(Scene scene, int seed, {required bool night}) {
+  factory SceneColors.of(Scene scene, int seed,
+      {required bool night, Color? sky, ColourScheme? scheme}) {
     final int variant = _chance(seed, 0, 3);
+    // The pictures of one accent are related, but not all the same.
+    Color back(int rgb, List<double> turns, int index) =>
+        scheme?.backdrop(_rgb(rgb), turns[index % turns.length]) ?? _rgb(rgb);
+    Color ground(int rgb) =>
+        back(rgb, const <double>[27, 0, -27, 14, -54, 54], scene.index);
+    final Color above = sky ??
+        back(night ? scene.nightSkies[variant] : scene.skies[variant],
+            const <double>[0, 26, -26], variant);
+    Color inkOf(int rgb) => scheme == null
+        ? _rgb(rgb)
+        : readableOn(above, ground(rgb), contrast: 4.5);
     if (night) {
-      final Color deep = _rgb(scene.deep);
+      final Color deep = ground(scene.deep);
       final Color tint = Color.lerp(_rgb(0x0E1322), deep, 0.14)!;
       return SceneColors._(
-        sky: _rgb(scene.nightSkies[variant]),
-        ink: _rgb(scene.nightInk),
-        ground: _rgb(scene.nightGround),
+        sky: above,
+        ink: inkOf(scene.nightInk),
+        ground: ground(scene.nightGround),
         onGround: Colors.white,
         tint: tint,
         card: Color.lerp(tint, Colors.white, 0.09)!,
@@ -404,16 +417,16 @@ class SceneColors {
         onDeep: _rgb(0x10182B),
       );
     }
-    final Color ground = _rgb(scene.ground);
+    final Color ink = inkOf(scene.ink);
+    final Color below = ground(scene.ground);
     return SceneColors._(
-      sky: _rgb(scene.skies[variant]),
-      ink: _rgb(scene.ink),
-      ground: ground,
-      onGround:
-          ground.computeLuminance() > 0.35 ? _rgb(scene.ink) : Colors.white,
-      tint: _rgb(scene.tint),
+      sky: above,
+      ink: ink,
+      ground: below,
+      onGround: below.computeLuminance() > 0.35 ? ink : Colors.white,
+      tint: ground(scene.tint),
       card: Colors.white,
-      deep: _rgb(scene.deep),
+      deep: ground(scene.deep),
       onDeep: Colors.white,
     );
   }
@@ -433,10 +446,12 @@ class SceneColors {
 /// A scene as one event has it. The same event always gets the same picture.
 @immutable
 class SceneArt {
-  const SceneArt._(
-      this.scene, this.seed, this.accent, this.candles, this.night);
+  const SceneArt._(this.scene, this.seed, this.accent, this.candles, this.night,
+      {this.sky, this.scheme});
 
-  factory SceneArt.of(EventModel event, Brightness brightness) {
+  /// [scheme] is that of the style, for the accent of the user.
+  factory SceneArt.of(EventModel event, Brightness brightness,
+      [ColourScheme? scheme]) {
     final int all = event.checklist.length;
     final int done = event.checklist.where(event.checklistDone.contains).length;
     // hashCode may differ between versions of Dart, and with it the picture.
@@ -447,16 +462,25 @@ class SceneArt {
     return SceneArt._(
       Scene.of(event),
       seed,
-      _harmonious(Color(event.color)),
+      _harmonious(scheme?.colourOf(event.color) ?? Color(event.color)),
       all == 0 ? 3 : (3 * done / all).floor(),
       brightness == Brightness.dark,
+      scheme: scheme,
     );
   }
 
   /// For when there is no event.
-  const SceneArt.empty(Brightness brightness, {Scene scene = Scene.balloon})
-      : this._(scene, 4, const Color(0xFFEE5577), 3,
-            brightness == Brightness.dark);
+  SceneArt.empty(Brightness brightness,
+      {Scene scene = Scene.balloon, ColourScheme? scheme})
+      : this._(
+            scene,
+            4,
+            scheme?.colourOf(emptyColor) ?? const Color(emptyColor),
+            3,
+            brightness == Brightness.dark,
+            scheme: scheme);
+
+  static const int emptyColor = 0xFFEE5577;
 
   /// Where the picture ends and the band begins, in the units of the drawings.
   static const double horizon = 254;
@@ -472,7 +496,16 @@ class SceneArt {
   final int candles;
   final bool night;
 
-  SceneColors get colors => SceneColors.of(scene, seed, night: night);
+  /// Instead of the colour of the scene, for a night that goes on in the page.
+  final Color? sky;
+
+  final ColourScheme? scheme;
+
+  SceneArt withSky(Color sky) =>
+      SceneArt._(scene, seed, accent, candles, night, sky: sky, scheme: scheme);
+
+  SceneColors get colors =>
+      SceneColors.of(scene, seed, night: night, sky: sky, scheme: scheme);
 
   @override
   bool operator ==(Object other) =>
@@ -481,10 +514,13 @@ class SceneArt {
       other.seed == seed &&
       other.accent == accent &&
       other.candles == candles &&
-      other.night == night;
+      other.night == night &&
+      other.sky == sky &&
+      other.scheme == scheme;
 
   @override
-  int get hashCode => Object.hash(scene, seed, accent, candles, night);
+  int get hashCode => 
+      Object.hash(scene, seed, accent, candles, night, sky, scheme);
 }
 
 Color _rgb(int rgb) => Color(0xFF000000 | rgb);
@@ -509,27 +545,21 @@ Color _harmonious(Color color) {
 
 /// Draws a scene, or only its [Scene.crop] for a stamp.
 class ScenePainter extends CustomPainter {
-  /// The picture stands on the lower edge of the canvas and keeps to the right;
-  /// the sky fills the rest. The ground goes on below the canvas, so the parent
-  /// has to clip it.
-  const ScenePainter(this.art,
-      {required double this.scale, this.inset = 0, this.below = 0});
+  /// The picture stands on the ground at the lower edge of the canvas and keeps
+  /// to the right; the sky fills the rest.
+  const ScenePainter(this.art, {required double this.scale, this.ground = 0});
 
   const ScenePainter.stamp(this.art)
       : scale = null,
-        inset = 0,
-        below = 0;
+        ground = 0;
 
   final SceneArt art;
 
   /// The size of a drawing unit.
   final double? scale;
 
-  /// How far the picture is moved in from the right, to make way for a button.
-  final double inset;
-
-  /// How much ground to draw below the canvas.
-  final double below;
+  /// How much of the canvas is ground, below the picture.
+  final double ground;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -538,9 +568,9 @@ class ScenePainter extends CustomPainter {
         scale ?? math.max(size.width / crop.width, size.height / crop.height);
     final Offset origin = scale == null
         ? -crop.topLeft * unit
-        : Offset(size.width - inset - 360 * unit,
-            size.height - SceneArt.horizon * unit);
-    final Rect area = Offset.zero & Size(size.width, size.height + below);
+        : Offset(size.width - 360 * unit,
+            size.height - ground - SceneArt.horizon * unit);
+    final Rect area = Offset.zero & size;
     canvas
       ..save()
       ..clipRect(area)
@@ -557,10 +587,7 @@ class ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ScenePainter old) =>
-      old.art != art ||
-      old.scale != scale ||
-      old.inset != inset ||
-      old.below != below;
+      old.art != art || old.scale != scale || old.ground != ground;
 }
 
 final RegExp _pathToken = RegExp(r'-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?|[a-zA-Z]');
@@ -680,6 +707,11 @@ class _Pen {
   }
 
   Color c(int rgb) => shade(_rgb(rgb));
+
+  /// The same for what can have any colour, and so follows the accent. Skin,
+  /// plants, wood and animals do not.
+  Color any(int rgb) => shade(bright(rgb));
+  Color bright(int rgb) => art.scheme?.decor(_rgb(rgb)) ?? _rgb(rgb);
 
   /// Something that shines by itself.
   Color lit(int rgb) => _rgb(rgb);
@@ -847,7 +879,7 @@ class _Pen {
     cloudAt(between(4, 296, 330), between(5, 84, 100), 0.5);
     if (some(6) < 0.6) {
       at(between(7, 176, 206), between(8, 150, 172), 0.3,
-          () => _envelope(c(0x7A6BD0), c(0xFFFFFF)));
+          () => _envelope(any(0x7A6BD0), c(0xFFFFFF)));
     }
     fill('M-3000 256V230H-60q80-34 160-6t150-6 170 2v36z', c(0x77BB99));
     if (night) {
@@ -864,7 +896,7 @@ class _Pen {
     final double x = between(11, 276, 290);
     final double y = between(12, 126, 142);
     if (night) glow(x, y - 4, 86, 0xFFB45A);
-    at(x, y, 1, () => _envelope(byNight(accent, art.accent), lit(0xFFCC55)),
+    at(x, y, 1, () => _envelope(byNight(accent, art.accent), bright(0xFFCC55)),
         turn: between(13, -5, 5));
   }
 
@@ -886,13 +918,13 @@ class _Pen {
   void _birthday() {
     if (night) stars();
     final (Color, Color) icing = one(1, <(Color, Color)>[
-      (accent, c(0xFFCC44)),
-      (c(0xFFCC44), accent),
-      (accent, c(0x66BBAA)),
+      (accent, any(0xFFCC44)),
+      (any(0xFFCC44), accent),
+      (accent, any(0x66BBAA)),
     ]);
     // Lamps on a string by night, flags by day.
     line('M170-900V-120C180 70 240 120 420 50',
-        byNight(c(0x882255), c(0xC08AA0)), 1.6);
+        byNight(any(0x882255), any(0xC08AA0)), 1.6);
     for (int i = 0; i < 8; i++) {
       final double t = 0.52 + i * 0.062;
       final double u = 1 - t;
@@ -909,14 +941,14 @@ class _Pen {
         dot(x, y + 5, 3.4, lit(0xFFE49A));
       } else {
         fill('M${x - 7} ${y - 1}h14l-7 14z',
-            c(<int>[0xFFFFFF, 0xFFCC44, 0x228888][i % 3]));
+            any(<int>[0xFFFFFF, 0xFFCC44, 0x228888][i % 3]));
       }
     }
     final double drift = between(2, -10, 8);
-    line('M${330 + drift} 150C334 190 326 220 330 256', c(0x882255), 2);
-    line('M${294 + drift} 128C298 170 306 210 316 256', c(0x882255), 2);
-    dot(294 + drift, 104, 23, c(0xFFCC44));
-    fill('M${289 + drift} 132h10l-5-8z', c(0xFFCC44));
+    line('M${330 + drift} 150C334 190 326 220 330 256', any(0x882255), 2);
+    line('M${294 + drift} 128C298 170 306 210 316 256', any(0x882255), 2);
+    dot(294 + drift, 104, 23, any(0xFFCC44));
+    fill('M${289 + drift} 132h10l-5-8z', any(0xFFCC44));
     dot(330 + drift, 124, 28, accent);
     fill('M${325 + drift} 158h10l-5-9z', accent);
     for (final (double x, double y) in <(double, double)>[
@@ -929,15 +961,15 @@ class _Pen {
     final int gift = one(3, <int>[0x228888, 0x6A5BC0, 0x2F7FC0]);
     final double lid = between(4, 192, 206);
     at(between(5, -14, 14), 0, 1, () {
-      box(42, lid + 6, 62, 254 - lid - 6, c(gift), 4);
+      box(42, lid + 6, 62, 254 - lid - 6, any(gift), 4);
       box(38, lid - 3, 70, 14,
-          shade(Color.lerp(_rgb(gift), Colors.black, 0.2)!), 4);
-      box(67, lid - 3, 12, 257 - lid, c(0xFFCC55));
+          shade(Color.lerp(bright(gift), Colors.black, 0.2)!), 4);
+      box(67, lid - 3, 12, 257 - lid, any(0xFFCC55));
       at(73, lid - 3, 0.85, () {
         fill(
             'M0 0c-28-4-26-26-10-20 8 3 10 12 10 20 0-8 2-17 10-20 16-6 18 16'
             '-10 20z',
-            c(0xFFCC55));
+            any(0xFFCC55));
       });
     });
 
@@ -952,7 +984,7 @@ class _Pen {
           'M-44-71v-9q0-9 9-9h70q9 0 9 9v9${'a9 9 0 0 1-22 0' * 4}z', icing.$2);
       for (int i = 0; i < 3; i++) {
         final double x = -24.0 + i * 24;
-        box(x - 3, -111, 6, 23, c(i.isOdd ? 0x228888 : 0xAA2244), 2);
+        box(x - 3, -111, 6, 23, any(i.isOdd ? 0x228888 : 0xAA2244), 2);
         if (i < art.candles) {
           fill('M$x-131c8 9 7 18 0 18s-8-9 0-18z', lit(0xFF7A1A));
           dot(x, -118, 3, lit(0xFFDD88));
@@ -981,15 +1013,15 @@ class _Pen {
     cloudAt(between(7, 160, 200), between(8, 112, 124), 0.5);
     at(256, y, 0.98, () {
       fill('M-66-6l-20-34h16l26 26z', accent);
-      fill('M-20-10L8-52h16L16-12z', c(0x115588));
+      fill('M-20-10L8-52h16L16-12z', any(0x115588));
       fill(
           'M-84-6c10-12 30-14 60-14h66c20 0 34 8 36 16s-14 16-40 16h-60c-30 0'
           '-52-6-62-18z',
           byNight(Colors.white, lit(0xB9C6E8)));
       line('M-72 4q20 5 46 5h70', accent, 3);
-      fill('M56-18c12 2 20 7 22 14H56z', byNight(c(0x115588), lit(0xFFE9A8)));
+      fill('M56-18c12 2 20 7 22 14H56z', byNight(any(0x115588), lit(0xFFE9A8)));
       for (final double x in <double>[-36, -20, -4, 12, 28]) {
-        dot(x, -8, 3.6, byNight(c(0x115588), lit(0xFFD977)));
+        dot(x, -8, 3.6, byNight(any(0x115588), lit(0xFFD977)));
       }
       fill('M-14 2h32L-18 44h-16z', accent);
       if (night) {
@@ -1018,7 +1050,7 @@ class _Pen {
       line('M${x + i % 2 * 22} ${218 + i % 3 * 7}h24', c(0xCCEEEE), 2.6);
     });
     at(between(5, 56, 104), 215, between(6, 0.72, 0.95), () {
-      fill('M-26 0h52l-8 13h-36z', c(0xBB3344));
+      fill('M-26 0h52l-8 13h-36z', any(0xBB3344));
       fill('M-2-48v44h-22z', c(0xFFFFFF));
       fill('M3-54V-4h24z', accent);
       if (night) {
@@ -1039,7 +1071,7 @@ class _Pen {
       fill('M206 222c4 5 4 10 0 10s-4-5 0-10z', lit(0xFFE28A));
     } else {
       line('M190 238l10-26', c(0xFFFFFF));
-      fill('M178 215a24 24 0 0 1 44 12z', c(0xEE5577));
+      fill('M178 215a24 24 0 0 1 44 12z', any(0xEE5577));
       fill('M192 220l9-13 7 17z', c(0xFFFFFF));
     }
     final double from = (view.left / 60).floor() * 60.0 - 60;
@@ -1068,8 +1100,8 @@ class _Pen {
   void _concert() {
     // The lamps are on by day as well: a concert is an evening.
     final double sway = between(1, -14, 14);
-    final Color beam = Color.lerp(colors.sky, _rgb(0x6A6AE0), 0.3)!;
-    final Color strong = Color.lerp(colors.sky, _rgb(0x8A7BF0), 0.42)!;
+    final Color beam = Color.lerp(colors.sky, bright(0x6A6AE0), 0.3)!;
+    final Color strong = Color.lerp(colors.sky, bright(0x8A7BF0), 0.42)!;
     fill('M206 0h22l${-60 + sway} 230h-80z', beam);
     fill('M330 0h30v150l-10 80h${-40 + sway}z', beam);
     fill('M262 0h24l46 230H${212 + sway}z', strong);
@@ -1081,21 +1113,21 @@ class _Pen {
     for (int i = 0; i < amps; i++) {
       final double x = 30.0 + i * 54;
       box(x, 172, 48, 60, colors.ground, 5);
-      dot(x + 24, 186, 7, c(0x5555AA));
-      dot(x + 24, 209, 14, c(0x5555AA));
+      dot(x + 24, 186, 7, any(0x5555AA));
+      dot(x + 24, 209, 14, any(0x5555AA));
       dot(x + 24, 209, 5, colors.ground);
     }
     canvas.drawRect(Rect.fromLTRB(view.left, 228, 420, 260),
-        Paint()..color = byNight(_rgb(0xDD5577), _rgb(0x9C3560)));
+        Paint()..color = byNight(bright(0xDD5577), bright(0x9C3560)));
     canvas.drawRect(Rect.fromLTRB(view.left, 228, 420, 234),
-        Paint()..color = lit(0xFF88AA));
+        Paint()..color = bright(0xFF88AA));
     final double drums = between(3, 158, 172);
-    dot(drums, 208, 21, lit(0xFFCC44));
+    dot(drums, 208, 21, bright(0xFFCC44));
     dot(drums, 208, 14, lit(0xFFEEDD));
     line(
         'M${drums - 36} 184h26M${drums - 24} 184v46M${drums + 22} 178h28'
         'M${drums + 37} 178v52',
-        lit(0xFFCC44));
+        bright(0xFFCC44));
 
     final Color skin = _skin();
     at(between(4, 252, 266), 229, 1.05, () {
@@ -1103,8 +1135,8 @@ class _Pen {
       box(-12, -79, 24, 44, art.accent, 9);
       line('M-8-71l-16 18 20 8M9-71l14-6', art.accent, 7);
       at(1, -91, 1, () => _head(skin, 11));
-      line('M-19-53l48-20', lit(0xFFCC44), 5);
-      dot(-15, -50, 12, lit(0xFFCC44));
+      line('M-19-53l48-20', bright(0xFFCC44), 5);
+      dot(-15, -50, 12, bright(0xFFCC44));
       dot(-15, -50, 4, lit(0x884433));
     });
     for (int i = 0; i < 5; i++) {
@@ -1145,12 +1177,12 @@ class _Pen {
     at(272, 256, 0.95, () {
       line('M0-184v-24', c(0x113355), 2);
       fill('M1-208h20l-5 6 5 6H1z', accent);
-      box(-19, -150, 38, 70, c(brick));
+      box(-19, -150, 38, 70, any(brick));
       fill('M-25-150l25-34 25 34z', c(0x113355));
       if (night) glow(0, -128, 22);
       dot(0, -128, 12, byNight(Colors.white, lit(0xFFE9A8)));
       line('M0-135v7h5', _rgb(0x113355), 2);
-      box(-91, -78, 182, 78, c(brick));
+      box(-91, -78, 182, 78, any(brick));
       box(-91, -84, 182, 9, c(0xFFEEDD));
       fill('M-45-82l45-26 45 26z', c(0xFFEEDD));
       box(-41, -80, 82, 80, c(0xEEDDBB));
@@ -1205,7 +1237,7 @@ class _Pen {
       line('M2-52L-3-30', accent, 12);
       line('M1-50l-12 8 4 10M4-49l8 11 10-5', skin, 5);
       at(7, -67, 1, () => _head(skin, 8));
-      line('M-5-15l4-14', c(0x224477), 9);
+      line('M-5-15l4-14', any(0x224477), 9);
       line('M-3-73q9-4 17 1', c(0xFFFFFF), 2.4);
       if (night) {
         fill('M14-68l58-10v26z', lit(0xFFE9A8).withValues(alpha: 0.25));
@@ -1273,12 +1305,14 @@ class _Pen {
     dot(moonX, 66, 20, lit(0xFFEEAA));
     dot(moonX - 8, 60, 17, colors.sky);
     final bool deep = night;
-    Color dusk(int rgb) =>
-        deep ? Color.lerp(_rgb(rgb), _rgb(0x0B1430), 0.42)! : _rgb(rgb);
+    Color dusk(int rgb, {bool any = false}) {
+      final Color color = any ? bright(rgb) : _rgb(rgb);
+      return deep ? Color.lerp(color, _rgb(0x0B1430), 0.42)! : color;
+    }
     fill('M-3000 256V234H-60q120-46 230-20t250 0v42z', dusk(0x447766));
     final int wall = one(2, <int>[0xEEBB88, 0xE8D2B0, 0xD9A7A0]);
     at(between(3, 246, 262), 254, 1, () {
-      box(24, -134, 16, 42, dusk(0xAA4444));
+      box(24, -134, 16, 42, dusk(0xAA4444, any: true));
       if (deep || some(4) < 0.5) {
         for (final (int i, double s) in <double>[4, 6, 8.5].indexed) {
           dot(33 + i * 7, -144 - i * 13, s,
@@ -1286,18 +1320,18 @@ class _Pen {
         }
       }
       box(-56, -78, 112, 80, dusk(wall));
-      fill('M-70-74L0-128l70 54z', dusk(0xDD5555));
+      fill('M-70-74L0-128l70 54z', dusk(0xDD5555, any: true));
       if (deep) {
         glow(-34, -45, 30);
         glow(38, -45, 30);
       }
       dot(0, -94, 9, lit(0xFFDD88));
-      line('M0-103v18M-9-94h18', dusk(0xDD5555), 2);
+      line('M0-103v18M-9-94h18', dusk(0xDD5555, any: true), 2);
       box(-12, -44, 24, 46, deep ? shade(art.accent) : art.accent, 3);
       dot(6, -20, 2, lit(0xFFDD88));
       for (final double x in <double>[-46, 26]) {
         box(x, -58, 24, 26, lit(0xFFDD88), 3);
-        line('M${x + 12}-58v26M$x-45h24', dusk(0xDD5555), 2);
+        line('M${x + 12}-58v26M$x-45h24', dusk(0xDD5555, any: true), 2);
       }
     });
     tree(between(5, 336, 350), 256, 0.95, deep ? 0x3F7F70 : 0x225555);
@@ -1330,7 +1364,7 @@ class _Pen {
       final double y = 176 + math.sin(angle) * 52;
       dot(x + 4, y + 5, 6, c(0x5FA878));
       dot(x, y, 6.0 + _chance(art.seed, 20 + i, 4),
-          i % 3 == 0 ? c(side) : (i % 3 == 1 ? accent : c(0xF7B6C6)));
+          i % 3 == 0 ? any(side) : (i % 3 == 1 ? accent : any(0xF7B6C6)));
     }
     if (night) {
       line('M20 150Q110 196 212 150M316 160q24 14 60 0', c(0xFFF6EE), 1.4);
@@ -1346,7 +1380,7 @@ class _Pen {
     near(_couple);
     for (int i = 0; i < 4; i++) {
       heart(between(40 + i, 176, 344), between(50 + i, 92, 150),
-          between(60 + i, 0.5, 0.95), (i.isEven ? accent : c(0xF59AB0)));
+          between(60 + i, 0.5, 0.95), (i.isEven ? accent : any(0xF59AB0)));
     }
     for (int i = 0; i < 3; i++) {
       at(44.0 + i * 34 + between(9, 0, 8), 252, 1, () {
@@ -1368,7 +1402,7 @@ class _Pen {
     fill('M270 187a9.500 9.500 0 0 1 18-2c-6-3-11-3-18 2z', c(0x221133));
     line('M257 211l8 5M272 208l-6 8', skin, 3.4);
     dot(263, 214, 4, accent);
-    dot(268, 216, 4, c(0xF7B6C6));
+    dot(268, 216, 4, any(0xF7B6C6));
     dot(265, 219, 3.4, c(0xFFFFFF));
   }
 
@@ -1378,7 +1412,7 @@ class _Pen {
     // The town behind, as far as the screen is wide.
     across(38, (double x, int i) {
       final double height = 26.0 + _chance(art.seed, 100 + i, 34);
-      box(x, 254 - height, 33, height, c(0xA9BED0));
+      box(x, 254 - height, 33, height, any(0xA9BED0));
       if (night) {
         for (int w = 0; w < 3; w++) {
           if (_chance(art.seed, 150 + i * 3 + w, 3) > 0) {
@@ -1397,7 +1431,7 @@ class _Pen {
     ];
     for (final (int t, (double x, double w, double h, int color))
         in towers.indexed) {
-      box(x, 254 - h, w, h, c(color), 3);
+      box(x, 254 - h, w, h, any(color), 3);
       final int columns = (w - 6) ~/ 11;
       final int rows = (h - 26) ~/ 15;
       final double margin = (w - columns * 11 + 4) / 2;
@@ -1414,7 +1448,7 @@ class _Pen {
             1.5);
       }
     }
-    line('M263 ${254 - towers[2].$3}v-20', c(0x47678A), 3);
+    line('M263 ${254 - towers[2].$3}v-20', any(0x47678A), 3);
     if (night) {
       glow(263, 234 - towers[2].$3, 12, 0xFF6655);
       dot(263, 234 - towers[2].$3, 2.6, lit(0xFF7766));
@@ -1520,7 +1554,7 @@ class _Pen {
     }
     near(() => _animal(isCat: isCat));
     final double ball = between(8, 162, 178);
-    dot(ball, 247, 8, isCat ? accent : c(0xD9423A));
+    dot(ball, 247, 8, isCat ? accent : any(0xD9423A));
     line(
         isCat
             ? 'M${ball - 6} 243q7 0 12 8M${ball - 7} 249q7-2 11-8'
@@ -1579,7 +1613,7 @@ class _Pen {
       }
       dot(x, y + 17, 7, byNight(c(0xFFF0C8), lit(0xFFE9A8)));
       fill('M${x - 22} ${y + 17}a22 20 0 0 1 44 0z',
-          i == 0 ? c(0x3E7C78) : c(0xE3A02E));
+          i == 0 ? any(0x3E7C78) : any(0xE3A02E));
     }
     canvas.drawRect(
         Rect.fromLTRB(view.left, 246, 420, 258), Paint()..color = c(0xE9B27C));
@@ -1608,8 +1642,8 @@ class _Pen {
     });
     final int cup = one(6, <int>[0x3E7C78, 0xF4F0E6, 0x6A5BC0]);
     at(between(7, 322, 334), 246, 1, () {
-      line('M14-22q14-2 12 9t-13 6', c(cup), 4);
-      box(-15, -30, 30, 31, c(cup), 6);
+      line('M14-22q14-2 12 9t-13 6', any(cup), 4);
+      box(-15, -30, 30, 31, any(cup), 6);
       line('M-4-37q-6-6 0-12t0-12', steam, 3.4);
     });
     at(between(8, 78, 112), 246, 1, () {
@@ -1644,7 +1678,7 @@ class _Pen {
         in <int>[0xD9423A, 0x3E7CC0, 0xFFCC4D].indexed) {
       final double x = 222.0 + i * 34 + between(20 + i, -4, 4);
       final double h = between(30 + i, 14, 22);
-      box(x, 252 - h, 22, h, i == 1 ? accent : c(color), 2);
+      box(x, 252 - h, 22, h, i == 1 ? accent : any(color), 2);
       box(x + 9, 252 - h, 4, h, c(0xFFF7E6));
     }
     at(between(5, 62, 118), 252, between(6, 0.85, 1.05), () {
@@ -1684,7 +1718,7 @@ class _Pen {
       (-9, -90), (10, -92), (0, -106),
     ];
     for (final (int i, (double x, double y)) in places.indexed) {
-      final Color bulb = lit(<int>[0xFFCC4D, 0xF2566A, 0xF7F2E2][i % 3]);
+      final Color bulb = bright(<int>[0xFFCC4D, 0xF2566A, 0xF7F2E2][i % 3]);
       if (night) glow(x, y, 7);
       dot(x, y, 3.2, i % 3 == 1 ? art.accent : bulb);
     }
@@ -1699,9 +1733,9 @@ class _Pen {
     stars();
     final int warm = one(1, <int>[0xFFCC55, 0xFF8866, 0x7FE0D0]);
     _burst(between(2, 288, 300), between(3, 88, 104), 46, art.accent, 14);
-    _burst(between(4, 226, 244), between(5, 156, 170), 26, lit(warm), 10);
-    _burst(between(6, 326, 340), between(7, 166, 180), 22, lit(0xFF9BC0), 10);
-    _burst(between(8, 60, 130), between(9, 176, 188), 17, lit(0x9BB8FF), 9);
+    _burst(between(4, 226, 244), between(5, 156, 170), 26, bright(warm), 10);
+    _burst(between(6, 326, 340), between(7, 166, 180), 22, bright(0xFF9BC0), 10);
+    _burst(between(8, 60, 130), between(9, 176, 188), 17, bright(0x9BB8FF), 9);
     line('M${between(10, 176, 200)} 232q6-22 2-40',
         lit(0xFFE08A).withValues(alpha: 0.7), 2);
     across(34, (double x, int i) {
@@ -1773,8 +1807,8 @@ class _Pen {
         fill('M60-18L170-34V8L62-8z', lit(0xFFE9A8).withValues(alpha: 0.28));
       }
       if (some(11) < 0.65) {
-        box(-24, -63, 26, 14, c(0xB5703A), 3);
-        box(4, -59, 18, 10, c(0xE3B14A), 3);
+        box(-24, -63, 26, 14, any(0xB5703A), 3);
+        box(4, -59, 18, 10, any(0xE3B14A), 3);
         line('M-28-49h54', c(0x33404D), 2.4);
       }
       fill(
@@ -1792,229 +1826,4 @@ class _Pen {
       }
     });
   }
-}
-
-/// A postage stamp around its child: paper with a toothed edge.
-class StampPainter extends CustomPainter {
-  const StampPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()..color = color;
-    canvas.drawRect((Offset.zero & size).deflate(4), paint);
-    final int across = (size.width / 8).round();
-    final int down = (size.height / 8).round();
-    final double stepX = (size.width - 8) / (across - 1);
-    final double stepY = (size.height - 8) / (down - 1);
-    for (int i = 0; i < across; i++) {
-      canvas
-        ..drawCircle(Offset(4 + i * stepX, 4), 3.7, paint)
-        ..drawCircle(Offset(4 + i * stepX, size.height - 4), 3.7, paint);
-    }
-    for (int i = 1; i < down - 1; i++) {
-      canvas
-        ..drawCircle(Offset(4, 4 + i * stepY), 3.7, paint)
-        ..drawCircle(Offset(size.width - 4, 4 + i * stepY), 3.7, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(StampPainter old) => old.color != color;
-}
-
-/// What the suns of a habit rise behind.
-enum Land {
-  books,
-  hills,
-  sea,
-  mountains,
-  town;
-
-  /// Something that fits the habit, or simply the next one.
-  static Land of(HabitModel habit, int index) {
-    for (final (Land land, RegExp words) in _habitSigns) {
-      if (words.hasMatch(habit.title)) return land;
-    }
-    return values[(index + 1) % values.length];
-  }
-
-  static final List<(Land, RegExp)> _habitSigns = <(Land, RegExp)>[
-    (books, _words(r'read(?:ing)?|books?|study|learn|write|writing|journal')),
-    (sea, _words(r'water|swim(?:ming)?|drink|shower|sail')),
-    (hills, _words(r'walk(?:ing)?|run(?:ning)?|garden|cycle|cycling')),
-    (mountains, _words(r'gym|work ?out|exercise|train(?:ing)?|climb|stretch')),
-  ];
-}
-
-/// The colours of a habit's band. The sky is the habit's own colour, deep
-/// enough for white text.
-@immutable
-class LandColors {
-  const LandColors._(this.sky, this.ground, this.below);
-
-  factory LandColors.of(Color color, {required bool night}) {
-    final HSLColor own = HSLColor.fromColor(color.withValues(alpha: 1));
-    HSLColor sky =
-        own.withSaturation(math.min(own.saturation, 0.68)).withLightness(0.42);
-    final double most = night ? 0.05 : 0.15;
-    while (sky.toColor().computeLuminance() > most) {
-      sky = sky.withLightness(sky.lightness - 0.01);
-    }
-    return LandColors._(
-      sky.toColor(),
-      sky.withLightness(sky.lightness * 0.62).toColor(),
-      Color.lerp(sky.toColor(), Colors.white, night ? 0.22 : 0.34)!,
-    );
-  }
-
-  final Color sky;
-  final Color ground;
-
-  /// A sun that has not risen.
-  final Color below;
-}
-
-/// Seven suns over a landscape at the bottom of the canvas. A day that was done
-/// has its sun up. [today] is how far the last one has come.
-class SunsPainter extends CustomPainter {
-  const SunsPainter({
-    required this.land,
-    required this.colors,
-    required this.days,
-    required this.today,
-    required this.night,
-    this.inset = 12,
-  });
-
-  final Land land;
-  final LandColors colors;
-  final List<bool> days;
-  final double today;
-  final bool night;
-
-  /// On both sides of the suns, so that they stand over the names of the days.
-  final double inset;
-
-  static const double height = 112;
-  static const Color sun = Color(0xFFFFD34D);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double top = size.height - height;
-    canvas
-      ..save()
-      ..clipRect(Offset.zero & size)
-      ..drawColor(colors.sky, BlendMode.src)
-      ..translate(0, top);
-    if (night) {
-      for (int i = 0; i < size.width / 16; i++) {
-        canvas.drawCircle(
-            Offset(_chance(land.index, i, 1000) / 1000 * size.width,
-                _chance(land.index, 200 + i, 1000) / 1000 * size.height - top),
-            i % 3 == 0 ? 1.5 : 1,
-            Paint()..color = Colors.white.withValues(alpha: 0.4));
-      }
-    }
-    final double step = (size.width - 2 * inset) / days.length;
-    for (final (int i, bool done) in days.indexed) {
-      final double up = i == days.length - 1 ? today : (done ? 1 : 0);
-      final Offset at = Offset(inset + step * (i + 0.5), 66 - 26 * up);
-      if (night && up > 0) {
-        canvas.drawCircle(
-            at, 24, Paint()..color = sun.withValues(alpha: 0.12 * up));
-      }
-      canvas.drawCircle(
-          at, 18, Paint()..color = Color.lerp(colors.below, sun, up)!);
-    }
-    // The drawings are 360 wide; on a wide screen there are more of them.
-    final double unit = (size.width / 360).clamp(1, 1.2);
-    canvas.scale(unit, 1);
-    for (double x = 0; x < size.width / unit; x += 360) {
-      canvas
-        ..save()
-        ..translate(x, 0);
-      _drawLand(canvas);
-      canvas.restore();
-    }
-    canvas.restore();
-  }
-
-  void _drawLand(Canvas canvas) {
-    final Paint ground = Paint()..color = colors.ground;
-    void fill(String path, Color color) =>
-        canvas.drawPath(_path(path), Paint()..color = color);
-    void tree(double x, double y) {
-      final Color crown =
-          Color.lerp(colors.sky, Colors.white, night ? 0.12 : 0.24)!;
-      canvas
-        ..drawRect(Rect.fromLTWH(x - 1.5, y - 10, 3, 14),
-            Paint()..color = const Color(0xFF5B3A3A))
-        ..drawOval(
-            Rect.fromLTWH(x - 9, y - 30, 18, 23), Paint()..color = crown);
-    }
-
-    final Color mark = Color.lerp(colors.below, Colors.white, 0.35)!;
-    switch (land) {
-      case Land.books:
-        canvas.drawPath(
-            _path('M-1 113V66h19v-9h70v9h18v-6h14v-9h74v9h8v6h60v-9h88v9h11v47'
-                'z'),
-            ground);
-        for (final (double x, double y) in <(double, double)>[
-          (28, 60), (128, 54), (272, 60), //
-        ]) {
-          canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromLTWH(x, y, 34, 3), const Radius.circular(1)),
-              Paint()..color = mark);
-        }
-      case Land.hills:
-        canvas.drawPath(
-            _path('M-1 113V68q61-24 121-6t120-4 121 10v45z'), ground);
-        tree(60, 64);
-        tree(204, 68);
-        tree(300, 60);
-      case Land.sea:
-        canvas
-          ..save()
-          ..translate(108, 58)
-          ..scale(0.55);
-        fill('M-26 0h52l-8 13h-36z', const Color(0xFFF2546F));
-        fill('M-2-48v44h-22z', Colors.white);
-        fill('M3-54V-4h24z', const Color(0xFFCFE0FF));
-        canvas.restore();
-        canvas.drawPath(
-            _path('M0 113V64${'q15-10 30 0t30 0' * 6}v49z'), ground);
-      case Land.mountains:
-        canvas.drawPath(
-            _path('M-1 113V70l44-22 40 20 50-30 46 30 40-18 52 20 50-28 40 28v'
-                '43z'),
-            ground);
-        fill('M133 38l-16 10 9 2 8-3 9 4 6-3zM321 42l-14 8 8 2 7-3 8 3 5-3z',
-            mark);
-      case Land.town:
-        canvas.drawPath(
-            _path('M-1 113V62h27v-8h30v14h22V50h12l10-8 10 8h12v16h34V56h26v10h'
-                '20V46h30v18h26v-6l16-10 16 10v8h34V52h24v10h13v51z'),
-            ground);
-        for (final (double x, double y) in <(double, double)>[
-          (34, 60), (46, 60), (94, 56), (106, 56), (166, 62), (212, 53), //
-          (222, 62), (274, 60), (332, 58),
-        ]) {
-          canvas.drawRect(Rect.fromLTWH(x, y, 5, 5),
-              Paint()..color = night ? const Color(0xFFFFD977) : mark);
-        }
-    }
-  }
-
-  @override
-  bool shouldRepaint(SunsPainter old) =>
-      old.land != land ||
-      old.colors.sky != colors.sky ||
-      old.today != today ||
-      old.night != night ||
-      old.inset != inset ||
-      !identical(old.days, days) && old.days.join() != days.join();
 }

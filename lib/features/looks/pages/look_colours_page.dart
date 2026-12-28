@@ -100,7 +100,7 @@ class LookColoursPage extends ConsumerWidget {
         const LookSection(title: 'Look', child: LookPicker()),
         LookSection(
           title: 'Light or dark',
-          child: look.isAlwaysDark
+          child: look.views.onlyBrightness != null
               ? Text('${look.title} is always dark.', style: _small(style))
               : WordChoice<ThemeMode>(
                   choices: const <(ThemeMode, String)>[
@@ -118,21 +118,29 @@ class LookColoursPage extends ConsumerWidget {
         ),
         LookSection(
           title: 'Accent colour',
-          child: SwatchGrid(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              for (final MapEntry<String, Tint?>(:String key, :Tint? value)
-                  in readyAccents.entries)
-                accent(
-                    key,
-                    value,
-                    colours.accent == value,
-                    () => notifier
-                        .change((LookColours c) => c.withAccent(value))),
-              if (readyAccents.containsValue(colours.accent))
-                ColourSwatch(
-                    name: 'Your own', isChosen: false, onTap: openAccent)
-              else
-                accent('Your own', colours.accent, true, openAccent),
+              SwatchGrid(
+                children: <Widget>[
+                  for (final MapEntry<String, Tint?>(:String key, :Tint? value)
+                      in readyAccents.entries)
+                    accent(
+                        key,
+                        value,
+                        colours.accent == value,
+                        () => notifier
+                            .change((LookColours c) => c.withAccent(value))),
+                  if (readyAccents.containsValue(colours.accent))
+                    ColourSwatch(
+                        name: 'Your own', isChosen: false, onTap: openAccent)
+                  else
+                    accent('Your own', colours.accent, true, openAccent),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text('Also colours your events, folders and pictures',
+                  style: _small(style)),
             ],
           ),
         ),

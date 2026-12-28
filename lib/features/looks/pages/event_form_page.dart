@@ -470,8 +470,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Future<void> _store(EventModel event) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final EventsNotifier events = ref.read(eventsProvider.notifier);
-    final bool hasTab =
-        ref.read(lookViewsProvider).pages.contains(LookPage.reminders);
     final EventModel? before = widget.existing;
     final bool wantsNotifications = before == null
         ? event.reminderDays.isNotEmpty || event.liveNotification
@@ -493,8 +491,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         debugPrint('Asking for notifications failed: $e');
       }
     }
-    final String hint = 'Notifications are off, so reminders will not appear. '
-        'Turn them on under ${hasTab ? '' : 'Settings > '}Reminders.';
+    const String hint = 'Notifications are off, so reminders will not appear. '
+        'Turn them on under Reminders.';
     if (before == null) {
       await events.addEvent(
         title: event.title,
@@ -522,7 +520,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       // The stored mode can be older than the date: a countdown that is over.
       await events.saveEdits(_untouched.copyWith(mode: before.mode), event);
       if (!allowed) {
-        messenger.showSnackBar(SnackBar(content: Text(hint)));
+        messenger.showSnackBar(const SnackBar(content: Text(hint)));
       }
     }
   }
@@ -534,6 +532,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     ref.watch(todayProvider);
     final EventModel event = _event;
     final Color color = views.pageColor(context, LookPage.form, event: event);
+    final Color? barColor = views.barColor(context, event: event);
     final bool isSilent = !_isAllowed &&
         (event.reminderDays.isNotEmpty || event.liveNotification);
 
@@ -543,14 +542,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         if (!didPop) _close();
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: barStyleOn(color),
+        value: barStyleOn(barColor ?? color),
         child: Scaffold(
           backgroundColor: color,
           // While it is saved, nothing may be changed or opened any more.
           body: AbsorbPointer(
               absorbing: _saving,
               child: StatusBarStrip(
-                color: views.barColor(context),
+                color: barColor,
                 child: ListView(
                   controller: _scroll,
                   padding: const EdgeInsets.only(bottom: 16),
@@ -1190,7 +1189,7 @@ class _Fold extends StatelessWidget {
     final bool isCard = style.box == null;
     return LookWidth(
         child: Container(
-      margin: EdgeInsets.fromLTRB(20, 0, 20, isCard ? 14 : 0),
+      margin: EdgeInsets.fromLTRB(24, 0, 24, isCard ? 14 : 0),
       decoration: style.cardBox,
       child: Material(
         type: MaterialType.transparency,

@@ -1,10 +1,13 @@
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/looks/colour_math.dart';
+import 'package:event_counter/features/looks/colour_scheme.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/look_colours_page.dart';
 import 'package:event_counter/features/looks/pages/own_colour_page.dart';
+import 'package:event_counter/features/looks/views/quiet_parts.dart';
+import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +73,121 @@ void main() {
     expect(accentTintOf(const Color(0xFF808080)).strength, lessThan(3));
     expect(accentTintOf(const Color(0xFF1C5FB8)).hue, closeTo(257, 6));
     expect(backgroundTintOf(const Color(0xFFFFFFFF)).strength, 0);
+  });
+
+  group('the colours for an accent', () {
+    final List<ColourScheme> schemes = <ColourScheme>[
+      for (final Tint? tint in readyAccents.values)
+        if (tint != null) ColourScheme.of(tint.hue, tint.strength),
+      for (int hue = 0; hue < 360; hue += 15)
+        for (final int strength in <int>[0, 50, 100])
+          ColourScheme.of(hue, strength),
+    ];
+    double closest(List<Color> colours) => <double>[
+          for (final (int i, Color a) in colours.indexed)
+            for (final Color b in colours.skip(i + 1)) colourDistance(a, b),
+        ].reduce((double a, double b) => a < b ? a : b);
+
+    test('are twelve that can be read with white and told apart', () {
+      for (final ColourScheme scheme in schemes) {
+        final String why = '${scheme.hue} ${scheme.colours.map(hexOf)}';
+        expect(scheme.colours, hasLength(lookColors.length));
+        for (final Color colour in scheme.colours) {
+          expect(contrast(colour, Colors.white), greaterThanOrEqualTo(4.5),
+              reason: why);
+        }
+        expect(closest(scheme.colours), greaterThan(0.03), reason: why);
+      }
+      // Those on offer are as different as the ones of the form.
+      final double usual = closest(lookColors.map(Color.new).toList());
+      for (final Tint tint in readyAccents.values.whereType<Tint>()) {
+        final ColourScheme scheme = ColourScheme.of(tint.hue, tint.strength);
+        expect(closest(scheme.colours),
+            greaterThan(tint.strength < 50 ? 0.03 : usual * 0.9),
+            reason: '${tint.hue} $usual');
+      }
+    });
+
+    test('keep different colours different', () {
+      final List<int> stored = <int>[
+        ...lookColors,
+        for (final MaterialColor c in Colors.primaries) c.toARGB32(),
+        0xFFD8433B, 0xFF1769C2, 0xFFB8327E, 0xFF7A4FC0, 0xFF0F766E, //
+      ];
+      for (final ColourScheme scheme in schemes) {
+        final List<Color> drawn = stored.map(scheme.colourOf).toList();
+        expect(drawn.toSet(), hasLength(stored.toSet().length),
+            reason: '${scheme.hue}');
+        for (final Color colour in drawn) {
+          expect(contrast(colour, Colors.white), greaterThanOrEqualTo(4.5));
+        }
+      }
+      // White and black are colours too.
+      expect(schemes.first.colourOf(0x00FFFFFF), isNotNull);
+      expect(schemes.first.colourOf(0xFF000000), isNotNull);
+    });
+
+    test('are other ones for the two balloons', () {
+      for (final ColourScheme scheme in schemes) {
+        final SceneArt art = SceneArt.empty(Brightness.light,
+            scene: Scene.birthday, scheme: scheme);
+        expect(
+            colourDistance(art.accent, scheme.decor(const Color(0xFFFFCC44))),
+            greaterThan(0.15));
+      }
+      expect(ColourScheme.of(235, 90).decor(Colors.white), Colors.white);
+    });
+
+    test('leave the number and the name on a picture readable', () {
+      for (final ColourScheme scheme in schemes) {
+        for (final Scene scene in Scene.values) {
+          for (int seed = 0; seed < 6; seed++) {
+            for (final bool night in <bool>[false, true]) {
+              final SceneColors c =
+                  SceneColors.of(scene, seed, night: night, scheme: scheme);
+              final String why = '${scheme.hue} ${scene.name} $night';
+              expect(contrast(c.ink, c.sky), greaterThanOrEqualTo(4.5),
+                  reason: why);
+              expect(contrast(c.onGround, c.ground), greaterThanOrEqualTo(4.5),
+                  reason: why);
+              expect(contrast(c.onDeep, c.deep), greaterThanOrEqualTo(4.5),
+                  reason: why);
+            }
+          }
+        }
+      }
+    });
+  });
+
+  testWidgets('events are drawn in the colours of the accent',
+      (WidgetTester tester) async {
+    Future<List<Color>> drawn(Tint? accent, Brightness brightness) async {
+      late List<Color> shapes;
+      await tester.pumpWidget(MaterialApp(
+        theme: AppLook.tiles.theme(brightness, LookColours(accent: accent)),
+        themeAnimationStyle: AnimationStyle.noAnimation,
+        home: Builder(builder: (BuildContext context) {
+          shapes = <Color>[
+            for (final int color in lookColors) shapeColor(context, color),
+          ];
+          return const SizedBox();
+        }),
+      ));
+      return shapes;
+    }
+
+    expect((await drawn(null, Brightness.light)).map(hexOf),
+        lookColors.map((int c) => hexOf(Color(c))));
+    for (final Brightness brightness in Brightness.values) {
+      final List<Color> ocean = await drawn(readyAccents['Ocean'], brightness);
+      final List<Color> berry = await drawn(readyAccents['Berry'], brightness);
+      expect(ocean.toSet(), hasLength(12));
+      for (int i = 0; i < 12; i++) {
+        expect(ocean[i], isNot(berry[i]));
+        expect(contrast(ocean[i], Colors.white), greaterThanOrEqualTo(4.5));
+      }
+    }
+    await tester.runAsync(GoogleFonts.pendingFonts);
   });
 
   for (final AppLook look in AppLook.values) {
@@ -177,8 +295,8 @@ void main() {
             greaterThan(contrast(base.dim, base.card)));
         FontWeight of(LookStyle style, FontWeight weight) =>
             style.body(textStyle: TextStyle(fontWeight: weight)).fontWeight!;
-        expect(of(style, FontWeight.w500).value,
-            greaterThan(of(base, FontWeight.w500).value));
+        expect(of(style, FontWeight.w400).value,
+            greaterThan(of(base, FontWeight.w400).value));
         expect(of(style, FontWeight.w700), of(base, FontWeight.w700));
         await tester.runAsync(GoogleFonts.pendingFonts);
       });
@@ -220,9 +338,9 @@ void main() {
     expect(find.byType(LookColoursPage), findsOneWidget);
     expect(find.text('Original colours'), findsNothing);
 
-    await tapText(tester, 'Violet');
+    await tapText(tester, 'Lavender');
     await tapText(tester, 'Sage');
-    expect(colours().accent, readyAccents['Violet']);
+    expect(colours().accent, readyAccents['Lavender']);
     expect(colours().background, readyBackgrounds['Sage']);
     expect(style().accent,
         isNot(AppLook.classic.views.style(Brightness.light).accent));
@@ -267,10 +385,9 @@ void main() {
 
     await tester.tap(find.text('Your own').first);
     await settleApp(tester);
-    // The colour for what is done.
     await tester.enterText(find.byType(TextField), '1F7A4D');
     await tester.pump();
-    expect(find.textContaining('too close'), findsOneWidget);
+    expect(find.text('Colour: Green'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '#1C5FB8');
     await tester.pump();
     expect(find.textContaining('Shown as'), findsOneWidget);

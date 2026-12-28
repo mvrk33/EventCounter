@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/hive_boxes.dart';
 import 'colour_math.dart';
+import 'colour_scheme.dart';
 import 'look_views.dart';
 
 const String lookColoursKey = 'look_colours';
@@ -141,14 +142,14 @@ class LookColoursNotifier extends Notifier<LookColours> {
 /// Ready-made accents by their names. Null is the one of the look.
 const Map<String, Tint?> readyAccents = <String, Tint?>{
   'Original': null,
-  'Blue': Tint(255, 90),
-  'Sea': Tint(205, 85),
-  'Leaf': Tint(135, 80),
-  'Amber': Tint(75, 95),
-  'Coral': Tint(30, 85),
-  'Berry': Tint(355, 80),
-  'Violet': Tint(295, 75),
-  'Slate': Tint(250, 25),
+  'Ocean': Tint(235, 90),
+  'Lagoon': Tint(195, 90),
+  'Forest': Tint(150, 80),
+  'Sunset': Tint(42, 100),
+  'Coral': Tint(22, 85),
+  'Berry': Tint(350, 85),
+  'Lavender': Tint(295, 70),
+  'Graphite': Tint(250, 12),
 };
 
 /// Ready-made backgrounds by their names. Null is the one of the look.
@@ -212,24 +213,13 @@ const double _darkPage = 0.045;
 bool isDarkStyle(LookStyle style) =>
     style.ink.computeLuminance() > style.ground.computeLuminance();
 
-/// What an accent must not be mistaken for: a habit that is done.
-bool _isLikeDone(Color accent, Color done) =>
-    colourDistance(accent, done) < 0.10;
-
-/// The accent that is used on [base], and whether it had to give way to the
-/// colour for what is done.
-({Tint tint, bool isMoved}) accentUsed(LookStyle base, LookColours colours) {
-  final Tint wanted = colours.accent!;
-  final _Room room = _Room(base, colours);
-  bool isFree(Tint tint) => !_isLikeDone(room.accent(tint), room.done);
-  if (isFree(wanted)) return (tint: wanted, isMoved: false);
-  for (int step = 5; step <= 180; step += 5) {
-    for (final int by in <int>[step, -step]) {
-      final Tint tint = Tint((wanted.hue + by) % 360, wanted.strength);
-      if (isFree(tint)) return (tint: tint, isMoved: true);
-    }
-  }
-  return (tint: wanted, isMoved: false);
+/// [tint] on [room]. A green that could be mistaken for what is done is deeper,
+/// or lighter in the dark, so that it can stay a green.
+Color _accentIn(_Room room, Tint tint) {
+  final Color usual = room.accent(tint);
+  return colourDistance(usual, room.done) >= 0.10
+      ? usual
+      : room.accent(tint, by: 0.12);
 }
 
 /// [base] with the [colours] of the user.
@@ -242,9 +232,10 @@ LookStyle styleWith(LookStyle base, LookColours colours) {
   if (!colours.hasOwnColours && !isBlack && !colours.strongText) return base;
 
   final _Room room = _Room(base, colours);
-  final Color? accent = colours.accent == null
-      ? null
-      : room.accent(accentUsed(base, colours).tint);
+  final Color? accent = switch (colours.accent) {
+    final Tint tint => _accentIn(room, tint),
+    null => null,
+  };
   return base.copyWith(
     ground: room.ground,
     card: room.card,
@@ -258,6 +249,10 @@ LookStyle styleWith(LookStyle base, LookColours colours) {
     button: accent,
     onButton: accent == null ? null : room.onAccent,
     chosen: accent == null ? null : room.chosen,
+    scheme: switch (colours.accent) {
+      final Tint tint => ColourScheme.of(tint.hue, tint.strength),
+      null => null,
+    },
     done: room.done,
     error: base.error == null ? null : room.kept(base.error!),
     fieldLine:
@@ -360,10 +355,11 @@ class _Room {
   late final Color onAccent =
       isDark ? const Color(0xFF101214) : const Color(0xFFFFFFFF);
 
-  Color accent(Tint tint) =>
+  /// [by] is how much further from the pages it is than usual.
+  Color accent(Tint tint, {double by = 0}) =>
       readable(
         // The same for all, so that all can be read alike.
-        isDark ? 0.78 : 0.50,
+        isDark ? 0.78 + by : 0.50 - by,
         (double l) => maxChroma(l, tint.hue.toDouble()) * tint.strength / 100,
         tint.hue.toDouble(),
         <Floor>[
@@ -403,7 +399,9 @@ class _Room {
 LookFont _heavier(LookFont font) => ({TextStyle? textStyle}) {
       final TextStyle usual = font(textStyle: textStyle);
       final int weight = (usual.fontWeight ?? FontWeight.w400).value;
-      for (int next = weight + 100; next <= 700; next += 100) {
+      // A font may take a bolder one than asked for.
+      final int asked = (textStyle?.fontWeight ?? FontWeight.w400).value;
+      for (int next = asked + 100; next <= 700; next += 100) {
         final TextStyle heavier = font(
             textStyle: (textStyle ?? const TextStyle())
                 .copyWith(fontWeight: FontWeight(next)));

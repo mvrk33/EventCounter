@@ -7,20 +7,22 @@ import '../../core/hive_boxes.dart';
 import '../../shared/theme/app_theme.dart';
 import 'look_colours.dart';
 import 'look_views.dart';
-import 'views/calendar_views.dart';
-import 'views/desk_views.dart';
-import 'views/scenes_views.dart';
-import 'views/stickers_views.dart';
+import 'views/blocks_views.dart';
+import 'views/classic_views.dart';
+import 'views/colour_views.dart';
+import 'views/night_views.dart';
+import 'views/tiles_views.dart';
 
 const String lookSettingKey = 'look';
 
 /// The designs to choose from in the settings. They change how the app looks,
 /// not what it can do.
 enum AppLook {
-  classic('Classic', 'The little desk counter'),
-  calendar('Calendar page', 'A friendly wall calendar'),
-  scenes('Scenes', 'Postcards from the days ahead'),
-  stickers('Sticker fun', 'Bright, chunky and cheerful');
+  classic('Classic', 'Soft and friendly'),
+  tiles('Tiles', 'Every event in its colour'),
+  colour('Full colour', 'The next event sets the colours'),
+  night('Night', 'Always dark'),
+  blocks('Number blocks', 'Each number in a block');
 
   const AppLook(this.title, this.description);
 
@@ -28,26 +30,25 @@ enum AppLook {
   final String description;
 
   LookViews get views => switch (this) {
-        AppLook.classic => const DeskViews(),
-        AppLook.calendar => const CalendarViews(),
-        AppLook.scenes => const ScenesViews(),
-        AppLook.stickers => const StickersViews(),
+        AppLook.classic => const ClassicViews(),
+        AppLook.tiles => const TilesViews(),
+        AppLook.colour => const ColourViews(),
+        AppLook.night => const NightViews(),
+        AppLook.blocks => const BlocksViews(),
       };
 
   /// Built once: a new but equal theme would still animate the whole app.
   ThemeData theme(Brightness brightness,
       [LookColours colours = const LookColours()]) {
+    final Brightness shown = views.onlyBrightness ?? brightness;
     // Trying many colours must not keep them all.
     if (_themes.length > 40) _themes.clear();
-    return _themes[(this, brightness, colours)] ??= buildLookTheme(
-        styleWith(views.style(brightness), colours), brightness);
+    return _themes[(this, shown, colours)] ??=
+        buildLookTheme(styleWith(views.style(shown), colours), shown);
   }
 
   static final Map<(AppLook, Brightness, LookColours), ThemeData> _themes =
       <(AppLook, Brightness, LookColours), ThemeData>{};
-
-  /// Whether light or dark makes no difference.
-  bool get isAlwaysDark => isDarkStyle(views.style(Brightness.light));
 }
 
 final StateProvider<AppLook> lookProvider = StateProvider<AppLook>((Ref ref) {
@@ -97,7 +98,9 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
     error: style.error,
   );
   final ThemeData base = AppTheme.build(scheme, style.ground, dark: dark);
-  TextStyle body(TextStyle? s) => style.body(textStyle: s);
+  // Without the space that Material adds between the letters.
+  TextStyle body(TextStyle? s) =>
+      style.body(textStyle: s?.copyWith(letterSpacing: 0));
   final TextTheme text = base.textTheme;
   final RoundedRectangleBorder button = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(style.buttonRadius),
@@ -227,10 +230,7 @@ InputDecorationThemeData _fields(LookStyle style, ThemeData base) {
 /// them up by name would add the list of all Google fonts, some 25 MB.
 enum LookFontFamily {
   plusJakartaSans(GoogleFonts.plusJakartaSans),
-  caprasimo(GoogleFonts.caprasimo),
-  figtree(GoogleFonts.figtree),
-  bagelFatOne(GoogleFonts.bagelFatOne),
-  fredoka(GoogleFonts.fredoka),
+  nunito(_nunito),
   rubik(_rubik);
 
   const LookFontFamily(this._load);
@@ -255,6 +255,25 @@ TextStyle _rubik(
         : weight < 700
             ? FontWeight.w500
             : FontWeight.w700,
+    letterSpacing: letterSpacing,
+  );
+}
+
+/// All its weights are one step bolder than asked for: the thin ones look weak
+/// in its round letters. The four that remain are bundled.
+TextStyle _nunito(
+    {TextStyle? textStyle, FontWeight? fontWeight, double? letterSpacing}) {
+  final int weight =
+      (fontWeight ?? textStyle?.fontWeight ?? FontWeight.w400).value;
+  return GoogleFonts.nunito(
+    textStyle: textStyle,
+    fontWeight: weight < 500
+        ? FontWeight.w600
+        : weight < 600
+            ? FontWeight.w700
+            : weight < 900
+                ? FontWeight.w800
+                : FontWeight.w900,
     letterSpacing: letterSpacing,
   );
 }

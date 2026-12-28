@@ -4,16 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../look_board.dart';
 import '../look_views.dart';
-import 'event_form_page.dart';
 import 'folder_parts.dart';
 
-/// The search, the order and the layout of the main screen.
-class EventToolsBar extends ConsumerWidget {
-  const EventToolsBar(
-      {super.key, required this.onSearch, required this.onNewFolder});
+/// Order, layout and a new folder in one menu, which leaves the rest of the page
+/// to the events.
+class EventMenuButton extends ConsumerWidget {
+  const EventMenuButton({super.key, required this.onNewFolder, this.color});
 
-  final VoidCallback onSearch;
   final VoidCallback onNewFolder;
+
+  /// Of the icon and its dot, if not those of the look.
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,178 +22,134 @@ class EventToolsBar extends ConsumerWidget {
     final EventSort sort = ref.watch(
         eventFiltersProvider.select((EventFilters filters) => filters.sort));
     final LookLayout layout = ref.watch(lookLayoutProvider);
-    final BorderRadius radius = BorderRadius.circular(style.buttonRadius);
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: Semantics(
-            button: true,
-            child: Material(
-              color: style.card,
-              shape: RoundedRectangleBorder(
-                borderRadius: radius,
-                side: style.fieldEdge,
-              ),
-              child: InkWell(
-                onTap: onSearch,
-                customBorder: RoundedRectangleBorder(borderRadius: radius),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(Icons.search_rounded, size: 22, color: style.dim),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Search events',
-                            style: style.body(
-                                textStyle:
-                                    TextStyle(fontSize: 15, color: style.dim)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+    // Another order than usual should not be forgotten.
+    final bool isChanged = sort != EventSort.nearest;
+    PopupMenuEntry<void> heading(String text) => PopupMenuItem<void>(
+          enabled: false,
+          height: 34,
+          child: Text(text,
+              style: style.body(
+                  textStyle: TextStyle(fontSize: 13, color: style.dim))),
+        );
+    return PopupMenuButton<void>(
+      tooltip: 'Order and view',
+      icon: Badge(
+        isLabelVisible: isChanged,
+        backgroundColor: color ?? style.accent,
+        child: Icon(Icons.filter_list_rounded,
+            color: color ?? style.ink,
+            semanticLabel: isChanged ? sort.label : null),
+      ),
+      itemBuilder: (_) => <PopupMenuEntry<void>>[
+        heading('Order'),
+        for (final EventSort option in EventSort.values)
+          CheckedPopupMenuItem<void>(
+            checked: option == sort,
+            onTap: () => ref.read(eventFiltersProvider.notifier).update(
+                (EventFilters filters) => filters.copyWith(sort: option)),
+            child: Text(option.label),
+          ),
+        const PopupMenuDivider(),
+        heading('Show as'),
+        for (final LookLayout option in LookLayout.values)
+          CheckedPopupMenuItem<void>(
+            checked: option == layout,
+            onTap: () => setLookLayout(ref, option),
+            child: Text(option.label),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem<void>(
+          onTap: onNewFolder,
+          // As the options above, with their ticks.
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            titleTextStyle: Theme.of(context)
+                .popupMenuTheme
+                .labelTextStyle
+                ?.resolve(<WidgetState>{}),
+            leading: Icon(Icons.create_new_folder_outlined, color: style.ink),
+            title: const Text(newFolderLabel),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The categories in use, in one line of plain words that scrolls sideways.
+class CategoryLine extends StatelessWidget {
+  const CategoryLine({
+    super.key,
+    required this.categories,
+    required this.chosen,
+    required this.onChosen,
+    required this.side,
+    required this.color,
+  });
+
+  final List<String> categories;
+
+  /// Null for all.
+  final String? chosen;
+  final ValueChanged<String?> onChosen;
+
+  /// Left and right of the words, inside the part that scrolls.
+  final double side;
+
+  /// Of the chosen one.
+  final Color color;
+
+  /// Half of the space between two words.
+  static const double _gap = 9;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        // Without its own key it would share the position of the page.
+        key: const PageStorageKey<String>('categories'),
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: side - _gap),
+        child: Row(
+          children: <Widget>[
+            for (final String? category in <String?>[null, ...categories])
+              _word(context, category),
+          ],
+        ),
+      );
+
+  Widget _word(BuildContext context, String? category) {
+    final LookStyle style = LookStyle.of(context);
+    final bool selected = category == chosen;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => onChosen(category),
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _gap),
+              // The first word begins where everything else does.
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  category ?? 'All',
+                  style: style.body(
+                      textStyle: TextStyle(
+                          fontSize: 15,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? color : style.dim)),
                 ),
               ),
             ),
           ),
         ),
-        _Menu<EventSort>(
-          tooltip: 'Sort',
-          icon: Icons.sort_rounded,
-          // Another order than usual should not be forgotten.
-          changedTo: sort == EventSort.nearest ? null : sort.label,
-          value: sort,
-          options: <(EventSort, String)>[
-            for (final EventSort sort in EventSort.values) (sort, sort.label),
-          ],
-          onSelected: (EventSort sort) => ref
-              .read(eventFiltersProvider.notifier)
-              .update((EventFilters filters) => filters.copyWith(sort: sort)),
-        ),
-        _Menu<LookLayout>(
-          tooltip: 'View',
-          icon: layout.icon,
-          value: layout,
-          options: <(LookLayout, String)>[
-            for (final LookLayout layout in LookLayout.values)
-              (layout, layout.label),
-          ],
-          onSelected: (LookLayout layout) => setLookLayout(ref, layout),
-          // Where folders can be found before there are any.
-          action: (
-            Icons.create_new_folder_outlined,
-            newFolderLabel,
-            onNewFolder
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Menu<T> extends StatelessWidget {
-  const _Menu({
-    required this.tooltip,
-    required this.icon,
-    required this.value,
-    required this.options,
-    required this.onSelected,
-    this.changedTo,
-    this.action,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final T value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onSelected;
-
-  /// What it is set to, if that is not the usual.
-  final String? changedTo;
-
-  /// Something to do, below the options.
-  final (IconData, String, VoidCallback)? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    return PopupMenuButton<T>(
-      tooltip: tooltip,
-      icon: Badge(
-        isLabelVisible: changedTo != null,
-        backgroundColor: style.accent,
-        child: Icon(icon, color: style.ink, semanticLabel: changedTo),
-      ),
-      initialValue: value,
-      onSelected: onSelected,
-      itemBuilder: (_) => <PopupMenuEntry<T>>[
-        for (final (T option, String label) in options)
-          CheckedPopupMenuItem<T>(
-            value: option,
-            checked: option == value,
-            child: Text(label),
-          ),
-        if (action
-            case (
-              final IconData icon,
-              final String label,
-              final VoidCallback onTap
-            )) ...<PopupMenuEntry<T>>[
-          const PopupMenuDivider(),
-          PopupMenuItem<T>(
-            onTap: onTap,
-            // As the options above, with their ticks.
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              titleTextStyle: Theme.of(context)
-                  .popupMenuTheme
-                  .labelTextStyle
-                  ?.resolve(<WidgetState>{}),
-              leading: Icon(icon, color: style.ink),
-              title: Text(label),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// The categories in use, in one row.
-class CategoryFilter extends ConsumerWidget {
-  const CategoryFilter({super.key, this.padding = EdgeInsets.zero});
-
-  /// Around the choices, inside the part that scrolls.
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final String? chosen = ref.watch(lookCategoryProvider);
-    return SingleChildScrollView(
-      // Without its own key it would share the position of the page.
-      key: const PageStorageKey<String>('categories'),
-      scrollDirection: Axis.horizontal,
-      padding: padding,
-      child: Row(
-        spacing: 8,
-        children: <Widget>[
-          for (final String? category in <String?>[
-            null,
-            ...ref.watch(usedCategoriesProvider),
-          ])
-            LookChoice(
-              label: category ?? 'All',
-              selected: category == chosen,
-              onTap: () => ref.read(eventFiltersProvider.notifier).update(
-                  (EventFilters filters) =>
-                      filters.copyWith(category: category ?? 'All')),
-            ),
-        ],
       ),
     );
   }

@@ -51,6 +51,8 @@ A look changes how the app is drawn, not what it can do. All four share the page
 
 In Classic, the little desk counter, every event is a small clock. [desk_views.dart](../lib/features/looks/views/desk_views.dart) lays out the pages, and [desk_art.dart](../lib/features/looks/views/desk_art.dart) paints the clocks and shelves. The colour an event was given is never changed, only the shade it is painted in.
 
+The user can choose an accent, a background, true black and stronger text on top of a look. [look_colours.dart](../lib/features/looks/look_colours.dart) keeps these choices, and `styleWith` turns them into a `LookStyle` that can always be read. An accent also decides the colours of events, folders, habits and pictures: [colour_scheme.dart](../lib/features/looks/colour_scheme.dart) maps the stored colours, which never change, so views must draw them through `lookColour` or `shapeColor` and never use `event.color` itself.
+
 To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1. To see all pages of a look as pictures, run `flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=OUT=<folder>`.
 
 ## Folders

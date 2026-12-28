@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../colour_math.dart';
+import '../colour_scheme.dart';
 import '../look.dart';
 import '../look_colours.dart';
 import '../look_views.dart';
+import '../views/scene_art.dart';
 import 'colour_parts.dart';
 import 'event_page.dart';
 import 'look_colours_page.dart';
@@ -80,24 +82,19 @@ class _OwnColourPageState extends ConsumerState<OwnColourPage> {
     final Color? code = colourFromCode(_code.text);
     final bool isBadCode =
         code == null && _code.text.replaceFirst('#', '').length >= 6;
-    final bool isMoved = widget.isAccent &&
-        accentUsed(look.views.style(brightness), colours).isMoved;
     String hexIn(Brightness brightness) {
       final LookStyle style = styleIn(brightness);
       return hexOf(widget.isAccent ? style.accent : style.ground);
     }
 
-    final String? message = isMoved
-        ? 'That is too close to the colour for what is done. The nearest one '
-            'that works is used.'
-        : code == null
-            ? null
-            : look.isAlwaysDark
-                ? 'Shown as ${hexIn(Brightness.dark)}, so that everything can '
-                    'be read.'
-                : 'Shown as ${hexIn(Brightness.light)} in the light and '
-                    '${hexIn(Brightness.dark)} in the dark, so that everything '
-                    'can be read.';
+    final String? message = code == null
+        ? null
+        : look.views.onlyBrightness != null
+            ? 'Shown as ${hexIn(Brightness.dark)}, so that everything can '
+                'be read.'
+            : 'Shown as ${hexIn(Brightness.light)} in the light and '
+                '${hexIn(Brightness.dark)} in the dark, so that everything '
+                'can be read.';
 
     final TextStyle label = style.body(
         textStyle: TextStyle(
@@ -126,7 +123,7 @@ class _OwnColourPageState extends ConsumerState<OwnColourPage> {
               spacing: 10,
               children: <Widget>[
                 ColourPreview(style: shown, brightness: brightness),
-                if (!look.isAlwaysDark)
+                if (look.views.onlyBrightness == null)
                   WordChoice<bool>(
                     choices: const <(bool, String)>[
                       (false, 'Light'),
@@ -283,71 +280,122 @@ class ColourPreview extends StatelessWidget {
                     border: Border.all(
                         color: LookStyle.of(context).line, width: 1.5),
                   ),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: style.card,
-                      borderRadius: BorderRadius.circular(style.cardRadius),
-                      border: Border.fromBorderSide(style.edge),
-                      boxShadow: style.shadow,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 10,
-                      children: <Widget>[
-                        Row(
-                          spacing: 12,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: <Widget>[
+                      SizedBox(
+                        height: 58,
+                        child: Row(
+                          spacing: 8,
                           children: <Widget>[
-                            Text('24',
-                                style: style.heading(
-                                    textStyle: TextStyle(
-                                        fontSize: 40,
-                                        height: 1.1,
-                                        color: style.ink))),
-                            Expanded(child: words),
-                            // A habit that is done keeps its colour.
-                            Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                  shape: BoxShape.circle, color: style.done),
-                              child: Icon(Icons.check_rounded,
-                                  size: 18, color: style.onDone),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: CustomPaint(
+                                  painter: ScenePainter(
+                                    SceneArt.empty(brightness,
+                                        scene: Scene.birthday,
+                                        scheme: style.scheme),
+                                    scale: 0.34,
+                                  ),
+                                  child: const SizedBox.expand(),
+                                ),
+                              ),
                             ),
+                            // The first ones events get.
+                            for (final (int color, String number)
+                                in <(int, String)>[
+                              (lookColors[0], '7'),
+                              (lookColors[6], '19'),
+                              (lookColors[3], '44'),
+                            ])
+                              Container(
+                                width: 46,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: style.scheme?.colourOf(color) ??
+                                      Color(color),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(number,
+                                    style: style.heading(
+                                        textStyle: const TextStyle(
+                                            fontSize: 20,
+                                            color: Colors.white))),
+                              ),
                           ],
                         ),
-                        Wrap(
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: style.card,
+                          borderRadius: BorderRadius.circular(style.cardRadius),
+                          border: Border.fromBorderSide(style.edge),
+                          boxShadow: style.shadow,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: 10,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 9),
-                              decoration: BoxDecoration(
-                                color: style.accent,
-                                borderRadius:
-                                    BorderRadius.circular(style.buttonRadius),
-                              ),
-                              child: Text('Chosen',
-                                  style: body(
-                                      14, style.onAccent, FontWeight.w700)),
+                            Row(
+                              spacing: 12,
+                              children: <Widget>[
+                                Text('24',
+                                    style: style.heading(
+                                        textStyle: TextStyle(
+                                            fontSize: 40,
+                                            height: 1.1,
+                                            color: style.ink))),
+                                Expanded(child: words),
+                                // A habit that is done keeps its colour.
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: style.done),
+                                  child: Icon(Icons.check_rounded,
+                                      size: 18, color: style.onDone),
+                                ),
+                              ],
                             ),
-                            Text('Change',
-                                style: body(15, style.link, FontWeight.w700)),
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(48, 40),
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 18),
-                              ),
-                              onPressed: () {},
-                              child: const Text('Save'),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 9),
+                                  decoration: BoxDecoration(
+                                    color: style.accent,
+                                    borderRadius: BorderRadius.circular(
+                                        style.buttonRadius),
+                                  ),
+                                  child: Text('Chosen',
+                                      style: body(
+                                          14, style.onAccent, FontWeight.w700)),
+                                ),
+                                Text('Change',
+                                    style:
+                                        body(15, style.link, FontWeight.w700)),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(48, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 18),
+                                  ),
+                                  onPressed: () {},
+                                  child: const Text('Save'),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
