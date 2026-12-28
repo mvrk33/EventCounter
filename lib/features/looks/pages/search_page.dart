@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../look_board.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
@@ -32,6 +32,24 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
+  DateTime get _today => ref.read(todayProvider);
+
+  /// One that repeats and counts up says both when it comes again and how long
+  /// it has been.
+  String _when(EventModel event) {
+    final EventModel ahead = aheadOf(event, _today) ?? event;
+    return <String>[
+      '${shortDate(eventDate(ahead))}, ${EventCount.of(ahead).sentence}',
+      if (!identical(ahead, event)) EventCount.of(event).sentence,
+    ].join(' · ');
+  }
+
+  void _clear() => _show(() {
+        _text.clear();
+        _category = null;
+        _sort = EventSort.nearest;
+      });
+
   /// Another list is read from its start.
   void _show(VoidCallback change) {
     setState(change);
@@ -45,7 +63,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         break;
       case EventSort.farthest:
         final Map<String, DateTime> dates = <String, DateTime>{
-          for (final EventModel event in events) event.id: eventDate(event),
+          for (final EventModel event in events)
+            event.id: eventDate(aheadOf(event, _today) ?? event),
         };
         events.sort((EventModel a, EventModel b) =>
             dates[b.id]!.compareTo(dates[a.id]!));
@@ -61,23 +80,29 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final LookData data = ref.watch(lookDataProvider);
-    final Set<String> ids = <String>{};
-    final List<EventModel> all = <EventModel>[
-      if (data.next case final EventModel next) next,
-      ...data.coming,
-      ...data.past,
-    ].where((EventModel event) => ids.add(event.id)).toList();
-    final Set<String> used = <String>{
-      for (final EventModel event in all) event.category,
+    // Those that repeat are listed once, as they were saved.
+    final Map<String, EventModel> saved = <String, EventModel>{
+      for (final (:EventModel event, next: _) in ref.watch(datedEventsProvider))
+        event.id: event,
     };
-    // In the order of the form, with unknown ones from a backup at the end.
-    final List<String> categories = <String>{
-      ...AppConstants.predefinedCategories,
-      ...used,
-    }.where(used.contains).toList();
+    final List<EventModel> all = <EventModel>[
+      for (final String id in <String>{
+        for (final EventModel event in <EventModel>[
+          if (data.next case final EventModel next) next,
+          ...data.pinned,
+          ...data.coming,
+          ...data.past,
+        ])
+          event.id,
+      })
+        saved[id]!,
+    ];
+    final List<String> categories = ref.watch(usedCategoriesProvider);
     // The last event of the chosen one may be gone by now.
     final String? category =
-        categories.length > 1 && used.contains(_category) ? _category : null;
+        categories.length > 1 && categories.contains(_category)
+            ? _category
+            : null;
     final String query = _text.text.trim().toLowerCase();
     final List<EventModel> found = <EventModel>[
       for (final EventModel event in all)
@@ -156,9 +181,22 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 ),
               ),
             if (found.isEmpty)
-              const SliverFillRemaining(
+              SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: Text('No events found')),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Semantics(
+                          liveRegion: true,
+                          child: const Text('No events found')),
+                      if (all.isNotEmpty)
+                        TextButton(
+                            onPressed: _clear,
+                            child: const Text('Clear filters')),
+                    ],
+                  ),
+                ),
               )
             else ...<Widget>[
               if (category != null || query.isNotEmpty)
@@ -198,8 +236,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           style: const TextStyle(fontSize: 26)),
                       title: Text(event.title),
                       subtitle: Text(<String>[
-                        '${shortDate(eventDate(event))}, '
-                            '${EventCount.of(event).sentence}',
+                        _when(event),
                         if (event.category != 'Other') event.category,
                       ].join(' · ')),
                       onTap: () => Navigator.of(context).push(

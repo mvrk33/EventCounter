@@ -11,6 +11,7 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../../events/services/event_actions.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
+import '../../notifications/notification_service.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
@@ -53,26 +54,29 @@ class EventPage extends ConsumerWidget {
 
   final String id;
 
-  Future<void> _choose(BuildContext context, WidgetRef ref, EventModel event,
-      String choice) async {
+  Future<void> _delete(
+      BuildContext context, WidgetRef ref, EventModel event) async {
     final EventsNotifier events = ref.read(eventsProvider.notifier);
-    switch (choice) {
-      case 'pin':
-        await events.togglePinned(event);
-      case 'share':
-        await shareEvent(event);
-      case 'delete':
-        if (await confirmDelete(context, kind: 'event', title: event.title) &&
-            context.mounted) {
-          final Future<dynamic>? closed = ModalRoute.of(context)?.completed;
-          Navigator.of(context).pop();
-          // Not while the page can still be seen: it would say that the event
-          // is gone.
-          await closed;
-          await events.deleteEvent(event.id);
-        }
+    if (await confirmDelete(context, kind: 'event', title: event.title) &&
+        context.mounted) {
+      final Future<dynamic>? closed = ModalRoute.of(context)?.completed;
+      Navigator.of(context).pop();
+      // Not while the page can still be seen: it would say that the event is
+      // gone.
+      await closed;
+      await events.deleteEvent(event.id);
     }
   }
+
+  void _edit(BuildContext context, EventModel event,
+          {bool opensNotes = false}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) =>
+              EventFormPage(existing: event, opensNotes: opensNotes)));
+
+  /// For buttons in line with the text of a section.
+  static final ButtonStyle _inLine =
+      TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8));
 
   /// What the rest of the page does not say, without what says nothing.
   List<(String, String)> _details(EventModel event) {
@@ -81,6 +85,17 @@ class EventPage extends ConsumerWidget {
     final String? mood = moodText(event.mood);
     return <(String, String)>[
       if (exact != null) ('Exactly', exact),
+      if (DateHelpers.eventDisplayUnit(event) != EventCountUnit.days)
+        (
+          'In days',
+          EventCount.of(event.copyWith(countUnit: EventCountUnit.days)).sentence
+        ),
+      // Close to the day, the count itself is in a smaller unit.
+      if (event.countUnit != EventCountUnit.days)
+        (
+          'Counts in',
+          event.countUnit == EventCountUnit.years ? 'Years' : 'Months'
+        ),
       // The header shows the first date of these.
       if (event.recurrence != EventRecurrence.once &&
           !DateHelpers.isCountingDown(event) &&
@@ -136,94 +151,207 @@ class EventPage extends ConsumerWidget {
               back: const BackButton(),
               actions: <Widget>[
                 IconButton(
+                  tooltip: event.isPinned ? 'Unpin' : 'Pin to the top',
+                  icon: Icon(event.isPinned
+                      ? Icons.push_pin_rounded
+                      : Icons.push_pin_outlined),
+                  onPressed: () =>
+                      ref.read(eventsProvider.notifier).togglePinned(event),
+                ),
+                IconButton(
+                  tooltip: 'Share',
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () => shareEvent(event),
+                ),
+                IconButton(
                   tooltip: 'Edit',
                   icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => EventFormPage(existing: event)),
-                  ),
+                  onPressed: () => _edit(context, event),
                 ),
-                PopupMenuButton<String>(
+                PopupMenuButton<void>(
                   tooltip: 'More',
-                  onSelected: (String choice) =>
-                      _choose(context, ref, event, choice),
-                  itemBuilder: (_) => <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(
-                      value: 'pin',
-                      child: Text(event.isPinned ? 'Unpin' : 'Pin to the top'),
+                  itemBuilder: (_) => <PopupMenuEntry<void>>[
+                    PopupMenuItem<void>(
+                      onTap: () => _delete(context, ref, event),
+                      child: const Text('Delete'),
                     ),
-                    const PopupMenuItem<String>(
-                        value: 'share', child: Text('Share')),
-                    const PopupMenuItem<String>(
-                        value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ],
             ),
-            LookSection(
-              title: 'Checklist',
-              trailing: items.isEmpty ? null : '$done of ${items.length}',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  for (final String item in items)
-                    LookCheckRow(
-                      text: item,
-                      done: event.checklistDone.contains(item),
-                      onTap: () => ref
-                          .read(eventsProvider.notifier)
-                          .toggleChecklistItem(event, item),
-                    ),
-                  if (offered.isNotEmpty)
-                    TextButton.icon(
-                      // In line with the items.
-                      style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8)),
-                      onPressed: () => ref
-                          .read(eventsProvider.notifier)
-                          .addChecklistItems(event, offered),
-                      icon: const Icon(Icons.playlist_add_rounded),
-                      label: Text('Add ${offered.join(', ')}'),
-                    ),
-                  _AddItem(event: event),
-                ],
-              ),
-            ),
-            if (event.notes.isNotEmpty)
-              LookSection(title: 'Notes', child: Text(event.notes)),
-            LookSection(
-              title: 'Details',
+            // The colour of the header goes on to the edges, beside the camera.
+            SafeArea(
+              top: false,
+              bottom: false,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  for (final (String label, String value) in _details(event))
-                    _Detail(label: label, value: value),
+                  LookSection(
+                    title: 'Checklist',
+                    trailing: items.isEmpty ? null : '$done of ${items.length}',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        for (final String item in items)
+                          LookCheckRow(
+                            text: item,
+                            done: event.checklistDone.contains(item),
+                            onTap: () => ref
+                                .read(eventsProvider.notifier)
+                                .toggleChecklistItem(event, item),
+                          ),
+                        if (offered.isNotEmpty)
+                          TextButton.icon(
+                            style: _inLine,
+                            onPressed: () => ref
+                                .read(eventsProvider.notifier)
+                                .addChecklistItems(event, offered),
+                            icon: const Icon(Icons.playlist_add_rounded),
+                            label: Text('Add ${offered.join(', ')}'),
+                          ),
+                        _AddItem(event: event),
+                      ],
+                    ),
+                  ),
+                  LookSection(
+                    title: 'Notes',
+                    child: event.notes.isNotEmpty
+                        ? Text(event.notes)
+                        : Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              style: _inLine,
+                              onPressed: () =>
+                                  _edit(context, event, opensNotes: true),
+                              icon: const Icon(Icons.notes_rounded),
+                              label: const Text('Add notes'),
+                            ),
+                          ),
+                  ),
+                  LookSection(
+                    title: 'Details',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (final (String label, String value)
+                            in _details(event))
+                          _Detail(label: label, value: value),
+                      ],
+                    ),
+                  ),
+                  LookSection(
+                    title: 'Reminders',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Text(<String>[
+                          reminderText(event.reminderDays),
+                          if (event.recurrence != EventRecurrence.once)
+                            'Repeats ${event.recurrence.label.toLowerCase()}',
+                          if (event.liveNotification)
+                            'Shown in your notifications',
+                        ].join('\n')),
+                        if (event.liveNotification ||
+                            (event.reminderDays.isNotEmpty && !isOver))
+                          const _NotificationsOff(),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        20, 4, 20, 20 + MediaQuery.paddingOf(context).bottom),
+                    child: FilledButton.icon(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => EventWidgetDialog(event: event),
+                      ),
+                      icon: const Icon(Icons.add_to_home_screen_rounded),
+                      label: const Text('Put on home screen'),
+                    ),
+                  ),
                 ],
-              ),
-            ),
-            LookSection(
-              title: 'Reminders',
-              child: Text(<String>[
-                reminderText(event.reminderDays),
-                if (event.recurrence != EventRecurrence.once)
-                  'Repeats ${event.recurrence.label.toLowerCase()}',
-                if (event.liveNotification) 'Shown in your notifications',
-              ].join('\n')),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                  20, 4, 20, 20 + MediaQuery.paddingOf(context).bottom),
-              child: FilledButton.icon(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => EventWidgetDialog(event: event),
-                ),
-                icon: const Icon(Icons.add_to_home_screen_rounded),
-                label: const Text('Put on home screen'),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Says that the phone keeps the reminders back, if that is so.
+class _NotificationsOff extends ConsumerStatefulWidget {
+  const _NotificationsOff();
+
+  @override
+  ConsumerState<_NotificationsOff> createState() => _NotificationsOffState();
+}
+
+class _NotificationsOffState extends ConsumerState<_NotificationsOff> {
+  bool _isOff = false;
+
+  /// They can be turned on in the settings of the phone meanwhile.
+  late final AppLifecycleListener _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    _listener = AppLifecycleListener(onResume: _check);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    _listener.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    try {
+      final bool isAllowed = await ref
+          .read(notificationServiceProvider)
+          .hasNotificationPermission();
+      if (mounted) setState(() => _isOff = !isAllowed);
+    } catch (e) {
+      // Nothing is said about what is not known.
+      debugPrint('Checking the notification permission failed: $e');
+    }
+  }
+
+  Future<void> _turnOn() async {
+    // The page may be closed while the phone asks.
+    final EventsNotifier events = ref.read(eventsProvider.notifier);
+    try {
+      if (await ref.read(notificationServiceProvider).requestPermissions()) {
+        await events.refreshReminders();
+      }
+    } catch (e) {
+      debugPrint('Asking for notifications failed: $e');
+    }
+    if (mounted) await _check();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isOff) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Row(
+            children: <Widget>[
+              Icon(Icons.notifications_off_outlined),
+              SizedBox(width: 10),
+              Expanded(child: Text('Notifications are off on this phone.')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: _turnOn,
+            child: const Text('Turn on notifications'),
+          ),
+        ],
       ),
     );
   }

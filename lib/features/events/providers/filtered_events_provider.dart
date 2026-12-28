@@ -109,13 +109,19 @@ final Provider<List<DatedEvent>> filteredEventsProvider =
     return haystack.contains(query);
   }).toList();
 
+  return sortEvents(filtered, sort, ref.watch(todayProvider));
+});
+
+/// [events] must be sorted by next occurrence. Pinned ones come first only with
+/// [EventSort.nearest].
+List<DatedEvent> sortEvents(
+    List<DatedEvent> events, EventSort sort, DateTime today) {
   switch (sort) {
     case EventSort.nearest:
       // Already sorted by next occurrence.
-      final DateTime today = ref.watch(todayProvider);
       final Map<BoardSection, List<DatedEvent>> sections =
           <BoardSection, List<DatedEvent>>{};
-      for (final DatedEvent e in filtered) {
+      for (final DatedEvent e in events) {
         (sections[boardSectionOf(e, today)] ??= <DatedEvent>[]).add(e);
       }
       return <DatedEvent>[
@@ -126,15 +132,14 @@ final Provider<List<DatedEvent>> filteredEventsProvider =
         ...?sections[BoardSection.past]?.reversed,
       ];
     case EventSort.farthest:
-      return filtered.reversed.toList();
+      return events.reversed.toList();
     case EventSort.recentlyUpdated:
-      return filtered
+      return events.toList()
         ..sort((DatedEvent a, DatedEvent b) =>
             b.event.updatedAt.compareTo(a.event.updatedAt));
     case EventSort.titleAz:
-      return filtered
-        ..sort((DatedEvent a, DatedEvent b) => a.event.title
-            .toLowerCase()
-            .compareTo(b.event.title.toLowerCase()));
+      return events.toList()
+        ..sort((DatedEvent a, DatedEvent b) =>
+            a.event.title.toLowerCase().compareTo(b.event.title.toLowerCase()));
   }
-});
+}

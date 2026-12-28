@@ -95,13 +95,49 @@ void main() {
     expect(find.textContaining(RegExp(r'50 days to go$')), findsOneWidget);
   });
 
-  testWidgets('lists a repeating event that counts up once',
+  testWidgets('lists a repeating event that counts up once, with both counts',
       (WidgetTester tester) async {
-    await add(tester, 'Gym', -70);
+    await add(tester, 'Gym', -73);
     await tester.runAsync(() => eventsBox.put('Gym',
         eventsBox.get('Gym')!.copyWith(recurrence: EventRecurrence.weekly)));
+    await add(tester, 'Rome', 3);
+    await add(tester, 'Oslo', 5);
     await show(tester);
-    expect(titles(tester), <String>['Gym']);
+    expect(titles(tester), <String>['Rome', 'Gym', 'Oslo']);
+    expect(find.textContaining('4 days to go · 73 days since'), findsOneWidget);
+
+    // By the day it comes again, not by the one it began.
+    await tester.tap(find.byTooltip('Sort'));
+    await settleApp(tester);
+    await tester.tap(option('Farthest'));
+    await settleApp(tester);
+    expect(titles(tester), <String>['Oslo', 'Gym', 'Rome']);
+  });
+
+  testWidgets('all filters can be cleared at once if nothing is found',
+      (WidgetTester tester) async {
+    await show(tester);
+    expect(find.text('No events found'), findsOneWidget);
+    // There is nothing to clear without events.
+    expect(find.text('Clear filters'), findsNothing);
+    await add(tester, 'Rome', 3, category: 'Travel');
+    await add(tester, 'Exam', 5);
+    await settleApp(tester);
+    await tester.tap(find.widgetWithText(LookChoice, 'Travel'));
+    await tester.tap(find.byTooltip('Sort'));
+    await settleApp(tester);
+    await tester.tap(option('Farthest'));
+    await settleApp(tester);
+    await tester.enterText(find.byType(TextField), 'exam');
+    await settleApp(tester);
+    expect(titles(tester), isEmpty);
+
+    await tester.tap(find.text('Clear filters'));
+    await settleApp(tester);
+    expect(titles(tester), <String>['Rome', 'Exam']);
+    expect(find.textContaining('found'), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty);
   });
 
   testWidgets('can be sorted', (WidgetTester tester) async {

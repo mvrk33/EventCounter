@@ -11,6 +11,7 @@ import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/habit_parts.dart';
 import 'scenes_art.dart';
 
 /// Every event is a place: a drawing over the whole width with the number in
@@ -85,23 +86,8 @@ class ScenesViews extends LookViews {
 
   @override
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
-      {Widget? notice}) {
-    final EventModel? next = data.next;
-    final List<EventModel> scenes = <EventModel>[
-      if (next != null) next,
-      ...data.coming,
-    ].take(8).toList();
-    // Beside the first heading: a single event needs no search.
-    final Widget search = IconButton(
-      tooltip: 'Search events',
-      icon: Icon(Icons.search_rounded, color: LookStyle.of(context).ink),
-      onPressed: actions.search,
-    );
-    Widget rows(List<EventModel> events) => SliverList.builder(
-          itemCount: events.length,
-          itemBuilder: (_, int i) => _EventRow(
-              event: events[i], onTap: () => actions.openEvent(events[i])),
-        );
+      {Widget? notice, LookTools? tools}) {
+    final List<EventModel> scenes = data.ahead.take(8).toList();
     return <Widget>[
       _StatusBarCover(
         height: MediaQuery.paddingOf(context).top,
@@ -112,8 +98,10 @@ class ScenesViews extends LookViews {
                   child: ColoredBox(color: colors.sky)),
         ),
       ),
-      _Tinted(
-        sliver: SliverMainAxisGroup(
+      _Tint(
+        builder: (Color color, Widget? child) => DecoratedSliver(
+            decoration: BoxDecoration(color: color), sliver: child),
+        child: SliverMainAxisGroup(
           slivers: <Widget>[
             SliverToBoxAdapter(
               child: Column(
@@ -121,18 +109,55 @@ class ScenesViews extends LookViews {
                 children: <Widget>[
                   if (scenes.isEmpty)
                     _Empty(
-                        hasPast: data.past.isNotEmpty, onAdd: actions.addEvent)
+                        hasEvents: data.hasEvents,
+                        category: data.category,
+                        onAdd: actions.addEvent)
                   else
                     _Reel(events: scenes, onOpen: actions.openEvent),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 11, 20, 0),
-                    child: Text(
-                        <String>[
-                          shortDate(data.today),
-                          if (data.eventSummary != null) data.eventSummary!,
-                        ].join(' · '),
-                        style: _text(14, LookStyle.of(context).dim)),
+                    padding: const EdgeInsets.fromLTRB(20, 2, 8, 0),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                              <String>[
+                                shortDate(data.today),
+                                if (data.eventSummary != null)
+                                  data.eventSummary!,
+                              ].join(' · '),
+                              style: _text(14, LookStyle.of(context).dim)),
+                        ),
+                        _HeaderButton(
+                          tooltip: 'Reminders',
+                          icon: Icons.notifications_none_rounded,
+                          onPressed: actions.openReminders,
+                        ),
+                      ],
+                    ),
                   ),
+                ],
+              ),
+            ),
+            if (tools != null)
+              PinnedHeaderSliver(
+                child: _Tint(
+                  builder: (Color color, Widget? child) =>
+                      Material(color: color, child: child),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 8, 6),
+                    child: tools.bar,
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (tools?.filter case final Widget filter)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 2),
+                      child: filter,
+                    ),
                   if (notice != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -145,16 +170,20 @@ class ScenesViews extends LookViews {
                 ],
               ),
             ),
-            if (data.coming.isNotEmpty) ...<Widget>[
-              SliverToBoxAdapter(child: _Title('Coming up', trailing: search)),
-              rows(data.coming),
-            ],
-            if (data.past.isNotEmpty) ...<Widget>[
+            for (final EventGroup group in data.groups) ...<Widget>[
               SliverToBoxAdapter(
-                child: _Title('Days since',
-                    trailing: data.coming.isEmpty ? search : null),
-              ),
-              rows(data.past),
+                  child: _Title(group.title, count: group.events.length)),
+              if (data.layout == LookLayout.cards)
+                _cards(context, group.events, actions.openEvent)
+              else
+                SliverList.builder(
+                  itemCount: group.events.length,
+                  itemBuilder: (_, int i) => _EventRow(
+                    event: group.events[i],
+                    isSmall: data.layout == LookLayout.compact,
+                    onTap: () => actions.openEvent(group.events[i]),
+                  ),
+                ),
             ],
             // The colour of the scene goes on to the end of the screen.
             const SliverFillRemaining(
@@ -165,6 +194,50 @@ class ScenesViews extends LookViews {
     ];
   }
 
+  /// Rows of cards, each as high as its longest name needs.
+  Widget _cards(BuildContext context, List<EventModel> events,
+      ValueChanged<EventModel> onOpen) {
+    const double side = 14;
+    const double gap = 10;
+    final double room = MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal -
+        2 * side;
+    // Large text needs wider cards, or its words would be broken.
+    final double least = 120 * MediaQuery.textScalerOf(context).scale(14) / 14;
+    final int columns = math.max(
+        1,
+        math.min(((room + gap) / (230 + gap)).ceil(),
+            (room + gap) ~/ (least + gap)));
+    final double width = (room - gap * (columns - 1)) / columns;
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: side),
+      sliver: SliverList.builder(
+        itemCount: (events.length / columns).ceil(),
+        itemBuilder: (_, int row) => Padding(
+          padding: const EdgeInsets.only(bottom: gap),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: <Widget>[
+                for (final EventModel event
+                    in events.skip(row * columns).take(columns))
+                  SizedBox(
+                    width: width,
+                    child: _EventCard(
+                      event: event,
+                      pictureHeight: math.min(width * 0.6, 150),
+                      onTap: () => onOpen(event),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   List<Widget> habits(
       BuildContext context, LookData data, LookActions actions) {
@@ -173,21 +246,46 @@ class ScenesViews extends LookViews {
     return <Widget>[
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 16,
+          padding: const EdgeInsets.fromLTRB(20, 8, 8, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Semantics(
-                header: true,
-                child: Text('Habits',
-                    style: style.heading(
-                        textStyle: TextStyle(fontSize: 30, color: style.ink))),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Semantics(
+                    header: true,
+                    child: Text('Habits',
+                        style: style.heading(
+                            textStyle:
+                                TextStyle(fontSize: 30, color: style.ink))),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (habits.isNotEmpty)
+                        _HeaderButton(
+                          tooltip: data.fiveWeeks
+                              ? 'Show one week'
+                              : 'Show five weeks',
+                          icon: data.fiveWeeks
+                              ? Icons.calendar_view_week_rounded
+                              : Icons.calendar_view_month_rounded,
+                          onPressed: actions.toggleFiveWeeks,
+                        ),
+                      _HeaderButton(
+                        tooltip: 'Reminders',
+                        icon: Icons.notifications_none_rounded,
+                        onPressed: actions.openReminders,
+                      ),
+                    ],
+                  ),
+                ],
               ),
               if (habits.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsets.only(right: 12),
                   child: Text(data.habitSummary!, style: _text(14, style.dim)),
                 ),
             ],
@@ -201,7 +299,7 @@ class ScenesViews extends LookViews {
           builder: (_, SliverConstraints constraints) {
             // A few habits share the screen; more of them scroll.
             final double share =
-                (constraints.viewportMainAxisExtent - 70) / habits.length;
+                (constraints.viewportMainAxisExtent - 90) / habits.length;
             return SliverList.builder(
               itemCount: habits.length,
               itemBuilder: (_, int i) => _HabitBand(
@@ -210,6 +308,7 @@ class ScenesViews extends LookViews {
                 color: _bandColor(habits, i),
                 index: i,
                 today: data.today,
+                fiveWeeks: data.fiveWeeks,
                 minHeight: share.clamp(204, 250),
                 onOpen: () => actions.openHabit(habits[i]),
                 onToggle: () => actions.toggleHabit(habits[i]),
@@ -391,11 +490,13 @@ class _Shown extends StatelessWidget {
       );
 }
 
-/// Puts the page colour of the scene that is shown behind [sliver].
-class _Tinted extends StatelessWidget {
-  const _Tinted({required this.sliver});
+/// The page colour of the scene that is shown. All parts that use it change
+/// together when another one comes up.
+class _Tint extends StatelessWidget {
+  const _Tint({required this.builder, required this.child});
 
-  final Widget sliver;
+  final Widget Function(Color color, Widget? child) builder;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => _Shown(
@@ -403,9 +504,9 @@ class _Tinted extends StatelessWidget {
             TweenAnimationBuilder<Color?>(
           tween: ColorTween(end: colors.tint),
           duration: _duration(context, 350),
-          builder: (_, Color? color, Widget? child) => DecoratedSliver(
-              decoration: BoxDecoration(color: color), sliver: child!),
-          child: sliver,
+          builder: (_, Color? color, Widget? child) =>
+              builder(color ?? colors.tint, child),
+          child: child,
         ),
       );
 }
@@ -488,7 +589,10 @@ class _Scene extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final SceneColors colors = art.colors;
-    final double top = MediaQuery.paddingOf(context).top;
+    // The picture fills the screen, but nothing to read or press may be behind
+    // a camera at the side. The pages with a safe area have no padding here.
+    final EdgeInsets padding = MediaQuery.paddingOf(context);
+    final double top = padding.top;
     final EventModel? event = this.event;
     final Color round = colors.card;
     final Widget picture = ExcludeSemantics(
@@ -514,27 +618,30 @@ class _Scene extends StatelessWidget {
                   SizedBox(height: pictureHeight, child: picture),
                 DefaultTextStyle.merge(
                   style: TextStyle(color: colors.onGround),
-                  child: caption,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                        left: padding.left, right: padding.right),
+                    child: caption,
+                  ),
                 ),
               ],
             ),
             if (event != null)
               Positioned(
-                left: 20,
-                right: 20,
+                left: 20 + padding.left,
+                right: 20 + padding.right,
                 top: top + (buttons == null || numberBesideButtons ? 2 : 54),
                 child: _SkyCount(
                   event: event,
                   exact: exact,
                   colors: colors,
                   size: numberSize,
-                  low: numberBesideButtons,
                 ),
               ),
             if (buttons != null)
               Positioned(
-                left: 8,
-                right: 8,
+                left: 8 + padding.left,
+                right: 8 + padding.right,
                 top: top + 4,
                 child: IconButtonTheme(
                   data: IconButtonThemeData(
@@ -559,24 +666,24 @@ class _Scene extends StatelessWidget {
   }
 }
 
-/// The large number. Up to two digits have the unit beside them, longer ones
-/// have it below, so that they stay clear of the picture on the right.
+/// The large number. Up to two digits can have the unit [beside] them, longer
+/// ones have it below, so that they stay clear of the picture on the right.
 class _SkyCount extends StatelessWidget {
   const _SkyCount({
     required this.event,
     this.exact,
     required this.colors,
     required this.size,
-    required this.low,
+    this.unitSize = 20,
+    this.beside = true,
   });
 
   final EventModel event;
   final String? exact;
   final SceneColors colors;
   final double size;
-
-  /// Whether the picture is too low for the unit to stand below two digits.
-  final bool low;
+  final double unitSize;
+  final bool beside;
 
   /// A rim of sky, so that the text can be read in front of a tree or a tower.
   List<Shadow> _rim(double width) => <Shadow>[
@@ -607,11 +714,12 @@ class _SkyCount extends StatelessWidget {
         letterSpacing: -0.03 * fontSize,
       ),
     );
+    final bool beside = this.beside && length < 3;
     final Widget unit = Text(
-      count.isPast ? count.phrase : count.unit,
+      beside ? _twoLines(count) : count.phrase,
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
-      style:
-          _text(20, colors.ink, FontWeight.w700).copyWith(shadows: _rim(2.5)),
+      style: _text(unitSize, colors.ink, FontWeight.w700)
+          .copyWith(height: 1.1, shadows: _rim(unitSize / 8)),
     );
     return Semantics(
       label: count.sentence,
@@ -625,14 +733,17 @@ class _SkyCount extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              if (length < 3 && (low || !count.isPast))
+              if (beside)
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
                     number,
                     const SizedBox(width: 10),
-                    unit,
+                    // Its last line stands on the line of the number.
+                    Padding(
+                      padding: EdgeInsets.only(bottom: fontSize * 0.2),
+                      child: unit,
+                    ),
                   ],
                 )
               else ...<Widget>[number, if (!count.isToday) unit],
@@ -642,7 +753,7 @@ class _SkyCount extends StatelessWidget {
                   constraints: BoxConstraints(
                       maxWidth: MediaQuery.sizeOf(context).width * 0.54),
                   child: Text(
-                    exact!.replaceAll(RegExp(r'(?<=\d) '), '\u00A0'),
+                    _unbroken(exact!),
                     textScaler: MediaQuery.textScalerOf(context)
                         .clamp(maxScaleFactor: 1.3),
                     style: _text(15, colors.ink).copyWith(shadows: _rim(2)),
@@ -656,9 +767,37 @@ class _SkyCount extends StatelessWidget {
   }
 }
 
+/// "days" above "to go" or "since", for beside a number.
+String _twoLines(EventCount count) =>
+    '${count.unit}\n${count.isPast ? 'since' : 'to go'}';
+
+/// [text] with numbers kept on one line with what they count: "3 days".
+String _unbroken(String text) => text.replaceAll(RegExp(r'(?<=\d) '), '\u00A0');
+
+/// What a screen reader says for an event. [exact] is the count to the day, if
+/// it is shown.
+String _spoken(EventModel event, String? exact) => <String>[
+      event.title,
+      EventCount.of(event).sentence,
+      if (exact != null) exact,
+      longDate(eventDate(event)),
+      if (event.category != 'Other') event.category,
+      if (event.isPinned) 'pinned',
+    ].join(', ');
+
+/// The same for the rows and cards, which show [eventExtras].
+String _spokenInList(EventModel event) => _spoken(event,
+    event.countUnit == EventCountUnit.days ? null : EventCount.exactly(event));
+
 /// Name and date, on the band below the picture.
 class _Caption extends StatelessWidget {
-  const _Caption({required this.event, this.title, this.date, this.end = 0});
+  const _Caption({
+    required this.event,
+    this.title,
+    this.date,
+    this.end = 0,
+    this.bottom = 0,
+  });
 
   final EventModel event;
   final String? title;
@@ -667,12 +806,15 @@ class _Caption extends StatelessWidget {
   /// Kept free beside the date.
   final double end;
 
+  /// Kept free below it.
+  final double bottom;
+
   @override
   Widget build(BuildContext context) {
     final String title = this.title ?? event.title;
     final Color? color = DefaultTextStyle.of(context).style.color;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 15, 20, 15),
+      padding: EdgeInsets.fromLTRB(20, 15, 20, 15 + bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -790,9 +932,17 @@ class _ReelState extends State<_Reel> {
     final int count = widget.events.length;
     final double scale = _sceneScale(context);
     final double height = MediaQuery.paddingOf(context).top + 226 * scale;
-    final double end = count > 1 ? 58 + count * 11 : 0;
-    _Caption caption(EventModel event) =>
-        _Caption(event: event, date: shortDate(eventDate(event)), end: end);
+    // The dots are beside the date, or below it if the text is large.
+    final bool dotsBelow = MediaQuery.textScalerOf(context).scale(15) > 20;
+    final double end = count > 1 && !dotsBelow ? 58 + count * 11 : 0;
+    _Caption caption(EventModel event) => _Caption(
+        event: event,
+        date: <String>[
+          shortDate(eventDate(event)),
+          if (event.category != 'Other') event.category,
+        ].join(' · '),
+        end: end,
+        bottom: count > 1 && dotsBelow ? 34 : 0);
     return Stack(
       children: <Widget>[
         // All pages are as high as the one with the longest name.
@@ -816,13 +966,10 @@ class _ReelState extends State<_Reel> {
             itemCount: count,
             itemBuilder: (BuildContext context, int i) {
               final EventModel event = widget.events[i];
-              final String date = longDate(eventDate(event));
               final String? exact = EventCount.exactly(event);
               return Semantics(
                 button: true,
-                label: '${event.title}, ${EventCount.of(event).sentence}, '
-                    '${exact == null ? '' : '$exact, '}'
-                    '$date${event.isPinned ? ', pinned' : ''}',
+                label: _spoken(event, exact),
                 onTap: () => widget.onOpen(event),
                 excludeSemantics: true,
                 child: Stack(
@@ -893,9 +1040,17 @@ class _ReelState extends State<_Reel> {
 
 /// The balloon, while there is nothing to count down to.
 class _Empty extends StatefulWidget {
-  const _Empty({required this.hasPast, required this.onAdd});
+  const _Empty({
+    required this.hasEvents,
+    required this.category,
+    required this.onAdd,
+  });
 
-  final bool hasPast;
+  /// Whether there are any, though none of them is ahead.
+  final bool hasEvents;
+
+  /// If only its events are shown.
+  final String? category;
   final VoidCallback onAdd;
 
   @override
@@ -927,9 +1082,11 @@ class _EmptyState extends State<_Empty> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  widget.hasPast
-                      ? 'Nothing coming up'
-                      : 'What are you looking forward to?',
+                  widget.category != null
+                      ? 'Nothing coming up in ${widget.category}'
+                      : widget.hasEvents
+                          ? 'Nothing coming up'
+                          : 'What are you looking forward to?',
                   style: ScenesViews._heading(
                       textStyle:
                           TextStyle(fontSize: 23, height: 1.15, color: color)),
@@ -952,57 +1109,85 @@ class _EmptyState extends State<_Empty> {
   }
 }
 
-class _Title extends StatelessWidget {
-  const _Title(this.text, {this.trailing});
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
 
-  final String text;
-  final Widget? trailing;
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 8, 0),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(text,
-                      style: ScenesViews._heading(
-                          textStyle: TextStyle(
-                              fontSize: 19, color: LookStyle.of(context).ink))),
-                ),
-              ),
-              if (trailing != null) trailing!,
-            ],
-          ),
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        child: IconButton(
+          tooltip: tooltip,
+          icon: Icon(icon, color: LookStyle.of(context).ink),
+          onPressed: onPressed,
         ),
       );
 }
 
-/// A postage stamp with a piece of the event's scene.
-class _Stamp extends StatelessWidget {
-  const _Stamp({required this.event});
+class _Title extends StatelessWidget {
+  const _Title(this.text, {required this.count});
 
-  final EventModel event;
+  final String text;
+
+  /// Of the events below.
+  final int count;
 
   @override
   Widget build(BuildContext context) {
-    final Brightness brightness = Theme.of(context).brightness;
+    final LookStyle style = LookStyle.of(context);
+    return Semantics(
+      header: true,
+      label: '$text, ${DateHelpers.plural(count, 'event')}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+        child: Text.rich(
+          TextSpan(
+            text: text,
+            style: ScenesViews._heading(
+                textStyle: TextStyle(fontSize: 19, color: style.ink)),
+            children: <InlineSpan>[
+              TextSpan(text: '  $count', style: _text(15, style.dim)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The colour of an event for the paper of its stamp, where it can be told from
+/// the page.
+Color _paper(BuildContext context, SceneArt art) =>
+    readableOn(LookStyle.of(context).ground, art.accent);
+
+/// A postage stamp with a piece of the event's scene.
+class _Stamp extends StatelessWidget {
+  const _Stamp({required this.event, required this.isSmall});
+
+  final EventModel event;
+  final bool isSmall;
+
+  @override
+  Widget build(BuildContext context) {
+    final SceneArt art = SceneArt.of(event, Theme.of(context).brightness);
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: SizedBox(
-          width: 64,
-          height: 56,
+          width: isSmall ? 46 : 64,
+          height: isSmall ? 40 : 56,
           child: CustomPaint(
-            painter: StampPainter(brightness == Brightness.dark
-                ? const Color(0xFFD9DFEC)
-                : Colors.white),
+            painter: StampPainter(_paper(context, art)),
             child: Padding(
               padding: const EdgeInsets.all(5),
-              child: CustomPaint(
-                  painter: ScenePainter.stamp(SceneArt.of(event, brightness))),
+              child: CustomPaint(painter: ScenePainter.stamp(art)),
             ),
           ),
         ),
@@ -1011,35 +1196,73 @@ class _Stamp extends StatelessWidget {
   }
 }
 
-class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, required this.onTap});
+/// The small line of a row or card, after a pin if the event has one.
+class _Details extends StatelessWidget {
+  const _Details({
+    required this.event,
+    required this.parts,
+    required this.style,
+    this.maxLines,
+  });
 
   final EventModel event;
+  final List<String> parts;
+  final TextStyle style;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final double pin = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (event.isPinned)
+          Padding(
+            padding: EdgeInsets.only(top: pin / 8, right: 3),
+            child: Icon(Icons.push_pin_rounded, size: pin, color: style.color),
+          ),
+        Expanded(
+          child: Text(
+            parts.map(_unbroken).join(' · '),
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EventRow extends StatelessWidget {
+  const _EventRow({
+    required this.event,
+    required this.isSmall,
+    required this.onTap,
+  });
+
+  final EventModel event;
+
+  /// For the compact list.
+  final bool isSmall;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final EventCount count = EventCount.of(event);
-    final DateTime day = eventDate(event);
-    final String date = count.isPast
-        ? 'Since ${DateFormat('d MMM y').format(day)}'
-        : shortDate(day);
-    final List<Widget> number = <Widget>[
-      Text(
-        count.numberText,
-        style: ScenesViews._heading(
-          textStyle: TextStyle(
-              fontSize: count.isToday ? 20 : 26, height: 1.1, color: style.ink),
-        ),
+    final Widget number = Text(
+      count.numberText,
+      style: ScenesViews._heading(
+        textStyle: TextStyle(
+            fontSize:
+                isSmall ? (count.isToday ? 17 : 21) : (count.isToday ? 20 : 26),
+            height: 1.1,
+            color: style.ink),
       ),
-      if (!count.isToday)
-        Container(
-          constraints: const BoxConstraints(minWidth: 40),
-          padding: const EdgeInsets.only(left: 8),
-          child: Text(count.unit, style: _text(13, style.dim, FontWeight.w500)),
-        ),
-    ];
+    );
+    final TextStyle unit = _text(isSmall ? 12 : 13, style.dim, FontWeight.w500)
+        .copyWith(height: 1.1);
     // Beside the name a long or enlarged number may leave no room for whole
     // words. Without the stamp and the gaps the row has 122 less.
     final TextScaler scaler = MediaQuery.textScalerOf(context);
@@ -1049,43 +1272,161 @@ class _EventRow extends StatelessWidget {
         scaler.scale(100);
     return Semantics(
       button: true,
+      label: _spokenInList(event),
+      onTap: onTap,
+      excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 5, 20, 5),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding:
+                EdgeInsets.fromLTRB(16, isSmall ? 2 : 5, 20, isSmall ? 2 : 5),
             child: Row(
               children: <Widget>[
-                _Stamp(event: event),
-                const SizedBox(width: 12),
+                _Stamp(event: event, isSmall: isSmall),
+                SizedBox(width: isSmall ? 10 : 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text('${event.title}\u00A0${event.emoji}',
-                          style: _text(16, style.ink, FontWeight.w700)),
-                      Row(
-                        children: <Widget>[
-                          if (event.isPinned)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 3),
-                              child: Icon(Icons.push_pin_rounded,
-                                  size: 14,
-                                  color: style.dim,
-                                  semanticLabel: 'Pinned'),
-                            ),
-                          Expanded(
-                            child: Text(date,
-                                style: _text(14, style.dim, FontWeight.w500)),
-                          ),
-                        ],
+                      Text(
+                        '${event.title}\u00A0${event.emoji}',
+                        maxLines: isSmall ? 2 : null,
+                        overflow: isSmall ? TextOverflow.ellipsis : null,
+                        style: _text(
+                            isSmall ? 15 : 16, style.ink, FontWeight.w700),
                       ),
-                      if (below) Row(children: number),
+                      _Details(
+                        event: event,
+                        parts: <String>[
+                          shortDate(eventDate(event)),
+                          if (!isSmall)
+                            ...eventExtras(event)
+                          else if (event.category != 'Other')
+                            event.category,
+                        ],
+                        maxLines: isSmall ? (below ? 2 : 1) : null,
+                        style: _text(
+                            isSmall ? 13 : 14, style.dim, FontWeight.w500),
+                      ),
+                      if (below)
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          children: <Widget>[
+                            number,
+                            if (!count.isToday) Text(count.phrase, style: unit),
+                          ],
+                        ),
                     ],
                   ),
                 ),
-                if (!below) ...<Widget>[const SizedBox(width: 10), ...number],
+                if (!below) ...<Widget>[
+                  const SizedBox(width: 10),
+                  number,
+                  if (!count.isToday)
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 44),
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(_twoLines(count), style: unit),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The whole scene of an event as a large stamp.
+class _EventCard extends StatelessWidget {
+  const _EventCard({
+    required this.event,
+    required this.pictureHeight,
+    required this.onTap,
+  });
+
+  final EventModel event;
+  final double pictureHeight;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final SceneArt art = SceneArt.of(event, Theme.of(context).brightness);
+    final SceneColors colors = art.colors;
+    // The sky is as high as in the large scene.
+    final double scale = pictureHeight / 226;
+    return Semantics(
+      button: true,
+      label: _spokenInList(event),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: CustomPaint(
+        painter: StampPainter(_paper(context, art)),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: ClipRect(
+            child: Stack(
+              children: <Widget>[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    SizedBox(
+                      height: pictureHeight,
+                      child: CustomPaint(
+                        painter: ScenePainter(art, scale: scale, below: 2000),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(9, 2, 9, 0),
+                          child: _SkyCount(
+                            event: event,
+                            colors: colors,
+                            size: 104 * scale,
+                            unitSize: 13,
+                            beside: false,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 9, 9, 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '${event.title}\u00A0${event.emoji}',
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: ScenesViews._heading(
+                              textStyle: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.15,
+                                  color: colors.onGround),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          _Details(
+                            event: event,
+                            parts: <String>[
+                              shortDate(eventDate(event)),
+                              ...eventExtras(event),
+                            ],
+                            style: _text(13, colors.onGround),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Positioned.fill(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(onTap: onTap),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1355,6 +1696,7 @@ class _HabitBand extends StatelessWidget {
     required this.color,
     required this.index,
     required this.today,
+    required this.fiveWeeks,
     required this.minHeight,
     required this.onOpen,
     required this.onToggle,
@@ -1364,6 +1706,9 @@ class _HabitBand extends StatelessWidget {
   final Color color;
   final int index;
   final DateTime today;
+
+  /// Shows five weeks in place of the seven suns.
+  final bool fiveWeeks;
   final double minHeight;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
@@ -1388,76 +1733,104 @@ class _HabitBand extends StatelessWidget {
           painter: SunsPainter(
             land: Land.of(habit, index),
             colors: colors,
-            days: checked,
+            days: fiveWeeks ? const <bool>[] : checked,
             today: up.clamp(0, 1.15),
             night: night,
           ),
           child: child,
         ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onOpen,
+            // For screen readers the name is the button.
+            excludeFromSemantics: true,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: fiveWeeks ? 0 : minHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  Expanded(
-                      child: _name(streak, best == null ? '' : ' · $best')),
-                  _tick(done),
-                  const SizedBox(width: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                          child: _name(streak, best == null ? '' : ' · $best')),
+                      _tick(done),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 17, right: 4),
+                        child:
+                            HabitMenuButton(habit: habit, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                  if (fiveWeeks)
+                    _weeks(context)
+                  else ...<Widget>[
+                    const SizedBox(height: 74),
+                    _week(days),
+                  ],
                 ],
               ),
-              const SizedBox(height: 74),
-              _week(days),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  /// On a card of its own, as the land behind has too many colours.
+  Widget _weeks(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: LookStyle.of(context).card,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: HabitWeeks(
+              // In the colour of the band.
+              habit: habit.copyWith(color: color.toARGB32()),
+              today: today),
+        ),
+      );
+
   Widget _name(int streak, String best) => Semantics(
+        container: true,
         button: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onOpen,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('${habit.emoji} ${habit.title}',
-                      style: ScenesViews._heading(
-                          textStyle: const TextStyle(
-                              fontSize: 21,
-                              height: 1.15,
-                              color: Colors.white))),
-                  const SizedBox(height: 4),
-                  if (streak == 0)
-                    Text('Start a new streak today$best',
-                        style: _text(16, Colors.white))
-                  else
-                    Text.rich(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('${habit.emoji} ${habit.title}',
+                  style: ScenesViews._heading(
+                      textStyle: const TextStyle(
+                          fontSize: 21, height: 1.15, color: Colors.white))),
+              const SizedBox(height: 4),
+              if (streak == 0)
+                Text('Start a new streak today$best',
+                    style: _text(16, Colors.white))
+              else
+                Text.rich(
+                  TextSpan(
+                    children: <InlineSpan>[
                       TextSpan(
-                        children: <InlineSpan>[
-                          TextSpan(
-                            text: '$streak ',
-                            style: ScenesViews._heading(
-                                textStyle:
-                                    const TextStyle(fontSize: 40, height: 1.1)),
-                          ),
-                          TextSpan(
-                              text: '${streak == 1 ? 'day' : 'days'} in a row'
-                                  '$best'),
-                        ],
+                        text: '$streak ',
+                        style: ScenesViews._heading(
+                            textStyle:
+                                const TextStyle(fontSize: 40, height: 1.1)),
                       ),
-                      style: _text(16, Colors.white),
-                    ),
-                ],
-              ),
-            ),
+                      TextSpan(
+                          text: '${streak == 1 ? 'day' : 'days'} in a row'
+                              '$best'),
+                    ],
+                  ),
+                  style: _text(16, Colors.white),
+                ),
+            ],
           ),
         ),
       );

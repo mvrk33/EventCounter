@@ -10,6 +10,7 @@ import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/habit_parts.dart';
 
 const Color _ink = Color(0xFF1E1A3A);
 const Color _sun = Color(0xFFFFD43B);
@@ -104,13 +105,12 @@ class StickersViews extends LookViews {
 
   @override
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
-      {Widget? notice}) {
+      {Widget? notice, LookTools? tools}) {
     final EventModel? next = data.next;
     final String? summary = data.eventSummary;
-    final List<EventModel> others = <EventModel>[...data.coming, ...data.past];
     return <Widget>[
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 18, 14),
+        padding: const EdgeInsets.fromLTRB(16, 6, 18, 4),
         sliver: SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,13 +124,7 @@ class StickersViews extends LookViews {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  _IconBox(
-                    child: IconButton(
-                      tooltip: 'Search events',
-                      icon: const Icon(Icons.search_rounded),
-                      onPressed: actions.search,
-                    ),
-                  ),
+                  _Bell(onTap: actions.openReminders),
                 ],
               ),
               if (summary != null) _Summary(summary),
@@ -138,23 +132,44 @@ class StickersViews extends LookViews {
           ),
         ),
       ),
+      if (tools != null) ...<Widget>[
+        PinnedHeaderSliver(
+          // Not only a coloured box: taps on the menus are drawn on it.
+          child: Material(
+            color: pageColor(context, LookPage.today),
+            child: Padding(
+              // The menus bring space of their own.
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
+              child: tools.bar,
+            ),
+          ),
+        ),
+        if (tools.filter case final Widget filter)
+          SliverToBoxAdapter(
+            // Without its own key it would share the position of the page.
+            key: const PageStorageKey<String>('filter'),
+            child: filter,
+          ),
+      ],
       if (notice != null)
         SliverToBoxAdapter(
-          // The sticker below sticks out of its card.
-          child: Padding(
-              padding: const EdgeInsets.only(bottom: 10), child: notice),
+          child:
+              Padding(padding: const EdgeInsets.only(top: 10), child: notice),
         ),
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 20, 14),
+        // The sticker sticks out of its card.
+        padding: const EdgeInsets.fromLTRB(16, 16, 20, 14),
         sliver: SliverToBoxAdapter(
           child: next != null
               ? RepaintBoundary(
                   child:
                       _Hero(event: next, onTap: () => actions.openEvent(next)))
               : _Empty(
-                  title: data.hasEvents
-                      ? 'Nothing coming up'
-                      : 'What are you looking forward to?',
+                  title: !data.hasEvents
+                      ? 'What are you looking forward to?'
+                      : data.category == null
+                          ? 'Nothing coming up'
+                          : 'Nothing coming up in ${data.category}',
                   text: 'A birthday, a trip, or days since something that '
                       'matters.',
                   button: 'Add an event',
@@ -166,6 +181,7 @@ class StickersViews extends LookViews {
         _Label('Habits', cheer: _cheer(data)),
         _TileRows(
           titles: <String>[for (final HabitModel h in data.habits) h.title],
+          titleSize: 13.5,
           builder: (int i) {
             final HabitModel habit = data.habits[i];
             return _HabitTile(
@@ -180,16 +196,44 @@ class StickersViews extends LookViews {
         SliverToBoxAdapter(
           child: _InsightRow(insights: data.insights, actions: actions),
         ),
-      if (others.isNotEmpty) ...<Widget>[
-        _Label(next == null ? 'Days since' : 'More events'),
-        _TileRows(
-          titles: <String>[for (final EventModel e in others) e.title],
-          builder: (int i) => _EventTile(
-              event: others[i], onTap: () => actions.openEvent(others[i])),
-        ),
+      for (final EventGroup group in data.groups) ...<Widget>[
+        _Label(group.title, count: group.events.length),
+        _events(group.events, data.layout, actions),
       ],
       const SliverToBoxAdapter(child: SizedBox(height: 16)),
     ];
+  }
+
+  /// This look has always had tiles.
+  @override
+  LookLayout get usualLayout => LookLayout.cards;
+
+  static Widget _events(
+      List<EventModel> events, LookLayout layout, LookActions actions) {
+    if (layout == LookLayout.cards) {
+      return _TileRows(
+        titles: <String>[for (final EventModel e in events) e.title],
+        titleSize: _EventTile.titleSize,
+        widest: 260,
+        builder: (int i) => _EventTile(
+            event: events[i], onTap: () => actions.openEvent(events[i])),
+      );
+    }
+    final bool isCompact = layout == LookLayout.compact;
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+      sliver: SliverList.builder(
+        itemCount: events.length,
+        itemBuilder: (_, int i) => Padding(
+          padding: EdgeInsets.only(bottom: isCompact ? 9 : 14),
+          child: _EventRow(
+            event: events[i],
+            isCompact: isCompact,
+            onTap: () => actions.openEvent(events[i]),
+          ),
+        ),
+      ),
+    );
   }
 
   static String _cheer(LookData data) {
@@ -214,17 +258,40 @@ class StickersViews extends LookViews {
           children: <Widget>[
             _Ends(
               start: const _PageTitle('Habits'),
-              end: all == 0
-                  ? null
-                  : _Pill(left == 0
+              end: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 10,
+                children: <Widget>[
+                  if (all > 0)
+                    _IconBox(
+                      child: IconButton(
+                        tooltip: data.fiveWeeks
+                            ? 'Show one week'
+                            : 'Show five weeks',
+                        icon: Icon(data.fiveWeeks
+                            ? Icons.calendar_view_week_rounded
+                            : Icons.calendar_view_month_rounded),
+                        onPressed: actions.toggleFiveWeeks,
+                      ),
+                    ),
+                  _Bell(onTap: actions.openReminders),
+                ],
+              ),
+            ),
+            if (summary != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: _Ends(
+                  start: _Summary(summary),
+                  end: _Pill(left == 0
                       ? 'All done. High five!'
                       : left == all
                           ? 'Pick an easy one to start.'
                           : left == 1
                               ? 'Nearly there. One to go!'
                               : 'Good start. $left to go!'),
-            ),
-            if (summary != null) _Summary(summary),
+                ),
+              ),
           ],
         ),
       ),
@@ -248,6 +315,7 @@ class StickersViews extends LookViews {
                     child: _HabitCard(
                       habit: habit,
                       today: data.today,
+                      fiveWeeks: data.fiveWeeks,
                       onOpen: () => actions.openHabit(habit),
                       onToggle: () => actions.toggleHabit(habit),
                     ),
@@ -538,6 +606,10 @@ bool _isDark(BuildContext context) =>
 bool _isLarge(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(10) > 15;
 
+/// How much larger than usual the small text is, never less than 1.
+double _textScale(BuildContext context) =>
+    math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+
 TextStyle _strong(double size, Color color) => StickersViews._body(
     textStyle: TextStyle(
         fontSize: size,
@@ -549,6 +621,11 @@ TextStyle _strong(double size, Color color) => StickersViews._body(
 String _unit(EventCount count, String ahead) => count.isToday
     ? "It's here!"
     : '${count.unit} ${count.isPast ? 'since' : ahead}';
+
+/// "8 Jan", with the year if it is another one.
+String _dayMonth(DateTime date) =>
+    DateFormat(date.year == DateTime.now().year ? 'd MMM' : 'd MMM y')
+        .format(date);
 
 /// The same shape and tilt for an event every time it is drawn.
 int _seed(String id) => id.codeUnits.fold(0, (int a, int b) => a + b);
@@ -880,9 +957,12 @@ class _Summary extends StatelessWidget {
 }
 
 class _Label extends StatelessWidget {
-  const _Label(this.text, {this.cheer});
+  const _Label(this.text, {this.count, this.cheer});
 
   final String text;
+
+  /// How many events there are below it.
+  final int? count;
   final String? cheer;
 
   @override
@@ -892,9 +972,23 @@ class _Label extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 8, 22, 10),
       sliver: SliverToBoxAdapter(
         child: _Ends(
-          start: Text(text,
+          start: Semantics(
+            header: true,
+            child: Text.rich(
+              TextSpan(
+                text: text,
+                children: <InlineSpan>[
+                  if (count != null)
+                    TextSpan(text: '  $count', style: _strong(15, style.dim)),
+                ],
+              ),
+              semanticsLabel: count == null
+                  ? null
+                  : '$text, ${DateHelpers.plural(count!, 'event')}',
               style: StickersViews._heading(
-                  textStyle: TextStyle(fontSize: 18, color: style.ink))),
+                  textStyle: TextStyle(fontSize: 18, color: style.ink)),
+            ),
+          ),
           end: cheer == null
               ? null
               : Text(cheer!, style: _strong(15, style.ink)),
@@ -933,6 +1027,21 @@ class _IconBox extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Bell extends StatelessWidget {
+  const _Bell({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _IconBox(
+        child: IconButton(
+          tooltip: 'Reminders',
+          icon: const Icon(Icons.notifications_none_rounded),
+          onPressed: onTap,
+        ),
+      );
 }
 
 class _DateLine extends StatelessWidget {
@@ -1042,8 +1151,7 @@ class _InsightRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double scale =
-        math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+    final double scale = _textScale(context);
     return LayoutBuilder(
       builder: (_, BoxConstraints constraints) {
         final double room = constraints.maxWidth - 36;
@@ -1161,17 +1269,26 @@ class _InsightCard extends StatelessWidget {
 
 /// Tiles in rows of equal height, as many next to each other as can be read.
 class _TileRows extends StatelessWidget {
-  const _TileRows({required this.titles, required this.builder});
+  const _TileRows({
+    required this.titles,
+    required this.titleSize,
+    required this.builder,
+    this.widest,
+  });
 
   final List<String> titles;
+  final double titleSize;
+
+  /// Then there are only as many tiles in a row as it takes to keep them
+  /// narrower than this, but two if they can be read.
+  final double? widest;
   final Widget Function(int index) builder;
 
   static const double _gap = 10;
 
   @override
   Widget build(BuildContext context) {
-    final double scale =
-        math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+    final double scale = _textScale(context);
     final double grow = 1 + (scale - 1) * 0.7;
     // Wide enough for the longest word, so that it is not broken in two. Short
     // words always fit, and measuring them would take time.
@@ -1184,19 +1301,20 @@ class _TileRows extends StatelessWidget {
         words.join('\n'),
         StickersViews._body(
             textStyle:
-                const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)));
+                TextStyle(fontSize: titleSize, fontWeight: FontWeight.w700)));
     final double least = (word + 22).clamp(100 * grow, 155 * grow);
-    // One or two tiles share the whole width.
-    final int most = titles.length.clamp(2, 6);
     int shown = 0;
     late Widget rows;
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
       sliver: SliverLayoutBuilder(
         builder: (_, constraints) {
-          final int columns =
-              ((constraints.crossAxisExtent + _gap) ~/ (least + _gap))
-                  .clamp(1, most);
+          final double room = constraints.crossAxisExtent + _gap;
+          final int most = widest == null
+              // One or two tiles share the whole width.
+              ? titles.length.clamp(2, 6)
+              : math.max(2, (room / (widest! * grow + _gap)).ceil());
+          final int columns = (room ~/ (least + _gap)).clamp(1, most);
           // Called for every step of scrolling: the same widget again keeps
           // the tiles from being built again.
           if (columns != shown) {
@@ -1231,8 +1349,110 @@ class _TileRows extends StatelessWidget {
       );
 }
 
+/// An event in the list. Small and in two lines if [isCompact].
+class _EventRow extends StatelessWidget {
+  const _EventRow(
+      {required this.event, required this.isCompact, required this.onTap});
+
+  final EventModel event;
+  final bool isCompact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final EventCount count = EventCount.of(event);
+    final Color bright = _bright(event.color);
+    final Color ink = count.isPast ? style.ink : _ink;
+    final DateTime date = eventDate(event);
+    final double scale = _textScale(context);
+    return _Chunk(
+      color: count.isPast ? style.card : bright,
+      radius: isCompact ? 15 : 20,
+      padding: isCompact
+          ? const EdgeInsets.fromLTRB(7, 4, 11, 4)
+          : const EdgeInsets.fromLTRB(10, 9, 14, 9),
+      onTap: onTap,
+      child: LayoutBuilder(
+        builder: (_, BoxConstraints constraints) {
+          // Then the words get the whole width, below the picture and the
+          // count.
+          final bool isTall =
+              constraints.maxWidth < (isCompact ? 230 : 270) * scale;
+          final Widget words = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(event.title,
+                  maxLines: isCompact ? (isTall ? 2 : 1) : null,
+                  overflow: isCompact ? TextOverflow.ellipsis : null,
+                  style: StickersViews._body(
+                      textStyle: TextStyle(
+                          fontSize: isCompact ? 15 : 17,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                          color: ink))),
+              SizedBox(height: isCompact ? 1 : 4),
+              _DateLine(
+                event,
+                <String>[
+                  isCompact ? _dayMonth(date) : shortDate(date),
+                  if (!isCompact)
+                    ...eventExtras(event)
+                  else if (event.category != 'Other')
+                    event.category,
+                ].join(' · '),
+                style: _strong(isCompact ? 13 : 14, ink),
+              ),
+            ],
+          );
+          final Widget number = Text.rich(
+            TextSpan(
+              text: count.numberText,
+              style: StickersViews._heading(
+                  textStyle: TextStyle(
+                      fontSize: isCompact ? 19 : 29, height: 1.1, color: ink)),
+              children: <InlineSpan>[
+                TextSpan(
+                  text: '${isTall ? ' ' : '\n'}${_unit(count, 'left')}',
+                  style: _strong(isCompact ? 12.5 : 14, ink),
+                ),
+              ],
+            ),
+            textAlign: isTall ? TextAlign.start : TextAlign.end,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  children: <Widget>[
+                    _Sticker(event.emoji,
+                        size: isCompact ? 32 : 50,
+                        shape: _seed(event.id),
+                        color: count.isPast ? bright : Colors.white),
+                    SizedBox(width: isCompact ? 9 : 12),
+                    Expanded(child: isTall ? number : words),
+                    if (!isTall) ...<Widget>[const SizedBox(width: 10), number],
+                  ],
+                ),
+              ),
+              if (isTall) ...<Widget>[
+                SizedBox(height: isCompact ? 0 : 6),
+                words,
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _EventTile extends StatelessWidget {
   const _EventTile({required this.event, required this.onTap});
+
+  static const double titleSize = 15;
 
   final EventModel event;
   final VoidCallback onTap;
@@ -1243,7 +1463,6 @@ class _EventTile extends StatelessWidget {
     final EventCount count = EventCount.of(event);
     final Color bright = _bright(event.color);
     final Color ink = count.isPast ? style.ink : _ink;
-    final DateTime date = eventDate(event);
     return Stack(
       clipBehavior: Clip.none,
       fit: StackFit.passthrough,
@@ -1251,10 +1470,10 @@ class _EventTile extends StatelessWidget {
         _Chunk(
           color: count.isPast ? style.card : bright,
           radius: 18,
-          padding: const EdgeInsets.fromLTRB(9, 6, 5, 7),
+          padding: const EdgeInsets.fromLTRB(11, 7, 8, 9),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 96),
+            constraints: const BoxConstraints(minHeight: 100),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1263,7 +1482,7 @@ class _EventTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Padding(
-                      padding: const EdgeInsets.only(right: 26),
+                      padding: const EdgeInsets.only(right: 32),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
@@ -1273,18 +1492,18 @@ class _EventTile extends StatelessWidget {
                           style: StickersViews._heading(
                               textStyle: TextStyle(
                                   fontSize:
-                                      count.numberText.length > 3 ? 25 : 31,
+                                      count.numberText.length > 3 ? 30 : 36,
                                   height: 1.1,
                                   color: ink)),
                         ),
                       ),
                     ),
-                    Text(_unit(count, 'left'), style: _strong(13.5, ink)),
+                    Text(_unit(count, 'left'), style: _strong(14, ink)),
                     const SizedBox(height: 5),
                     Text(event.title,
                         style: StickersViews._body(
                             textStyle: TextStyle(
-                                fontSize: 13.2,
+                                fontSize: titleSize,
                                 height: 1.15,
                                 fontWeight: FontWeight.w700,
                                 color: ink))),
@@ -1293,10 +1512,10 @@ class _EventTile extends StatelessWidget {
                 ),
                 _DateLine(
                   event,
-                  DateFormat(date.year == DateTime.now().year
-                          ? 'd MMM'
-                          : 'd MMM y')
-                      .format(date),
+                  <String>[
+                    _dayMonth(eventDate(event)),
+                    ...eventExtras(event),
+                  ].join(' · '),
                   style: _strong(13, ink),
                 ),
               ],
@@ -1308,7 +1527,7 @@ class _EventTile extends StatelessWidget {
           top: -9,
           child: IgnorePointer(
             child: _Sticker(event.emoji,
-                size: 38,
+                size: 46,
                 shape: _seed(event.id),
                 color: count.isPast ? bright : Colors.white),
           ),
@@ -1378,12 +1597,14 @@ class _HabitCard extends StatelessWidget {
   const _HabitCard({
     required this.habit,
     required this.today,
+    required this.fiveWeeks,
     required this.onOpen,
     required this.onToggle,
   });
 
   final HabitModel habit;
   final DateTime today;
+  final bool fiveWeeks;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
 
@@ -1395,8 +1616,7 @@ class _HabitCard extends StatelessWidget {
     final String? best = bestStreakText(habit, today);
     final String more = best == null ? '' : ' · $best';
     final Color bright = _bright(habit.color);
-    // Large text gets the whole width, below the pictures.
-    final bool isLarge = _isLarge(context);
+    final double scale = _textScale(context);
     final Widget words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -1422,28 +1642,52 @@ class _HabitCard extends StatelessWidget {
     return _Chunk(
       color: style.card,
       radius: 24,
-      padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+      // The menu brings space of its own.
+      padding: const EdgeInsets.fromLTRB(12, 12, 2, 12),
       onTap: onOpen,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
+      child: LayoutBuilder(
+        builder: (_, BoxConstraints constraints) {
+          // Otherwise the words get the whole width, below the pictures.
+          final bool isWide = constraints.maxWidth > 180 + 120 * scale;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              _Pop(
-                isOn: done,
-                child: _Sticker(habit.emoji,
-                    size: 58, shape: _seed(habit.id), color: bright),
+              Row(
+                children: <Widget>[
+                  _Pop(
+                    isOn: done,
+                    child: _Sticker(habit.emoji,
+                        size: 56, shape: _seed(habit.id), color: bright),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: isWide ? words : const SizedBox()),
+                  const SizedBox(width: 8),
+                  _TickButton(habit: habit, done: done, onToggle: onToggle),
+                  HabitMenuButton(habit: habit),
+                ],
               ),
-              const SizedBox(width: 13),
-              Expanded(child: isLarge ? const SizedBox() : words),
-              const SizedBox(width: 10),
-              _TickButton(habit: habit, done: done, onToggle: onToggle),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (!isWide) ...<Widget>[const SizedBox(height: 8), words],
+                    const SizedBox(height: 12),
+                    if (fiveWeeks)
+                      // On a wide screen the days would be long bars.
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: HabitWeeks(
+                            habit: habit, today: today, ground: style.card),
+                      )
+                    else
+                      _Week(habit: habit, today: today, color: bright),
+                  ],
+                ),
+              ),
             ],
-          ),
-          if (isLarge) ...<Widget>[const SizedBox(height: 8), words],
-          const SizedBox(height: 12),
-          _Week(habit: habit, today: today, color: bright),
-        ],
+          );
+        },
       ),
     );
   }

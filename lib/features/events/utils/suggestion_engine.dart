@@ -160,7 +160,8 @@ class SuggestionEngine {
     final List<String> patterns = [
       r'today',
       r'tomorrow',
-      r'at \d+(am|pm|:\d+)',
+      r'\bat \d{1,2}(:\d{2})?\s*(am|pm)\b',
+      r'\bat \d{1,2}:\d{2}\b',
       r'\bin \d+ days?\b',
       r'\bin \d+ weeks?\b',
       r'\bin \d+ months?\b',

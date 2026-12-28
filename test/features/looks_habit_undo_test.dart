@@ -1,7 +1,12 @@
+import 'dart:ui' show CheckedState;
+
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -90,6 +95,55 @@ void main() {
     await tester.tap(find.text('Undo'));
     await settleApp(tester);
     expect(habitsBox, isEmpty);
+  });
+
+  testWidgets('the reminders can be reached from a habit',
+      (WidgetTester tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Reminders'));
+    await settleApp(tester);
+    expect(find.byType(NotificationsScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settleApp(tester);
+    expect(find.byType(HabitPage), findsOneWidget);
+  });
+
+  testWidgets('a habit stays clear of the camera at the side',
+      (WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(900, 400)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(left: 60, right: 40);
+    addTearDown(tester.view.reset);
+    await open(tester);
+    final Rect section = tester.getRect(find.byType(LookSection).first);
+    expect(section.left, greaterThanOrEqualTo(60));
+    expect(section.right, lessThanOrEqualTo(860));
+  });
+
+  testWidgets('only the days of the last week can be changed',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    tester.view
+      ..physicalSize = const Size(400, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    SemanticsData day(String label) =>
+        tester.getSemantics(find.bySemanticsLabel(label)).getSemanticsData();
+    expect(day('Today').flagsCollection.isChecked, CheckedState.isTrue);
+    expect(day('Today').hasAction(SemanticsAction.tap), isTrue);
+    for (final (int ago, bool canChange) in <(int, bool)>[
+      (6, true),
+      (7, false),
+      (34, false),
+    ]) {
+      final SemanticsData data =
+          day(longDate(DateTime(now.year, now.month, now.day - ago)));
+      expect(data.flagsCollection.isChecked, CheckedState.isFalse);
+      expect(data.hasAction(SemanticsAction.tap), canChange, reason: '$ago');
+    }
+    semantics.dispose();
   });
 
   testWidgets('the message goes with the habit', (WidgetTester tester) async {

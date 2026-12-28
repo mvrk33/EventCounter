@@ -1,0 +1,73 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+
+import '../../core/hive_boxes.dart';
+import '../events/providers/filtered_events_provider.dart';
+import '../events/providers/insights_provider.dart';
+import '../habits/providers/habits_provider.dart';
+import 'look.dart';
+import 'look_views.dart';
+
+const String _fiveWeeksKey = 'look_habits_five_weeks';
+
+/// Every look has its own, as each has another usual one.
+String _layoutKey(AppLook look) => 'look_layout_${look.name}';
+
+dynamic _saved(String key) => Hive.isBoxOpen(HiveBoxes.settings)
+    ? Hive.box<dynamic>(HiveBoxes.settings).get(key)
+    : null;
+
+final StateProvider<LookLayout> lookLayoutProvider =
+    StateProvider<LookLayout>((Ref ref) {
+  final AppLook look = ref.watch(lookProvider);
+  return LookLayout.values.asNameMap()[_saved(_layoutKey(look))] ??
+      look.views?.usualLayout ??
+      LookLayout.list;
+});
+
+Future<void> setLookLayout(WidgetRef ref, LookLayout layout) {
+  ref.read(lookLayoutProvider.notifier).state = layout;
+  return Hive.box<dynamic>(HiveBoxes.settings)
+      .put(_layoutKey(ref.read(lookProvider)), layout.name);
+}
+
+final StateProvider<bool> fiveWeeksProvider =
+    StateProvider<bool>((Ref ref) => _saved(_fiveWeeksKey) == true);
+
+Future<void> setFiveWeeks(WidgetRef ref, bool on) {
+  ref.read(fiveWeeksProvider.notifier).state = on;
+  return Hive.box<dynamic>(HiveBoxes.settings).put(_fiveWeeksKey, on);
+}
+
+/// The categories of all events, in the order of the form, with unknown ones
+/// from a backup at the end.
+final Provider<List<String>> usedCategoriesProvider =
+    Provider<List<String>>((Ref ref) => usedCategories(<String>[
+          for (final DatedEvent e in ref.watch(datedEventsProvider))
+            e.event.category,
+        ]));
+
+/// The chosen category, or null for all. The last event of the chosen one may
+/// be gone by now, and Classic also offers those without events.
+final Provider<String?> lookCategoryProvider = Provider<String?>((Ref ref) {
+  final String category = ref.watch(
+      eventFiltersProvider.select((EventFilters filters) => filters.category));
+  final List<String> used = ref.watch(usedCategoriesProvider);
+  return used.length > 1 && used.contains(category) ? category : null;
+});
+
+/// What the main screen shows: the events and habits as the user wants them.
+/// Category and order are the same as in Classic. The text searched for there is
+/// not used, as nothing here would say why events are missing.
+final Provider<LookData> boardDataProvider =
+    Provider<LookData>((Ref ref) => lookDataOf(
+          ref.watch(datedEventsProvider),
+          ref.watch(todayProvider),
+          habits: ref.watch(habitsProvider),
+          insights: ref.watch(insightsProvider),
+          category: ref.watch(lookCategoryProvider),
+          sort: ref.watch(eventFiltersProvider
+              .select((EventFilters filters) => filters.sort)),
+          layout: ref.watch(lookLayoutProvider),
+          fiveWeeks: ref.watch(fiveWeeksProvider),
+        ));

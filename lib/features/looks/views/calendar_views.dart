@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show SliverConstraints;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,7 @@ import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/habit_parts.dart';
 
 /// A wall calendar: the next event is a page of it, the others smaller ones.
 class CalendarViews extends LookViews {
@@ -68,83 +70,106 @@ class CalendarViews extends LookViews {
 
   @override
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
-      {Widget? notice}) {
-    final LookStyle style = LookStyle.of(context);
+      {Widget? notice, LookTools? tools}) {
     final EventModel? next = data.next;
-    final String? summary = data.eventSummary;
     return <Widget>[
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
-        sliver: SliverList.list(
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        DateFormat('EEEE d MMM').format(data.today),
-                        style: style.heading(
-                            textStyle:
-                                TextStyle(fontSize: 23, color: style.ink)),
-                      ),
-                      if (summary != null) ...<Widget>[
-                        _Summary(summary),
-                        const SizedBox(height: 8),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Search events',
-                  icon: const Icon(Icons.search_rounded),
-                  onPressed: actions.search,
-                ),
-              ],
+      _box(
+        const EdgeInsets.fromLTRB(18, 4, 6, 4),
+        _PageHeader(
+          title: DateFormat('EEEE d MMM').format(data.today),
+          summary: data.eventSummary,
+          actions: actions,
+        ),
+      ),
+      if (tools != null)
+        PinnedHeaderSliver(
+          // Covers what scrolls below it, and shows the taps on its buttons.
+          child: Material(
+            color: pageColor(context, LookPage.today),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 6, 8),
+              child: tools.bar,
             ),
-            if (notice != null) notice,
-            if (data.habits.isNotEmpty)
-              _HabitDots(data: data, onToggle: actions.toggleHabit),
-            if (next != null)
-              InkWell(
+          ),
+        ),
+      if (tools?.filter case final Widget filter)
+        _box(const EdgeInsets.only(bottom: 12), filter),
+      // Brings its own space at the sides.
+      if (notice != null) SliverToBoxAdapter(child: notice),
+      if (data.habits.isNotEmpty)
+        _box(_sides, _HabitDots(data: data, onToggle: actions.toggleHabit)),
+      _box(
+        _sides,
+        next != null
+            ? InkWell(
                 borderRadius: BorderRadius.circular(22),
                 onTap: () => actions.openEvent(next),
                 child: _CalendarPage(
                     event: next, exactly: EventCount.exactly(next)),
               )
-            else
-              _Empty(hasPast: data.past.isNotEmpty, onAdd: actions.addEvent),
-            if (data.insights.isNotEmpty)
-              _InsightRow(insights: data.insights, actions: actions),
-            if (data.coming.isNotEmpty) const _Title('Coming up'),
-            for (final EventModel event in data.coming)
-              _EventRow(event: event, onTap: () => actions.openEvent(event)),
-            if (data.past.isNotEmpty) const _Title('Days since'),
-            for (final EventModel event in data.past)
-              _EventRow(event: event, onTap: () => actions.openEvent(event)),
-          ],
-        ),
+            : _Empty(
+                title: data.category != null
+                    ? 'Nothing coming up in ${data.category}'
+                    : data.hasEvents
+                        ? 'Nothing coming up'
+                        : 'What are you looking forward to?',
+                onAdd: actions.addEvent,
+              ),
       ),
+      if (data.insights.isNotEmpty)
+        _box(_sides, _InsightRow(insights: data.insights, actions: actions)),
+      for (final EventGroup group in data.groups) ...<Widget>[
+        _box(_sides, _GroupTitle(group)),
+        SliverPadding(
+          padding: _sides,
+          sliver: data.layout == LookLayout.cards
+              ? _EventCards(events: group.events, onOpen: actions.openEvent)
+              : SliverList.builder(
+                  itemCount: group.events.length,
+                  itemBuilder: (_, int i) => _EventRow(
+                    event: group.events[i],
+                    isCompact: data.layout == LookLayout.compact,
+                    onTap: () => actions.openEvent(group.events[i]),
+                  ),
+                ),
+        ),
+      ],
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
     ];
   }
+
+  static const EdgeInsets _sides = EdgeInsets.symmetric(horizontal: 18);
+
+  static Widget _box(EdgeInsets padding, Widget child) =>
+      SliverToBoxAdapter(child: Padding(padding: padding, child: child));
 
   @override
   List<Widget> habits(
       BuildContext context, LookData data, LookActions actions) {
-    final LookStyle style = LookStyle.of(context);
-    final String? summary = data.habitSummary;
     return <Widget>[
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
-        sliver: SliverList.list(
-          children: <Widget>[
-            Text('Habits',
-                style: style.heading(
-                    textStyle: TextStyle(fontSize: 23, color: style.ink))),
-            if (summary != null) _Summary(summary),
-            const SizedBox(height: 8),
-            if (data.habits.isEmpty) ...<Widget>[
+      _box(
+        const EdgeInsets.fromLTRB(18, 4, 6, 8),
+        _PageHeader(
+          title: 'Habits',
+          summary: data.habitSummary,
+          actions: actions,
+          button: data.habits.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: data.fiveWeeks ? 'Show one week' : 'Show five weeks',
+                  icon: Icon(data.fiveWeeks
+                      ? Icons.calendar_view_week_rounded
+                      : Icons.calendar_view_month_rounded),
+                  onPressed: actions.toggleFiveWeeks,
+                ),
+        ),
+      ),
+      if (data.habits.isEmpty)
+        _box(
+          _sides,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
               Text('Small things you want to do every day.',
                   style: Theme.of(context).textTheme.bodyLarge),
               const SizedBox(height: 16),
@@ -152,14 +177,22 @@ class CalendarViews extends LookViews {
                   onPressed: actions.addHabit,
                   child: const Text('Add a habit')),
             ],
-            for (final HabitModel habit in data.habits)
-              _HabitRow(
-                habit: habit,
-                today: data.today,
-                onOpen: () => actions.openHabit(habit),
-                onToggle: () => actions.toggleHabit(habit),
-              ),
-          ],
+          ),
+        ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+        sliver: SliverList.builder(
+          itemCount: data.habits.length,
+          itemBuilder: (_, int i) {
+            final HabitModel habit = data.habits[i];
+            return _HabitRow(
+              habit: habit,
+              today: data.today,
+              fiveWeeks: data.fiveWeeks,
+              onOpen: () => actions.openHabit(habit),
+              onToggle: () => actions.toggleHabit(habit),
+            );
+          },
         ),
       ),
     ];
@@ -350,19 +383,91 @@ Color readableEventColor(EventModel event) {
   return color;
 }
 
-class _Title extends StatelessWidget {
-  const _Title(this.text);
+/// How much larger than usual small text is: Android enlarges large text less.
+double _textScale(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) / 14;
 
-  final String text;
+/// Whether two texts side by side would leave too little room for the words.
+bool _isTight(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 250 * _textScale(context);
+
+/// What a page is about, with its buttons at the right.
+class _PageHeader extends StatelessWidget {
+  const _PageHeader({
+    required this.title,
+    required this.summary,
+    required this.actions,
+    this.button,
+  });
+
+  final String title;
+  final String? summary;
+  final LookActions actions;
+
+  /// Beside the one for the reminders.
+  final Widget? button;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 22, bottom: 2),
-        child: Text(text,
-            style: CalendarViews._heading(
-                textStyle:
-                    TextStyle(fontSize: 18, color: LookStyle.of(context).ink))),
+  Widget build(BuildContext context) => Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(title,
+                    style: CalendarViews._heading(
+                        textStyle: TextStyle(
+                            fontSize: 23, color: LookStyle.of(context).ink))),
+                if (summary case final String summary) _Summary(summary),
+              ],
+            ),
+          ),
+          if (button case final Widget button) button,
+          IconButton(
+            tooltip: 'Reminders',
+            icon: const Icon(Icons.notifications_none_rounded),
+            onPressed: actions.openReminders,
+          ),
+        ],
       );
+}
+
+/// Above the events of a group, with their number.
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle(this.group);
+
+  final EventGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final int count = group.events.length;
+    return Semantics(
+      header: true,
+      label: '${group.title}, ${DateHelpers.plural(count, 'event')}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: <Widget>[
+            Flexible(
+              child: Text(group.title,
+                  style: CalendarViews._heading(
+                      textStyle: TextStyle(fontSize: 18, color: style.ink))),
+            ),
+            const SizedBox(width: 8),
+            Text('$count',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: style.dim)),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The numbers of a page in one line, below its heading.
@@ -481,13 +586,10 @@ class _InsightRow extends StatelessWidget {
         padding: const EdgeInsets.only(top: 14),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            // As much wider as text of this size gets: Android enlarges large
-            // values less.
-            final double scale =
-                MediaQuery.textScalerOf(context).scale(14) / 14;
+            // As much wider as the text gets.
             final double width = insights.length == 1
                 ? constraints.maxWidth
-                : math.min(228 * scale, constraints.maxWidth);
+                : math.min(228 * _textScale(context), constraints.maxWidth);
             return SingleChildScrollView(
               // Without it, the place in the page would be used here as well.
               key: const PageStorageKey<String>('insights'),
@@ -598,30 +700,31 @@ class _InsightCard extends StatelessWidget {
 
 /// A small calendar page with the emoji on it.
 class _Tile extends StatelessWidget {
-  const _Tile({required this.event});
+  const _Tile({required this.event, this.isSmall = false});
 
   final EventModel event;
+  final bool isSmall;
 
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     return Container(
-      width: 50,
-      height: 54,
+      width: isSmall ? 34 : 50,
+      height: isSmall ? 37 : 54,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: style.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(isSmall ? 9 : 12),
         border: Border.all(color: style.line),
       ),
       child: Column(
         children: <Widget>[
-          Container(height: 12, color: readableEventColor(event)),
+          Container(height: isSmall ? 8 : 12, color: readableEventColor(event)),
           Expanded(
             child: Center(
               child: Text(event.emoji,
                   textScaler: TextScaler.noScaling,
-                  style: const TextStyle(fontSize: 23)),
+                  style: TextStyle(fontSize: isSmall ? 16 : 23)),
             ),
           ),
         ],
@@ -631,9 +734,16 @@ class _Tile extends StatelessWidget {
 }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, required this.onTap});
+  const _EventRow({
+    required this.event,
+    required this.isCompact,
+    required this.onTap,
+  });
 
   final EventModel event;
+
+  /// For many events on one screen.
+  final bool isCompact;
   final VoidCallback onTap;
 
   @override
@@ -641,46 +751,79 @@ class _EventRow extends StatelessWidget {
     final LookStyle style = LookStyle.of(context);
     final TextTheme text = Theme.of(context).textTheme;
     final EventCount count = EventCount.of(event);
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: style.line))),
-        child: Row(
-          children: <Widget>[
-            _Tile(event: event),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(event.title,
-                      style: text.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
-                  Text(
-                      '${shortDate(eventDate(event))}'
-                      '${event.isPinned ? ', pinned' : ''}',
-                      style: text.bodyMedium?.copyWith(color: style.dim)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Text(
-                  count.numberText,
-                  style: CalendarViews._heading(
-                      textStyle: TextStyle(
-                          fontSize: count.isToday ? 20 : 28,
-                          height: 1.1,
-                          color: style.ink)),
+    final bool isTight = _isTight(context);
+    final String details = <String>[
+      shortDate(eventDate(event)),
+      if (!isCompact)
+        ...eventExtras(event)
+      else if (event.category != 'Other')
+        event.category,
+      if (event.isPinned) 'pinned',
+    ].join(' · ');
+    final List<Widget> number = <Widget>[
+      Text(
+        count.numberText,
+        style: CalendarViews._heading(
+            textStyle: TextStyle(
+                fontSize: isCompact
+                    ? 18
+                    : count.isToday
+                        ? 20
+                        : 28,
+                height: 1.1,
+                color: style.ink)),
+      ),
+      if (!count.isToday) Text(count.phrase, style: _small(style)),
+    ];
+    return Semantics(
+      container: true,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: EdgeInsets.symmetric(vertical: isCompact ? 4 : 11),
+          decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: style.line))),
+          child: Row(
+            crossAxisAlignment:
+                isTight ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            children: <Widget>[
+              _Tile(event: event, isSmall: isCompact),
+              SizedBox(width: isCompact ? 11 : 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(event.title,
+                        maxLines: isCompact ? 2 : null,
+                        overflow: isCompact ? TextOverflow.ellipsis : null,
+                        style: text.titleMedium?.copyWith(
+                            fontSize: isCompact ? 15 : null,
+                            height: isCompact ? 1.25 : null,
+                            fontWeight: FontWeight.w600)),
+                    Text(details,
+                        style: isCompact
+                            ? _small(style)
+                            : text.bodyMedium?.copyWith(color: style.dim)),
+                    if (isTight)
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: number,
+                      ),
+                  ],
                 ),
-                if (!count.isToday) Text(count.phrase, style: _small(style)),
+              ),
+              if (!isTight) ...<Widget>[
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: number,
+                ),
               ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -688,6 +831,150 @@ class _EventRow extends StatelessWidget {
 
   static TextStyle _small(LookStyle style) =>
       CalendarViews._body(textStyle: TextStyle(fontSize: 13, color: style.dim));
+}
+
+/// Small calendar pages side by side, all of a row as high as the highest.
+class _EventCards extends StatelessWidget {
+  const _EventCards({required this.events, required this.onOpen});
+
+  final List<EventModel> events;
+  final ValueChanged<EventModel> onOpen;
+
+  static const double _gap = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    // As much wider as the text gets, which leaves one column for very large
+    // text on a phone.
+    final double widest = 220 * math.max(1, _textScale(context));
+    int shown = 0;
+    late Widget rows;
+    return SliverLayoutBuilder(
+      builder: (_, SliverConstraints constraints) {
+        final int columns =
+            ((constraints.crossAxisExtent + _gap) / (widest + _gap)).ceil();
+        // Called for every step of scrolling: the same widget again keeps the
+        // cards from being built again.
+        if (columns != shown) {
+          shown = columns;
+          rows = _rows(columns);
+        }
+        return rows;
+      },
+    );
+  }
+
+  Widget _rows(int columns) => SliverList.builder(
+        itemCount: (events.length / columns).ceil(),
+        itemBuilder: (_, int row) => Padding(
+          padding: const EdgeInsets.only(bottom: _gap),
+          child: IntrinsicHeight(
+            child: Row(
+              spacing: _gap,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = row * columns; i < (row + 1) * columns; i++)
+                  Expanded(
+                    child: i < events.length
+                        ? _EventCard(
+                            event: events[i], onTap: () => onOpen(events[i]))
+                        : const SizedBox(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// A small page of the calendar, in the colour of the event.
+class _EventCard extends StatelessWidget {
+  const _EventCard({required this.event, required this.onTap});
+
+  final EventModel event;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final EventCount count = EventCount.of(event);
+    return Semantics(
+      container: true,
+      button: true,
+      child: Material(
+        color: style.card,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: style.line),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Container(
+                color: readableEventColor(event),
+                padding: const EdgeInsets.fromLTRB(12, 5, 12, 6),
+                child: Row(
+                  children: <Widget>[
+                    Text(event.emoji,
+                        textScaler: TextScaler.noScaling,
+                        style: const TextStyle(fontSize: 19)),
+                    const Spacer(),
+                    if (event.isPinned)
+                      const Icon(Icons.push_pin_rounded,
+                          size: 18,
+                          color: Colors.white,
+                          semanticLabel: 'Pinned'),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+                child: Column(
+                  children: <Widget>[
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        count.numberText,
+                        style: CalendarViews._heading(
+                          textStyle: TextStyle(
+                              fontSize: 42, height: 1.15, color: style.ink),
+                        ),
+                      ),
+                    ),
+                    if (!count.isToday)
+                      Text(count.phrase,
+                          textAlign: TextAlign.center,
+                          style: _EventRow._small(style)),
+                    const SizedBox(height: 8),
+                    Text(event.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(
+                                fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                        <String>[
+                          shortDate(eventDate(event)),
+                          ...eventExtras(event),
+                        ].join(' · '),
+                        textAlign: TextAlign.center,
+                        style: _EventRow._small(style)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Today's habits as round buttons, ticked with one tap.
@@ -772,12 +1059,14 @@ class _HabitRow extends StatelessWidget {
   const _HabitRow({
     required this.habit,
     required this.today,
+    required this.fiveWeeks,
     required this.onOpen,
     required this.onToggle,
   });
 
   final HabitModel habit;
   final DateTime today;
+  final bool fiveWeeks;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
 
@@ -788,110 +1077,122 @@ class _HabitRow extends StatelessWidget {
     final bool done = habit.isCheckedOn(today);
     final int streak = habit.currentStreakOn(today);
     final String? best = bestStreakText(habit, today);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration:
-          BoxDecoration(border: Border(bottom: BorderSide(color: style.line))),
-      child: Column(
-        children: <Widget>[
-          Row(
+    final bool isTight = _isTight(context);
+    final Widget name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(habit.title,
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+            <String>[
+              if (streak > 0)
+                '$streak-day streak'
+              else if (habit.checkIns.isEmpty)
+                'Start today'
+              else
+                'Start again today',
+              if (best != null) best,
+            ].join(' · '),
+            style: text.bodyMedium?.copyWith(color: style.dim)),
+      ],
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      child: InkWell(
+        onTap: onOpen,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: style.line))),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: InkWell(
-                  onTap: onOpen,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: <Widget>[
-                        Text(habit.emoji, style: const TextStyle(fontSize: 28)),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(habit.title,
-                                  style: text.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w600)),
-                              Text(
-                                  <String>[
-                                    if (streak > 0)
-                                      '$streak-day streak'
-                                    else if (habit.checkIns.isEmpty)
-                                      'Start today'
-                                    else
-                                      'Start again today',
-                                    if (best != null) best,
-                                  ].join(' · '),
-                                  style: text.bodyMedium
-                                      ?.copyWith(color: style.dim)),
-                            ],
-                          ),
+              Row(
+                children: <Widget>[
+                  Text(habit.emoji, style: const TextStyle(fontSize: 28)),
+                  const SizedBox(width: 13),
+                  if (isTight) const Spacer() else Expanded(child: name),
+                  const SizedBox(width: 10),
+                  Semantics(
+                    container: true,
+                    button: true,
+                    checked: done,
+                    label: '${habit.title}, done today',
+                    child: InkResponse(
+                      onTap: onToggle,
+                      child: Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: done ? style.done : null,
+                          border: Border.all(
+                              color: done ? style.done : style.dim, width: 2),
                         ),
-                      ],
+                        child: done
+                            ? Icon(Icons.check_rounded, color: style.onDone)
+                            : null,
+                      ),
                     ),
                   ),
-                ),
+                  HabitMenuButton(habit: habit),
+                ],
               ),
-              const SizedBox(width: 10),
-              Semantics(
-                button: true,
-                checked: done,
-                label: '${habit.title}, done today',
-                child: InkResponse(
-                  onTap: onToggle,
-                  child: Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: done ? style.done : null,
-                      border: Border.all(
-                          color: done ? style.done : style.dim, width: 2),
-                    ),
-                    child: done
-                        ? Icon(Icons.check_rounded, color: style.onDone)
-                        : null,
-                  ),
-                ),
+              if (isTight) name,
+              const SizedBox(height: 8),
+              // On a tablet the days would be far apart.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: fiveWeeks
+                    ? HabitWeeks(
+                        habit: habit, today: today, ground: style.ground)
+                    : _week(style),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          ExcludeSemantics(
-            child: Row(
-              children: <Widget>[
-                for (final DateTime day in DateHelpers.lastNDays(7))
-                  Expanded(
-                    child: Column(
-                      children: <Widget>[
-                        Container(
-                          height: 20,
-                          margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                          decoration: BoxDecoration(
-                            color: habit.isCheckedOn(day)
-                                ? style.done
-                                : style.soft,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                        ),
-                        Text('MTWTFSS'[day.weekday - 1],
-                            style: _EventRow._small(style)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _week(LookStyle style) => ExcludeSemantics(
+        child: Row(
+          children: <Widget>[
+            for (final DateTime day in DateHelpers.lastNDays(7))
+              Expanded(
+                child: _day(style, day, DateHelpers.sameDay(day, today)),
+              ),
+          ],
+        ),
+      );
+
+  Widget _day(LookStyle style, DateTime day, bool isToday) {
+    final TextStyle letter = _EventRow._small(style);
+    return Column(
+      children: <Widget>[
+        Container(
+          height: 20,
+          margin: const EdgeInsets.symmetric(horizontal: 2.5),
+          decoration: BoxDecoration(
+            color: habit.isCheckedOn(day) ? style.done : style.soft,
+            borderRadius: BorderRadius.circular(7),
+            border: isToday ? Border.all(color: style.ink, width: 2) : null,
+          ),
+        ),
+        Text('MTWTFSS'[day.weekday - 1],
+            style: isToday
+                ? letter.copyWith(color: style.ink, fontWeight: FontWeight.w800)
+                : letter),
+      ],
     );
   }
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.hasPast, required this.onAdd});
+  const _Empty({required this.title, required this.onAdd});
 
-  final bool hasPast;
+  final String title;
   final VoidCallback onAdd;
 
   @override
@@ -903,10 +1204,7 @@ class _Empty extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-              hasPast
-                  ? 'Nothing coming up'
-                  : 'What are you looking forward to?',
+          Text(title,
               textAlign: TextAlign.center,
               style: CalendarViews._heading(
                   textStyle: TextStyle(fontSize: 21, color: style.ink))),

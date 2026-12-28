@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants.dart';
 import '../../shared/utils/date_helpers.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
@@ -138,10 +139,45 @@ String longDate(DateTime date) => DateFormat(
 /// The date an event is about: the next one for repeating events.
 DateTime eventDate(EventModel event) => DateHelpers.effectiveDate(event);
 
+/// [event] as it is ahead: one that repeats and counts up, such as a wedding,
+/// then counts down to the next time. Null if it is over.
+EventModel? aheadOf(EventModel event, DateTime today) {
+  // An event made for today counts up already, but it is still ahead.
+  if (DateHelpers.isCountingDown(event) ||
+      DateHelpers.sameDay(eventDate(event), today)) {
+    return event;
+  }
+  return event.occurrenceOnOrAfter(today).isBefore(today)
+      ? null
+      : event.copyWith(mode: EventMode.countdown);
+}
+
+/// What the small line of a row can say after the date: the category, and the
+/// exact count where the number is rounded to months or years.
+List<String> eventExtras(EventModel event) => <String>[
+      if (event.category != 'Other') event.category,
+      if (event.countUnit != EventCountUnit.days)
+        if (EventCount.exactly(event) case final String exact) exact,
+    ];
+
+/// How the main screen shows the events below the large one.
+enum LookLayout {
+  list('List', Icons.view_agenda_outlined),
+  compact('Compact list', Icons.view_headline_rounded),
+  cards('Cards', Icons.grid_view_rounded);
+
+  const LookLayout(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// Events below one heading, never empty.
+typedef EventGroup = ({String title, List<EventModel> events});
+
 /// What the main screens show, in the order they show it.
 @immutable
 class LookData {
-  const LookData({
+  LookData({
     required this.today,
     required this.next,
     required this.coming,
@@ -150,6 +186,12 @@ class LookData {
     this.insights = const <Insight>[],
     this.eventCount = 0,
     this.thisWeek = 0,
+    this.pinned = const <EventModel>[],
+    this.sorted,
+    this.sort = EventSort.nearest,
+    this.category,
+    this.layout = LookLayout.list,
+    this.fiveWeeks = false,
   });
 
   final DateTime today;
@@ -157,12 +199,57 @@ class LookData {
   /// The star of the first screen: the nearest event, if any is still ahead.
   final EventModel? next;
 
-  /// The others that are ahead: pinned ones first, then by date.
+  /// The pinned ones without [next]: those ahead, then the past.
+  final List<EventModel> pinned;
+
+  /// The others that are ahead, by date.
   final List<EventModel> coming;
 
-  /// The most recent first; pinned ones before the others. Those that repeat
-  /// are also ahead, where they count down to the next time.
+  /// The others, the most recent first. Those that repeat are also ahead, where
+  /// they count down to the next time.
   final List<EventModel> past;
+
+  /// All events in the order of [sort], or null if that is the usual one.
+  final List<EventModel>? sorted;
+  final EventSort sort;
+
+  /// If only the events of one category are shown.
+  final String? category;
+  final LookLayout layout;
+
+  /// Whether the list of habits shows five weeks of each instead of one.
+  final bool fiveWeeks;
+
+  /// The events below the large one.
+  late final List<EventGroup> groups = _groups();
+
+  List<EventGroup> _groups() {
+    if (sorted case final List<EventModel> sorted) {
+      return <EventGroup>[
+        if (sorted.isNotEmpty) (title: sort.label, events: sorted),
+      ];
+    }
+    final List<EventModel> soon = <EventModel>[];
+    final List<EventModel> later = <EventModel>[];
+    for (final EventModel event in coming) {
+      (DateHelpers.daysBetween(today, eventDate(event)) > 7 ? later : soon)
+          .add(event);
+    }
+    return <EventGroup>[
+      if (pinned.isNotEmpty) (title: 'Pinned', events: pinned),
+      if (soon.isNotEmpty) (title: 'This week', events: soon),
+      if (later.isNotEmpty)
+        (title: soon.isEmpty ? 'Coming up' : 'Later', events: later),
+      if (past.isNotEmpty) (title: 'Days since', events: past),
+    ];
+  }
+
+  /// Everything there is to look forward to, for browsing.
+  List<EventModel> get ahead => <EventModel>[
+        if (next case final EventModel next) next,
+        ...pinned.where((EventModel e) => aheadOf(e, today) == e),
+        ...coming,
+      ];
   final List<HabitModel> habits;
 
   /// Without the next event, which is already shown large.
@@ -193,56 +280,122 @@ class LookData {
           if (onStreak > 0) '$onStreak on a streak',
         ].join(' · ');
 
-  bool get hasEvents => next != null || past.isNotEmpty;
+  bool get hasEvents => next != null || pinned.isNotEmpty || past.isNotEmpty;
   int get doneToday =>
       habits.where((HabitModel h) => h.isCheckedOn(today)).length;
 }
 
-final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
-  final DateTime today = ref.watch(todayProvider);
-  final List<DatedEvent> all = ref.watch(datedEventsProvider);
-  final List<EventModel> ahead = <EventModel>[];
+/// [used] without doubles, in the order of the form, with unknown ones from a
+/// backup at the end.
+List<String> usedCategories(Iterable<String> used) {
+  final Set<String> all = used.toSet();
+  return <String>{...AppConstants.predefinedCategories, ...all}
+      .where(all.contains)
+      .toList();
+}
+
+/// All events and habits, whatever the main screen is set to show.
+final Provider<LookData> lookDataProvider =
+    Provider<LookData>((Ref ref) => lookDataOf(
+          ref.watch(datedEventsProvider),
+          ref.watch(todayProvider),
+          habits: ref.watch(habitsProvider),
+          insights: ref.watch(insightsProvider),
+        ));
+
+/// [all] must be sorted by next occurrence. Only events of [category] are
+/// listed, if it is given.
+LookData lookDataOf(
+  List<DatedEvent> all,
+  DateTime today, {
+  required List<HabitModel> habits,
+  required List<Insight> insights,
+  String? category,
+  EventSort sort = EventSort.nearest,
+  LookLayout layout = LookLayout.list,
+  bool fiveWeeks = false,
+}) {
+  final List<DatedEvent> listed = category == null
+      ? all
+      : all.where((DatedEvent e) => e.event.category == category).toList();
+  final List<EventModel> coming = <EventModel>[];
   final List<EventModel> past = <EventModel>[];
-  for (final (:EventModel event, :DateTime next) in all) {
-    // An event made for today counts up already, but it is the star of the day.
-    if (DateHelpers.isCountingDown(event) ||
-        DateHelpers.sameDay(eventDate(event), today)) {
-      ahead.add(event);
-      continue;
-    }
-    past.add(event);
-    // A repeating event that counts up, such as a wedding, comes again.
-    if (!next.isBefore(today)) {
-      ahead.add(event.copyWith(mode: EventMode.countdown));
+  final List<EventModel> pinned = <EventModel>[];
+  final List<EventModel> pinnedPast = <EventModel>[];
+  EventModel? next;
+  for (final (:EventModel event, next: _) in listed) {
+    final EventModel? ahead = aheadOf(event, today);
+    // Counts up, whether or not it comes again.
+    if (ahead != event) (event.isPinned ? pinnedPast : past).add(event);
+    if (ahead == null) continue;
+    if (next == null) {
+      next = ahead;
+    } else if (event.isPinned && ahead == event) {
+      pinned.add(event);
+    } else {
+      coming.add(ahead);
     }
   }
-  past.sort(
-      (EventModel a, EventModel b) => eventDate(b).compareTo(eventDate(a)));
-  List<EventModel> pinnedFirst(Iterable<EventModel> events) => <EventModel>[
-        ...events.where((EventModel e) => e.isPinned),
-        ...events.where((EventModel e) => !e.isPinned),
-      ];
+  int latestFirst(EventModel a, EventModel b) =>
+      eventDate(b).compareTo(eventDate(a));
   return LookData(
     today: today,
-    next: ahead.firstOrNull,
-    coming: pinnedFirst(ahead.skip(1)),
-    past: pinnedFirst(past),
-    habits: ref.watch(habitsProvider),
-    insights: ref
-        .watch(insightsProvider)
-        .where((Insight i) => i.kind != InsightKind.comingUp)
-        .toList(),
+    next: next,
+    pinned: pinned..addAll(pinnedPast..sort(latestFirst)),
+    coming: coming,
+    past: past..sort(latestFirst),
+    sorted: sort == EventSort.nearest
+        ? null
+        : <EventModel>[
+            for (final DatedEvent e in sortEvents(listed, sort, today)) e.event,
+          ],
+    sort: sort,
+    category: category,
+    layout: layout,
+    fiveWeeks: fiveWeeks,
+    habits: habits,
+    // The large event is the one that comes up. The others are about all
+    // events.
+    insights: category != null
+        ? const <Insight>[]
+        : insights
+            .where((Insight i) => i.kind != InsightKind.comingUp)
+            .toList(),
     eventCount: all.length,
     thisWeek: countThisWeek(all, today),
   );
-});
+}
 
-/// "best 12", if the best streak of [habit] was longer than the one now.
+/// "best 12", or "your best" if that is the streak now.
 String? bestStreakText(HabitModel habit, DateTime today) =>
-    habit.longestStreak >= 2 &&
-            habit.longestStreak > habit.currentStreakOn(today)
-        ? 'best ${habit.longestStreak}'
-        : null;
+    habit.longestStreak < 2
+        ? null
+        : habit.longestStreak > habit.currentStreakOn(today)
+            ? 'best ${habit.longestStreak}'
+            : 'your best';
+
+/// A version of [color] that can be told from [ground]: 3 to 1 for shapes, 4.5
+/// to 1 for text.
+Color readableOn(Color ground, Color color, {double contrast = 3}) {
+  final bool dark = ground.computeLuminance() < 0.18;
+  double ratio(Color c) {
+    final double a = c.computeLuminance() + 0.05;
+    final double b = ground.computeLuminance() + 0.05;
+    return a > b ? a / b : b / a;
+  }
+
+  HSLColor hsl = HSLColor.fromColor(color.withValues(alpha: 1));
+  while (ratio(hsl.toColor()) < contrast &&
+      (dark ? hsl.lightness < 1 : hsl.lightness > 0)) {
+    hsl = hsl
+        .withLightness((hsl.lightness + (dark ? 0.02 : -0.02)).clamp(0.0, 1.0));
+  }
+  return hsl.toColor();
+}
+
+/// Black or white, whichever can be read better on [color].
+Color inkOn(Color color) =>
+    color.computeLuminance() > 0.179 ? Colors.black : Colors.white;
 
 /// What can be done on the main screens. Handled the same way in every look.
 abstract interface class LookActions {
@@ -254,6 +407,26 @@ abstract interface class LookActions {
   void addEvent();
   void addHabit();
   void search();
+
+  /// Permission for notifications, and the daily reminders.
+  void openReminders();
+
+  /// Shows five weeks of each habit in the list instead of one, or back.
+  void toggleFiveWeeks();
+}
+
+/// The parts of the main screen that work the same in every look.
+@immutable
+class LookTools {
+  const LookTools({required this.bar, this.filter});
+
+  /// The search and the menus for order and layout. Stays in view while the
+  /// events scroll, so it needs the colour of the page behind it.
+  final Widget bar;
+
+  /// The categories to choose from, in one row that scrolls sideways to the
+  /// edges of the screen. Null if there is no choice.
+  final Widget? filter;
 }
 
 /// The page a colour or bar is for.
@@ -271,8 +444,12 @@ abstract class LookViews {
 
   /// The first tab, as slivers of one scroll view. Starts below the status bar
   /// unless [drawsBehindStatusBar]. [notice] goes near the top if it is set.
+  /// [tools] is null while there are no events.
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
-      {Widget? notice});
+      {Widget? notice, LookTools? tools});
+
+  /// Until the user chooses one.
+  LookLayout get usualLayout => LookLayout.list;
 
   bool drawsBehindStatusBar(LookPage page) => false;
 

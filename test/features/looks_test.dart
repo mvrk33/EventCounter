@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:event_counter/app/router.dart';
@@ -5,12 +6,19 @@ import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
+import 'package:event_counter/features/events/providers/insights_provider.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/habits/providers/habits_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
+import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/event_tools.dart';
+import 'package:event_counter/features/looks/pages/habit_parts.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/views/calendar_views.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +28,54 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/fake_devices.dart';
+import 'classic_app.dart' show TestAuth, TestSync, TestUser, contrast;
+
+/// Shows what the shared parts hand to a look, whatever the looks make of it.
+class _PlainViews extends CalendarViews {
+  const _PlainViews();
+
+  @override
+  List<Widget> today(BuildContext context, LookData data, LookActions actions,
+          {Widget? notice, LookTools? tools}) =>
+      <Widget>[
+        SliverList.list(children: <Widget>[
+          if (notice != null) notice,
+          if (tools != null) tools.bar,
+          if (tools?.filter case final Widget filter) filter,
+          for (final EventGroup group in data.groups) ...<Widget>[
+            Text('${group.title} (${group.events.length})'),
+            for (final EventModel event in group.events) Text(event.title),
+          ],
+        ]),
+      ];
+
+  @override
+  List<Widget> habits(
+          BuildContext context, LookData data, LookActions actions) =>
+      <Widget>[
+        SliverList.list(children: <Widget>[
+          Text(data.fiveWeeks ? 'Five weeks' : 'One week'),
+          TextButton(
+              onPressed: actions.toggleFiveWeeks, child: const Text('Weeks')),
+          for (final HabitModel habit in data.habits) ...<Widget>[
+            TextButton(
+                onPressed: () => actions.toggleHabit(habit),
+                child: Text('Tick ${habit.title}')),
+            HabitMenuButton(habit: habit),
+          ],
+        ]),
+      ];
+}
+
+/// Fetches from the cloud until [fetched] is completed.
+class _SlowSync extends TestSync {
+  _SlowSync(super.auth);
+
+  final Completer<void> fetched = Completer<void>();
+
+  @override
+  Future<void> refreshIfStale() => fetched.future;
+}
 
 void main() {
   late ProviderContainer container;
@@ -110,6 +166,694 @@ void main() {
     data = container.read(lookDataProvider);
     expect(data.next?.id, 'wedding');
     expect(EventCount.of(data.next!).isToday, isTrue);
+  });
+
+  EventModel yearly(String id, int inDays, {bool isPinned = false}) {
+    final DateTime next = DateTime(now.year, now.month, now.day + inDays);
+    return made(id, 0, mode: 'countup').copyWith(
+        date: DateTime(next.year - 4, next.month, next.day),
+        recurrence: EventRecurrence.yearly,
+        isPinned: isPinned);
+  }
+
+  LookData dataOf(List<EventModel> events,
+      {String? category,
+      EventSort sort = EventSort.nearest,
+      List<Insight> insights = const <Insight>[]}) {
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    return lookDataOf(
+      <DatedEvent>[
+        for (final EventModel event in events)
+          (event: event, next: event.occurrenceOnOrAfter(today)),
+      ]..sort((DatedEvent a, DatedEvent b) => a.next.compareTo(b.next)),
+      today,
+      habits: const <HabitModel>[],
+      insights: insights,
+      category: category,
+      sort: sort,
+    );
+  }
+
+  Map<String, List<String>> groupsOf(LookData data) => <String, List<String>>{
+        for (final EventGroup group in data.groups)
+          group.title: <String>[
+            for (final EventModel event in group.events) event.id,
+          ],
+      };
+
+  group('the lists of the main screen', () {
+    test('are split by date, up to this day next week', () {
+      final LookData data = dataOf(<EventModel>[
+        made('first', 0),
+        made('today', 0),
+        made('in 7', 7),
+        made('in 8', 8),
+        made('yesterday', -1, mode: 'countup'),
+      ]);
+      expect(data.next?.id, anyOf('first', 'today'));
+      expect(data.groups.map((EventGroup g) => g.title),
+          <String>['This week', 'Later', 'Days since']);
+      expect(groupsOf(data)['This week'], hasLength(2));
+      expect(groupsOf(data)['This week'], contains('in 7'));
+      expect(groupsOf(data)['Later'], <String>['in 8']);
+      expect(groupsOf(data)['Days since'], <String>['yesterday']);
+      expect(data.thisWeek, 3);
+    });
+
+    test('have one heading for what is ahead if nothing comes this week', () {
+      expect(
+          groupsOf(dataOf(<EventModel>[made('next', 1), made('in 8', 8)])),
+          <String, List<String>>{
+            'Coming up': <String>['in 8'],
+          });
+      // The large one is not repeated.
+      expect(dataOf(<EventModel>[made('next', 1)]).groups, isEmpty);
+    });
+
+    test('start with the pinned events, past ones too', () {
+      final LookData data = dataOf(<EventModel>[
+        made('next', 1),
+        made('soon', 2),
+        made('pinned later', 90).copyWith(isPinned: true),
+        made('old', -900, mode: 'countup'),
+        made('pinned old', -800, mode: 'countup').copyWith(isPinned: true),
+        made('pinned new', -8, mode: 'countup').copyWith(isPinned: true),
+      ]);
+      expect(groupsOf(data), <String, List<String>>{
+        'Pinned': <String>['pinned later', 'pinned new', 'pinned old'],
+        'This week': <String>['soon'],
+        'Days since': <String>['old'],
+      });
+      expect(data.ahead.map((EventModel e) => e.id),
+          <String>['next', 'pinned later', 'soon']);
+    });
+
+    test('show a pinned event that repeats and counts up in both ways', () {
+      final LookData data = dataOf(<EventModel>[
+        made('next', 1),
+        yearly('wedding', 40, isPinned: true),
+      ]);
+      expect(groupsOf(data), <String, List<String>>{
+        'Pinned': <String>['wedding'],
+        'Coming up': <String>['wedding'],
+      });
+      expect(EventCount.of(data.pinned.single).isPast, isTrue);
+      expect(EventCount.of(data.coming.single).sentence, '40 days to go');
+      // Once for browsing, and it is one event.
+      expect(
+          data.ahead.map((EventModel e) => e.id), <String>['next', 'wedding']);
+      expect(data.eventCount, 2);
+    });
+
+    test('show nothing else twice', () {
+      final LookData data = dataOf(<EventModel>[
+        made('a', 1).copyWith(isPinned: true),
+        made('b', 3).copyWith(isPinned: true),
+        made('c', 3),
+        made('d', 30).copyWith(recurrence: EventRecurrence.monthly),
+        made('e', -3, mode: 'countup'),
+        made('f', -3).copyWith(isPinned: true),
+      ]);
+      expect(<String>[
+        data.next!.id,
+        for (final List<String> ids in groupsOf(data).values) ...ids,
+      ], unorderedEquals(<String>['a', 'b', 'c', 'd', 'e', 'f']));
+    });
+
+    test('show one category, but sum up all events', () {
+      const Insight busy = Insight(InsightKind.busyDay,
+          title: '2 events today', subtitle: 'A full day');
+      const Insight next =
+          Insight(InsightKind.comingUp, title: 'Rome', subtitle: 'In 1 day');
+      final List<EventModel> events = <EventModel>[
+        made('exam', 1),
+        made('rome', 3).copyWith(category: 'Travel'),
+        made('oslo', -3, mode: 'countup').copyWith(category: 'Travel'),
+      ];
+      final LookData all = dataOf(events, insights: <Insight>[next, busy]);
+      expect(all.next?.id, 'exam');
+      // The next event is shown large already.
+      expect(all.insights, <Insight>[busy]);
+      final LookData travel =
+          dataOf(events, insights: <Insight>[next, busy], category: 'Travel');
+      expect(travel.next?.id, 'rome');
+      expect(groupsOf(travel), <String, List<String>>{
+        'Days since': <String>['oslo'],
+      });
+      expect(travel.insights, isEmpty);
+      expect(travel.eventSummary, all.eventSummary);
+      expect(travel.eventSummary, '3 events · 2 this week');
+    });
+
+    test('become one in any other order', () {
+      EventModel changed(EventModel event, int hour) =>
+          event.copyWith(updatedAt: DateTime(2020, 1, 1, hour));
+      final List<EventModel> events = <EventModel>[
+        changed(made('beach', 5), 1),
+        changed(made('Attic', 50), 3),
+        // Pins only matter in the usual order.
+        changed(made('cinema', -5, mode: 'countup'), 2)
+            .copyWith(isPinned: true),
+        changed(yearly('wedding', 20), 4),
+      ];
+      Map<String, List<String>> by(EventSort sort) =>
+          groupsOf(dataOf(events, sort: sort));
+      expect(by(EventSort.farthest), <String, List<String>>{
+        'Farthest': <String>['Attic', 'wedding', 'beach', 'cinema'],
+      });
+      expect(by(EventSort.recentlyUpdated), <String, List<String>>{
+        'Recently Updated': <String>['wedding', 'Attic', 'cinema', 'beach'],
+      });
+      expect(by(EventSort.titleAz), <String, List<String>>{
+        'Title A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
+      });
+      expect(by(EventSort.nearest).keys,
+          <String>['Pinned', 'Coming up', 'Days since']);
+      expect(dataOf(<EventModel>[], sort: EventSort.farthest).groups, isEmpty);
+    });
+  });
+
+  test('the text searched for in Classic does not hide events', () {
+    container.read(eventFiltersProvider.notifier).state =
+        const EventFilters(searchQuery: 'nothing like this');
+    expect(container.read(filteredEventsProvider), isEmpty);
+    final LookData data = container.read(boardDataProvider);
+    expect(data.next?.id, 'today');
+    expect(data.past, hasLength(2));
+  });
+
+  test('a category without events counts as all', () async {
+    final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+    void choose(String category) => container
+        .read(eventFiltersProvider.notifier)
+        .update((EventFilters f) => f.copyWith(category: category));
+
+    // All events are in the same one, so there is nothing to choose from.
+    choose('Other');
+    expect(container.read(lookCategoryProvider), isNull);
+    await events.put('rome', made('rome', 3).copyWith(category: 'Travel'));
+    await pumpEventQueue();
+    expect(container.read(usedCategoriesProvider),
+        unorderedEquals(<String>['Other', 'Travel']));
+    choose('Birthday');
+    expect(container.read(lookCategoryProvider), isNull);
+    expect(container.read(boardDataProvider).category, isNull);
+    choose('Travel');
+    expect(container.read(boardDataProvider).category, 'Travel');
+    expect(container.read(boardDataProvider).next?.id, 'rome');
+    await events.delete('rome');
+    await pumpEventQueue();
+    expect(container.read(boardDataProvider).category, isNull);
+    expect(container.read(boardDataProvider).next?.id, 'today');
+  });
+
+  Future<void> settleLook(WidgetTester tester) async {
+    for (int i = 0; i < 3; i++) {
+      await tester.runAsync(GoogleFonts.pendingFonts);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(tester.takeException(), isNull);
+  }
+
+  /// Shows [home] in the look "Calendar page".
+  Future<void> open(WidgetTester tester, Widget home) async {
+    container.read(lookProvider.notifier).state = AppLook.calendar;
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+          theme: AppLook.calendar.theme(Brightness.light), home: home),
+    ));
+    await settleLook(tester);
+  }
+
+  Future<void> tapOn(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.runAsync(pumpEventQueue);
+    await settleLook(tester);
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    // Its timer waits for midnight.
+    container.dispose();
+    await tester.pump(const Duration(seconds: 5));
+  }
+
+  const LookShell plain = LookShell(views: _PlainViews());
+
+  testWidgets('order, layout and category can be chosen above the events',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events)
+        .put('rome', made('rome', 3).copyWith(category: 'Travel')));
+    await open(tester, plain);
+    bool isMarked() => tester
+        .widget<Badge>(find.descendant(
+            of: find.byTooltip('Sort'), matching: find.byType(Badge)))
+        .isLabelVisible;
+    expect(isMarked(), isFalse);
+    expect(find.text('This week (1)'), findsOneWidget);
+    expect(
+        tester.getSemantics(find.text('Search events')),
+        matchesSemantics(
+            label: 'Search events',
+            isButton: true,
+            isFocusable: true,
+            hasTapAction: true,
+            hasFocusAction: true));
+
+    await tapOn(tester, find.byTooltip('Sort'));
+    expect(
+        tester
+            .widgetList<CheckedPopupMenuItem<EventSort>>(
+                find.byType(CheckedPopupMenuItem<EventSort>))
+            .where((CheckedPopupMenuItem<EventSort> i) => i.checked)
+            .single
+            .value,
+        EventSort.nearest);
+    await tapOn(tester,
+        find.widgetWithText(CheckedPopupMenuItem<EventSort>, 'Title A–Z'));
+    expect(find.text('Title A–Z (5)'), findsOneWidget);
+    expect(isMarked(), isTrue);
+    // The mark is not only for the eye.
+    expect(find.bySemanticsLabel('Title A–Z'), findsOneWidget);
+
+    await tapOn(tester, find.byTooltip('View'));
+    await tapOn(
+        tester, find.widgetWithText(CheckedPopupMenuItem<LookLayout>, 'Cards'));
+    expect(container.read(boardDataProvider).layout, LookLayout.cards);
+
+    await tapOn(tester, find.widgetWithText(LookChoice, 'Travel'));
+    expect(find.text('Title A–Z (1)'), findsOneWidget);
+    expect(
+        tester
+            .widget<LookChoice>(find.widgetWithText(LookChoice, 'Travel'))
+            .selected,
+        isTrue);
+    await tapOn(tester, find.widgetWithText(LookChoice, 'All'));
+    expect(find.text('Title A–Z (5)'), findsOneWidget);
+
+    // Each look has its own layout, which is kept.
+    for (final AppLook look in <AppLook>[AppLook.scenes, AppLook.stickers]) {
+      container.read(lookProvider.notifier).state = look;
+      expect(container.read(lookLayoutProvider), look.views!.usualLayout);
+    }
+    container.read(lookProvider.notifier).state = AppLook.calendar;
+    expect(container.read(lookLayoutProvider), LookLayout.cards);
+    final ProviderContainer restarted = ProviderContainer(overrides: <Override>[
+      lookProvider.overrideWith((_) => AppLook.calendar),
+    ]);
+    expect(restarted.read(lookLayoutProvider), LookLayout.cards);
+    restarted.dispose();
+    semantics.dispose();
+    await close(tester);
+  });
+
+  testWidgets(
+      'there are no tools without events, and no choice of one category',
+      (WidgetTester tester) async {
+    await open(tester, plain);
+    expect(find.byType(EventToolsBar), findsOneWidget);
+    expect(find.byType(CategoryFilter), findsNothing);
+    await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events).clear());
+    await settleLook(tester);
+    expect(find.byType(EventToolsBar), findsNothing);
+    await close(tester);
+  });
+
+  for (final AppLook look in <AppLook>[
+    AppLook.calendar,
+    AppLook.scenes,
+    AppLook.stickers,
+  ]) {
+    test('the layout falls back to the usual one: ${look.name}', () async {
+      container.read(lookProvider.notifier).state = look;
+      expect(container.read(lookLayoutProvider), look.views!.usualLayout);
+      // Written by a later version.
+      await Hive.box<dynamic>(HiveBoxes.settings)
+          .put('look_layout_${look.name}', 'mosaic');
+      container.invalidate(lookLayoutProvider);
+      expect(container.read(lookLayoutProvider), look.views!.usualLayout);
+    });
+
+    for (final Brightness brightness in Brightness.values) {
+      testWidgets(
+          'the days of a habit can be read: ${look.name} ${brightness.name}',
+          (WidgetTester tester) async {
+        for (final int color in <int>[
+          0xFF4CAF50, 0xFFFFFFFF, 0xFF000000, 0xFFFFEB3B, 0xFF1A237E, //
+        ]) {
+          await tester.pumpWidget(MaterialApp(
+            theme: look.theme(brightness),
+            themeAnimationStyle: AnimationStyle.noAnimation,
+            home: Scaffold(
+              body: HabitWeeks(
+                habit: habit('h', checkIns: <DateTime>[now])
+                    .copyWith(color: color),
+                today: DateTime(now.year, now.month, now.day),
+              ),
+            ),
+          ));
+          await settleLook(tester);
+          final LookStyle style = look.views!.style(brightness);
+          final Finder today = find.text('${now.day}').last;
+          final Color box = (tester
+                  .widget<Container>(find.ancestor(
+                      of: today, matching: find.byType(Container)))
+                  .decoration! as BoxDecoration)
+              .color!;
+          expect(contrast(box, style.card), greaterThanOrEqualTo(3));
+          expect(contrast(tester.widget<Text>(today).style!.color!, box),
+              greaterThanOrEqualTo(4.5));
+          expect(contrast(style.dim, style.soft), greaterThanOrEqualTo(4.5));
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
+
+  testWidgets('five weeks of the habits are remembered',
+      (WidgetTester tester) async {
+    await open(tester, plain);
+    await tapOn(tester, find.text('Habits').last);
+    expect(find.text('One week'), findsOneWidget);
+    await tapOn(tester, find.text('Weeks'));
+    expect(find.text('Five weeks'), findsOneWidget);
+    ProviderContainer restarted = ProviderContainer();
+    expect(restarted.read(fiveWeeksProvider), isTrue);
+    restarted.dispose();
+    await tapOn(tester, find.text('Weeks'));
+    expect(find.text('One week'), findsOneWidget);
+    restarted = ProviderContainer();
+    expect(restarted.read(fiveWeeksProvider), isFalse);
+    restarted.dispose();
+    await close(tester);
+  });
+
+  testWidgets('a check-in that is taken back can be restored',
+      (WidgetTester tester) async {
+    await open(tester, plain);
+    await tapOn(tester, find.text('Habits').last);
+    bool isDone() => container.read(habitsProvider).single.isCheckedOn(now);
+    await tapOn(tester, find.text('Tick Walk'));
+    expect(isDone(), isTrue);
+    expect(find.text('Undo'), findsNothing);
+    await tapOn(tester, find.text('Tick Walk'));
+    expect(isDone(), isFalse);
+    expect(find.text('Check-in for today removed'), findsOneWidget);
+    await tapOn(tester, find.text('Undo'));
+    expect(isDone(), isTrue);
+    await close(tester);
+  });
+
+  testWidgets('a habit can be edited and deleted from the list',
+      (WidgetTester tester) async {
+    await open(tester, plain);
+    await tapOn(tester, find.text('Habits').last);
+    await tapOn(tester, find.byTooltip('Options for Walk'));
+    await tapOn(tester, find.text('Edit'));
+    expect(find.widgetWithText(TextField, 'Walk'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settleLook(tester);
+
+    await tapOn(tester, find.text('Tick Walk'));
+    await tapOn(tester, find.text('Tick Walk'));
+    expect(find.text('Undo'), findsOneWidget);
+    await tapOn(tester, find.byTooltip('Options for Walk'));
+    await tapOn(tester, find.text('Delete'));
+    expect(container.read(habitsProvider), hasLength(1));
+    await tapOn(tester, find.widgetWithText(FilledButton, 'Delete'));
+    expect(container.read(habitsProvider), isEmpty);
+    // It would not bring the habit back.
+    expect(find.text('Undo'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a new event is shown on the first tab, unless it is cancelled',
+      (WidgetTester tester) async {
+    await open(tester, plain);
+    int tab() => <Type>[EventToolsBar, SettingsScreen]
+        .indexWhere((Type t) => find.byType(t).evaluate().isNotEmpty);
+    for (final String? saved in <String?>[null, 'Travel']) {
+      await tapOn(tester, find.text('Settings').last);
+      expect(tab(), 1);
+      await tapOn(tester, find.byTooltip('Add an event'));
+      final NavigatorState navigator =
+          Navigator.of(tester.element(find.byType(EventFormPage)));
+      navigator.pop(saved);
+      await settleLook(tester);
+      expect(tab(), saved == null ? 1 : 0, reason: saved);
+      expect(container.read(settingsOpenProvider), saved == null);
+    }
+    await close(tester);
+  });
+
+  testWidgets('a category that is gone does not come back by itself',
+      (WidgetTester tester) async {
+    final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+    final EventModel rome = made('rome', 3).copyWith(category: 'Travel');
+    String chosen() => container.read(eventFiltersProvider).category;
+    Future<void> change(Future<void> Function() change) async {
+      await tester.runAsync(() async {
+        await change();
+        await pumpEventQueue();
+      });
+      await settleLook(tester);
+    }
+
+    // As chosen in Classic, which also offers those without events.
+    container
+        .read(eventFiltersProvider.notifier)
+        .update((EventFilters f) => f.copyWith(category: 'Travel'));
+    await open(tester, plain);
+    expect(chosen(), 'All');
+    await change(() => events.put('rome', rome));
+    expect(container.read(boardDataProvider).category, isNull);
+
+    await tapOn(tester, find.widgetWithText(LookChoice, 'Travel'));
+    expect(chosen(), 'Travel');
+    await change(() => events.delete('rome'));
+    expect(chosen(), 'All');
+    await change(() => events.put('rome', rome));
+    expect(container.read(boardDataProvider).category, isNull);
+
+    // A new event is shown, whatever was chosen.
+    for (final (String saved, String then) in <(String, String)>[
+      ('Travel', 'Travel'),
+      ('Birthday', 'All'),
+    ]) {
+      await tapOn(tester, find.widgetWithText(LookChoice, 'Travel'));
+      await tapOn(tester, find.byTooltip('Add an event'));
+      Navigator.of(tester.element(find.byType(EventFormPage))).pop(saved);
+      await settleLook(tester);
+      expect(chosen(), then);
+    }
+    await close(tester);
+  });
+
+  testWidgets("Android's back gesture is no swipe between the tabs",
+      (WidgetTester tester) async {
+    await open(tester, plain);
+    await tapOn(tester, find.text('Habits').last);
+    expect(find.text('One week'), findsOneWidget);
+    for (final bool isTakenOver in <bool>[true, false]) {
+      final TestGesture finger =
+          await tester.startGesture(const Offset(3, 300));
+      for (int i = 1; i <= 5; i++) {
+        await finger.moveBy(const Offset(30, 0),
+            timeStamp: Duration(milliseconds: 8 * i));
+      }
+      await (isTakenOver
+          ? finger.cancel(timeStamp: const Duration(milliseconds: 48))
+          : finger.up(timeStamp: const Duration(milliseconds: 48)));
+      await settleLook(tester);
+      expect(
+          find.text('One week'), isTakenOver ? findsOneWidget : findsNothing);
+    }
+    await close(tester);
+  });
+
+  testWidgets('a swipe changes the tab, but not on what scrolls sideways',
+      (WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(400, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+      for (final String category in <String>[
+        'Travel', 'Birthday', 'Anniversary', 'Education', 'Fitness',
+        'Health', //
+      ]) {
+        await events.put(
+            category, made(category, 3).copyWith(category: category));
+      }
+    });
+    await open(tester, plain);
+    Future<void> swipe(Finder on, double by) async {
+      await tester.fling(on, Offset(by, 0), 1200);
+      await settleLook(tester);
+    }
+
+    final Finder page = find.byType(CustomScrollView);
+    final Finder choices = find.byType(CategoryFilter);
+    await swipe(choices, -300);
+    expect(choices, findsOneWidget);
+    // Also where it cannot go on.
+    await swipe(choices, -300);
+    await swipe(choices, -300);
+    expect(choices, findsOneWidget);
+    // There is nothing before the first tab.
+    await swipe(page, 300);
+    expect(choices, findsOneWidget);
+    // A slow or upright one is something else.
+    await tester.timedDrag(
+        page, const Offset(-150, 0), const Duration(seconds: 2));
+    await settleLook(tester);
+    expect(choices, findsOneWidget);
+    await tester.fling(page, const Offset(-60, -300), 1200);
+    await settleLook(tester);
+    expect(find.text('One week'), findsNothing);
+
+    await swipe(page, -300);
+    expect(find.text('One week'), findsOneWidget);
+    await swipe(page, -300);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(container.read(settingsOpenProvider), isTrue);
+    await tester.flingFrom(const Offset(50, 100), const Offset(300, 0), 1200);
+    await settleLook(tester);
+    expect(find.text('One week'), findsOneWidget);
+    await swipe(page, 300);
+    expect(find.byType(EventToolsBar), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('screen readers do not hear of the swipe',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await open(tester, plain);
+    expect(
+        find.semantics.byPredicate((SemanticsNode node) =>
+            node.getSemanticsData().hasAction(SemanticsAction.scrollLeft) ||
+            node.getSemanticsData().hasAction(SemanticsAction.scrollRight)),
+        findsNothing);
+    semantics.dispose();
+    await close(tester);
+  });
+
+  for (final (String how, bool signedIn, bool fails) in <(String, bool, bool)>[
+    ('not when signed out', false, false),
+    ('until they are there', true, false),
+    ('until it fails', true, true),
+  ]) {
+    testWidgets('says that changes are fetched: $how',
+        (WidgetTester tester) async {
+      final TestAuth auth = TestAuth();
+      if (signedIn) auth.user = TestUser();
+      final _SlowSync sync = _SlowSync(auth);
+      container.dispose();
+      container = ProviderContainer(overrides: <Override>[
+        authServiceProvider.overrideWithValue(auth),
+        syncServiceProvider.overrideWithValue(sync),
+      ]);
+      final Finder notice =
+          find.text('Looking for changes from your other devices');
+      await open(tester, plain);
+      expect(notice, signedIn ? findsOneWidget : findsNothing);
+      // The events on this phone can be used meanwhile.
+      expect(find.byType(EventToolsBar), findsOneWidget);
+      if (fails) {
+        sync.fetched.completeError(StateError('no connection'));
+      } else {
+        sync.fetched.complete();
+      }
+      await settleLook(tester);
+      expect(notice, findsNothing);
+      await close(tester);
+    });
+  }
+
+  testWidgets('an event can be pinned with one tap on its page',
+      (WidgetTester tester) async {
+    await open(tester, const EventPage(id: 'later'));
+    bool isPinned() =>
+        Hive.box<EventModel>(HiveBoxes.events).get('later')!.isPinned;
+    expect(find.byTooltip('Share'), findsOneWidget);
+    await tapOn(tester, find.byTooltip('Pin to the top'));
+    expect(isPinned(), isTrue);
+    expect(find.byTooltip('Pin to the top'), findsNothing);
+    await tapOn(tester, find.byTooltip('Unpin'));
+    expect(isPinned(), isFalse);
+
+    await tapOn(tester, find.byTooltip('More'));
+    await tapOn(tester, find.text('Delete'));
+    await tapOn(tester, find.widgetWithText(FilledButton, 'Delete'));
+    expect(Hive.box<EventModel>(HiveBoxes.events).get('later'), isNull);
+    await close(tester);
+  });
+
+  testWidgets('the page of an event says its unit and the number of days',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    Future<void> show(EventModel event) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async {
+        await Hive.box<EventModel>(HiveBoxes.events).put(event.id, event);
+        await pumpEventQueue();
+      });
+      await open(tester, EventPage(id: event.id));
+    }
+
+    await show(made('far', 800).copyWith(countUnit: EventCountUnit.years));
+    expect(find.text('Counts in'), findsOneWidget);
+    expect(find.text('Years'), findsOneWidget);
+    expect(find.text('In days'), findsOneWidget);
+    expect(find.text('800 days to go'), findsOneWidget);
+
+    // Shown in days anyway, so only the unit is new.
+    await show(made('far', 5).copyWith(countUnit: EventCountUnit.months));
+    expect(find.text('Months'), findsOneWidget);
+    expect(find.text('In days'), findsNothing);
+
+    await show(made('far', 800));
+    expect(find.text('Counts in'), findsNothing);
+    expect(find.text('In days'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('notes can be added from the page of an event',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await open(tester, const EventPage(id: 'later'));
+    await tapOn(tester, find.text('Add notes'));
+    expect(
+        tester.widget<EventFormPage>(find.byType(EventFormPage)).existing?.id,
+        'later');
+    Navigator.of(tester.element(find.byType(EventFormPage))).pop();
+    await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events)
+        .put('later', made('later', 9).copyWith(notes: 'Bring cake.')));
+    await settleLook(tester);
+    expect(find.text('Bring cake.'), findsOneWidget);
+    expect(find.text('Add notes'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('the page of an event stays clear of the camera at the side',
+      (WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(900, 400)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(left: 60, right: 40);
+    addTearDown(tester.view.reset);
+    await open(tester, const EventPage(id: 'later'));
+    final Rect section = tester.getRect(find.byType(LookSection).first);
+    expect(section.left, greaterThanOrEqualTo(60));
+    expect(section.right, lessThanOrEqualTo(860));
+    await close(tester);
   });
 
   testWidgets('switching looks keeps the settings open',
@@ -237,6 +981,35 @@ void main() {
       container.dispose();
       await tester.pump(const Duration(seconds: 5));
     });
+
+    for (final (String page, Widget Function() build)
+        in <(String, Widget Function())>[
+      ('tools', () => plain),
+      ('event', () => const EventPage(id: 'later')),
+    ]) {
+      testWidgets(
+          'every button is large enough and has a name: ${look.name}, $page',
+          (WidgetTester tester) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        tester.view
+          ..physicalSize = const Size(320, 1600)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events)
+            .put('rome', made('rome', 3).copyWith(category: 'Travel')));
+        container.read(lookProvider.notifier).state = look;
+        await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child:
+              MaterialApp(theme: look.theme(Brightness.light), home: build()),
+        ));
+        await settleLook(tester);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        semantics.dispose();
+        await close(tester);
+      });
+    }
 
     testWidgets('a habit can be ticked with a screen reader: ${look.name}',
         (WidgetTester tester) async {

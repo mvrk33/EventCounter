@@ -13,11 +13,14 @@ import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/habits/screens/habits_screen.dart';
 import 'package:event_counter/features/habits/widgets/habit_sheet.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_board.dart';
+import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
+import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
@@ -39,6 +42,14 @@ void main() {
     'small phone': (Size(360, 640), 1),
     'landscape': (Size(720, 340), 1),
     'large text': (Size(360, 740), 2),
+  };
+  // The newer looks have to fit on even smaller ones, and on tablets.
+  const Map<String, (Size, double)> lookPhones = <String, (Size, double)>{
+    'small phone': (Size(320, 600), 1),
+    'landscape': (Size(640, 320), 1),
+    'large text': (Size(320, 600), 2),
+    'large text in landscape': (Size(640, 320), 2),
+    'tablet': (Size(1280, 800), 1),
   };
 
   final DateTime now = DateTime.now();
@@ -65,6 +76,16 @@ void main() {
     recurrence: EventRecurrence.once,
     mode: EventMode.countup,
     isPinned: false,
+    notes: '',
+  );
+  // Another category, and one that is listed both as pinned and as ahead.
+  final EventModel wedding = trip.copyWith(
+    id: 'wedding',
+    title: 'Our wedding in the old town hall',
+    date: DateTime(now.year - 12, now.month, now.day + 40),
+    category: 'Something of my own',
+    countUnit: EventCountUnit.months,
+    mode: EventMode.countup,
   );
 
   late FakeAuth auth;
@@ -99,7 +120,10 @@ void main() {
     await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);
     final Box<dynamic> meta =
         await Hive.openBox<dynamic>(HiveBoxes.syncMeta, bytes: none);
-    await events.putAll(<String, EventModel>{'trip': trip, 'old': old});
+    await events.putAll(<String, EventModel>{
+      for (final EventModel event in <EventModel>[trip, old, wedding])
+        event.id: event,
+    });
     await habits.put('open', habit('open').copyWith(title: 'Walk'));
     await habits.put(
       'h',
@@ -135,8 +159,10 @@ void main() {
   /// The pages that every look draws or colours itself.
   final Map<String, Widget Function()> lookScreens =
       <String, Widget Function()>{
-    'today': LookHome.new,
+    for (final LookLayout layout in LookLayout.values)
+      'today as ${layout.name}': LookHome.new,
     'habits': () => const _OnTab('Habits'),
+    'five weeks': () => const _OnTab('Habits'),
     'settings': () => const _OnTab('Settings'),
     'event page': () => const EventPage(id: 'trip'),
     'past event': () => const EventPage(id: 'old'),
@@ -145,8 +171,18 @@ void main() {
     'search': SearchPage.new,
   };
 
-  for (final MapEntry<String, (Size, double)> phone in phones.entries) {
-    for (final AppLook look in AppLook.values) {
+  /// What the user or the phone has set for one of the [lookScreens].
+  final Map<String, Override> settings = <String, Override>{
+    for (final LookLayout layout in LookLayout.values)
+      'today as ${layout.name}': lookLayoutProvider.overrideWith((_) => layout),
+    'five weeks': fiveWeeksProvider.overrideWith((_) => true),
+    'event page':
+        notificationServiceProvider.overrideWithValue(_NotificationsOff()),
+  };
+
+  for (final AppLook look in AppLook.values) {
+    for (final MapEntry<String, (Size, double)> phone
+        in (look.views == null ? phones : lookPhones).entries) {
       for (final MapEntry<String, Widget Function()> screen
           in (look.views == null ? screens : lookScreens).entries) {
         for (final Brightness brightness in look.views == null
@@ -176,6 +212,7 @@ void main() {
                 authServiceProvider.overrideWithValue(auth),
                 syncServiceProvider.overrideWithValue(sync),
                 lookProvider.overrideWith((_) => look),
+                if (settings[screen.key] case final Override setting) setting,
               ],
               child: MaterialApp(
                   theme: look.theme(brightness), home: screen.value()),
@@ -226,6 +263,11 @@ void main() {
       }
     }
   }
+}
+
+class _NotificationsOff extends NotificationService {
+  @override
+  Future<bool> hasNotificationPermission() async => false;
 }
 
 class _OnTab extends StatelessWidget {
