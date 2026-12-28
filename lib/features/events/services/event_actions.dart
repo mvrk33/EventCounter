@@ -6,6 +6,14 @@ import '../../../shared/utils/date_helpers.dart';
 import '../models/event_model.dart';
 import 'event_share_service.dart';
 
+/// The line below the title on a shared picture.
+String shareSubtitle(EventModel event) {
+  final bool isToday =
+      DateHelpers.sameDay(DateHelpers.effectiveDate(event), DateTime.now());
+  return '${event.category} • '
+      '${isToday ? 'Today' : DateHelpers.eventCountDescription(event)}';
+}
+
 /// Shares a picture of [event].
 Future<void> shareEvent(EventModel event) async {
   const EventShareService shareService = EventShareService();
@@ -14,8 +22,7 @@ Future<void> shareEvent(EventModel event) async {
     shareService.buildShareCard(
       emoji: event.emoji,
       title: event.title,
-      subtitle:
-          '${event.category} • ${DateHelpers.eventCountDescription(event)}',
+      subtitle: shareSubtitle(event),
       color: Color(event.color),
     ),
     // The default waits a full second.

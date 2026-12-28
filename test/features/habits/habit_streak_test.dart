@@ -1,5 +1,6 @@
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 void main() {
   HabitModel habit(List<DateTime> days) =>
@@ -56,6 +57,14 @@ void main() {
       expect(undone.mergedWith(elsewhere).checkIns, <DateTime>[day]);
     });
 
+    test('gives the same result on both devices, also in a tie', () {
+      final int time = undone.dayLog.values.single.abs();
+      final HabitModel same = checked.copyWith(
+          dayLog: <String, int>{undone.dayLog.keys.single: time});
+      expect(undone.mergedWith(same).checkIns, <DateTime>[day]);
+      expect(same.mergedWith(undone).checkIns, <DateTime>[day]);
+    });
+
     test('settles with a device that has an older version', () {
       final Map<String, dynamic> json =
           checked.copyWith(updatedAt: DateTime(now.year + 1)).toJson()
@@ -71,6 +80,20 @@ void main() {
     });
   });
 
+  test('a habit stored by an older version is known to lack the log', () {
+    final DateTime day = DateTime.utc(2026, 3, 1);
+    // Version 1.1.x wrote nine fields, without the log.
+    final List<dynamic> fields = <dynamic>[
+      'h', 'Read', 0xFF4CAF50, '📚', <DateTime>[day], 1, 1, day, day, //
+    ];
+    final HabitModel read = HabitModelAdapter().read(_StoredFields(<dynamic>[
+      fields.length,
+      for (final (int i, dynamic value) in fields.indexed) ...<dynamic>[i, value],
+    ]));
+    expect(read.checkIns, <DateTime>[DateTime(2026, 3, 1)]);
+    expect(read.hasDayLog, isFalse);
+  });
+
   test('unreadable check-ins do not become today', () {
     final HabitModel h = HabitModel.fromMap(<String, dynamic>{
       'id': 'h',
@@ -78,4 +101,16 @@ void main() {
     });
     expect(h.checkIns, <DateTime>[DateTime(2026, 1, 1)]);
   });
+}
+
+class _StoredFields extends Fake implements BinaryReader {
+  _StoredFields(this._values);
+
+  final List<dynamic> _values;
+
+  @override
+  int readByte() => _values.removeAt(0) as int;
+
+  @override
+  dynamic read([int? typeId]) => _values.removeAt(0);
 }

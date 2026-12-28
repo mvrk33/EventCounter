@@ -255,7 +255,10 @@ class EventModel {
       final Set<T> old = of(before).toSet();
       final Set<T> edited = of(after).toSet();
       final Set<T> latest = of(this).toSet();
-      if (setEquals(old, edited)) return of(this);
+      if (setEquals(old, edited) &&
+          of(before).length == of(after).length) {
+        return of(this);
+      }
       if (setEquals(old, latest)) return of(after);
       return <T>[
         for (final T item in latest)
@@ -265,18 +268,24 @@ class EventModel {
       ];
     }
 
+    final DateTime date = pick((EventModel e) => e.date);
+    final EventRecurrence recurrence = pick((EventModel e) => e.recurrence);
     final List<String> items = pickList((EventModel e) => e.checklist);
     return copyWith(
       title: pick((EventModel e) => e.title),
-      date: pick((EventModel e) => e.date),
+      date: date,
       category: pick((EventModel e) => e.category),
       color: pick((EventModel e) => e.color),
       emoji: pick((EventModel e) => e.emoji),
       notes: pick((EventModel e) => e.notes),
-      mode: pick((EventModel e) => e.mode),
+      mode: modeFor(date, recurrence,
+          // The mode of a one-time event is no choice, and can be outdated.
+          countUp: pick((EventModel e) =>
+              e.recurrence != EventRecurrence.once &&
+              e.mode == EventMode.countup)),
       reminderDays: pickList((EventModel e) => e.reminderDays),
       countUnit: pick((EventModel e) => e.countUnit),
-      recurrence: pick((EventModel e) => e.recurrence),
+      recurrence: recurrence,
       liveNotification: pick((EventModel e) => e.liveNotification),
       mood: () => pick((EventModel e) => e.mood),
       checklist: items,
@@ -469,18 +478,14 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       color: fields[4] as int,
       emoji: fields[5] as String,
       notes: fields[6] as String,
-      mode: EventMode.values[fields[7] as int],
+      mode: _valueAt(EventMode.values, fields[7]),
       reminderDays: (fields[8] as List).cast<int>(),
-      countUnit: fields[11] == null
-          ? EventCountUnit.days
-          : EventCountUnit.values[fields[11] as int],
+      countUnit: _valueAt(EventCountUnit.values, fields[11]),
       isPinned: (fields[12] as bool?) ?? false,
       createdAt: fields[9] as DateTime,
       updatedAt: fields[10] as DateTime,
       // field 13 added in v2 – default for older records
-      recurrence: fields[13] == null
-          ? EventRecurrence.once
-          : EventRecurrence.values[fields[13] as int],
+      recurrence: _valueAt(EventRecurrence.values, fields[13]),
       // field 14 added in v3 – default false for older records
       liveNotification: (fields[14] as bool?) ?? false,
       mood: fields[15] as String?,
@@ -493,6 +498,13 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       checklistDone: (fields[20] as List?)?.cast<String>() ?? const <String>[],
     );
   }
+
+  /// The first value if [index] is missing or from a newer version: an error
+  /// here would make all events unreadable.
+  static T _valueAt<T>(List<T> values, dynamic index) =>
+      index is int && index >= 0 && index < values.length
+          ? values[index]
+          : values.first;
 
   @override
   void write(BinaryWriter writer, EventModel obj) {

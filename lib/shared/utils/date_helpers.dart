@@ -43,18 +43,8 @@ class DateHelpers {
   }
 
   static int monthsBetween(DateTime from, DateTime to) {
-    if (sameDay(from, to)) {
-      return 0;
-    }
-    if (from.isAfter(to)) {
-      return -monthsBetween(to, from);
-    }
-
-    int months = (to.year - from.year) * 12 + (to.month - from.month);
-    if (to.day < from.day) {
-      months -= 1;
-    }
-    return months;
+    final DateBreakdown breakdown = breakdownBetween(from, to);
+    return breakdown.sign * breakdown.totalMonths;
   }
 
   static int yearsBetween(DateTime from, DateTime to) {
@@ -69,31 +59,20 @@ class DateHelpers {
     }
 
     final int sign = start.isAfter(end) ? -1 : 1;
-    DateTime cursor = sign < 0 ? end : start;
-    final DateTime target = sign < 0 ? start : end;
+    final DateTime first = sign < 0 ? end : start;
+    final DateTime last = sign < 0 ? start : end;
 
-    int years = 0;
-    while (true) {
-      final DateTime next = _addYearsClamped(cursor, 1);
-      if (next.isAfter(target)) {
-        break;
-      }
-      years += 1;
-      cursor = next;
-    }
+    // Always counted from the first day: going month by month, a 31st would
+    // become a 28th in February and stay one.
+    int months = (last.year - first.year) * 12 + last.month - first.month;
+    if (_addMonthsClamped(first, months).isAfter(last)) months -= 1;
 
-    int months = 0;
-    while (true) {
-      final DateTime next = _addMonthsClamped(cursor, 1);
-      if (next.isAfter(target)) {
-        break;
-      }
-      months += 1;
-      cursor = next;
-    }
-
-    final int days = daysBetween(cursor, target);
-    return DateBreakdown(sign: sign, years: years, months: months, days: days);
+    return DateBreakdown(
+      sign: sign,
+      years: months ~/ 12,
+      months: months % 12,
+      days: daysBetween(_addMonthsClamped(first, months), last),
+    );
   }
 
   /// The date an event counts towards (countdown) or from (count-up).
@@ -105,10 +84,11 @@ class DateHelpers {
   }
 
   /// False once a one-time countdown has passed: it then counts up instead of
-  /// showing a negative number of days left.
+  /// showing a negative number of days left. What is still ahead always counts
+  /// down, as the stored mode can be older than the date.
   static bool isCountingDown(EventModel event) {
-    return event.mode == EventMode.countdown &&
-        daysBetween(DateTime.now(), event.nextOccurrenceDate) >= 0;
+    final int days = daysBetween(DateTime.now(), effectiveDate(event));
+    return days > 0 || (days == 0 && event.mode == EventMode.countdown);
   }
 
   static int eventCountValue(EventModel event, {EventCountUnit? unit}) {
@@ -226,12 +206,6 @@ class DateHelpers {
     return isCountingDown(event)
         ? breakdownBetween(now, date)
         : breakdownBetween(date, now);
-  }
-
-  static DateTime _addYearsClamped(DateTime date, int years) {
-    final int nextYear = date.year + years;
-    final int day = _clampDay(nextYear, date.month, date.day);
-    return DateTime(nextYear, date.month, day);
   }
 
   static DateTime _addMonthsClamped(DateTime date, int months) {

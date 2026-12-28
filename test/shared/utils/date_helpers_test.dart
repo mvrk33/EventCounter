@@ -111,6 +111,32 @@ void main() {
     }
   });
 
+  test('an event that is still ahead never counts up', () {
+    final EventModel event =
+        _event(date: daysFromNow(20), mode: EventMode.countup);
+    expect(DateHelpers.eventCountDescription(event), '20 days left');
+  });
+
+  test('months from the end of a month do not drift', () {
+    void check(DateTime from, DateTime to, int years, int months, int days) {
+      final DateBreakdown up = DateHelpers.breakdownBetween(from, to);
+      expect((up.sign, up.years, up.months, up.days), (1, years, months, days),
+          reason: '$from to $to');
+      final DateBreakdown down = DateHelpers.breakdownBetween(to, from);
+      expect((down.sign, down.years, down.months, down.days),
+          (-1, years, months, days));
+    }
+
+    check(DateTime(2026, 1, 31), DateTime(2026, 3, 31), 0, 2, 0);
+    check(DateTime(2025, 12, 31), DateTime(2026, 5, 31), 0, 5, 0);
+    check(DateTime(2026, 1, 30), DateTime(2026, 4, 30), 0, 3, 0);
+    check(DateTime(2026, 1, 31), DateTime(2026, 2, 28), 0, 1, 0);
+    check(DateTime(2026, 1, 31), DateTime(2026, 3, 30), 0, 1, 30);
+    check(DateTime(2024, 2, 29), DateTime(2028, 2, 29), 4, 0, 0);
+    check(DateTime(2024, 2, 29), DateTime(2025, 2, 28), 1, 0, 0);
+    check(DateTime(2026, 1, 15), DateTime(2026, 1, 16), 0, 0, 1);
+  });
+
   test('plural', () {
     expect(DateHelpers.plural(1, 'item'), '1 item');
     expect(DateHelpers.plural(2, 'item'), '2 items');

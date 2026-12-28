@@ -148,7 +148,11 @@ class HabitModel {
     for (final String key in <String>{...dayLog.keys, ...other.dayLog.keys}) {
       final int a = dayLog[key] ?? 0;
       final int b = other.dayLog[key] ?? 0;
-      int latest = a.abs() >= b.abs() ? a : b;
+      int latest = a.abs() == b.abs()
+          ? math.max(a, b)
+          : a.abs() > b.abs()
+              ? a
+              : b;
       final DateTime day = CalendarDay.tryParse(key)!;
       // An older version cannot say when it checked in. Its whole habit is
       // newer than the undo, so take that; otherwise both would go on
@@ -315,6 +319,7 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
       createdAt: fields[7] as DateTime,
       updatedAt: fields[8] as DateTime,
       // field 9 added in 1.2.0
+      hasDayLog: fields[9] != null,
       dayLog: (fields[9] as Map?)?.cast<String, int>() ?? const <String, int>{},
     );
   }
