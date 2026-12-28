@@ -28,9 +28,7 @@ class EventToolsBar extends ConsumerWidget {
               color: style.card,
               shape: RoundedRectangleBorder(
                 borderRadius: radius,
-                side: style.outline == BorderSide.none
-                    ? BorderSide(color: style.line)
-                    : style.outline,
+                side: style.fieldEdge,
               ),
               child: InkWell(
                 onTap: onSearch,

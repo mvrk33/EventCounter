@@ -57,7 +57,7 @@ void main() {
     await showScreen(tester, const SettingsScreen());
     expect(find.text('Habits at 8:00 PM, mornings off'), findsOneWidget);
 
-    await tester.tap(find.text('Reminders'));
+    await tester.tap(find.text('Daily reminders'));
     await settleApp(tester);
     expect(find.byType(NotificationsScreen), findsOneWidget);
     phone

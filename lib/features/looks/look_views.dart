@@ -37,6 +37,10 @@ class LookStyle extends ThemeExtension<LookStyle> {
     required this.body,
     this.outline = BorderSide.none,
     this.shadow = const <BoxShadow>[],
+    this.box,
+    this.fieldLine,
+    this.sideSpace,
+    this.error,
   });
 
   final Color ground;
@@ -64,14 +68,42 @@ class LookStyle extends ThemeExtension<LookStyle> {
   final LookFont heading;
   final LookFont body;
 
-  static LookStyle of(BuildContext context) =>
-      Theme.of(context).extension<LookStyle>()!;
+  /// Around the parts of a page, for a look without cards: they then stand on
+  /// [ground] itself, from one side of the page to the other.
+  final BoxDecoration? box;
 
-  BoxDecoration get cardBox => BoxDecoration(
+  /// Around fields and switches that are off, if [line] is too weak for that.
+  /// It must reach a contrast of 3 to 1.
+  final Color? fieldLine;
+
+  /// The one left edge of all pages, if the look has one. Otherwise each part
+  /// has its own.
+  final double? sideSpace;
+
+  /// For what is late or does not work, if not the usual red.
+  final Color? error;
+
+  static LookStyle of(BuildContext context) => maybeOf(context)!;
+
+  /// Null in the old design, which is no look.
+  static LookStyle? maybeOf(BuildContext context) =>
+      Theme.of(context).extension<LookStyle>();
+
+  /// Around cards, choices and buttons.
+  BorderSide get edge => outline == BorderSide.none
+      ? BorderSide(color: line, width: box == null ? 1 : 1.5)
+      : outline;
+
+  /// Around fields.
+  BorderSide get fieldEdge =>
+      fieldLine == null ? edge : BorderSide(color: fieldLine!, width: 1.5);
+
+  BoxDecoration get cardBox =>
+      box ??
+      BoxDecoration(
         color: card,
         borderRadius: BorderRadius.circular(cardRadius),
-        border: Border.fromBorderSide(
-            outline == BorderSide.none ? BorderSide(color: line) : outline),
+        border: Border.fromBorderSide(edge),
         boxShadow: shadow,
       );
 
@@ -430,7 +462,7 @@ class LookTools {
 }
 
 /// The page a colour or bar is for.
-enum LookPage { today, habits, settings, event, form }
+enum LookPage { today, habits, reminders, settings, event, form }
 
 /// How a look draws the parts that make it what it is. The views only draw:
 /// data comes in as arguments, and every tap goes to [LookActions].
@@ -439,8 +471,20 @@ abstract class LookViews {
 
   LookStyle style(Brightness brightness);
 
+  /// The tabs of the bar, from left to right. [LookPage.today] comes first. A
+  /// look without a tab for the reminders has them in the settings.
+  List<LookPage> get pages => const <LookPage>[
+        LookPage.today,
+        LookPage.habits,
+        LookPage.settings,
+      ];
+
   /// Behind the whole page, status bar included. [event] on its own page.
   Color pageColor(BuildContext context, LookPage page, {EventModel? event});
+
+  /// Behind the status bar where a page has scrolled below it, and behind the
+  /// search. Null if there is nothing behind them but the page.
+  Color? barColor(BuildContext context) => null;
 
   /// The first tab, as slivers of one scroll view. Starts below the status bar
   /// unless [drawsBehindStatusBar]. [notice] goes near the top if it is set.
@@ -455,6 +499,36 @@ abstract class LookViews {
 
   List<Widget> habits(BuildContext context, LookData data, LookActions actions);
 
+  /// The finished colour of [habit] for its weeks. Null for one made from its
+  /// own colour so that it can be seen.
+  Color? habitColor(BuildContext context, HabitModel habit) => null;
+
+  /// The top of the settings and of the reminders, up to the edges of the
+  /// screen, status bar included. [back] is given if the page is no tab, and
+  /// [isOff] is set while the phone keeps the reminders back. Null for the
+  /// plain header of these pages.
+  Widget? pageHeader(BuildContext context, LookPage page,
+          {required String title,
+          required String subtitle,
+          Widget? back,
+          bool isOff = false}) =>
+      null;
+
+  /// The top of the page of a habit, up to the edges of the screen, status bar
+  /// included. Null for a plain bar with the name below it.
+  Widget? habitHeader(BuildContext context, HabitModel habit,
+          {required Widget back, required List<Widget> actions}) =>
+      null;
+
+  /// A result of the search, up to the edges of the screen. [text] says when it
+  /// is, and its category. Null for a plain row.
+  Widget? searchRow(BuildContext context, EventModel event, String text,
+          VoidCallback onTap) =>
+      null;
+
+  /// Above "No events found".
+  Widget? emptyPicture(BuildContext context) => null;
+
   /// Name, large number and date, on the page of an event. [onBack] and
   /// [actions] are the buttons of the page.
   Widget eventHeader(BuildContext context, EventModel event,
@@ -464,7 +538,7 @@ abstract class LookViews {
   Widget formHeader(BuildContext context, EventModel draft,
       {required Widget close});
 
-  /// The bar with Today (0), Habits (1), Settings (2) and the add button.
+  /// The bar with the [pages], counted from 0, and the add button.
   Widget navBar(BuildContext context,
       {required int tab,
       required ValueChanged<int> onTab,

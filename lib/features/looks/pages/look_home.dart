@@ -24,6 +24,7 @@ import 'event_page.dart';
 import 'event_tools.dart';
 import 'habit_page.dart';
 import 'habit_parts.dart';
+import 'look_parts.dart';
 import 'search_page.dart';
 
 /// The main screen in the look the user has chosen.
@@ -32,7 +33,7 @@ class LookHome extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final LookViews? views = ref.watch(lookProvider).views;
+    final LookViews? views = ref.watch(lookViewsProvider);
     return UpdateNotice(
       child: views == null ? const HomeScreen() : LookShell(views: views),
     );
@@ -49,13 +50,9 @@ class LookShell extends ConsumerStatefulWidget {
 }
 
 class _LookShellState extends ConsumerState<LookShell> implements LookActions {
-  static const List<LookPage> _pages = <LookPage>[
-    LookPage.today,
-    LookPage.habits,
-    LookPage.settings,
-  ];
-
-  late int _tab = ref.read(settingsOpenProvider) ? 2 : 0;
+  /// Not its number, which differs between the looks.
+  late LookPage _page =
+      ref.read(settingsOpenProvider) ? LookPage.settings : LookPage.today;
 
   @override
   void initState() {
@@ -123,7 +120,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     if (!mounted || category == null) return;
     // Where the new event is.
     if (ref.read(lookCategoryProvider) != category) _showAllCategories();
-    _goTo(0);
+    _goTo(LookPage.today);
   }
 
   void _showAllCategories() => ref
@@ -140,7 +137,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void search() => _open<void>(const SearchPage());
 
   @override
-  void openReminders() => _open<void>(const NotificationsScreen());
+  void openReminders() => widget.views.pages.contains(LookPage.reminders)
+      ? _goTo(LookPage.reminders)
+      : _open<void>(const NotificationsScreen());
 
   @override
   void toggleFiveWeeks() => setFiveWeeks(ref, !ref.read(fiveWeeksProvider));
@@ -160,9 +159,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     }
   }
 
-  void _goTo(int tab) {
-    ref.read(settingsOpenProvider.notifier).state = tab == 2;
-    setState(() => _tab = tab);
+  void _goTo(LookPage page) {
+    ref.read(settingsOpenProvider.notifier).state = page == LookPage.settings;
+    setState(() => _page = page);
   }
 
   @override
@@ -170,7 +169,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     ref.listen(lookCategoryProvider,
         (_, String? category) => _forgetUnusedCategory(category));
     final LookViews views = widget.views;
-    final LookPage page = _pages[_tab];
+    final List<LookPage> pages = views.pages;
+    final LookPage page = _page;
+    final int tab = pages.indexOf(page);
     final LookData data = ref.watch(boardDataProvider);
     final bool hasCategories = ref.watch(usedCategoriesProvider
         .select((List<String> categories) => categories.length > 1));
@@ -181,9 +182,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
 
     return PopScope(
       // Back leads to the first tab before it leaves the app.
-      canPop: _tab == 0,
+      canPop: page == LookPage.today,
       onPopInvokedWithResult: (bool didPop, _) {
-        if (!didPop) _goTo(0);
+        if (!didPop) _goTo(LookPage.today);
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: barStyleOn(color),
@@ -191,46 +192,51 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           backgroundColor: color,
           body: _SwipeTabs(
             onSwipe: (int by) {
-              final int tab = _tab + by;
-              if (tab >= 0 && tab < _pages.length) _goTo(tab);
+              final int next = tab + by;
+              if (next >= 0 && next < pages.length) _goTo(pages[next]);
             },
-            child: page == LookPage.settings
-                ? const SettingsScreen()
-                : SafeArea(
-                    top: !views.drawsBehindStatusBar(page),
-                    bottom: false,
-                    child: RefreshIndicator(
-                      onRefresh: _refresh,
-                      child: CustomScrollView(
-                        key: PageStorageKey<LookPage>(page),
-                        slivers: page == LookPage.today
-                            ? views.today(context, data, this,
-                                // Only while there is something to say, so that
-                                // the views need not leave room for nothing.
-                                notice: _isPaused
-                                    ? const SyncPausedBanner()
-                                    : _isSyncing
-                                        ? const _SyncNotice()
-                                        : null,
-                                tools: data.eventCount == 0
-                                    ? null
-                                    : LookTools(
-                                        bar: EventToolsBar(onSearch: search),
-                                        filter: hasCategories
-                                            ? const CategoryFilter(
-                                                padding: EdgeInsets.symmetric(
-                                                    horizontal: 18))
-                                            : null,
-                                      ))
-                            : views.habits(context, data, this),
-                      ),
+            child: switch (page) {
+              LookPage.settings => const SettingsScreen(),
+              LookPage.reminders => const NotificationsScreen(),
+              _ => SafeArea(
+                  top: !views.drawsBehindStatusBar(page),
+                  bottom: false,
+                  child: RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: CustomScrollView(
+                      key: PageStorageKey<LookPage>(page),
+                      slivers: page == LookPage.today
+                          ? views.today(context, data, this,
+                              // Only while there is something to say, so that
+                              // the views need not leave room for nothing.
+                              notice: _isPaused
+                                  ? const SyncPausedBanner()
+                                  : _isSyncing
+                                      ? const _SyncNotice()
+                                      : null,
+                              tools: data.eventCount == 0
+                                  ? null
+                                  : LookTools(
+                                      bar: EventToolsBar(onSearch: search),
+                                      filter: hasCategories
+                                          ? CategoryFilter(
+                                              padding: EdgeInsets.symmetric(
+                                                  horizontal:
+                                                      LookStyle.of(context)
+                                                              .sideSpace ??
+                                                          18))
+                                          : null,
+                                    ))
+                          : views.habits(context, data, this),
                     ),
                   ),
+                ),
+            },
           ),
           bottomNavigationBar: views.navBar(
             context,
-            tab: _tab,
-            onTab: _goTo,
+            tab: tab,
+            onTab: (int tab) => _goTo(pages[tab]),
             onAdd: page == LookPage.habits ? addHabit : addEvent,
           ),
         ),
@@ -282,7 +288,8 @@ class _SyncNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+      padding:
+          EdgeInsets.symmetric(horizontal: style.sideSpace ?? 18, vertical: 6),
       child: Row(
         children: <Widget>[
           SizedBox.square(
@@ -300,9 +307,3 @@ class _SyncNotice extends StatelessWidget {
     );
   }
 }
-
-/// Dark or light icons in the status bar, whichever can be seen on [color].
-SystemUiOverlayStyle barStyleOn(Color color) =>
-    ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark;

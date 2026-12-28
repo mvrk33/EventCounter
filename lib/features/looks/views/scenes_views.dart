@@ -78,7 +78,10 @@ class ScenesViews extends LookViews {
       switch (page) {
         LookPage.today => _colorsOf(context, _shown.value).tint,
         LookPage.event || LookPage.form => _colorsOf(context, event).tint,
-        LookPage.habits || LookPage.settings => LookStyle.of(context).ground,
+        LookPage.habits ||
+        LookPage.reminders ||
+        LookPage.settings =>
+          LookStyle.of(context).ground,
       };
 
   @override

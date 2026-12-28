@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart';
+import 'look_views.dart';
+import 'pages/look_parts.dart';
 
 /// The looks as small pictures, changed with one tap.
 class LookPicker extends ConsumerWidget {
@@ -12,9 +14,16 @@ class LookPicker extends ConsumerWidget {
     final AppLook current = ref.watch(lookProvider);
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
+    final LookStyle? style = LookStyle.maybeOf(context);
+    // Large words need more room than the picture above them.
+    final double width = 110 * textScaleOf(context).clamp(1, 1.5);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
+      // Up to the edge of the screen, if there is no card around it.
+      clipBehavior: style?.box == null ? Clip.hardEdge : Clip.none,
+      padding: style == null
+          ? const EdgeInsets.fromLTRB(20, 14, 4, 14)
+          : const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -29,13 +38,14 @@ class LookPicker extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(18),
                 onTap: () => setLook(ref, look),
                 child: SizedBox(
-                  width: 126,
+                  width: width + 14,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 10, 6),
+                    padding: const EdgeInsets.fromLTRB(0, 6, 14, 6),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         SizedBox(
+                          width: 110,
                           height: 176,
                           child: DecoratedBox(
                             position: DecorationPosition.foreground,

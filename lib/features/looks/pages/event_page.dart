@@ -15,7 +15,7 @@ import '../../notifications/notification_service.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
-import 'look_home.dart';
+import 'look_parts.dart';
 
 /// "On the day and 1 day before, at 9:00".
 String reminderText(List<int> days) {
@@ -111,7 +111,7 @@ class EventPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final LookViews? views = ref.watch(lookProvider).views;
+    final LookViews? views = ref.watch(lookViewsProvider);
     // The count changes with the day.
     ref.watch(todayProvider);
     final EventModel? event = ref.watch(eventsProvider.select(
@@ -142,138 +142,143 @@ class EventPage extends ConsumerWidget {
       value: barStyleOn(color),
       child: Scaffold(
         backgroundColor: color,
-        body: ListView(
-          padding: EdgeInsets.zero,
-          children: <Widget>[
-            views.eventHeader(
-              context,
-              event,
-              back: const BackButton(),
-              actions: <Widget>[
-                IconButton(
-                  tooltip: event.isPinned ? 'Unpin' : 'Pin to the top',
-                  icon: Icon(event.isPinned
-                      ? Icons.push_pin_rounded
-                      : Icons.push_pin_outlined),
-                  onPressed: () =>
-                      ref.read(eventsProvider.notifier).togglePinned(event),
-                ),
-                IconButton(
-                  tooltip: 'Share',
-                  icon: const Icon(Icons.share_outlined),
-                  onPressed: () => shareEvent(event),
-                ),
-                IconButton(
-                  tooltip: 'Edit',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => _edit(context, event),
-                ),
-                PopupMenuButton<void>(
-                  tooltip: 'More',
-                  itemBuilder: (_) => <PopupMenuEntry<void>>[
-                    PopupMenuItem<void>(
-                      onTap: () => _delete(context, ref, event),
-                      child: const Text('Delete'),
+        body: StatusBarStrip(
+            color: views.barColor(context),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: <Widget>[
+                views.eventHeader(
+                  context,
+                  event,
+                  back: const BackButton(),
+                  actions: <Widget>[
+                    IconButton(
+                      tooltip: event.isPinned ? 'Unpin' : 'Pin to the top',
+                      icon: Icon(event.isPinned
+                          ? Icons.push_pin_rounded
+                          : Icons.push_pin_outlined),
+                      onPressed: () =>
+                          ref.read(eventsProvider.notifier).togglePinned(event),
+                    ),
+                    IconButton(
+                      tooltip: 'Share',
+                      icon: const Icon(Icons.share_outlined),
+                      onPressed: () => shareEvent(event),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _edit(context, event),
+                    ),
+                    PopupMenuButton<void>(
+                      tooltip: 'More',
+                      itemBuilder: (_) => <PopupMenuEntry<void>>[
+                        PopupMenuItem<void>(
+                          onTap: () => _delete(context, ref, event),
+                          child: const Text('Delete'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-            // The colour of the header goes on to the edges, beside the camera.
-            SafeArea(
-              top: false,
-              bottom: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  LookSection(
-                    title: 'Checklist',
-                    trailing: items.isEmpty ? null : '$done of ${items.length}',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        for (final String item in items)
-                          LookCheckRow(
-                            text: item,
-                            done: event.checklistDone.contains(item),
-                            onTap: () => ref
-                                .read(eventsProvider.notifier)
-                                .toggleChecklistItem(event, item),
-                          ),
-                        if (offered.isNotEmpty)
-                          TextButton.icon(
-                            style: _inLine,
-                            onPressed: () => ref
-                                .read(eventsProvider.notifier)
-                                .addChecklistItems(event, offered),
-                            icon: const Icon(Icons.playlist_add_rounded),
-                            label: Text('Add ${offered.join(', ')}'),
-                          ),
-                        _AddItem(event: event),
-                      ],
-                    ),
-                  ),
-                  LookSection(
-                    title: 'Notes',
-                    child: event.notes.isNotEmpty
-                        ? Text(event.notes)
-                        : Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TextButton.icon(
-                              style: _inLine,
-                              onPressed: () =>
-                                  _edit(context, event, opensNotes: true),
-                              icon: const Icon(Icons.notes_rounded),
-                              label: const Text('Add notes'),
-                            ),
-                          ),
-                  ),
-                  LookSection(
-                    title: 'Details',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        for (final (String label, String value)
-                            in _details(event))
-                          _Detail(label: label, value: value),
-                      ],
-                    ),
-                  ),
-                  LookSection(
-                    title: 'Reminders',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Text(<String>[
-                          reminderText(event.reminderDays),
-                          if (event.recurrence != EventRecurrence.once)
-                            'Repeats ${event.recurrence.label.toLowerCase()}',
-                          if (event.liveNotification)
-                            'Shown in your notifications',
-                        ].join('\n')),
-                        if (event.liveNotification ||
-                            (event.reminderDays.isNotEmpty && !isOver))
-                          const _NotificationsOff(),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                        20, 4, 20, 20 + MediaQuery.paddingOf(context).bottom),
-                    child: FilledButton.icon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => EventWidgetDialog(event: event),
+                // The colour of the header goes on to the edges, beside the camera.
+                SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      LookSection(
+                        title: 'Checklist',
+                        trailing:
+                            items.isEmpty ? null : '$done of ${items.length}',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            for (final String item in items)
+                              LookCheckRow(
+                                text: item,
+                                done: event.checklistDone.contains(item),
+                                onTap: () => ref
+                                    .read(eventsProvider.notifier)
+                                    .toggleChecklistItem(event, item),
+                              ),
+                            if (offered.isNotEmpty)
+                              TextButton.icon(
+                                style: _inLine,
+                                onPressed: () => ref
+                                    .read(eventsProvider.notifier)
+                                    .addChecklistItems(event, offered),
+                                icon: const Icon(Icons.playlist_add_rounded),
+                                label: Text('Add ${offered.join(', ')}'),
+                              ),
+                            _AddItem(event: event),
+                          ],
+                        ),
                       ),
-                      icon: const Icon(Icons.add_to_home_screen_rounded),
-                      label: const Text('Put on home screen'),
-                    ),
+                      LookSection(
+                        title: 'Notes',
+                        child: event.notes.isNotEmpty
+                            ? Text(event.notes)
+                            : Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton.icon(
+                                  style: _inLine,
+                                  onPressed: () =>
+                                      _edit(context, event, opensNotes: true),
+                                  icon: const Icon(Icons.notes_rounded),
+                                  label: const Text('Add notes'),
+                                ),
+                              ),
+                      ),
+                      LookSection(
+                        title: 'Details',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            for (final (String label, String value)
+                                in _details(event))
+                              _Detail(label: label, value: value),
+                          ],
+                        ),
+                      ),
+                      LookSection(
+                        title: 'Reminders',
+                        isLast: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Text(<String>[
+                              reminderText(event.reminderDays),
+                              if (event.recurrence != EventRecurrence.once)
+                                'Repeats ${event.recurrence.label.toLowerCase()}',
+                              if (event.liveNotification)
+                                'Shown in your notifications',
+                            ].join('\n')),
+                            if (event.liveNotification ||
+                                (event.reminderDays.isNotEmpty && !isOver))
+                              const _NotificationsOff(),
+                          ],
+                        ),
+                      ),
+                      LookWidth(
+                          child: Padding(
+                        padding: EdgeInsets.fromLTRB(20, 4, 20,
+                            20 + MediaQuery.paddingOf(context).bottom),
+                        child: FilledButton.icon(
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => EventWidgetDialog(event: event),
+                          ),
+                          icon: const Icon(Icons.add_to_home_screen_rounded),
+                          label: const Text('Put on home screen'),
+                        ),
+                      )),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ],
-        ),
+                ),
+              ],
+            )),
       ),
     );
   }
@@ -357,48 +362,70 @@ class _NotificationsOffState extends ConsumerState<_NotificationsOff> {
   }
 }
 
-/// A titled part of a page, on a card of the look.
+/// A titled part of a page, on a card of the look or above its line.
 class LookSection extends StatelessWidget {
   const LookSection({
     super.key,
-    required this.title,
+    this.title,
     required this.child,
     this.trailing,
+    this.isLast = false,
   });
 
-  final String title;
+  /// Null for a single row that says it all.
+  final String? title;
   final String? trailing;
   final Widget child;
+
+  /// Without a line below it, in a look that has lines instead of cards.
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final TextTheme text = Theme.of(context).textTheme;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: style.cardBox,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(title,
-                    style: style.heading(
-                        textStyle: TextStyle(fontSize: 18, color: style.ink))),
+    final bool isCard = style.box == null;
+    return LookWidth(
+      child: Container(
+        margin: EdgeInsets.fromLTRB(20, 0, 20, isCard ? 14 : 0),
+        padding: switch ((isCard, title)) {
+          (true, null) =>
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          (true, _) => const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          (false, null) => const EdgeInsets.symmetric(vertical: 9),
+          (false, _) => const EdgeInsets.fromLTRB(0, 15, 0, 16),
+        },
+        decoration: isLast && !isCard ? null : style.cardBox,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (title case final String title) ...<Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title,
+                          style: style.heading(
+                              textStyle: TextStyle(
+                                  fontSize: 18,
+                                  height: isCard ? null : 1.25,
+                                  color: style.ink))),
+                    ),
+                  ),
+                  if (trailing != null)
+                    Text(trailing!,
+                        style: text.bodyMedium?.copyWith(color: style.dim)),
+                ],
               ),
-              if (trailing != null)
-                Text(trailing!,
-                    style: text.bodyMedium?.copyWith(color: style.dim)),
+              SizedBox(height: isCard ? 6 : 8),
             ],
-          ),
-          const SizedBox(height: 6),
-          DefaultTextStyle.merge(
-            style: text.bodyLarge?.copyWith(height: 1.4),
-            child: child,
-          ),
-        ],
+            DefaultTextStyle.merge(
+              style: text.bodyLarge?.copyWith(height: 1.4),
+              child: child,
+            ),
+          ],
+        ),
       ),
     );
   }

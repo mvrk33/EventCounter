@@ -154,8 +154,7 @@ void main() {
     await settleApp(tester);
   }
 
-  testWidgets('syncing asks again if something else pauses it',
-      (tester) async {
+  testWidgets('syncing asks again if something else pauses it', (tester) async {
     auth.user = TestUser();
     sync = _LockedSync(auth, losesKey: true);
     await showScreen(tester, const AccountScreen());
@@ -174,8 +173,7 @@ void main() {
     await showScreen(tester, const Scaffold(body: SyncPausedBanner()));
     await tapText(tester, 'Cloud backup paused');
     await unlock(tester);
-    expect(
-        find.text('Could not sync. Check your connection.'), findsOneWidget);
+    expect(find.text('Could not sync. Check your connection.'), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -283,10 +281,10 @@ void main() {
   testWidgets('reminders are not worked out again on every visit',
       (tester) async {
     await showScreen(tester, const HomeScreen());
-    await tapText(tester, 'Inbox');
+    await tapText(tester, 'Reminders');
     await tapText(tester, 'Board');
     final int before = notifications.reminderSyncs;
-    await tapText(tester, 'Inbox');
+    await tapText(tester, 'Reminders');
     expect(notifications.reminderSyncs, before);
     await closeApp(tester);
   });

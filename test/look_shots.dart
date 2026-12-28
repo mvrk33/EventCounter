@@ -61,6 +61,7 @@ void main() {
         'Fredoka',
         'Nunito',
         'PlusJakartaSans',
+        'Rubik',
       ]) {
         await load(family, 'C:/Windows/Fonts/seguiemj.ttf');
       }

@@ -21,9 +21,12 @@ import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../looks/look.dart';
+import '../../looks/look_picker.dart';
+import '../../looks/look_views.dart';
+import '../../looks/pages/event_page.dart';
+import '../../looks/pages/look_parts.dart';
 import '../../updates/update_dialog.dart';
 import '../../updates/update_service.dart';
-import '../../looks/look_picker.dart';
 import '../../notifications/notification_service.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../widgets/encryption_dialogs.dart';
@@ -125,10 +128,212 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final user = authState.value;
     final bool isSignedIn = user != null;
 
-    final bool isClassic = ref.watch(lookProvider).views == null;
+    final LookViews? views = ref.watch(lookViewsProvider);
+    final List<Widget> groups = <Widget>[
+      _ProfileCard(user: user),
+      _SettingsGroup(
+        title: 'Cloud sync',
+        children: <Widget>[
+          _SettingsRow(
+            icon: Icons.sync_rounded,
+            iconColor: const Color(0xFF43A047),
+            turns: _syncRotationController,
+            title: 'Cloud Synchronization',
+            subtitle: syncService.lastSyncedAt != null
+                ? 'Last: ${_formatDate(syncService.lastSyncedAt!)}'
+                : 'Keep your data backed up and in sync',
+            trailing: _RowButton(
+              label: _isSyncingNow ? 'Syncing...' : 'Sync Now',
+              onPressed: isSignedIn && !_isSyncingNow
+                  ? () => _runSyncNow(syncService)
+                  : null,
+            ),
+          ),
+        ],
+      ),
+      _SettingsGroup(
+        title: 'Look',
+        children: <Widget>[
+          const LookPicker(),
+          _SettingsRow(
+            title: 'Light or dark',
+            trailing: _BrightnessChoice(
+              mode: mode,
+              onChanged: (ThemeMode mode) {
+                ref.read(themeModeProvider.notifier).state = mode;
+                Hive.box<dynamic>(HiveBoxes.settings)
+                    .put(_themeModeKey, mode.name);
+              },
+            ),
+          ),
+        ],
+      ),
+      // The others have a tab for these.
+      if (views != null && !views.pages.contains(LookPage.reminders))
+        const _SettingsGroup(
+          title: 'Reminders',
+          children: <Widget>[_RemindersRow()],
+        ),
+      _SettingsGroup(
+        title: 'Data management',
+        children: <Widget>[
+          _SettingsRow(
+            icon: Icons.download_rounded,
+            iconColor: const Color(0xFF1E88E5),
+            title: 'Export as JSON',
+            subtitle:
+                _describeBackup(backup.events.length, backup.habits.length),
+            trailing: _RowButton(
+              label: 'Export',
+              onPressed: backup.isEmpty
+                  ? null
+                  : () => _export(() =>
+                      _exportService.exportJson(backup, security: pinSecurity)),
+            ),
+          ),
+          _SettingsRow(
+            icon: Icons.table_chart_outlined,
+            iconColor: const Color(0xFF00897B),
+            title: 'Export as CSV',
+            subtitle: 'For spreadsheets',
+            trailing: _RowButton(
+              label: 'Export',
+              onPressed: backup.isEmpty
+                  ? null
+                  : () => _export(() => _exportService.exportCsv(backup)),
+            ),
+          ),
+          _SettingsRow(
+            icon: Icons.upload_rounded,
+            iconColor: const Color(0xFFE53935),
+            title: 'Import backup',
+            subtitle: 'JSON or CSV files',
+            trailing: _RowButton(
+              label: 'Import',
+              onPressed: () => _import(syncService, pinSecurity),
+            ),
+          ),
+        ],
+      ),
+      _SettingsGroup(
+        title: 'Security',
+        children: <Widget>[
+          _SettingsRow(
+            icon: Icons.lock_outline_rounded,
+            iconColor: const Color(0xFF5E35B1),
+            title: 'End-to-end encryption',
+            subtitle: !isSignedIn
+                ? 'Sign in to encrypt your cloud backup'
+                : switch (syncService.encryptionStatus) {
+                    CloudEncryptionStatus.off =>
+                      'Lock your cloud backup with a passphrase',
+                    CloudEncryptionStatus.on =>
+                      'On. Only you can read your cloud backup',
+                    CloudEncryptionStatus.locked =>
+                      'Enter your passphrase to sync',
+                    CloudEncryptionStatus.missing =>
+                      'Removed from your account. Sync is paused',
+                  },
+            trailing: !isSignedIn
+                ? null
+                : _RowButton(
+                    label: switch (syncService.encryptionStatus) {
+                      CloudEncryptionStatus.off => 'Turn on',
+                      CloudEncryptionStatus.on => 'Manage',
+                      CloudEncryptionStatus.locked => 'Unlock',
+                      CloudEncryptionStatus.missing => 'Decide',
+                    },
+                    onPressed: () async {
+                      if (await resolveOtherAccount(context, syncService) &&
+                          context.mounted) {
+                        await showEncryptionDialog(context, syncService);
+                      }
+                      if (mounted) setState(() {});
+                    },
+                  ),
+          ),
+          _SettingsRow(
+            icon: Icons.fingerprint_rounded,
+            iconColor: const Color(0xFF1565C0),
+            title: 'Biometric Lock',
+            subtitle: 'Locks the app. Widgets and notifications '
+                'can still show event names',
+            trailing: Switch(
+              value: pinSecurity.isAppLockEnabled,
+              onChanged: (bool value) => _setAppLock(value),
+            ),
+          ),
+        ],
+      ),
+      _SettingsGroup(
+        title: 'About',
+        isLast: true,
+        children: <Widget>[
+          _SettingsRow(
+            icon: Icons.info_outline_rounded,
+            iconColor: scheme.primary,
+            title: 'Version',
+            subtitle:
+                version == null ? 'Event Counter' : 'Event Counter v$version',
+            trailing: !usesGitHub
+                ? null
+                : _RowButton(
+                    label: 'Check now',
+                    onPressed: _isLookingForUpdate ? null : _lookForUpdate,
+                  ),
+          ),
+          if (usesGitHub)
+            _SettingsRow(
+              icon: Icons.system_update_alt_rounded,
+              iconColor: const Color(0xFF2E7D32),
+              title: 'Look for updates',
+              subtitle: 'Asks GitHub about once a day',
+              trailing: Switch(
+                value: ref.read(updateServiceProvider).isAutomatic,
+                onChanged: (bool on) async {
+                  await ref.read(updateServiceProvider).setAutomatic(on);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+          _SettingsRow(
+            icon: Icons.privacy_tip_outlined,
+            iconColor: const Color(0xFF00796B),
+            title: 'Privacy policy',
+            subtitle: 'What data the app uses',
+            sign: const Icon(Icons.chevron_right_rounded, size: 22),
+            onTap: () => openLink(context, privacyPolicyUrl),
+          ),
+          _SettingsRow(
+            icon: Icons.code_rounded,
+            iconColor: const Color(0xFF37474F),
+            title: 'Open Source',
+            subtitle: 'View on GitHub',
+            sign: const Icon(Icons.arrow_outward_rounded, size: 18),
+            onTap: _openGithub,
+          ),
+          _SettingsRow(
+            icon: Icons.auto_awesome_rounded,
+            iconColor: Colors.amber,
+            title: 'Developer',
+            subtitle: 'Venkata Rajesh Murala',
+            sign: const Icon(Icons.favorite_rounded, size: 18),
+            onTap: _handleDeveloperTap,
+            onLongPress: _openGithub,
+          ),
+        ],
+      ),
+    ];
+    const String subtitle = 'Preferences & account management';
+    if (LookStyle.maybeOf(context) != null) {
+      return LookSettingsPage(
+        page: LookPage.settings,
+        title: 'Settings',
+        subtitle: subtitle,
+        children: groups,
+      );
+    }
     return Scaffold(
-      // The other looks have a page colour of their own.
-      backgroundColor: isClassic ? null : Colors.transparent,
       body: SafeArea(
         child: CustomScrollView(
           // Stays where it is when the look changes.
@@ -151,13 +356,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 .textTheme
                                 .headlineMedium
                                 ?.copyWith(
-                                  fontWeight:
-                                      isClassic ? FontWeight.w900 : null,
-                                  letterSpacing: isClassic ? -1 : null,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -1,
                                 ),
                           ),
                           Text(
-                            'Preferences & account management',
+                            subtitle,
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -185,441 +389,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    // ── Profile card ───────────────────────────────────────
-                    Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            scheme.primary.withValues(alpha: 0.1),
-                            scheme.primary.withValues(alpha: 0.02),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: scheme.primary.withValues(alpha: 0.1),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                              builder: (_) => const AccountScreen()),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Row(
-                            children: <Widget>[
-                              Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                      color: scheme.primary
-                                          .withValues(alpha: 0.2)),
-                                ),
-                                child: CircleAvatar(
-                                  radius: 30,
-                                  backgroundColor: scheme.primaryContainer,
-                                  backgroundImage: user?.photoURL != null &&
-                                          user!.photoURL!.isNotEmpty
-                                      ? NetworkImage(user.photoURL!)
-                                      : null,
-                                  child: user?.photoURL == null ||
-                                          user!.photoURL!.isEmpty
-                                      ? Text(
-                                          user?.displayName?.isNotEmpty == true
-                                              ? user!
-                                                  .displayName!.characters.first
-                                                  .toUpperCase()
-                                              : '👤',
-                                          style: TextStyle(
-                                            fontSize:
-                                                user?.displayName?.isNotEmpty ==
-                                                        true
-                                                    ? 24
-                                                    : 26,
-                                            fontWeight: FontWeight.bold,
-                                            color: scheme.onPrimaryContainer,
-                                            fontFamily: 'sans-serif',
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      user?.displayName ?? 'Guest User',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge
-                                          ?.copyWith(
-                                            color: scheme.onSurface,
-                                            fontWeight: isClassic
-                                                ? FontWeight.w800
-                                                : null,
-                                            letterSpacing: -0.5,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      isSignedIn
-                                          ? user.email ?? 'Signed in'
-                                          : 'Local only — tap to sign in',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            color: scheme.onSurface
-                                                .withValues(alpha: 0.65),
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(Icons.arrow_forward_ios_rounded,
-                                  size: 16,
-                                  color:
-                                      scheme.onSurface.withValues(alpha: 0.65)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    const _SectionHeader(label: 'CLOUD SYNC'),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(
-                      children: <Widget>[
-                        _SettingsRow(
-                          icon: Icons.sync_rounded,
-                          iconColor: const Color(0xFF43A047),
-                          title: 'Cloud Synchronization',
-                          subtitle: syncService.lastSyncedAt != null
-                              ? 'Last: ${_formatDate(syncService.lastSyncedAt!)}'
-                              : 'Keep your data backed up and in sync',
-                        ),
-                        _SettingsDivider(),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                          child: _buildSyncNowButton(
-                            scheme: scheme,
-                            isSignedIn: isSignedIn,
-                            syncService: syncService,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    const _SectionHeader(label: 'LOOK'),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(
-                      children: <Widget>[
-                        const LookPicker(),
-                        _SettingsDivider(),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                          child: Row(
-                            children: <Widget>[
-                              _IconBox(
-                                icon: Icons.palette_rounded,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Light or dark',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                              ),
-                              SegmentedButton<ThemeMode>(
-                                selected: <ThemeMode>{mode},
-                                onSelectionChanged: (Set<ThemeMode> value) {
-                                  ref.read(themeModeProvider.notifier).state =
-                                      value.first;
-                                  Hive.box<dynamic>(HiveBoxes.settings)
-                                      .put(_themeModeKey, value.first.name);
-                                },
-                                segments: const <ButtonSegment<ThemeMode>>[
-                                  ButtonSegment<ThemeMode>(
-                                    value: ThemeMode.light,
-                                    icon: Icon(Icons.light_mode_rounded,
-                                        size: 16),
-                                  ),
-                                  ButtonSegment<ThemeMode>(
-                                    value: ThemeMode.system,
-                                    icon: Icon(Icons.brightness_auto_rounded,
-                                        size: 16),
-                                  ),
-                                  ButtonSegment<ThemeMode>(
-                                    value: ThemeMode.dark,
-                                    icon:
-                                        Icon(Icons.dark_mode_rounded, size: 16),
-                                  ),
-                                ],
-                                showSelectedIcon: false,
-                                style: SegmentedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 4),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // The classic design has a tab for these.
-                    if (!isClassic) ...<Widget>[
-                      const _SectionHeader(label: 'REMINDERS'),
-                      const SizedBox(height: 12),
-                      const _SettingsGroup(
-                        children: <Widget>[_RemindersRow()],
-                      ),
-                      const SizedBox(height: 24),
-                    ],
-                    const _SectionHeader(label: 'DATA MANAGEMENT'),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(
-                      children: <Widget>[
-                        _SettingsRow(
-                          icon: Icons.upload_file_rounded,
-                          iconColor: const Color(0xFF1E88E5),
-                          title: 'Export as JSON',
-                          subtitle: _describeBackup(
-                              backup.events.length, backup.habits.length),
-                          trailing: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: backup.isEmpty
-                                ? null
-                                : () => _export(() => _exportService
-                                    .exportJson(backup, security: pinSecurity)),
-                            child: const Text('Export'),
-                          ),
-                        ),
-                        _SettingsDivider(),
-                        _SettingsRow(
-                          icon: Icons.table_chart_rounded,
-                          iconColor: const Color(0xFF00897B),
-                          title: 'Export as CSV',
-                          subtitle: 'For spreadsheets',
-                          trailing: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: backup.isEmpty
-                                ? null
-                                : () => _export(
-                                    () => _exportService.exportCsv(backup)),
-                            child: const Text('Export'),
-                          ),
-                        ),
-                        _SettingsDivider(),
-                        _SettingsRow(
-                          icon: Icons.download_rounded,
-                          iconColor: const Color(0xFFE53935),
-                          title: 'Import backup',
-                          subtitle: 'JSON or CSV files',
-                          trailing: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: () => _import(syncService, pinSecurity),
-                            child: const Text('Import'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    const _SectionHeader(label: 'SECURITY'),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(
-                      children: <Widget>[
-                        _SettingsRow(
-                          icon: Icons.lock_rounded,
-                          iconColor: const Color(0xFF5E35B1),
-                          title: 'End-to-end encryption',
-                          subtitle: !isSignedIn
-                              ? 'Sign in to encrypt your cloud backup'
-                              : switch (syncService.encryptionStatus) {
-                                  CloudEncryptionStatus.off =>
-                                    'Lock your cloud backup with a passphrase',
-                                  CloudEncryptionStatus.on =>
-                                    'On. Only you can read your cloud backup',
-                                  CloudEncryptionStatus.locked =>
-                                    'Enter your passphrase to sync',
-                                  CloudEncryptionStatus.missing =>
-                                    'Removed from your account. Sync is paused',
-                                },
-                          trailing: !isSignedIn
-                              ? null
-                              : OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
-                                  ),
-                                  onPressed: () async {
-                                    if (await resolveOtherAccount(
-                                            context, syncService) &&
-                                        context.mounted) {
-                                      await showEncryptionDialog(
-                                          context, syncService);
-                                    }
-                                    if (mounted) setState(() {});
-                                  },
-                                  child: Text(
-                                      switch (syncService.encryptionStatus) {
-                                    CloudEncryptionStatus.off => 'Turn on',
-                                    CloudEncryptionStatus.on => 'Manage',
-                                    CloudEncryptionStatus.locked => 'Unlock',
-                                    CloudEncryptionStatus.missing => 'Decide',
-                                  }),
-                                ),
-                        ),
-                        _SettingsDivider(),
-                        _SettingsRow(
-                          icon: Icons.fingerprint_rounded,
-                          iconColor: const Color(0xFF1565C0),
-                          title: 'Biometric Lock',
-                          subtitle: 'Locks the app. Widgets and notifications '
-                              'can still show event names',
-                          trailing: Transform.scale(
-                            scale: 0.8,
-                            child: Switch(
-                              value: pinSecurity.isAppLockEnabled,
-                              onChanged: (bool value) => _setAppLock(value),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    const _SectionHeader(label: 'ABOUT'),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(
-                      children: <Widget>[
-                        _SettingsRow(
-                          icon: Icons.info_outline_rounded,
-                          iconColor: scheme.primary,
-                          title: 'Version',
-                          subtitle: version == null
-                              ? 'Event Counter'
-                              : 'Event Counter v$version',
-                          trailing: !usesGitHub
-                              ? null
-                              : OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
-                                  ),
-                                  onPressed: _isLookingForUpdate
-                                      ? null
-                                      : _lookForUpdate,
-                                  child: const Text('Check now'),
-                                ),
-                        ),
-                        _SettingsDivider(),
-                        if (usesGitHub) ...<Widget>[
-                          _SettingsRow(
-                            icon: Icons.system_update_rounded,
-                            iconColor: const Color(0xFF2E7D32),
-                            title: 'Look for updates',
-                            subtitle: 'Asks GitHub about once a day',
-                            trailing: Transform.scale(
-                              scale: 0.8,
-                              child: Switch(
-                                value: ref
-                                    .read(updateServiceProvider)
-                                    .isAutomatic,
-                                onChanged: (bool on) async {
-                                  await ref
-                                      .read(updateServiceProvider)
-                                      .setAutomatic(on);
-                                  if (mounted) setState(() {});
-                                },
-                              ),
-                            ),
-                          ),
-                          _SettingsDivider(),
-                        ],
-                        InkWell(
-                          onTap: () => openLink(context, privacyPolicyUrl),
-                          child: _SettingsRow(
-                            icon: Icons.privacy_tip_outlined,
-                            iconColor: const Color(0xFF00796B),
-                            title: 'Privacy policy',
-                            subtitle: 'What data the app uses',
-                            trailing: Icon(Icons.arrow_outward_rounded,
-                                size: 14,
-                                color:
-                                    scheme.onSurface.withValues(alpha: 0.65)),
-                          ),
-                        ),
-                        _SettingsDivider(),
-                        InkWell(
-                          onTap: _openGithub,
-                          child: _SettingsRow(
-                            icon: Icons.code_rounded,
-                            iconColor: const Color(0xFF37474F),
-                            title: 'Open Source',
-                            subtitle: 'View on GitHub',
-                            trailing: Icon(Icons.arrow_outward_rounded,
-                                size: 14,
-                                color:
-                                    scheme.onSurface.withValues(alpha: 0.65)),
-                          ),
-                        ),
-                        _SettingsDivider(),
-                        InkWell(
-                          onTap: _handleDeveloperTap,
-                          onLongPress: _openGithub,
-                          child: _SettingsRow(
-                            icon: Icons.auto_awesome_rounded,
-                            iconColor: Colors.amber,
-                            title: 'Developer',
-                            subtitle: 'Venkata Rajesh Murala',
-                            trailing: Icon(Icons.favorite_rounded,
-                                size: 14,
-                                color: Colors.red.withValues(alpha: 0.4)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 48),
-                  ],
+                  spacing: 24,
+                  children: groups,
                 ),
               ),
             ),
@@ -714,74 +488,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         });
       }
     }
-  }
-
-  Widget _buildSyncNowButton({
-    required ColorScheme scheme,
-    required bool isSignedIn,
-    required SyncService syncService,
-  }) {
-    final bool isDisabled = !isSignedIn || _isSyncingNow;
-    final Color borderColor = _isSyncingNow
-        ? scheme.primary
-        : scheme.outlineVariant.withValues(alpha: 0.35);
-
-    return GestureDetector(
-      onTap: isDisabled ? null : () => _runSyncNow(syncService),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor, width: 1.5),
-        ),
-        child: Column(
-          children: <Widget>[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                RotationTransition(
-                  turns: _syncRotationController,
-                  child: Icon(
-                    Icons.sync_rounded,
-                    size: 20,
-                    color: !isSignedIn
-                        ? scheme.onSurface.withValues(alpha: 0.65)
-                        : _isSyncingNow
-                            ? scheme.primary
-                            : scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  _isSyncingNow ? 'Syncing...' : 'Sync Now',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: !isSignedIn
-                            ? scheme.onSurface.withValues(alpha: 0.65)
-                            : _isSyncingNow
-                                ? scheme.primary
-                                : scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ],
-            ),
-            if (_isSyncingNow) ...<Widget>[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  minHeight: 4,
-                  backgroundColor: scheme.primary.withValues(alpha: 0.12),
-                  color: scheme.primary,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
   }
 
   String _describeBackup(int events, int habits) {
@@ -1058,138 +764,366 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       }
     }
   }
-
 }
 
 // ── Helper widgets ──────────────────────────────────────────────────────────
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
-  final String label;
+/// Who is signed in, and the way to the account.
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({required this.user});
+
+  final User? user;
+
+  Widget _avatar(BuildContext context, double radius) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final User? user = this.user;
+    final String name = user?.displayName ?? '';
+    final String photo = user?.photoURL ?? '';
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: scheme.primaryContainer,
+      backgroundImage: photo.isEmpty ? null : NetworkImage(photo),
+      child: photo.isNotEmpty
+          ? null
+          : Text(
+              name.isEmpty ? '👤' : name.characters.first.toUpperCase(),
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: radius * 0.8,
+                fontWeight: FontWeight.bold,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 3,
-            height: 12,
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(2),
-            ),
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final User? user = this.user;
+    final String name = user?.displayName ?? 'Guest User';
+    final String account = user == null
+        ? 'Local only — tap to sign in'
+        : user.email ?? 'Signed in';
+    void open() => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
+    if (LookStyle.maybeOf(context) case final LookStyle style) {
+      return LookSection(
+        child: LookRow(
+          leading: user == null
+              ? Icon(Icons.person_outline_rounded, size: 32, color: style.dim)
+              : _avatar(context, 20),
+          title: name,
+          titleStyle: style.heading(
+              textStyle:
+                  TextStyle(fontSize: 18, height: 1.2, color: style.ink)),
+          subtitle: account,
+          sign: Icon(Icons.chevron_right_rounded, size: 24, color: style.ink),
+          onTap: open,
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primary.withValues(alpha: 0.1),
+            scheme.primary.withValues(alpha: 0.02),
+          ],
+        ),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.1)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border:
+                      Border.all(color: scheme.primary.withValues(alpha: 0.2)),
+                ),
+                child: _avatar(context, 30),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      name,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      account,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface.withValues(alpha: 0.65),
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios_rounded,
+                  size: 16, color: scheme.onSurface.withValues(alpha: 0.65)),
+            ],
           ),
-          const SizedBox(width: 7),
-          Text(
-            label,
+        ),
+      ),
+    );
+  }
+}
+
+/// A titled part of the settings: a [LookSection], or a card in the old design.
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({
+    required this.title,
+    required this.children,
+    this.isLast = false,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    if (LookStyle.maybeOf(context) != null) {
+      return LookSection(
+        title: title,
+        isLast: isLast,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+    }
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 12),
+          child: Text(
+            title.toUpperCase(),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: scheme.primary.withValues(alpha: 0.85),
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.0,
                 ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.30),
-          width: 1,
         ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+        Container(
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.30),
+              width: 1,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: <Widget>[
+              for (final (int i, Widget child) in children.indexed) ...<Widget>[
+                if (i > 0)
+                  Divider(
+                    indent: 56,
+                    height: 1,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                child,
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _SettingsDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Divider(
-      indent: 56,
-      endIndent: 0,
-      height: 1,
-      color:
-          Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4),
-    );
-  }
-}
-
+/// A [LookRow], or a row with a coloured icon in the old design.
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
-    required this.icon,
-    required this.iconColor,
+    this.icon,
+    this.iconColor = Colors.grey,
+    this.turns,
     required this.title,
     this.subtitle,
     this.trailing,
+    this.sign,
+    this.onTap,
+    this.onLongPress,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final Color iconColor;
+
+  /// Turns [icon] while something goes on.
+  final Animation<double>? turns;
   final String title;
   final String? subtitle;
   final Widget? trailing;
 
+  /// Says what a tap on the row does.
+  final Icon? sign;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
+    final Animation<double>? turns = this.turns;
+    Widget turning(Widget icon) =>
+        turns == null ? icon : RotationTransition(turns: turns, child: icon);
+    if (LookStyle.maybeOf(context) case final LookStyle style) {
+      return LookRow(
+        leading: icon == null
+            ? null
+            : turning(Icon(icon, size: 22, color: style.dim)),
+        title: title,
+        subtitle: subtitle,
+        trailing: <Widget>[if (trailing case final Widget trailing) trailing],
+        sign: sign,
+        onTap: onTap,
+        onLongPress: onLongPress,
+      );
+    }
     final ColorScheme scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: <Widget>[
-          _IconBox(icon: icon, color: iconColor),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                if (subtitle != null)
+                child: turning(Icon(icon, color: iconColor, size: 18)),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
                   Text(
-                    subtitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.68),
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
-              ],
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurface.withValues(alpha: 0.68),
+                          ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: 8),
-            trailing!,
+            if (trailing ?? sign case final Widget end) ...<Widget>[
+              const SizedBox(width: 8),
+              end,
+            ],
           ],
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _RowButton extends StatelessWidget {
+  const _RowButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => LookStyle.maybeOf(context) != null
+      ? LookRowButton(label: label, onPressed: onPressed)
+      : OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: onPressed,
+          child: Text(label),
+        );
+}
+
+/// Light, as the phone, or dark.
+class _BrightnessChoice extends StatelessWidget {
+  const _BrightnessChoice({required this.mode, required this.onChanged});
+
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle? style = LookStyle.maybeOf(context);
+    return SegmentedButton<ThemeMode>(
+      selected: <ThemeMode>{mode},
+      onSelectionChanged: (Set<ThemeMode> value) => onChanged(value.first),
+      segments: <ButtonSegment<ThemeMode>>[
+        for (final (ThemeMode mode, IconData icon, String label)
+            in const <(ThemeMode, IconData, String)>[
+          (ThemeMode.light, Icons.light_mode_rounded, 'Light'),
+          (ThemeMode.system, Icons.brightness_auto_rounded, 'As the phone'),
+          (ThemeMode.dark, Icons.dark_mode_rounded, 'Dark'),
+        ])
+          ButtonSegment<ThemeMode>(
+            value: mode,
+            icon: Icon(icon, size: style == null ? 16 : 20),
+            tooltip: label,
+          ),
+      ],
+      showSelectedIcon: false,
+      style: style == null
+          ? SegmentedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+            )
+          : SegmentedButton.styleFrom(
+              // 50 x 48 each. There is no other way to the width.
+              visualDensity: const VisualDensity(horizontal: -3.5),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              backgroundColor: style.card,
+              foregroundColor: style.ink,
+              selectedBackgroundColor: style.accent,
+              selectedForegroundColor: style.onAccent,
+              side: style.edge,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(style.buttonRadius)),
+            ),
     );
   }
 }
@@ -1252,36 +1186,12 @@ class _RemindersRowState extends ConsumerState<_RemindersRow> {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return _SettingsRow(
+      icon: Icons.notifications_none_rounded,
+      title: 'Daily reminders',
+      subtitle: _summary,
+      sign: const Icon(Icons.chevron_right_rounded, size: 22),
       onTap: _open,
-      child: _SettingsRow(
-        icon: Icons.notifications_rounded,
-        iconColor: Theme.of(context).colorScheme.primary,
-        title: 'Reminders',
-        subtitle: _summary,
-        trailing: const Icon(Icons.chevron_right_rounded),
-      ),
     );
   }
 }
-
-class _IconBox extends StatelessWidget {
-  const _IconBox({required this.icon, required this.color});
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Icon(icon, color: color, size: 18),
-    );
-  }
-}
-
-// End of file

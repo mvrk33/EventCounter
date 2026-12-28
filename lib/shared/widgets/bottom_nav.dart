@@ -62,7 +62,7 @@ class BottomNav extends StatelessWidget {
                 _NavItem(
                   icon: Icons.notifications_none_rounded,
                   selectedIcon: Icons.notifications_rounded,
-                  label: 'Inbox',
+                  label: 'Reminders',
                   index: 3,
                   currentIndex: currentIndex,
                   onTap: onTap,

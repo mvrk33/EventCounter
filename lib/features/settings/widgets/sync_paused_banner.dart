@@ -6,6 +6,7 @@ import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../auth/screens/restore_data_screen.dart';
+import '../../looks/look_views.dart';
 import 'encryption_dialogs.dart';
 
 /// Asks what happens to items of another account, if there are any. Returns
@@ -39,6 +40,7 @@ class SyncPausedBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final SyncService sync = ref.read(syncServiceProvider);
+    final double side = LookStyle.maybeOf(context)?.sideSpace ?? 16;
     // Signing in with another account changes this, but not the box.
     ref.watch(authStateChangesProvider);
     return ValueListenableBuilder<Box<dynamic>>(
@@ -46,7 +48,7 @@ class SyncPausedBanner extends ConsumerWidget {
       builder: (_, __, ___) => !isPaused(sync)
           ? const SizedBox.shrink()
           : Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: EdgeInsets.fromLTRB(side, 0, side, 8),
               child: Material(
                 color: scheme.errorContainer,
                 borderRadius: BorderRadius.circular(14),

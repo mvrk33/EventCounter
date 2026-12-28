@@ -11,6 +11,7 @@ import '../../habits/models/habit_model.dart';
 import '../look.dart';
 import '../look_views.dart';
 import '../pages/habit_parts.dart';
+import '../pages/look_parts.dart';
 
 /// A wall calendar: the next event is a page of it, the others smaller ones.
 class CalendarViews extends LookViews {
@@ -383,14 +384,6 @@ Color readableEventColor(EventModel event) {
   return color;
 }
 
-/// How much larger than usual small text is: Android enlarges large text less.
-double _textScale(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(14) / 14;
-
-/// Whether two texts side by side would leave too little room for the words.
-bool _isTight(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < 250 * _textScale(context);
-
 /// What a page is about, with its buttons at the right.
 class _PageHeader extends StatelessWidget {
   const _PageHeader({
@@ -589,7 +582,7 @@ class _InsightRow extends StatelessWidget {
             // As much wider as the text gets.
             final double width = insights.length == 1
                 ? constraints.maxWidth
-                : math.min(228 * _textScale(context), constraints.maxWidth);
+                : math.min(228 * textScaleOf(context), constraints.maxWidth);
             return SingleChildScrollView(
               // Without it, the place in the page would be used here as well.
               key: const PageStorageKey<String>('insights'),
@@ -751,7 +744,7 @@ class _EventRow extends StatelessWidget {
     final LookStyle style = LookStyle.of(context);
     final TextTheme text = Theme.of(context).textTheme;
     final EventCount count = EventCount.of(event);
-    final bool isTight = _isTight(context);
+    final bool tight = isTight(context);
     final String details = <String>[
       shortDate(eventDate(event)),
       if (!isCompact)
@@ -787,7 +780,7 @@ class _EventRow extends StatelessWidget {
               border: Border(bottom: BorderSide(color: style.line))),
           child: Row(
             crossAxisAlignment:
-                isTight ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+                tight ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: <Widget>[
               _Tile(event: event, isSmall: isCompact),
               SizedBox(width: isCompact ? 11 : 13),
@@ -806,7 +799,7 @@ class _EventRow extends StatelessWidget {
                         style: isCompact
                             ? _small(style)
                             : text.bodyMedium?.copyWith(color: style.dim)),
-                    if (isTight)
+                    if (tight)
                       Wrap(
                         spacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -815,7 +808,7 @@ class _EventRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!isTight) ...<Widget>[
+              if (!tight) ...<Widget>[
                 const SizedBox(width: 10),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -846,7 +839,7 @@ class _EventCards extends StatelessWidget {
   Widget build(BuildContext context) {
     // As much wider as the text gets, which leaves one column for very large
     // text on a phone.
-    final double widest = 220 * math.max(1, _textScale(context));
+    final double widest = 220 * math.max(1, textScaleOf(context));
     int shown = 0;
     late Widget rows;
     return SliverLayoutBuilder(
@@ -1077,7 +1070,7 @@ class _HabitRow extends StatelessWidget {
     final bool done = habit.isCheckedOn(today);
     final int streak = habit.currentStreakOn(today);
     final String? best = bestStreakText(habit, today);
-    final bool isTight = _isTight(context);
+    final bool tight = isTight(context);
     final Widget name = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -1112,7 +1105,7 @@ class _HabitRow extends StatelessWidget {
                 children: <Widget>[
                   Text(habit.emoji, style: const TextStyle(fontSize: 28)),
                   const SizedBox(width: 13),
-                  if (isTight) const Spacer() else Expanded(child: name),
+                  if (tight) const Spacer() else Expanded(child: name),
                   const SizedBox(width: 10),
                   Semantics(
                     container: true,
@@ -1139,7 +1132,7 @@ class _HabitRow extends StatelessWidget {
                   HabitMenuButton(habit: habit),
                 ],
               ),
-              if (isTight) name,
+              if (tight) name,
               const SizedBox(height: 8),
               // On a tablet the days would be far apart.
               ConstrainedBox(

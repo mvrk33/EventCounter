@@ -164,6 +164,7 @@ void main() {
     'habits': () => const _OnTab('Habits'),
     'five weeks': () => const _OnTab('Habits'),
     'settings': () => const _OnTab('Settings'),
+    'reminders': NotificationsScreen.new,
     'event page': () => const EventPage(id: 'trip'),
     'past event': () => const EventPage(id: 'old'),
     'form': EventFormPage.new,

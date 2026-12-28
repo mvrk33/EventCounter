@@ -5,6 +5,9 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../core/user_context_provider.dart';
 import '../../../shared/widgets/liquid_glass.dart';
 import '../../events/providers/events_provider.dart';
+import '../../looks/look_views.dart';
+import '../../looks/pages/event_page.dart';
+import '../../looks/pages/look_parts.dart';
 import '../notification_service.dart';
 
 /// Whether the permission was there when last checked. Not in the screen, which
@@ -16,7 +19,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
@@ -79,20 +83,156 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   }
 
   Future<void> _setHabitTime(TimeOfDay? time) async {
-    await ref.read(notificationServiceProvider).setHabitReminder(
-        time == null ? null : time.hour * 60 + time.minute);
+    await ref
+        .read(notificationServiceProvider)
+        .setHabitReminder(time == null ? null : time.hour * 60 + time.minute);
     if (mounted) setState(() {});
+  }
+
+  Future<void> _allow() async {
+    if (_permissionStatus.isPermanentlyDenied) {
+      await openAppSettings();
+    } else {
+      await ref.read(notificationServiceProvider).requestPermissions();
+    }
+    await _refreshPermissionStatus();
+  }
+
+  Future<void> _setMorning(bool on) async {
+    await ref.read(notificationServiceProvider).setMorningReminder(on);
+    if (mounted) setState(() {});
+  }
+
+  /// The page in the style of a look.
+  Widget _inLook(LookStyle style) {
+    // Until the phone has answered, what it said last time.
+    final bool isAllowed = _loadingPermission
+        ? ref.read(_wasGrantedProvider)
+        : _permissionStatus.isGranted;
+    final bool isOff = !isAllowed && !_loadingPermission;
+    final TimeOfDay? habitTime = _habitTime;
+    return LookSettingsPage(
+      page: LookPage.reminders,
+      title: 'Reminders',
+      subtitle: 'Manage your reminders & permissions.',
+      isOff: isOff,
+      children: <Widget>[
+        LookSection(
+          title: 'Notification permission',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              LookRow(
+                leading: Icon(
+                    isOff
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_rounded,
+                    size: 24,
+                    color: style.ink),
+                title: isAllowed
+                    ? 'Notifications are enabled'
+                    : _permissionStatus.isPermanentlyDenied
+                        ? 'Permanently denied – open Settings to enable'
+                        : 'Allow Event Counter to send reminders',
+                titleStyle: style.body(
+                    textStyle:
+                        TextStyle(fontSize: 16, height: 1.3, color: style.ink)),
+                sign: isAllowed
+                    ? Icon(Icons.check_circle_rounded,
+                        size: 26, color: style.done)
+                    : null,
+              ),
+              if (isOff) ...<Widget>[
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: _allow,
+                  child: Text(_permissionStatus.isPermanentlyDenied
+                      ? 'Settings'
+                      : 'Allow'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        LookSection(
+          title: 'Live event alerts',
+          child: LookRow(
+            icon: Icons.wb_sunny_rounded,
+            title: 'Daily morning reminder',
+            subtitle: 'Every day at 8 AM',
+            isOff: isOff,
+            trailing: <Widget>[
+              Switch(
+                value:
+                    ref.read(notificationServiceProvider).isMorningReminderOn,
+                onChanged: isAllowed ? _setMorning : null,
+              ),
+            ],
+          ),
+        ),
+        LookSection(
+          title: 'Habit reminders',
+          child: LookRow(
+            icon: Icons.alarm_rounded,
+            title: 'Daily habit reminder',
+            subtitle: habitTime == null
+                ? 'Off'
+                : 'Every day at ${habitTime.format(context)}',
+            isOff: isOff,
+            trailing: <Widget>[
+              if (habitTime != null && isAllowed)
+                TextButton(
+                  onPressed: _pickHabitTime,
+                  child: const Text('Change'),
+                ),
+              Semantics(
+                label: 'Daily habit reminder',
+                child: Switch(
+                  value: habitTime != null,
+                  onChanged: !isAllowed
+                      ? null
+                      : (bool on) =>
+                          on ? _pickHabitTime() : _setHabitTime(null),
+                ),
+              ),
+            ],
+          ),
+        ),
+        LookWidth(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: <Widget>[
+                Icon(Icons.info_outline_rounded, size: 22, color: style.dim),
+                Expanded(
+                  child: Text(
+                    'Event reminders are also configured individually when you '
+                    'create or edit an event.',
+                    style: style.body(
+                        textStyle: TextStyle(
+                            fontSize: 15, height: 1.35, color: style.dim)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (LookStyle.maybeOf(context) case final LookStyle style) {
+      return _inLook(style);
+    }
     final notificationService = ref.read(notificationServiceProvider);
     final TimeOfDay? habitTime = _habitTime;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      // A tab of the classic design, and a page of its own in the others.
-      appBar: Navigator.of(context).canPop() ? AppBar() : null,
       body: SafeArea(
         child: CustomScrollView(
           slivers: <Widget>[
@@ -103,11 +243,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text('Alerts',
-                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -1.0,
-                        )),
+                    Text('Reminders',
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -1.0,
+                            )),
                     const SizedBox(height: 4),
                     Text(
                       'Manage your reminders & permissions.',
@@ -141,31 +284,26 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : _permissionStatus.isGranted
                                   ? Icon(Icons.check_circle_rounded,
                                       color: Colors.green.shade600)
                                   : FilledButton(
-                                      onPressed: () async {
-                                        if (_permissionStatus.isPermanentlyDenied) {
-                                          await openAppSettings();
-                                        } else {
-                                          await notificationService
-                                              .requestPermissions();
-                                        }
-                                        await _refreshPermissionStatus();
-                                      },
+                                      onPressed: _allow,
                                       style: FilledButton.styleFrom(
                                         shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(12),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
                                         ),
                                       ),
                                       child: Text(
                                         _permissionStatus.isPermanentlyDenied
                                             ? 'Settings'
                                             : 'Allow',
-                                        style: const TextStyle(fontWeight: FontWeight.w700),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700),
                                       ),
                                     ),
                         ),
@@ -179,11 +317,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                         alignment: Alignment.centerLeft,
                         child: Text(
                           'LIVE EVENT ALERTS',
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.2,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                  ),
                         ),
                       ),
                     ),
@@ -197,11 +336,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                           trailing: Switch(
                             value: notificationService.isMorningReminderOn,
                             onChanged: _permissionStatus.isGranted
-                                ? (bool on) async {
-                                    await notificationService
-                                        .setMorningReminder(on);
-                                    if (mounted) setState(() {});
-                                  }
+                                ? _setMorning
                                 : null,
                           ),
                         ),
@@ -215,11 +350,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                         alignment: Alignment.centerLeft,
                         child: Text(
                           'HABIT REMINDERS',
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.2,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                  ),
                         ),
                       ),
                     ),
@@ -246,8 +382,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                                 value: habitTime != null,
                                 onChanged: !_permissionStatus.isGranted
                                     ? null
-                                    : (bool on) =>
-                                        on ? _pickHabitTime() : _setHabitTime(null),
+                                    : (bool on) => on
+                                        ? _pickHabitTime()
+                                        : _setHabitTime(null),
                               ),
                             ],
                           ),
@@ -261,7 +398,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                       decoration: BoxDecoration(
                         color: scheme.primaryContainer.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: scheme.primary.withValues(alpha: 0.1)),
+                        border: Border.all(
+                            color: scheme.primary.withValues(alpha: 0.1)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,12 +410,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                           Expanded(
                             child: Text(
                               'Event reminders are also configured individually when you create or edit an event.',
-                              style:
-                                  Theme.of(context).textTheme.bodySmall?.copyWith(
-                                        color: scheme.onPrimaryContainer,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.4,
-                                      ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: scheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.4,
+                                  ),
                             ),
                           ),
                         ],
@@ -307,7 +447,7 @@ class _NotifGroup extends ConsumerWidget {
         .select((UserContext c) => c.stressLevel == UserStressLevel.high));
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     return LiquidGlassContainer(
       color: scheme.primary,
       opacity: isStressed ? 0.15 : 0.05,

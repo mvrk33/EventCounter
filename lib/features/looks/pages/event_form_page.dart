@@ -16,7 +16,7 @@ import '../../notifications/notification_service.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_page.dart';
-import 'look_home.dart';
+import 'look_parts.dart';
 
 /// Colours that work in every look, with white text on them.
 const List<int> eventColors = <int>[
@@ -534,6 +534,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Future<void> _store(EventModel event) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final EventsNotifier events = ref.read(eventsProvider.notifier);
+    final bool hasTab =
+        ref.read(lookViewsProvider)?.pages.contains(LookPage.reminders) ??
+            false;
     final EventModel? before = widget.existing;
     final bool wantsNotifications = before == null
         ? event.reminderDays.isNotEmpty || event.liveNotification
@@ -555,8 +558,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         debugPrint('Asking for notifications failed: $e');
       }
     }
-    const String hint = 'Notifications are off, so reminders will not appear. '
-        'Turn them on under Settings > Reminders.';
+    final String hint = 'Notifications are off, so reminders will not appear. '
+        'Turn them on under ${hasTab ? '' : 'Settings > '}Reminders.';
     if (before == null) {
       await events.addEvent(
         title: event.title,
@@ -583,18 +586,19 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       // The stored mode can be older than the date: a countdown that is over.
       await events.saveEdits(_untouched.copyWith(mode: before.mode), event);
       if (!allowed) {
-        messenger.showSnackBar(const SnackBar(content: Text(hint)));
+        messenger.showSnackBar(SnackBar(content: Text(hint)));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final LookViews? views = ref.watch(lookProvider).views;
+    final LookViews? views = ref.watch(lookViewsProvider);
     if (views == null) return const SizedBox.shrink();
     // The count and the quick dates change with the day.
     ref.watch(todayProvider);
     final EventModel event = _event;
+    final LookStyle style = LookStyle.of(context);
     final Color color = views.pageColor(context, LookPage.form, event: event);
     final bool isSilent = !_isAllowed &&
         (event.reminderDays.isNotEmpty || event.liveNotification);
@@ -610,66 +614,77 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           backgroundColor: color,
           // While it is saved, nothing may be changed or opened any more.
           body: AbsorbPointer(
-            absorbing: _saving,
-            child: ListView(
-              controller: _scroll,
-              padding: const EdgeInsets.only(bottom: 16),
-              children: <Widget>[
-                views.formHeader(
-                  context,
-                  event,
-                  close: IconButton(
-                    tooltip: 'Close',
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: _close,
-                  ),
+              absorbing: _saving,
+              child: StatusBarStrip(
+                color: views.barColor(context),
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.only(bottom: 16),
+                  children: <Widget>[
+                    views.formHeader(
+                      context,
+                      event,
+                      close: IconButton(
+                        tooltip: 'Close',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: _close,
+                      ),
+                    ),
+                    for (final Widget part in <Widget>[
+                      LookSection(title: 'Name', child: _name(event)),
+                      LookSection(title: 'When', child: _when(event)),
+                      LookSection(title: 'Repeat', child: _repeat(event)),
+                      _Fold(
+                        title: 'Reminders',
+                        summary: <String>[
+                          reminderText(event.reminderDays),
+                          if (event.liveNotification)
+                            'Shown in your notifications',
+                        ].join('\n'),
+                        warning: isSilent ? 'Notifications are off' : null,
+                        isOpen: _showsReminders,
+                        onTap: () =>
+                            setState(() => _showsReminders = !_showsReminders),
+                        child: _reminders(event, isSilent: isSilent),
+                      ),
+                      _Fold(
+                        title: 'Notes and to do list',
+                        summary: _notesSummary(event),
+                        isOpen: _showsNotes,
+                        onTap: () => setState(() => _showsNotes = !_showsNotes),
+                        child: _notesAndItems(event),
+                      ),
+                      _Fold(
+                        title: 'Look and details',
+                        summary: _detailsSummary(event),
+                        isOpen: _showsDetails,
+                        onTap: () =>
+                            setState(() => _showsDetails = !_showsDetails),
+                        child: _details(event),
+                      ),
+                    ])
+                      // Beside the camera when the phone is turned. The header
+                      // draws up to the edge.
+                      SafeArea(top: false, bottom: false, child: part),
+                  ],
                 ),
-                for (final Widget part in <Widget>[
-                  LookSection(title: 'Name', child: _name(event)),
-                  LookSection(title: 'When', child: _when(event)),
-                  LookSection(title: 'Repeat', child: _repeat(event)),
-                  _Fold(
-                    title: 'Reminders',
-                    summary: <String>[
-                      reminderText(event.reminderDays),
-                      if (event.liveNotification) 'Shown in your notifications',
-                    ].join('\n'),
-                    warning: isSilent ? 'Notifications are off' : null,
-                    isOpen: _showsReminders,
-                    onTap: () =>
-                        setState(() => _showsReminders = !_showsReminders),
-                    child: _reminders(event, isSilent: isSilent),
-                  ),
-                  _Fold(
-                    title: 'Notes and to do list',
-                    summary: _notesSummary(event),
-                    isOpen: _showsNotes,
-                    onTap: () => setState(() => _showsNotes = !_showsNotes),
-                    child: _notesAndItems(event),
-                  ),
-                  _Fold(
-                    title: 'Look and details',
-                    summary: _detailsSummary(event),
-                    isOpen: _showsDetails,
-                    onTap: () => setState(() => _showsDetails = !_showsDetails),
-                    child: _details(event),
-                  ),
-                ])
-                  // Beside the camera when the phone is turned. The header
-                  // draws up to the edge.
-                  SafeArea(top: false, bottom: false, child: part),
-              ],
-            ),
-          ),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(widget.existing == null ? 'Save event' : 'Save'),
+              )),
+          bottomNavigationBar: DecoratedBox(
+              decoration: BoxDecoration(
+                // Without cards, nothing else ends the page above the button.
+                border: style.box == null ? null : Border(top: style.edge),
               ),
-            ),
-          ),
+              child: SafeArea(
+                child: LookWidth(
+                    child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                  child: FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child:
+                        Text(widget.existing == null ? 'Save event' : 'Save'),
+                  ),
+                )),
+              )),
         ),
       ),
     );
@@ -1175,9 +1190,9 @@ class LookChoice extends StatelessWidget {
         color: selected ? style.accent : style.card,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: style.outline == BorderSide.none
-              ? BorderSide(color: selected ? style.accent : style.line)
-              : style.outline,
+          side: selected && style.outline == BorderSide.none
+              ? style.edge.copyWith(color: style.accent)
+              : style.edge,
         ),
         child: InkWell(
           onTap: onTap,
@@ -1261,8 +1276,10 @@ class _Fold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+    final bool isCard = style.box == null;
+    return LookWidth(
+        child: Container(
+      margin: EdgeInsets.fromLTRB(20, 0, 20, isCard ? 14 : 0),
       decoration: style.cardBox,
       child: Material(
         type: MaterialType.transparency,
@@ -1272,9 +1289,14 @@ class _Fold extends StatelessWidget {
             Semantics(
               expanded: isOpen,
               child: ListTile(
+                contentPadding: isCard ? null : EdgeInsets.zero,
+                minVerticalPadding: isCard ? null : 15,
                 title: Text(title,
                     style: style.heading(
-                        textStyle: TextStyle(fontSize: 18, color: style.ink))),
+                        textStyle: TextStyle(
+                            fontSize: 18,
+                            height: isCard ? null : 1.25,
+                            color: style.ink))),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -1294,12 +1316,22 @@ class _Fold extends StatelessWidget {
             ),
             if (isOpen)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: child,
+                padding: EdgeInsets.fromLTRB(
+                    isCard ? 16 : 0, 0, isCard ? 16 : 0, 16),
+                child: DefaultTextStyle.merge(
+                  // As in the parts that are always open.
+                  style: isCard
+                      ? null
+                      : Theme.of(context)
+                          .textTheme
+                          .bodyLarge
+                          ?.copyWith(height: 1.4),
+                  child: child,
+                ),
               ),
           ],
         ),
       ),
-    );
+    ));
   }
 }

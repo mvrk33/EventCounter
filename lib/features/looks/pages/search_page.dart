@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
@@ -114,9 +115,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     ];
     _sortEvents(found);
     final LookStyle style = LookStyle.of(context);
+    final LookViews? views = ref.watch(lookViewsProvider);
+    final Color? barColor = views?.barColor(context);
+    final double side = style.sideSpace ?? 16;
+    final Widget? picture = views?.emptyPicture(context);
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: barColor,
+        shape: barColor == null ? null : Border(bottom: style.edge),
         title: TextField(
           controller: _text,
           autofocus: true,
@@ -163,7 +170,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               SliverToBoxAdapter(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: EdgeInsets.fromLTRB(
+                      side, barColor == null ? 4 : 10, side, 8),
                   child: Row(
                     spacing: 8,
                     children: <Widget>[
@@ -187,9 +195,23 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      if (picture != null) ...<Widget>[
+                        ExcludeSemantics(child: picture),
+                        const SizedBox(height: 22),
+                      ],
                       Semantics(
-                          liveRegion: true,
-                          child: const Text('No events found')),
+                        liveRegion: true,
+                        child: Text(
+                          'No events found',
+                          textAlign: TextAlign.center,
+                          // It is the title of the picture.
+                          style: picture == null
+                              ? null
+                              : style.heading(
+                                  textStyle: TextStyle(
+                                      fontSize: 21, color: style.ink)),
+                        ),
+                      ),
                       if (all.isNotEmpty)
                         TextButton(
                             onPressed: _clear,
@@ -202,7 +224,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               if (category != null || query.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    padding: EdgeInsets.fromLTRB(side, 4, side, 4),
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
@@ -223,6 +245,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   itemCount: found.length,
                   itemBuilder: (_, int index) {
                     final EventModel event = found[index];
+                    final String text = <String>[
+                      _when(event),
+                      if (event.category != 'Other') event.category,
+                    ].join(' · ');
+                    void open() => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => EventPage(id: event.id)),
+                        );
+                    final Widget? row =
+                        views?.searchRow(context, event, text, open);
+                    if (row != null) return row;
                     return ListTile(
                       titleTextStyle: style.body(
                           textStyle: TextStyle(
@@ -235,14 +268,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           textScaler: TextScaler.noScaling,
                           style: const TextStyle(fontSize: 26)),
                       title: Text(event.title),
-                      subtitle: Text(<String>[
-                        _when(event),
-                        if (event.category != 'Other') event.category,
-                      ].join(' · ')),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => EventPage(id: event.id)),
-                      ),
+                      subtitle: Text(text),
+                      onTap: open,
                     );
                   },
                 ),

@@ -54,6 +54,13 @@ final StateProvider<AppLook> lookProvider = StateProvider<AppLook>((Ref ref) {
   return AppLook.values.asNameMap()[saved] ?? AppLook.classic;
 });
 
+/// How the look draws. Null for [AppLook.classic].
+final Provider<LookViews?> lookViewsProvider = Provider<LookViews?>(
+  (Ref ref) => ref.watch(lookProvider).views,
+  // Follows the look where only a part of the app has another one.
+  dependencies: <ProviderOrFamily>[lookProvider],
+);
+
 /// The classic design and the others have separate main screens. Whether the
 /// settings are open is kept here, as the look is changed from there.
 final StateProvider<bool> settingsOpenProvider =
@@ -84,6 +91,7 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
     surfaceContainerHighest: style.soft,
     outline: style.dim,
     outlineVariant: style.line,
+    error: style.error,
   );
   final ThemeData base = AppTheme.build(scheme, style.ground, dark: dark);
   TextStyle body(TextStyle? s) => style.body(textStyle: s);
@@ -132,9 +140,7 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
         foregroundColor: style.ink,
         minimumSize: const Size(48, 50),
         shape: button,
-        side: style.outline == BorderSide.none
-            ? BorderSide(color: style.line)
-            : style.outline,
+        side: style.edge,
         textStyle: buttonText,
       ),
     ),
@@ -145,11 +151,28 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
         textStyle: buttonText,
       ),
     ),
-    inputDecorationTheme: base.inputDecorationTheme.copyWith(
-      hintStyle:
-          style.body(textStyle: TextStyle(fontSize: 16, color: style.dim)),
-      labelStyle:
-          style.body(textStyle: TextStyle(fontSize: 16, color: style.dim)),
+    inputDecorationTheme: _fields(style, base),
+    // The words of a switch in the form, which have the font of the app in the
+    // looks with cards.
+    listTileTheme: style.box == null
+        ? null
+        : base.listTileTheme.copyWith(
+            titleTextStyle: style.body(
+                textStyle: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: style.ink)),
+            subtitleTextStyle: style.body(
+                textStyle: TextStyle(fontSize: 14, color: style.dim)),
+            iconColor: style.ink,
+          ),
+    switchTheme: base.switchTheme.copyWith(
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
+              ? Colors.transparent
+              : style.fieldLine ?? Colors.transparent),
+      // Ends where the lines end.
+      padding: style.box == null ? null : EdgeInsets.zero,
     ),
     dialogTheme: base.dialogTheme.copyWith(
       titleTextStyle:
@@ -172,6 +195,31 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
   );
 }
 
+InputDecorationThemeData _fields(LookStyle style, ThemeData base) {
+  final InputDecorationThemeData fields = base.inputDecorationTheme.copyWith(
+    hintStyle: style.body(textStyle: TextStyle(fontSize: 16, color: style.dim)),
+    labelStyle:
+        style.body(textStyle: TextStyle(fontSize: 16, color: style.dim)),
+  );
+  if (style.fieldLine == null) return fields;
+  OutlineInputBorder border(BorderSide side) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(style.buttonRadius),
+      borderSide: side);
+  final Color error = base.colorScheme.error;
+  return fields.copyWith(
+    fillColor: style.card,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+    border: border(style.fieldEdge),
+    enabledBorder: border(style.fieldEdge),
+    focusedBorder: border(BorderSide(color: style.ink, width: 2)),
+    errorBorder: border(BorderSide(color: error, width: 1.5)),
+    focusedErrorBorder: border(BorderSide(color: error, width: 2)),
+    // Drawn at three quarters of its size, which makes 13.
+    floatingLabelStyle:
+        style.body(textStyle: TextStyle(fontSize: 13 / 0.75, color: style.dim)),
+  );
+}
+
 /// The fonts of the looks, from assets/google_fonts. Named one by one: looking
 /// them up by name would add the list of all Google fonts, some 25 MB.
 enum LookFontFamily {
@@ -179,7 +227,8 @@ enum LookFontFamily {
   caprasimo(GoogleFonts.caprasimo),
   figtree(GoogleFonts.figtree),
   bagelFatOne(GoogleFonts.bagelFatOne),
-  fredoka(GoogleFonts.fredoka);
+  fredoka(GoogleFonts.fredoka),
+  rubik(_rubik);
 
   const LookFontFamily(this._load);
 
@@ -188,6 +237,23 @@ enum LookFontFamily {
     FontWeight? fontWeight,
     double? letterSpacing,
   }) _load;
+}
+
+/// There are files for three weights. For any other google_fonts would look for
+/// one that is not there.
+TextStyle _rubik(
+    {TextStyle? textStyle, FontWeight? fontWeight, double? letterSpacing}) {
+  final int weight =
+      (fontWeight ?? textStyle?.fontWeight ?? FontWeight.w400).value;
+  return GoogleFonts.rubik(
+    textStyle: textStyle,
+    fontWeight: weight < 500
+        ? FontWeight.w400
+        : weight < 700
+            ? FontWeight.w500
+            : FontWeight.w700,
+    letterSpacing: letterSpacing,
+  );
 }
 
 /// The weight must be given here: set afterwards, it would only be imitated.

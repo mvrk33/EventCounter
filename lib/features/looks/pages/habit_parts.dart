@@ -88,6 +88,7 @@ class HabitWeeks extends StatelessWidget {
     required this.habit,
     required this.today,
     this.ground,
+    this.color,
     this.onTap,
   });
 
@@ -97,9 +98,17 @@ class HabitWeeks extends StatelessWidget {
   /// The colour behind, if it is not that of a card.
   final Color? ground;
 
+  /// Of the days that are done, as it is. Null for the colour of the habit,
+  /// changed so that it can be seen.
+  final Color? color;
+
   /// For the days of the last week. Without it, this is only a picture and
   /// smaller.
   final ValueChanged<DateTime>? onTap;
+
+  static const List<String> _weekdays = <String>[
+    'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su', //
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -117,8 +126,13 @@ class HabitWeeks extends StatelessWidget {
               for (final DateTime day in days.take(7))
                 Expanded(
                   child: Text(
-                    'MTWTFSS'[day.weekday - 1],
+                    _weekdays[day.weekday - 1],
                     textAlign: TextAlign.center,
+                    // Two letters must fit above the day.
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textScaler: MediaQuery.textScalerOf(context)
+                        .clamp(maxScaleFactor: 1.5),
                     style: TextStyle(fontSize: 13, color: style.dim),
                   ),
                 ),
@@ -148,7 +162,8 @@ class HabitWeeks extends StatelessWidget {
     final bool canChange =
         onTap != null && DateHelpers.daysBetween(day, today) < 7;
     final bool isToday = DateHelpers.sameDay(day, today);
-    final Color done = readableOn(ground ?? style.card, Color(habit.color));
+    final Color done =
+        color ?? readableOn(ground ?? style.card, Color(habit.color));
     final Widget box = Container(
       height: onTap == null ? 26 : 44,
       margin: const EdgeInsets.all(2),
@@ -165,10 +180,12 @@ class HabitWeeks extends StatelessWidget {
       child: Text(
         '${day.day}',
         textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          fontSize: onTap == null ? 12 : 14,
-          fontWeight: FontWeight.w700,
-          color: checked ? inkOn(done) : style.dim,
+        style: style.body(
+          textStyle: TextStyle(
+            fontSize: onTap == null ? 12 : 14,
+            fontWeight: FontWeight.w700,
+            color: checked ? inkOn(done) : style.dim,
+          ),
         ),
       ),
     );
