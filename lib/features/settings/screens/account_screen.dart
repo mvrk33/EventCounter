@@ -336,21 +336,23 @@ class AccountPicture extends StatelessWidget {
       child: CircleAvatar(
         radius: radius,
         backgroundColor: scheme.primaryContainer,
-        backgroundImage: photo.isEmpty ? null : NetworkImage(photo),
-        child: photo.isNotEmpty
+        // Covers the letter once it has loaded, which it cannot offline.
+        foregroundImage: photo.isEmpty ? null : NetworkImage(photo),
+        onForegroundImageError: photo.isEmpty
             ? null
-            : name.isEmpty
-                ? Icon(Icons.person_outline_rounded,
-                    size: radius * 1.1, color: scheme.onPrimaryContainer)
-                : Text(
-                    name.characters.first.toUpperCase(),
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontSize: radius * 0.8,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
+            : (Object error, _) => debugPrint('No photo: $error'),
+        child: name.isEmpty
+            ? Icon(Icons.person_outline_rounded,
+                size: radius * 1.1, color: scheme.onPrimaryContainer)
+            : Text(
+                name.characters.first.toUpperCase(),
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: radius * 0.8,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
       ),
     );
   }

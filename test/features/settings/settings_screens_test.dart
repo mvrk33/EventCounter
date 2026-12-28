@@ -59,6 +59,11 @@ class _TestPrompt extends LocalAuthPlatform {
       answer.future;
 }
 
+class _UserWithPhoto extends TestUser {
+  @override
+  String? get photoURL => 'https://example.com/photo.png';
+}
+
 class _SyncWithBackup extends TestSync {
   _SyncWithBackup(super.auth);
 
@@ -282,6 +287,34 @@ void main() {
     auth.user = TestUser(displayName: '😀 Raj');
     await showScreen(tester, const SettingsScreen());
     expect(find.text('😀'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('the first letter stands for a photo that does not load',
+      (tester) async {
+    auth.user = _UserWithPhoto();
+    await showScreen(tester, const SettingsScreen());
+    expect(find.text('A'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await closeApp(tester);
+  });
+
+  testWidgets('a sync elsewhere is seen in the settings that are open',
+      (tester) async {
+    auth.user = TestUser();
+    final _LockedSync locked = _LockedSync(auth)
+      ..encryptionStatus = CloudEncryptionStatus.on;
+    sync = locked;
+    await showScreen(tester, const SettingsScreen());
+    expect(find.text('Not synced yet'), findsOneWidget);
+    expect(find.text('Manage'), findsOneWidget);
+    // As when the first sync ends, or after one on the page of the account.
+    locked.encryptionStatus = CloudEncryptionStatus.locked;
+    await Hive.box<dynamic>(HiveBoxes.syncMeta)
+        .put('last_synced_at', DateTime.now().toUtc().toIso8601String());
+    await settleApp(tester);
+    expect(find.textContaining('Last synced today'), findsOneWidget);
+    expect(find.text('Unlock'), findsOneWidget);
     await closeApp(tester);
   });
 
