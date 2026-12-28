@@ -17,6 +17,7 @@ import '../pages/look_parts.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'scene_art.dart';
+import 'tab_pictures.dart';
 
 /// What the looks have in common: an event and its number are the largest
 /// things on the screen, and everything else is a quiet line. Each look adds
@@ -801,7 +802,7 @@ class _Cards extends StatelessWidget {
       );
 }
 
-/// The pages as plain words, with the round button between them.
+/// The pages with their pictures and names, and the round button between them.
 class _NavBar extends StatelessWidget {
   const _NavBar({
     required this.page,
@@ -815,10 +816,14 @@ class _NavBar extends StatelessWidget {
   final ValueChanged<LookPage> onPage;
   final VoidCallback onAdd;
 
+  /// A phone that lies on its side has no height to spare.
+  static bool _isLow(BuildContext context) =>
+      MediaQuery.sizeOf(context).height < 480;
+
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
-    final bool isLow = MediaQuery.sizeOf(context).height < 480;
+    final bool isLow = _isLow(context);
     final EdgeInsets padding = MediaQuery.paddingOf(context);
     final double cutOut = math.max(padding.left, padding.right);
     return Material(
@@ -828,7 +833,7 @@ class _NavBar extends StatelessWidget {
             BoxDecoration(border: Border(top: BorderSide(color: style.line))),
         child: SafeArea(
           top: false,
-          // With the space below, the bar is 72 high.
+          // With the space below, the bar is 82 high.
           // A cut-out at one side does not move the button either.
           minimum: EdgeInsets.fromLTRB(cutOut, 0, cutOut, isLow ? 0 : 8),
           child: MediaQuery.withClampedTextScaling(
@@ -838,7 +843,7 @@ class _NavBar extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: SizedBox(
-                  height: isLow ? 58 : 64,
+                  height: isLow ? 58 : 74,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -889,6 +894,7 @@ class _NavBar extends StatelessWidget {
 
   Widget _tab(BuildContext context, LookPage page, String label, int flex) {
     final bool isOpen = page == this.page;
+    final bool isLow = _isLow(context);
     return Expanded(
       flex: flex,
       child: Semantics(
@@ -902,11 +908,28 @@ class _NavBar extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: Text(label,
-                    style: quietText(context, 13,
-                        weight: isOpen ? FontWeight.w700 : FontWeight.w500,
-                        color:
-                            isOpen ? marks.chosen : LookStyle.of(context).dim)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: isLow ? 1 : 4,
+                  children: <Widget>[
+                    // All take the same space, so that nothing moves.
+                    AnimatedScale(
+                      scale: isOpen ? 1 : 0.86,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      curve: Curves.easeOutBack,
+                      child: TabPicture(page,
+                          isOpen: isOpen, size: isLow ? 26 : 34),
+                    ),
+                    Text(label,
+                        style: quietText(context, 12.5,
+                            weight: isOpen ? FontWeight.w700 : FontWeight.w500,
+                            color: isOpen
+                                ? marks.chosen
+                                : LookStyle.of(context).dim)),
+                  ],
+                ),
               ),
             ),
           ),
