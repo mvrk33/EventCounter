@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.3.1] - 2026-12-28
 
 ### Added
 - If a data file is damaged, the app keeps a copy, opens what it can and says so. Before, it could fail to start or lose events without a word.
