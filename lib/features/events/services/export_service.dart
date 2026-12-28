@@ -236,14 +236,13 @@ class ExportService {
     return file.writeAsString('\uFEFF${buildCsv(data)}', flush: true);
   }
 
-  Future<BackupData> importFromPicker({
+  /// Null if the user did not choose a file.
+  Future<BackupData?> importFromPicker({
     PinSecurityService? security,
     String? passphraseForRestore,
   }) async {
     final PlatformFile? picked = await FilePicker.pickFile();
-    if (picked == null) {
-      return const BackupData();
-    }
+    if (picked == null) return null;
     if ((picked.lengthSync() ?? 0) > _maxFileBytes) throw _tooLarge;
     final String raw = decodeText(await readLimited(picked.readAsByteStream()));
 
@@ -440,11 +439,15 @@ class ExportService {
 
   BackupData _tryParseFromCsv(String raw) {
     // Line ends differ between programs. Those inside quotes belong to a text.
-    final String normalized = raw
+    final String text = raw
         .replaceFirst(RegExp('^\uFEFF'), '')
         .replaceAllMapped(RegExp(r'"[^"]*"|\r\n?'),
-            (Match m) => m[0]!.startsWith('"') ? m[0]! : '\n')
-        .replaceFirst(RegExp(r'\n+$'), '');
+            (Match m) => m[0]!.startsWith('"') ? m[0]! : '\n');
+    // Excel ends a row after its last cell that is not empty, so a short one is
+    // only cut off if its line does not end, or ends inside a text.
+    final bool isWhole =
+        text.endsWith('\n') && '"'.allMatches(text).length.isEven;
+    final String normalized = text.replaceFirst(RegExp(r'\n+$'), '');
     // Spreadsheet programs separate by semicolon where the comma is used in
     // numbers. The names of the columns contain none of these.
     final String firstLine = normalized.split('\n').first;
@@ -479,7 +482,9 @@ class ExportService {
       if (row.every((dynamic value) => value.toString().trim().isEmpty)) {
         continue;
       }
-      if (identical(row, rows.last) && row.length < header.length) {
+      if (!isWhole &&
+          identical(row, rows.last) &&
+          row.length < header.length) {
         // The file was cut off here, so the row can lack more than it seems.
         unreadable++;
         continue;

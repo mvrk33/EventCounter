@@ -11,7 +11,38 @@ import 'fake_devices.dart';
 void main() {
   useFakeDevices();
 
+  test('a failed upload does not count as synced', () async {
+    final Device a = await newDevice();
+    final DateTime before = a.sync.lastSyncedAt!;
+    a.connectivity.online = false;
+    await a.sync.syncEvent(event('e1'));
+    await settle();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    // The download still works.
+    cloud.isDown = true;
+    expect(await a.sync.synchronize(), isFalse);
+    expect(a.sync.lastSyncedAt, before);
+
+    cloud.isDown = false;
+    expect(await a.sync.synchronize(), isTrue);
+    expect(a.sync.lastSyncedAt!.isAfter(before), isTrue);
+  });
+
   group('deletions', () {
+    test('are kept with a time that travelling does not change', () async {
+      final Device a = await newDevice();
+      await a.sync.syncEvent(event('e1'));
+      await settle();
+      a.connectivity.online = false;
+      await a.sync.deleteEvent('e1');
+      await settle();
+      final Map<dynamic, dynamic> saved =
+          a.meta.get('deleted_events') as Map<dynamic, dynamic>;
+      // Without a time zone it would be hours earlier after a flight to the
+      // east. The event in the cloud would then seem to be newer, and come back.
+      expect(DateTime.parse(saved['e1'] as String).isUtc, isTrue);
+    });
+
     test('reach other devices instead of being uploaded again', () async {
       final Device a = await newDevice();
       final Device b = await newDevice();

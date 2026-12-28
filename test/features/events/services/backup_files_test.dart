@@ -107,6 +107,21 @@ void main() {
     }
   });
 
+  test('a table is whole if its last line is, also when that is short',
+      () async {
+    // Excel leaves out the separators of empty cells at the end of later rows.
+    const String excel = 'type,id,title,date,createdAt,updatedAt,folderId,log\r\n'
+        'event,e1,One,2026-01-01,2026-01-01,2026-01-01,,\r\n'
+        'event,e2,Two,2026-01-02,2026-01-01,2026-01-01\r\n';
+    final BackupData data = await open(utf8.encode(excel));
+    expect((data.events.length, data.unreadable), (2, 0));
+
+    // A line that ends inside a text does not.
+    final BackupData cut = await open(
+        utf8.encode(excel.replaceFirst('Two,2026-01-02', '"Two\r\nlines')));
+    expect((cut.events.length, cut.unreadable), (1, 1));
+  });
+
   test('half an emoji is replaced, as it cannot be shown', () async {
     final BackupData data = await service.parseBackup(
         r'[{"id":"e1","title":"Party \ud83c","date":"2026-01-01"}]');
