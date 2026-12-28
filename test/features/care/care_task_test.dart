@@ -44,6 +44,36 @@ void main() {
     });
   });
 
+  test('what 1.6.0 does not know is left out if there is none', () {
+    final CareTask task = careTask('t');
+    // Or older copies and files would count as incomplete.
+    expect(task.toJson().keys,
+        isNot(anyOf(contains('chosenAt'), contains('without'))));
+    final CareTask full = CareTask.fromMap(
+            <String, dynamic>{...task.toJson(), 'later': 1})
+        .copyWith(chosenAt: () => 5, without: <String>{'202612281200'});
+    final CareTask read = CareTask.fromMap(full.toJson());
+    expect((read.canEdit, read.chosenAt), (true, 5));
+    expect(read.without, <String>{'202612281200'});
+    expect(read.copyWith(title: 'New').toJson(), 
+        containsPair('chosenAt', startsWith('5|')));
+    // Version 1.6.0 changes the start and keeps the rest.
+    expect(read.copyWith(start: DateTime(2020)).chosenAt, isNull);
+    expect(
+        read
+            .copyWith(chosenAt: () => null, without: <String>{})
+            .toJson()
+            .keys,
+        isNot(anyOf(contains('chosenAt'), contains('without'))));
+    expect(read.copyWith(chosenAt: () => null).other, containsPair('later', 1));
+    for (final Object odd in <Object>['x', -1, 1.5, <int>[1], <String, int>{}]) {
+      final CareTask damaged = CareTask.fromMap(<String, dynamic>{
+        ...task.toJson(), 'chosenAt': odd, 'without': odd, //
+      });
+      expect(careStatus(damaged, DateTime.now()).slot, isNotNull);
+    }
+  });
+
   test('odd values never stop the others from being read', () {
     for (final CareUnit unit in CareUnit.values) {
       final Map<String, dynamic> full = careTask('t', unit: unit)

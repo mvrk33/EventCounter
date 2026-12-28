@@ -61,14 +61,21 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
   late String _folderId = widget.existing?.folderId ?? widget.folder?.id ?? '';
   late int _every = widget.existing?.every ?? 1;
   late CareUnit _unit = widget.existing?.unit ?? CareUnit.days;
-  late CareFrom _from = widget.existing?.from ?? CareFrom.plan;
-  late List<int> _times = widget.existing?.times ?? const <int>[];
+
+  /// What was chosen, also while the rhythm does not allow it: whoever only
+  /// tries another one gets it back. See [_from] and [_times].
+  late CareFrom _chosenFrom = widget.existing?.from ?? CareFrom.plan;
+  late List<int> _chosenTimes = widget.existing?.times ?? const <int>[];
 
   /// The first day, or the first moment for hours. Null if nothing was chosen.
   DateTime? _start;
   late DateTime? _until = widget.existing?.until;
   late bool _remind = widget.existing?.remind ?? true;
   late CareAgain _again = widget.existing?.again ?? CareAgain.daily;
+
+  /// Whether that changes with the times. Not if the user chose something else,
+  /// now or when the reminder was made.
+  late bool _againFollows;
 
   /// Whether the number of days, weeks and so on is shown.
   late bool _showsEvery = _every != 1 || !_simple.containsKey(_unit);
@@ -100,6 +107,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
   @override
   void initState() {
     super.initState();
+    _againFollows = _again == _usualAgain;
     _untouched = _contents;
   }
 
@@ -117,9 +125,32 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
         change();
       });
 
+  static bool _isDaily(int? every, CareUnit? unit) =>
+      every == 1 && unit == CareUnit.days;
+
+  /// Version 1.6.0 could make one that is due the day after it was done.
+  late final bool _wasDailyFromDone =
+      widget.existing?.from == CareFrom.done &&
+          _isDaily(widget.existing?.every, widget.existing?.unit);
+
   /// Hours always count from the last time, and every day is every day.
   bool get _canCount =>
-      _unit != CareUnit.hours && !(_unit == CareUnit.days && _every == 1);
+      _unit != CareUnit.hours &&
+      (_wasDailyFromDone || !_isDaily(_every, _unit));
+
+  CareFrom get _from => _unit == CareUnit.hours
+      ? CareFrom.done
+      // What is done daily has its time by the clock.
+      : _canCount
+          ? _chosenFrom
+          : CareFrom.plan;
+
+  /// Several times a day only make sense by the calendar, and hours have none.
+  List<int> get _times => _unit == CareUnit.hours
+      ? const <int>[]
+      : _from == CareFrom.done
+          ? _chosenTimes.take(1).toList()
+          : _chosenTimes;
 
   /// The reminder as it would be saved.
   CareTask _draft(DateTime now) {
@@ -139,7 +170,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
         again: _again,
       );
     }
-    return withRhythm(
+    final CareTask made = withRhythm(
         CareTask(
           id: '',
           title: _title.text.trim(),
@@ -159,33 +190,26 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
         ),
         now,
         times: _times);
+    return _start == null ? withFirstTimeAhead(made, now) : made;
   }
 
   void _setRhythm(int every, CareUnit unit) {
+    // A day has no hour from which to count, and a moment is more than a day.
+    if ((_unit == CareUnit.hours) != (unit == CareUnit.hours)) _start = null;
     _every = every;
     _unit = unit;
     _everyError = null;
     if (_everyText.text != '$every') _everyText.text = '$every';
-    if (unit == CareUnit.hours) {
-      _from = CareFrom.done;
-      _times = const <int>[];
-    } else if (!_canCount && !_touched.contains('from')) {
-      // What is done daily has its time by the clock.
-      _from = CareFrom.plan;
-    }
-    // Several times a day only make sense by the calendar.
-    if (_from == CareFrom.done && _times.length > 1) {
-      _times = <int>[_times.first];
-    }
     _followTimes();
   }
 
   /// Something with a time cannot wait until the next day.
+  CareAgain get _usualAgain => _times.isEmpty && _unit != CareUnit.hours
+      ? CareAgain.daily
+      : CareAgain.halfHour;
+
   void _followTimes() {
-    if (_touched.contains('again')) return;
-    _again = _times.isEmpty && _unit != CareUnit.hours
-        ? CareAgain.daily
-        : CareAgain.halfHour;
+    if (_againFollows) _again = _usualAgain;
   }
 
   void _suggest(CareSuggestion s) => setState(() {
@@ -194,9 +218,9 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
             text: s.title,
             selection: TextSelection.collapsed(offset: s.title.length));
         if (!_touched.contains('emoji')) _emoji = s.emoji;
-        if (!_touched.contains('from')) _from = s.from;
-        if (!_touched.contains('times')) _times = s.times;
+        if (!_touched.contains('times')) _chosenTimes = s.times;
         if (!_touched.contains('rhythm')) {
+          if (!_touched.contains('from')) _chosenFrom = s.from;
           _showsEvery = s.every != 1 || !_simple.containsKey(s.unit);
           _setRhythm(s.every, s.unit);
         }
@@ -222,7 +246,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
   }
 
   void _setTimes(List<int> times) => _change('times', () {
-        _times = times.toSet().toList()..sort();
+        _chosenTimes = times.toSet().toList()..sort();
         _followTimes();
       });
 
@@ -292,8 +316,9 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       return;
     }
     setState(() => _saving = true);
+    final bool isSaved;
     try {
-      await _store(next, now);
+      isSaved = await _store(next, now);
     } catch (e) {
       debugPrint('Saving the reminder failed: $e');
       if (mounted) {
@@ -303,10 +328,18 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       }
       return;
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (!isSaved) {
+      setState(() => _saving = false);
+      sayNotSaved(context, 'reminder',
+          isGone: !ref.read(careProvider.notifier).has(widget.existing!.id));
+      return;
+    }
+    Navigator.of(context).pop();
   }
 
-  Future<void> _store(CareStatus next, DateTime now) async {
+  /// Returns false if the reminder cannot be edited any more.
+  Future<bool> _store(CareStatus next, DateTime now) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final CareClock clock = careClock(context);
     final CareNotifier care = ref.read(careProvider.notifier);
@@ -344,11 +377,11 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       messenger.showSnackBar(SnackBar(
           content: Text('$title: ${asPart(careDue(next, now, clock))}'
               '${allowed ? '' : '. $hint'}')));
-      return;
+      return true;
     }
     // Only what was changed: a sync may have brought the rest meanwhile.
     T? changed<T>(T now, T then) => now == then ? null : now;
-    await care.editTask(
+    final bool isSaved = await care.editTask(
       before.id,
       title: changed(title, before.title),
       emoji: changed(_emoji, before.emoji),
@@ -364,7 +397,10 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       remind: changed(_remind, before.remind),
       again: changed(_again, before.again),
     );
-    if (!allowed) messenger.showSnackBar(const SnackBar(content: Text(hint)));
+    if (isSaved && !allowed) {
+      messenger.showSnackBar(const SnackBar(content: Text(hint)));
+    }
+    return isSaved;
   }
 
   @override
@@ -566,6 +602,10 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
 
   /// "Next time: today, 20:00". Nobody has to work it out from the rhythm.
   String _nextText(CareTask draft, DateTime now, CareClock clock) {
+    // When it goes on, what was due meanwhile does not count.
+    if (widget.existing?.paused ?? false) {
+      return 'Paused. Nothing is due until you resume it.';
+    }
     final CareStatus next = careStatus(draft, now);
     final CareSlot? slot = next.slot;
     if (slot == null) return 'It ends before the first time.';
@@ -659,7 +699,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
     final DateTime? until = _until;
     return <String>[
       if (widget.existing == null)
-        'Starts ${_dayText(_start ?? now, now)}'
+        'Starts ${_dayText(draft.start, now)}'
       else
         'Started ${_dayText(draft.start, now)}',
       if (_canCount) _from == CareFrom.done ? _afterDone : _byCalendar(draft),
@@ -691,7 +731,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
         (_from == CareFrom.done || _unit == CareUnit.hours);
     final DateTime shown = _start ??
         (isNext ? careStatus(draft, now).slot?.at : null) ??
-        (widget.existing == null ? now : draft.start);
+        draft.start;
     final DateTime tomorrow =
         DateTime(today.year, today.month, today.day + 1);
     // Whoever has just done it wants to start one time later.
@@ -738,10 +778,8 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
           RadioGroup<CareFrom>(
             groupValue: _from,
             onChanged: (CareFrom? from) => _change('from', () {
-              _from = from!;
-              if (from == CareFrom.done && _times.length > 1) {
-                _times = <int>[_times.first];
-              }
+              _chosenFrom = from!;
+              _followTimes();
             }),
             child: LookTiles(
               child: Column(
@@ -830,7 +868,10 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
                 ('Again every day', CareAgain.daily),
               ])
                 _choice(label, _again == again,
-                    () => _change('again', () => _again = again)),
+                    () => _change('again', () {
+                          _again = again;
+                          _againFollows = false;
+                        })),
             ]),
           ],
         ],

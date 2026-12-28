@@ -336,6 +336,20 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the form stays open if the folder was deleted meanwhile',
+      (WidgetTester tester) async {
+    await addFolder(tester, 'Dog');
+    await show(tester, FolderFormPage(existing: foldersBox.get('Dog')));
+    await tester.enterText(find.byType(TextField).first, 'Rex');
+    await tester.runAsync(() => foldersBox.delete('Dog'));
+    await tapText(tester, 'Save');
+    expect(find.text('Not saved: this folder was deleted meanwhile.'),
+        findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Rex'), findsOneWidget);
+    expect(foldersBox, isEmpty);
+    await closeApp(tester);
+  });
+
   testWidgets('events are put in and taken out by hand',
       (WidgetTester tester) async {
     await add(tester, 'Vet', 9, category: 'Pet');
