@@ -91,21 +91,6 @@ void main() {
     expect(find(InsightKind.balance, six('Other')), isNull);
   });
 
-  test('a repeating event that counts up is announced in its last week', () {
-    EventModel anniversary(int days) => event('Wedding', days - 3650,
-        recurrence: EventRecurrence.weekly, mode: EventMode.countup);
-    final Insight? soon = returningSoon(
-        dated(<EventModel>[event('Trip', 1), anniversary(0)]), today);
-    expect(soon?.title, 'Wedding');
-    expect(returningSoon(dated(<EventModel>[event('Trip', 1)]), today), isNull);
-    // On its first day it is listed with what is ahead.
-    final EventModel gym = event('Gym', 0, recurrence: EventRecurrence.weekly);
-    expect(returningSoon(dated(<EventModel>[gym]), today), isNull);
-    expect(
-        returningSoon(dated(<EventModel>[gym, anniversary(3)]), today)?.title,
-        'Wedding');
-  });
-
   test('the exact count is only given if it says more', () {
     expect(EventCount.exactly(event('a', 5)), isNull);
     expect(EventCount.exactly(event('a', 0)), isNull);

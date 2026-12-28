@@ -67,25 +67,11 @@ List<Insight> insightsOf(
   ];
 }
 
-/// The return of a repeating event that counts up, for the looks that list it
-/// under the days since: nothing else there says that its day comes again. On
-/// its first day it is still listed with what is ahead.
-Insight? returningSoon(List<DatedEvent> events, DateTime today) => _comingUp(
-      events.where((DatedEvent e) =>
-          e.event.recurrence != EventRecurrence.once &&
-          e.event.date.isBefore(today) &&
-          !DateHelpers.isCountingDown(e.event)),
-      today,
-      withinDays: 7,
-    );
-
-Insight? _comingUp(Iterable<DatedEvent> events, DateTime today,
-    {int? withinDays}) {
+Insight? _comingUp(List<DatedEvent> events, DateTime today) {
   final DatedEvent? next =
       events.where((DatedEvent e) => !e.next.isBefore(today)).firstOrNull;
   if (next == null) return null;
   final int days = DateHelpers.daysBetween(today, next.next);
-  if (withinDays != null && days > withinDays) return null;
   return Insight(
     InsightKind.comingUp,
     title: next.event.title,

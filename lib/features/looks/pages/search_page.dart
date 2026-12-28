@@ -61,11 +61,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final LookData data = ref.watch(lookDataProvider);
+    final Set<String> ids = <String>{};
     final List<EventModel> all = <EventModel>[
       if (data.next case final EventModel next) next,
       ...data.coming,
       ...data.past,
-    ];
+    ].where((EventModel event) => ids.add(event.id)).toList();
     final Set<String> used = <String>{
       for (final EventModel event in all) event.category,
     };

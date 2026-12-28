@@ -95,6 +95,15 @@ void main() {
     expect(find.textContaining(RegExp(r'50 days to go$')), findsOneWidget);
   });
 
+  testWidgets('lists a repeating event that counts up once',
+      (WidgetTester tester) async {
+    await add(tester, 'Gym', -70);
+    await tester.runAsync(() => eventsBox.put('Gym',
+        eventsBox.get('Gym')!.copyWith(recurrence: EventRecurrence.weekly)));
+    await show(tester);
+    expect(titles(tester), <String>['Gym']);
+  });
+
   testWidgets('can be sorted', (WidgetTester tester) async {
     await add(tester, 'bath', 9);
     await add(tester, 'Past', -3);

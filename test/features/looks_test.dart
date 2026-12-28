@@ -76,6 +76,42 @@ void main() {
     expect(data.past.map((EventModel e) => e.id), <String>['recent', 'old']);
   });
 
+  test('a repeating event that counts up is also ahead', () async {
+    // Four years, so that a 29 February stays one.
+    EventModel wedding(int days) {
+      final DateTime next = DateTime(now.year, now.month, now.day + days);
+      return made('wedding', 0, mode: 'countup').copyWith(
+          date: DateTime(next.year - 4, next.month, next.day),
+          recurrence: EventRecurrence.yearly);
+    }
+
+    final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+    await events.clear();
+    await events.put('wedding', wedding(44));
+    LookData data = container.read(lookDataProvider);
+    expect(data.next?.id, 'wedding');
+    expect(EventCount.of(data.next!).sentence, '44 days to go');
+    expect(data.coming, isEmpty);
+    // The days since are still there, and it is one event.
+    expect(EventCount.of(data.past.single).isPast, isTrue);
+    expect(data.eventCount, 1);
+
+    await events.put('trip', made('trip', 9));
+    await events.put('moved', made('moved', -50, mode: 'countup'));
+    await pumpEventQueue();
+    data = container.read(lookDataProvider);
+    expect(data.next?.id, 'trip');
+    expect(data.coming.map((EventModel e) => e.id), <String>['wedding']);
+    expect(data.past.map((EventModel e) => e.id), <String>['moved', 'wedding']);
+
+    // On the day itself it is the star, and once more in the days since.
+    await events.put('wedding', wedding(0));
+    await pumpEventQueue();
+    data = container.read(lookDataProvider);
+    expect(data.next?.id, 'wedding');
+    expect(EventCount.of(data.next!).isToday, isTrue);
+  });
+
   testWidgets('switching looks keeps the settings open',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1800);
@@ -173,7 +209,8 @@ void main() {
     AppLook.scenes,
     AppLook.stickers,
   ]) {
-    testWidgets('says that the backup is paused for another account: '
+    testWidgets(
+        'says that the backup is paused for another account: '
         '${look.name}', (WidgetTester tester) async {
       await tester.runAsync(() => Hive.box<dynamic>(HiveBoxes.syncMeta)
           .put('local_owner_uid', 'user-1'));

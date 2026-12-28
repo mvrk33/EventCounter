@@ -160,7 +160,8 @@ class LookData {
   /// The others that are ahead: pinned ones first, then by date.
   final List<EventModel> coming;
 
-  /// The most recent first; pinned ones before the others.
+  /// The most recent first; pinned ones before the others. Those that repeat
+  /// are also ahead, where they count down to the next time.
   final List<EventModel> past;
   final List<HabitModel> habits;
 
@@ -181,9 +182,8 @@ class LookData {
           if (thisWeek > 0) '$thisWeek this week',
         ].join(' · ');
 
-  int get onStreak => habits
-      .where((HabitModel h) => h.currentStreakOn(today) > 0)
-      .length;
+  int get onStreak =>
+      habits.where((HabitModel h) => h.currentStreakOn(today) > 0).length;
 
   /// "1 of 3 done today · 2 on a streak", or null without habits.
   String? get habitSummary => habits.isEmpty
@@ -201,14 +201,20 @@ class LookData {
 final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
   final DateTime today = ref.watch(todayProvider);
   final List<DatedEvent> all = ref.watch(datedEventsProvider);
-  final Insight? returning = returningSoon(all, today);
   final List<EventModel> ahead = <EventModel>[];
   final List<EventModel> past = <EventModel>[];
-  for (final (:EventModel event, next: _) in all) {
+  for (final (:EventModel event, :DateTime next) in all) {
     // An event made for today counts up already, but it is the star of the day.
-    final bool isAhead = DateHelpers.isCountingDown(event) ||
-        DateHelpers.sameDay(eventDate(event), today);
-    (isAhead ? ahead : past).add(event);
+    if (DateHelpers.isCountingDown(event) ||
+        DateHelpers.sameDay(eventDate(event), today)) {
+      ahead.add(event);
+      continue;
+    }
+    past.add(event);
+    // A repeating event that counts up, such as a wedding, comes again.
+    if (!next.isBefore(today)) {
+      ahead.add(event.copyWith(mode: EventMode.countdown));
+    }
   }
   past.sort(
       (EventModel a, EventModel b) => eventDate(b).compareTo(eventDate(a)));
@@ -222,12 +228,10 @@ final Provider<LookData> lookDataProvider = Provider<LookData>((Ref ref) {
     coming: pinnedFirst(ahead.skip(1)),
     past: pinnedFirst(past),
     habits: ref.watch(habitsProvider),
-    insights: <Insight>[
-      if (returning != null) returning,
-      ...ref
-          .watch(insightsProvider)
-          .where((Insight i) => i.kind != InsightKind.comingUp),
-    ],
+    insights: ref
+        .watch(insightsProvider)
+        .where((Insight i) => i.kind != InsightKind.comingUp)
+        .toList(),
     eventCount: all.length,
     thisWeek: countThisWeek(all, today),
   );
