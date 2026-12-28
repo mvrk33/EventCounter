@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
 
+part 'scene_around.dart';
+
 /// The places an event can be pictured at. All are drawn in the same units:
 /// 360 wide, with the band for the name starting at [SceneArt.horizon].
 enum Scene {
@@ -644,7 +646,9 @@ Path _readPath(String data) {
 }
 
 class _Pen {
-  _Pen(this.canvas, this.art, this.view) : colors = art.colors;
+  _Pen(this.canvas, this.art, this.view, {Rect? quiet})
+      : colors = art.colors,
+        _quiet = quiet;
 
   final Canvas canvas;
   final SceneArt art;
@@ -653,7 +657,17 @@ class _Pen {
   /// The part of the drawing that can be seen.
   final Rect view;
 
+  /// Whether the things stand on the page itself, without a sky and hills.
+  bool get isOnPage => _quiet != null;
+
+  /// Then nothing may cover this part of it. Empty if there are no words.
+  final Rect? _quiet;
+  Rect get quiet => _quiet ?? Rect.zero;
+
   bool get night => art.night;
+
+  /// White, or a little darker where it could not be told from the page.
+  Color get pale => isOnPage && !night ? _rgb(0xE3E9EF) : Colors.white;
 
   /// How a thing of this colour looks here: at night dark and bluish, unless
   /// a lamp is near.
@@ -672,9 +686,10 @@ class _Pen {
 
   /// What a scene is about can be seen at night as well.
   void near(VoidCallback draw, [double lamp = 0.45]) {
-    _lamp = lamp;
+    final double before = _lamp;
+    _lamp = math.max(lamp, before);
     draw();
-    _lamp = 0;
+    _lamp = before;
   }
 
   Color c(int rgb) => shade(_rgb(rgb));
@@ -686,7 +701,7 @@ class _Pen {
       night ? Color.lerp(shade(art.accent), art.accent, 0.4)! : art.accent;
   Color get cloud => night
       ? Color.lerp(colors.sky, Colors.white, 0.13)!
-      : Colors.white.withValues(alpha: 0.92);
+      : pale.withValues(alpha: isOnPage ? 1 : 0.92);
 
   /// The same for this event every time: from 0 to 1, and one of a few.
   double some(int index) => _chance(art.seed, index, 1000) / 1000;
@@ -772,10 +787,10 @@ class _Pen {
     // Counted by width, so that a wide screen has as many to the inch.
     final int count = (view.width / 13).ceil();
     for (int i = 0; i < count; i++) {
-      dot(
-          view.left + between(200 + i, 0, view.width),
-          between(300 + i, view.top, 190),
-          i % 4 == 0 ? 1.7 : 1,
+      final Offset place = Offset(view.left + between(200 + i, 0, view.width),
+          between(300 + i, view.top, 190));
+      if (quiet.inflate(4).contains(place)) continue;
+      dot(place.dx, place.dy, i % 4 == 0 ? 1.7 : 1,
           Colors.white.withValues(alpha: i % 3 == 0 ? 0.8 : 0.45));
     }
   }
@@ -883,11 +898,6 @@ class _Pen {
 
   void _birthday() {
     if (night) stars();
-    final (Color, Color) icing = one(1, <(Color, Color)>[
-      (accent, c(0xFFCC44)),
-      (c(0xFFCC44), accent),
-      (accent, c(0x66BBAA)),
-    ]);
     // Lamps on a string by night, flags by day.
     line('M170-900V-120C180 70 240 120 420 50',
         byNight(c(0x882255), c(0xC08AA0)), 1.6);
@@ -924,41 +934,9 @@ class _Pen {
       line('M${x + drift} ${y}q2-7 8-9', c(0xFFFFFF).withValues(alpha: 0.6), 3);
     }
 
-    final int gift = one(3, <int>[0x228888, 0x6A5BC0, 0x2F7FC0]);
-    final double lid = between(4, 192, 206);
-    at(between(5, -14, 14), 0, 1, () {
-      box(42, lid + 6, 62, 254 - lid - 6, c(gift), 4);
-      box(38, lid - 3, 70, 14,
-          shade(Color.lerp(_rgb(gift), Colors.black, 0.2)!), 4);
-      box(67, lid - 3, 12, 257 - lid, c(0xFFCC55));
-      at(73, lid - 3, 0.85, () {
-        fill(
-            'M0 0c-28-4-26-26-10-20 8 3 10 12 10 20 0-8 2-17 10-20 16-6 18 16'
-            '-10 20z',
-            c(0xFFCC55));
-      });
-    });
+    at(between(5, -14, 14), 0, 1, _gift);
 
-    at(248, 255, 0.92, () {
-      if (night && art.candles > 0) glow(0, -112, 62);
-      box(-82, -9, 164, 9, c(0xFFFFFF), 4);
-      box(-66, -51, 132, 46, c(0xFFEEEE), 9);
-      fill('M-66-31v-11q0-9 9-9h114q9 0 9 9v11${'a9 9 0 0 1-22 0' * 6}z',
-          icing.$1);
-      box(-44, -89, 88, 40, c(0xFFEEEE), 9);
-      fill(
-          'M-44-71v-9q0-9 9-9h70q9 0 9 9v9${'a9 9 0 0 1-22 0' * 4}z', icing.$2);
-      for (int i = 0; i < 3; i++) {
-        final double x = -24.0 + i * 24;
-        box(x - 3, -111, 6, 23, c(i.isOdd ? 0x228888 : 0xAA2244), 2);
-        if (i < art.candles) {
-          fill('M$x-131c8 9 7 18 0 18s-8-9 0-18z', lit(0xFF7A1A));
-          dot(x, -118, 3, lit(0xFFDD88));
-        } else {
-          line('M$x-112v-3', c(0x551133), 2);
-        }
-      }
-    });
+    at(248, 255, 0.92, _cake);
 
     final StringBuffer cloth = StringBuffer();
     final double from = (view.left / 24).floor() * 24.0 - 24;
@@ -977,25 +955,7 @@ class _Pen {
     cloudAt(between(3, 30, 60), between(4, 206, 222), 1.1);
     cloudAt(between(5, 262, 290), between(6, 222, 236), 1.1);
     cloudAt(between(7, 160, 200), between(8, 112, 124), 0.5);
-    at(256, y, 0.98, () {
-      fill('M-66-6l-20-34h16l26 26z', accent);
-      fill('M-20-10L8-52h16L16-12z', c(0x115588));
-      fill(
-          'M-84-6c10-12 30-14 60-14h66c20 0 34 8 36 16s-14 16-40 16h-60c-30 0'
-          '-52-6-62-18z',
-          byNight(Colors.white, lit(0xB9C6E8)));
-      line('M-72 4q20 5 46 5h70', accent, 3);
-      fill('M56-18c12 2 20 7 22 14H56z', byNight(c(0x115588), lit(0xFFE9A8)));
-      for (final double x in <double>[-36, -20, -4, 12, 28]) {
-        dot(x, -8, 3.6, byNight(c(0x115588), lit(0xFFD977)));
-      }
-      fill('M-14 2h32L-18 44h-16z', accent);
-      if (night) {
-        glow(-26, 43, 14, 0xFF6655);
-        dot(-26, 43, 2.6, lit(0xFF7766));
-        glow(79, 2, 20);
-      }
-    }, turn: between(10, -22, -14));
+    at(256, y, 0.98, _plane, turn: between(10, -22, -14));
     across(
         62, (double x, int i) => dot(x, 264, 21.0 + i % 3 * 6, colors.ground));
   }
@@ -1015,15 +975,8 @@ class _Pen {
     across(97, (double x, int i) {
       line('M${x + i % 2 * 22} ${218 + i % 3 * 7}h24', c(0xCCEEEE), 2.6);
     });
-    at(between(5, 56, 104), 215, between(6, 0.72, 0.95), () {
-      fill('M-26 0h52l-8 13h-36z', c(0xBB3344));
-      fill('M-2-48v44h-22z', c(0xFFFFFF));
-      fill('M3-54V-4h24z', accent);
-      if (night) {
-        glow(20, -4, 14);
-        dot(20, -4, 2.8, lit(0xFFE49A));
-      }
-    }, flip: some(7) < 0.4);
+    at(between(5, 56, 104), 215, between(6, 0.72, 0.95), _boat,
+        flip: some(7) < 0.4);
     fill('M146 258c14-34 50-46 86-46s84 12 104 46z', c(0xFFDDAA));
     final double lean = between(8, -6, 6);
     near(() {
@@ -1095,16 +1048,7 @@ class _Pen {
         'M${drums + 37} 178v52',
         lit(0xFFCC44));
 
-    final Color skin = _skin();
-    at(between(4, 252, 266), 229, 1.05, () {
-      line('M-4-39l-9 39M4-39l10 39', lit(0xFFDD88), 9);
-      box(-12, -79, 24, 44, art.accent, 9);
-      line('M-8-71l-16 18 20 8M9-71l14-6', art.accent, 7);
-      at(1, -91, 1, () => _head(skin, 11));
-      line('M-19-53l48-20', lit(0xFFCC44), 5);
-      dot(-15, -50, 12, lit(0xFFCC44));
-      dot(-15, -50, 4, lit(0x884433));
-    });
+    at(between(4, 252, 266), 229, 1.05, _singer);
     for (int i = 0; i < 5; i++) {
       final double x = between(30 + i, 190, 340);
       final double y = between(40 + i, 100, 160);
@@ -1138,32 +1082,7 @@ class _Pen {
         one(3, <int>[0xFFFFFF, 0xFFCC55]));
     cloudAt(between(4, 30, 90), between(5, 184, 200), 0.65);
     fill('M-3000 256V230H-60q60-26 130-10t130 0 130-6 90 10v32z', c(0x99CCAA));
-    final Color window = byNight(c(0x113355), lit(0xFFD977));
-    final int brick = one(6, <int>[0xDD6655, 0xC9795A, 0xB65A6A]);
-    at(272, 256, 0.95, () {
-      line('M0-184v-24', c(0x113355), 2);
-      fill('M1-208h20l-5 6 5 6H1z', accent);
-      box(-19, -150, 38, 70, c(brick));
-      fill('M-25-150l25-34 25 34z', c(0x113355));
-      if (night) glow(0, -128, 22);
-      dot(0, -128, 12, byNight(Colors.white, lit(0xFFE9A8)));
-      line('M0-135v7h5', _rgb(0x113355), 2);
-      box(-91, -78, 182, 78, c(brick));
-      box(-91, -84, 182, 9, c(0xFFEEDD));
-      fill('M-45-82l45-26 45 26z', c(0xFFEEDD));
-      box(-41, -80, 82, 80, c(0xEEDDBB));
-      for (final double x in <double>[-35, -14, 7, 28]) {
-        box(x, -76, 8, 68, c(0xFFFFFF));
-      }
-      box(-7, -48, 14, 42, window, 7);
-      for (final (int i, double x) in <double>[-81, -61, 51, 71].indexed) {
-        // Somebody always works late, but not everybody.
-        final bool dark = night && some(20 + i) < 0.35;
-        box(x, -64, 11, 19, dark ? c(0x113355) : window, 5);
-        box(x, -34, 11, 19, window, 5);
-      }
-      box(-53, -6, 106, 7, c(0xFFFFFF));
-    });
+    at(272, 256, 0.95, _schoolHouse);
     tree(between(7, 136, 158), 256, between(8, 0.75, 0.95), 0x448866);
     tree(between(9, 344, 356), 257, 1, 0x448866);
     if (some(10) < 0.6) tree(between(11, 50, 100), 256, 0.6, 0x5C9A6E);
@@ -1222,27 +1141,9 @@ class _Pen {
     fill(
         'M-3000 257V240H-60c60-34 160-44 260-28s150 14 220 40v6z', c(0x77CC99));
     final double x = between(6, 236, 262);
-    at(x, 232, between(7, 0.78, 0.92), () {
-      box(-7, -64, 15, 66, c(0x774433), 4);
-      line('M1-40l16-14', c(0x774433), 6);
-      dot(-28, -72, 28, c(0x339966));
-      dot(28, -74, 30, c(0x339966));
-      dot(0, -104, 36, c(0x33AA77));
-      final Color fruit = byNight(
-          one(8, <Color>[_rgb(0xFFDD88), _rgb(0xF2788A)]), lit(0xFFDD88));
-      for (final (double a, double b) in <(double, double)>[
-        (-14, -112), (38, -66), (14, -90), (-34, -68), (20, -120), //
-      ]) {
-        dot(a, b, 4.6, fruit);
-      }
-    });
+    at(x, 232, between(7, 0.78, 0.92), _fruitTree);
     // A bench under the tree, in the colour of the event.
-    at(x + between(9, 46, 56), 238, 0.9, () {
-      line('M-16 0v-14M16 0v-14', c(0x5B3A3A), 3);
-      box(-21, -17, 42, 5, accent, 2);
-      box(-21, -29, 42, 5, accent, 2);
-      line('M-16-14v-14M16-14v-14', c(0x5B3A3A), 3);
-    });
+    at(x + between(9, 46, 56), 238, 0.9, _bench);
     tree(between(10, 96, 140), 252, 0.52, 0x339966);
     for (int i = 0; i < 9; i++) {
       final double fx = between(20 + i, 10, 350);
@@ -1270,47 +1171,25 @@ class _Pen {
     final double moonX = between(1, 316, 334);
     dot(moonX, 66, 20, lit(0xFFEEAA));
     dot(moonX - 8, 60, 17, colors.sky);
-    final bool deep = night;
-    Color dusk(int rgb) =>
-        deep ? Color.lerp(_rgb(rgb), _rgb(0x0B1430), 0.42)! : _rgb(rgb);
-    fill('M-3000 256V234H-60q120-46 230-20t250 0v42z', dusk(0x447766));
-    final int wall = one(2, <int>[0xEEBB88, 0xE8D2B0, 0xD9A7A0]);
-    at(between(3, 246, 262), 254, 1, () {
-      box(24, -134, 16, 42, dusk(0xAA4444));
-      if (deep || some(4) < 0.5) {
-        for (final (int i, double s) in <double>[4, 6, 8.5].indexed) {
-          dot(33 + i * 7, -144 - i * 13, s,
-              Colors.white.withValues(alpha: 0.22 - i * 0.05));
-        }
-      }
-      box(-56, -78, 112, 80, dusk(wall));
-      fill('M-70-74L0-128l70 54z', dusk(0xDD5555));
-      if (deep) {
-        glow(-34, -45, 30);
-        glow(38, -45, 30);
-      }
-      dot(0, -94, 9, lit(0xFFDD88));
-      line('M0-103v18M-9-94h18', dusk(0xDD5555), 2);
-      box(-12, -44, 24, 46, deep ? shade(art.accent) : art.accent, 3);
-      dot(6, -20, 2, lit(0xFFDD88));
-      for (final double x in <double>[-46, 26]) {
-        box(x, -58, 24, 26, lit(0xFFDD88), 3);
-        line('M${x + 12}-58v26M$x-45h24', dusk(0xDD5555), 2);
-      }
-    });
-    tree(between(5, 336, 350), 256, 0.95, deep ? 0x3F7F70 : 0x225555);
+    fill('M-3000 256V234H-60q120-46 230-20t250 0v42z', _dusk(0x447766));
+    at(between(3, 246, 262), 254, 1, _house);
+    tree(between(5, 336, 350), 256, 0.95, night ? 0x3F7F70 : 0x225555);
     if (some(6) < 0.6) tree(between(7, 120, 158), 256, 0.6, 0x2A6A5E);
     // The lamp at the gate.
     final double lamp = between(8, 60, 100);
-    glow(lamp, 210, deep ? 30 : 20);
-    line('M$lamp 254v-40', dusk(0x223344), 3.5);
+    glow(lamp, 210, night ? 30 : 20);
+    line('M$lamp 254v-40', _dusk(0x223344), 3.5);
     dot(lamp, 210, 5.5, lit(0xFFE49A));
     across(17, (double x, int i) {
-      box(x, 238, 5, 17, dusk(0xD8E2E4), 2);
+      box(x, 238, 5, 17, _dusk(0xD8E2E4), 2);
     }, to: 150);
     canvas.drawRect(Rect.fromLTRB(view.left, 243, 155, 246),
-        Paint()..color = dusk(0xD8E2E4));
+        Paint()..color = _dusk(0xD8E2E4));
   }
+
+  /// How a thing of this colour looks in the evening, by night darker still.
+  Color _dusk(int rgb) =>
+      night ? Color.lerp(_rgb(rgb), _rgb(0x0B1430), 0.42)! : _rgb(rgb);
 
   void _love() {
     sunOrMoon(between(1, 322, 338), between(2, 62, 74), 19, 0xFFD9A0);
@@ -1320,16 +1199,7 @@ class _Pen {
         c(0xFFF6EE).withValues(alpha: 0.8));
     tree(between(5, 336, 350), 252, 0.8, 0x5FA878);
     if (some(6) < 0.6) tree(between(7, 128, 156), 250, 0.6, 0x74B585);
-    line('M212 240V176a52 52 0 0 1 104 0V240', c(0xFFF6EE), 7);
-    final int side = one(8, <int>[0xFFFFFF, 0xFFD98A, 0xF59AB0]);
-    for (int i = 0; i <= 12; i++) {
-      final double angle = math.pi * (1 + i / 12);
-      final double x = 264 + math.cos(angle) * 52;
-      final double y = 176 + math.sin(angle) * 52;
-      dot(x + 4, y + 5, 6, c(0x5FA878));
-      dot(x, y, 6.0 + _chance(art.seed, 20 + i, 4),
-          i % 3 == 0 ? c(side) : (i % 3 == 1 ? accent : c(0xF7B6C6)));
-    }
+    _arch();
     if (night) {
       line('M20 150Q110 196 212 150M316 160q24 14 60 0', c(0xFFF6EE), 1.4);
       for (int i = 0; i < 7; i++) {
@@ -1356,8 +1226,8 @@ class _Pen {
   void _couple() {
     final Color skin = shade(_skin());
     // The veil first, then the two of them.
-    fill('M244 190q-22 26-20 54h20z', c(0xFFFFFF).withValues(alpha: 0.7));
-    fill('M249 199q8 0 9 10l3 12 9 25h-42l12-25 1-12q1-10 8-10z', c(0xFFFFFF));
+    fill('M244 190q-22 26-20 54h20z', shade(pale).withValues(alpha: 0.7));
+    fill('M249 199q8 0 9 10l3 12 9 25h-42l12-25 1-12q1-10 8-10z', shade(pale));
     dot(250, 190, 8.4, skin);
     fill('M240 192a10 10 0 0 1 19-7c-7-1-12 1-19 7z', c(0x5A3020));
     fill('M269 246v-36q0-12 10-12t10 12v36h-8v-20h-4v20z', c(0x2F3557));
@@ -1504,17 +1374,9 @@ class _Pen {
         Rect.fromLTRB(view.left, 238, 152, 242), Paint()..color = c(0xFFF7EA));
     tree(between(5, 340, 352), 252, 0.85, 0x5E9E5A);
     if (isCat) {
-      // A basket with a cushion.
-      box(258, 224, 74, 30, c(0xB67A45), 10);
-      line('M264 234h62M264 243h62', c(0x8F5A2E), 2.4);
-      box(263, 216, 64, 13, accent, 6);
+      _basket();
     } else {
-      if (night) glow(300, 212, 40);
-      box(266, 200, 70, 54, c(0xD9A066));
-      line('M266 218h70M266 236h70', c(0xB98048), 2);
-      fill('M256 204l45-38 45 38z', accent);
-      fill('M286 254v-24a15 15 0 0 1 30 0v24z',
-          byNight(c(0x4A2A1A), lit(0xFFC96B)));
+      _kennel();
     }
     near(() => _animal(isCat: isCat));
     final double ball = between(8, 162, 178);
@@ -1585,39 +1447,11 @@ class _Pen {
         Rect.fromLTRB(view.left, 254, 420, 258), Paint()..color = c(0xC98C55));
 
     final double bowl = between(4, 234, 246);
-    final Color steam = Colors.white.withValues(alpha: night ? 0.28 : 0.65);
     line('M${bowl - 18} 172q-8-9 0-17t0-17M${bowl + 4} 166q-8-9 0-17t0-17',
-        steam, 4);
-    at(bowl, 246, 1, () {
-      line('M20-46L76-90M28-44l52-36', c(0x8A4B32), 3.6);
-      fill('M-50-42a50 15 0 1 0 100 0a50 15 0 1 0-100 0z', c(0xFFF3DF));
-      fill('M-44-42a44 11 0 1 0 88 0a44 11 0 1 0-88 0z', c(0xE58A3A));
-      line('M-34-42q8-9 16 0t16 0 16 0M-26-46q8-8 16 0t16 0', c(0xFFDD88), 3.6);
-      dot(24, -46, 9, c(0xFFFFFF));
-      dot(24, -46, 4.6, c(0xFFB52E));
-      final int herb = one(5, <int>[0x5BA35B, 0xD9423A]);
-      dot(-28, -48, 4, c(herb));
-      dot(-20, -51, 3.4, c(herb));
-      fill('M-54-42H54q-4 30-28 40h-52q-24-10-28-40z', accent);
-      line('M-49-30q12 7 24.500 0t24.500 0 24.500 0 24.500 0',
-          c(0xFFFFFF).withValues(alpha: 0.75), 3);
-      box(-22, -4, 44, 5, shade(Color.lerp(art.accent, Colors.black, 0.25)!),
-          2);
-    });
-    final int cup = one(6, <int>[0x3E7C78, 0xF4F0E6, 0x6A5BC0]);
-    at(between(7, 322, 334), 246, 1, () {
-      line('M14-22q14-2 12 9t-13 6', c(cup), 4);
-      box(-15, -30, 30, 31, c(cup), 6);
-      line('M-4-37q-6-6 0-12t0-12', steam, 3.4);
-    });
-    at(between(8, 78, 112), 246, 1, () {
-      fill('M-44-8h88q-6 9-18 9h-52q-12 0-18-9z', c(0xFFFFFF));
-      final int cake = one(9, <int>[0xE9C48F, 0x9A5B3A, 0xF2B2B8]);
-      for (final double x in <double>[-24, 0, 24]) {
-        fill('M${x - 12}-8a12 13 0 0 1 24 0z', c(cake));
-        dot(x, -21, 3, accent);
-      }
-    });
+        _steam, 4);
+    at(bowl, 246, 1, _bowl);
+    at(between(7, 322, 334), 246, 1, _cup);
+    at(between(8, 78, 112), 246, 1, _cakes);
   }
 
   void _winter() {
@@ -1628,8 +1462,7 @@ class _Pen {
     }
     fill('M-3000 256V210H-60l60-20 70 26 60-34 70 40 80-46 140 60v20z',
         byNight(_rgb(0xB9D3E6), _rgb(0x24386A)));
-    final Color snow = byNight(Colors.white, _rgb(0x8FA3D6));
-    fill('M-3000 258V232H-60q100-26 210-8t270-10v44z', snow);
+    fill('M-3000 258V232H-60q100-26 210-8t270-10v44z', _snow);
     for (final double x in <double>[
       between(2, 160, 186),
       between(3, 336, 352),
@@ -1645,21 +1478,7 @@ class _Pen {
       box(x, 252 - h, 22, h, i == 1 ? accent : c(color), 2);
       box(x + 9, 252 - h, 4, h, c(0xFFF7E6));
     }
-    at(between(5, 62, 118), 252, between(6, 0.85, 1.05), () {
-      line('M-14-32l-18-12M14-32l18-10', c(0x5B3A2A), 2.6);
-      dot(0, -14, 19, snow);
-      dot(0, -40, 14, snow);
-      dot(0, -60, 10.5, snow);
-      if (!night) {
-        line('M-13-28q13 9 26 0M-9-50q9 6 18 0', _rgb(0xBFD5E4), 2);
-      }
-      line('M-10-51q10 6 20 0l5 13', accent, 5);
-      dot(-3, -62, 1.6, _rgb(0x1C2A3A));
-      dot(4, -62, 1.6, _rgb(0x1C2A3A));
-      fill('M1-59l13 2-13 2z', c(0xF08A2E));
-      box(-8, -82, 16, 14, c(0x2A2F45), 1);
-      box(-13, -70, 26, 4, c(0x2A2F45), 2);
-    });
+    at(between(5, 62, 118), 252, between(6, 0.85, 1.05), _snowman);
     final int flakes = (view.width / 11).ceil();
     for (int i = 0; i < flakes; i++) {
       dot(
@@ -1766,28 +1585,279 @@ class _Pen {
     across(46, (double x, int i) {
       box(x, 249, 26, 3, byNight(_rgb(0xFFE9A8), _rgb(0x9A93A0)), 1.5);
     });
-    at(between(10, 214, 232), 240, 1, () {
-      if (night) {
-        fill('M60-18L170-34V8L62-8z', lit(0xFFE9A8).withValues(alpha: 0.28));
-      }
-      if (some(11) < 0.65) {
-        box(-24, -63, 26, 14, c(0xB5703A), 3);
-        box(4, -59, 18, 10, c(0xE3B14A), 3);
-        line('M-28-49h54', c(0x33404D), 2.4);
-      }
+    at(between(10, 214, 232), 240, 1, _car);
+  }
+
+  // What the scenes are made of. Each stands around the origin, unless it says
+  // something else.
+
+  void _plane() {
+    fill('M-66-6l-20-34h16l26 26z', accent);
+    fill('M-20-10L8-52h16L16-12z', c(0x115588));
+    fill(
+        'M-84-6c10-12 30-14 60-14h66c20 0 34 8 36 16s-14 16-40 16h-60c-30 0'
+        '-52-6-62-18z',
+        byNight(pale, lit(0xB9C6E8)));
+    line('M-72 4q20 5 46 5h70', accent, 3);
+    fill('M56-18c12 2 20 7 22 14H56z', byNight(c(0x115588), lit(0xFFE9A8)));
+    for (final double x in <double>[-36, -20, -4, 12, 28]) {
+      dot(x, -8, 3.6, byNight(c(0x115588), lit(0xFFD977)));
+    }
+    fill('M-14 2h32L-18 44h-16z', accent);
+    if (night) {
+      glow(-26, 43, 14, 0xFF6655);
+      dot(-26, 43, 2.6, lit(0xFF7766));
+      glow(79, 2, 20);
+    }
+  }
+
+  void _boat() {
+    fill('M-26 0h52l-8 13h-36z', c(0xBB3344));
+    fill('M-2-48v44h-22z', shade(pale));
+    fill('M3-54V-4h24z', accent);
+    if (night) {
+      glow(20, -4, 14);
+      dot(20, -4, 2.8, lit(0xFFE49A));
+    }
+  }
+
+  void _gift() {
+    final int gift = one(3, <int>[0x228888, 0x6A5BC0, 0x2F7FC0]);
+    final double lid = between(4, 192, 206);
+
+    box(42, lid + 6, 62, 254 - lid - 6, c(gift), 4);
+    box(38, lid - 3, 70, 14, shade(Color.lerp(_rgb(gift), Colors.black, 0.2)!),
+        4);
+    box(67, lid - 3, 12, 257 - lid, c(0xFFCC55));
+    at(73, lid - 3, 0.85, () {
       fill(
-          'M-62-2v-16q0-8 10-10l16-3 16-16q4-4 10-4h26q8 0 12 5l14 15 12 3q8 '
-          '2 8 10v16z',
-          accent);
-      fill('M-24-31l10-11q2-2 6-2h6v13z', byNight(c(0xDDF1F8), lit(0xFFDD96)));
-      fill('M4-31v-13h10q4 0 6 3l8 10z', byNight(c(0xDDF1F8), lit(0xFFDD96)));
-      box(54, -21, 8, 7, lit(0xFFF0B8), 3);
-      box(-62, -21, 5, 7, lit(0xE5483A), 2);
-      line('M-6-22h7', c(0xFFFFFF), 2.4);
-      for (final double x in <double>[-35, 35]) {
-        dot(x, -1, 11, _rgb(0x1A2029));
-        dot(x, -1, 5, c(0xD5DDE4));
-      }
+          'M0 0c-28-4-26-26-10-20 8 3 10 12 10 20 0-8 2-17 10-20 16-6 18 16'
+          '-10 20z',
+          c(0xFFCC55));
     });
+  }
+
+  void _cake() {
+    final (Color, Color) icing = one(1, <(Color, Color)>[
+      (accent, c(0xFFCC44)),
+      (c(0xFFCC44), accent),
+      (accent, c(0x66BBAA)),
+    ]);
+
+    if (night && !isOnPage && art.candles > 0) glow(0, -112, 62);
+    box(-82, -9, 164, 9, shade(pale), 4);
+    box(-66, -51, 132, 46, c(0xFFEEEE), 9);
+    fill('M-66-31v-11q0-9 9-9h114q9 0 9 9v11${'a9 9 0 0 1-22 0' * 6}z',
+        icing.$1);
+    box(-44, -89, 88, 40, c(0xFFEEEE), 9);
+    fill('M-44-71v-9q0-9 9-9h70q9 0 9 9v9${'a9 9 0 0 1-22 0' * 4}z', icing.$2);
+    for (int i = 0; i < 3; i++) {
+      final double x = -24.0 + i * 24;
+      box(x - 3, -111, 6, 23, c(i.isOdd ? 0x228888 : 0xAA2244), 2);
+      if (i < art.candles) {
+        fill('M$x-131c8 9 7 18 0 18s-8-9 0-18z', lit(0xFF7A1A));
+        dot(x, -118, 3, lit(0xFFDD88));
+      } else {
+        line('M$x-112v-3', c(0x551133), 2);
+      }
+    }
+  }
+
+  void _singer() {
+    final Color skin = _skin();
+
+    line('M-4-39l-9 39M4-39l10 39', lit(0xFFDD88), 9);
+    box(-12, -79, 24, 44, art.accent, 9);
+    line('M-8-71l-16 18 20 8M9-71l14-6', art.accent, 7);
+    at(1, -91, 1, () => _head(skin, 11));
+    line('M-19-53l48-20', lit(0xFFCC44), 5);
+    dot(-15, -50, 12, lit(0xFFCC44));
+    dot(-15, -50, 4, lit(0x884433));
+  }
+
+  void _schoolHouse() {
+    final Color window = byNight(c(0x113355), lit(0xFFD977));
+    final int brick = one(6, <int>[0xDD6655, 0xC9795A, 0xB65A6A]);
+
+    line('M0-184v-24', c(0x113355), 2);
+    fill('M1-208h20l-5 6 5 6H1z', accent);
+    box(-19, -150, 38, 70, c(brick));
+    fill('M-25-150l25-34 25 34z', c(0x113355));
+    if (night) glow(0, -128, 22);
+    dot(0, -128, 12, byNight(Colors.white, lit(0xFFE9A8)));
+    line('M0-135v7h5', _rgb(0x113355), 2);
+    box(-91, -78, 182, 78, c(brick));
+    box(-91, -84, 182, 9, c(0xFFEEDD));
+    fill('M-45-82l45-26 45 26z', c(0xFFEEDD));
+    box(-41, -80, 82, 80, c(0xEEDDBB));
+    for (final double x in <double>[-35, -14, 7, 28]) {
+      box(x, -76, 8, 68, c(0xFFFFFF));
+    }
+    box(-7, -48, 14, 42, window, 7);
+    for (final (int i, double x) in <double>[-81, -61, 51, 71].indexed) {
+      // Somebody always works late, but not everybody.
+      final bool dark = night && some(20 + i) < 0.35;
+      box(x, -64, 11, 19, dark ? c(0x113355) : window, 5);
+      box(x, -34, 11, 19, window, 5);
+    }
+    box(-53, -6, 106, 7, c(0xFFFFFF));
+  }
+
+  void _fruitTree() {
+    box(-7, -64, 15, 66, c(0x774433), 4);
+    line('M1-40l16-14', c(0x774433), 6);
+    dot(-28, -72, 28, c(0x339966));
+    dot(28, -74, 30, c(0x339966));
+    dot(0, -104, 36, c(0x33AA77));
+    final Color fruit =
+        byNight(one(8, <Color>[_rgb(0xFFDD88), _rgb(0xF2788A)]), lit(0xFFDD88));
+    for (final (double a, double b) in <(double, double)>[
+      (-14, -112), (38, -66), (14, -90), (-34, -68), (20, -120), //
+    ]) {
+      dot(a, b, 4.6, fruit);
+    }
+  }
+
+  void _bench() {
+    line('M-16 0v-14M16 0v-14', c(0x5B3A3A), 3);
+    box(-21, -17, 42, 5, accent, 2);
+    box(-21, -29, 42, 5, accent, 2);
+    line('M-16-14v-14M16-14v-14', c(0x5B3A3A), 3);
+  }
+
+  void _house() {
+    final int wall = one(2, <int>[0xEEBB88, 0xE8D2B0, 0xD9A7A0]);
+
+    box(24, -134, 16, 42, _dusk(0xAA4444));
+    if (!isOnPage && (night || some(4) < 0.5)) {
+      for (final (int i, double s) in <double>[4, 6, 8.5].indexed) {
+        dot(33 + i * 7, -144 - i * 13, s,
+            Colors.white.withValues(alpha: 0.22 - i * 0.05));
+      }
+    }
+    box(-56, -78, 112, 80, _dusk(wall));
+    fill('M-70-74L0-128l70 54z', _dusk(0xDD5555));
+    if (night) {
+      glow(-34, -45, 30);
+      glow(38, -45, 30);
+    }
+    dot(0, -94, 9, lit(0xFFDD88));
+    line('M0-103v18M-9-94h18', _dusk(0xDD5555), 2);
+    box(-12, -44, 24, 46, night ? shade(art.accent) : art.accent, 3);
+    dot(6, -20, 2, lit(0xFFDD88));
+    for (final double x in <double>[-46, 26]) {
+      box(x, -58, 24, 26, lit(0xFFDD88), 3);
+      line('M${x + 12}-58v26M$x-45h24', _dusk(0xDD5555), 2);
+    }
+  }
+
+  /// With flowers, around 264 x 176.
+  void _arch() {
+    line('M212 240V176a52 52 0 0 1 104 0V240',
+        isOnPage ? c(0xE6D9C6) : c(0xFFF6EE), 7);
+    final int side = one(8, <int>[0xFFFFFF, 0xFFD98A, 0xF59AB0]);
+    for (int i = 0; i <= 12; i++) {
+      final double angle = math.pi * (1 + i / 12);
+      final double x = 264 + math.cos(angle) * 52;
+      final double y = 176 + math.sin(angle) * 52;
+      dot(x + 4, y + 5, 6, c(0x5FA878));
+      dot(x, y, 6.0 + _chance(art.seed, 20 + i, 4),
+          i % 3 == 0 ? c(side) : (i % 3 == 1 ? accent : c(0xF7B6C6)));
+    }
+  }
+
+  /// With a cushion.
+  void _basket() {
+    box(258, 224, 74, 30, c(0xB67A45), 10);
+    line('M264 234h62M264 243h62', c(0x8F5A2E), 2.4);
+    box(263, 216, 64, 13, accent, 6);
+  }
+
+  void _kennel() {
+    if (night) glow(300, 212, 40);
+    box(266, 200, 70, 54, c(0xD9A066));
+    line('M266 218h70M266 236h70', c(0xB98048), 2);
+    fill('M256 204l45-38 45 38z', accent);
+    fill('M286 254v-24a15 15 0 0 1 30 0v24z',
+        byNight(c(0x4A2A1A), lit(0xFFC96B)));
+  }
+
+  void _bowl() {
+    line('M20-46L76-90M28-44l52-36', c(0x8A4B32), 3.6);
+    fill('M-50-42a50 15 0 1 0 100 0a50 15 0 1 0-100 0z', c(0xFFF3DF));
+    fill('M-44-42a44 11 0 1 0 88 0a44 11 0 1 0-88 0z', c(0xE58A3A));
+    line('M-34-42q8-9 16 0t16 0 16 0M-26-46q8-8 16 0t16 0', c(0xFFDD88), 3.6);
+    dot(24, -46, 9, c(0xFFFFFF));
+    dot(24, -46, 4.6, c(0xFFB52E));
+    final int herb = one(5, <int>[0x5BA35B, 0xD9423A]);
+    dot(-28, -48, 4, c(herb));
+    dot(-20, -51, 3.4, c(herb));
+    fill('M-54-42H54q-4 30-28 40h-52q-24-10-28-40z', accent);
+    line('M-49-30q12 7 24.500 0t24.500 0 24.500 0 24.500 0',
+        c(0xFFFFFF).withValues(alpha: 0.75), 3);
+    box(-22, -4, 44, 5, shade(Color.lerp(art.accent, Colors.black, 0.25)!), 2);
+  }
+
+  void _cup() {
+    final int cup = one(6, <int>[0x3E7C78, 0xF4F0E6, 0x6A5BC0]);
+
+    line('M14-22q14-2 12 9t-13 6', c(cup), 4);
+    box(-15, -30, 30, 31, c(cup), 6);
+    line('M-4-37q-6-6 0-12t0-12', _steam, 3.4);
+  }
+
+  Color get _steam => isOnPage && !night
+      ? pale
+      : Colors.white.withValues(alpha: night ? 0.28 : 0.65);
+
+  void _cakes() {
+    fill('M-44-8h88q-6 9-18 9h-52q-12 0-18-9z', shade(pale));
+    final int cake = one(9, <int>[0xE9C48F, 0x9A5B3A, 0xF2B2B8]);
+    for (final double x in <double>[-24, 0, 24]) {
+      fill('M${x - 12}-8a12 13 0 0 1 24 0z', c(cake));
+      dot(x, -21, 3, accent);
+    }
+  }
+
+  void _snowman() {
+    line('M-14-32l-18-12M14-32l18-10', c(0x5B3A2A), 2.6);
+    dot(0, -14, 19, _snow);
+    dot(0, -40, 14, _snow);
+    dot(0, -60, 10.5, _snow);
+    if (!night) {
+      line('M-13-28q13 9 26 0M-9-50q9 6 18 0', _rgb(0xBFD5E4), 2);
+    }
+    line('M-10-51q10 6 20 0l5 13', accent, 5);
+    dot(-3, -62, 1.6, _rgb(0x1C2A3A));
+    dot(4, -62, 1.6, _rgb(0x1C2A3A));
+    fill('M1-59l13 2-13 2z', c(0xF08A2E));
+    box(-8, -82, 16, 14, c(0x2A2F45), 1);
+    box(-13, -70, 26, 4, c(0x2A2F45), 2);
+  }
+
+  Color get _snow => byNight(pale, _rgb(0x8FA3D6));
+
+  void _car() {
+    if (night && !isOnPage) {
+      fill('M60-18L170-34V8L62-8z', lit(0xFFE9A8).withValues(alpha: 0.28));
+    }
+    if (some(11) < 0.65) {
+      box(-24, -63, 26, 14, c(0xB5703A), 3);
+      box(4, -59, 18, 10, c(0xE3B14A), 3);
+      line('M-28-49h54', c(0x33404D), 2.4);
+    }
+    fill(
+        'M-62-2v-16q0-8 10-10l16-3 16-16q4-4 10-4h26q8 0 12 5l14 15 12 3q8 '
+        '2 8 10v16z',
+        accent);
+    fill('M-24-31l10-11q2-2 6-2h6v13z', byNight(c(0xDDF1F8), lit(0xFFDD96)));
+    fill('M4-31v-13h10q4 0 6 3l8 10z', byNight(c(0xDDF1F8), lit(0xFFDD96)));
+    box(54, -21, 8, 7, lit(0xFFF0B8), 3);
+    box(-62, -21, 5, 7, lit(0xE5483A), 2);
+    line('M-6-22h7', c(0xFFFFFF), 2.4);
+    for (final double x in <double>[-35, 35]) {
+      dot(x, -1, 11, _rgb(0x1A2029));
+      dot(x, -1, 5, c(0xD5DDE4));
+    }
   }
 }

@@ -32,6 +32,9 @@ import 'core/fake_devices.dart';
 
 void main() {
   const String out = String.fromEnvironment('OUT');
+  // Only those with this in their name.
+  const int width = int.fromEnvironment('WIDTH', defaultValue: 412);
+  const String only = String.fromEnvironment('ONLY');
   final AppLook look = AppLook.values
       .byName(const String.fromEnvironment('LOOK', defaultValue: 'classic'));
 
@@ -139,12 +142,13 @@ void main() {
       sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
     });
 
-    tester.view.physicalSize = const Size(824, 1784);
+    tester.view.physicalSize = const Size(width * 2, 1784);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
     Future<void> shoot(String name, Brightness brightness, Widget page,
         {Future<void> Function()? before}) async {
+      if (!name.contains(only)) return;
       final GlobalKey key = GlobalKey();
       await tester.pumpWidget(ProviderScope(
         key: UniqueKey(),
@@ -324,6 +328,7 @@ void main() {
             })));
       });
       await shoot(name, light, const LookHome());
+      await shoot('dark-$name', Brightness.dark, const LookHome());
     }
     await keep(events.clear);
     await shoot('none', light, const LookHome());
