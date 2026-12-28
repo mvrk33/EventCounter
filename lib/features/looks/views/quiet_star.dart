@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
 import '../look_views.dart';
+import '../pages/look_parts.dart';
 import 'quiet_parts.dart';
 import 'scene_art.dart';
 
@@ -43,6 +44,10 @@ class QuietStar {
 
   /// Whether there are others to swipe to. Their dots are below the words.
   final bool hasDots;
+
+  /// Of the title: all are as high as the highest, so one long name would leave
+  /// an empty space below the others. Its own page shows it whole.
+  int? get maxLines => hasDots ? 2 : null;
 
   /// Sky and a strip of ground, without [top].
   double get pictureHeight => (_sky + _ground) * scale;
@@ -288,7 +293,7 @@ class _StarReelState extends State<StarReel> {
   void didUpdateWidget(StarReel old) {
     super.didUpdateWidget(old);
     // The same event may have moved to another place, or be gone. A new first
-    // one is shown, as it is not in the list below.
+    // one is shown, as it is the nearest.
     final int found = _indexOf(old.events[_page]);
     final int page = widget.events.first.id != old.events.first.id
         ? 0
@@ -365,7 +370,7 @@ class _StarReelState extends State<StarReel> {
                 physics: count > 1
                     ? const PageScrollPhysics()
                     : const NeverScrollableScrollPhysics(),
-                child: IntrinsicHeight(
+                child: EvenHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[

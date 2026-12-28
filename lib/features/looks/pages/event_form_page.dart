@@ -55,6 +55,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       RegExp(r"(^|\s)['’]s\b|\s+(?=[,.!?])|^[\s,:–-]+|[\s,:–-]+$");
 
   final ScrollController _scroll = ScrollController();
+  final GlobalKey _nameField = GlobalKey();
   late final TextEditingController _title =
       TextEditingController(text: widget.existing?.title);
   late final TextEditingController _notes =
@@ -398,6 +399,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   }
 
   Future<void> _pickReminder() async {
+    hideKeyboard();
     final int? day = await showCustomDayDialog(context);
     if (day == null) return;
     _ownReminders.add(day);
@@ -465,8 +467,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     if (_saving) return;
     if (_title.text.trim().isEmpty) {
       setState(() => _error = 'Give it a name first, like "Paris trip".');
-      // The message is at the top, next to the name.
-      _scroll.jumpTo(0);
+      await showField(_scroll, _nameField);
       return;
     }
     _addItem();
@@ -677,6 +678,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         TextField(
+          key: _nameField,
           controller: _title,
           autofocus: widget.existing == null,
           textCapitalization: TextCapitalization.sentences,
@@ -1081,6 +1083,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       _change('folder', _draft.copyWith(folderId: () => id));
 
   Future<void> _addFolder() async {
+    hideKeyboard();
     final Folder? made = await Navigator.of(context).push<Folder>(
         MaterialPageRoute<Folder>(builder: (_) => const FolderFormPage()));
     if (made != null && mounted) _setFolder(made.id);

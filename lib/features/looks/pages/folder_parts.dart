@@ -97,7 +97,7 @@ class FolderRow extends StatelessWidget {
         key: const PageStorageKey<String>('folders'),
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: side),
-        child: IntrinsicHeight(
+        child: EvenHeight(
           child: Row(
             spacing: 10,
             crossAxisAlignment: CrossAxisAlignment.stretch,

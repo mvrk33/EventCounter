@@ -21,6 +21,42 @@ SystemUiOverlayStyle barStyleOn(Color color) =>
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
 
+/// Makes what stands side by side in [child] as high as the highest of it.
+///
+/// The fonts of a look come a moment after its first frame. Flutter measures
+/// again then, but still with the old letters, so that names would be cut or
+/// have an empty line below them. Here everything is built anew instead.
+class EvenHeight extends StatefulWidget {
+  const EvenHeight({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<EvenHeight> createState() => _EvenHeightState();
+}
+
+class _EvenHeightState extends State<EvenHeight> {
+  int _fonts = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_onFonts);
+  }
+
+  @override
+  void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_onFonts);
+    super.dispose();
+  }
+
+  void _onFonts() => setState(() => _fonts++);
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+      child: KeyedSubtree(key: ValueKey<int>(_fonts), child: widget.child));
+}
+
 /// Keeps a part of a page in the middle of a tablet, in a look without cards:
 /// its lines would go from one side to the other.
 class LookWidth extends StatelessWidget {

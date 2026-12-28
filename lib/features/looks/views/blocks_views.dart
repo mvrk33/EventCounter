@@ -118,7 +118,7 @@ class BlocksViews extends QuietViews {
               ],
             ),
           ),
-          StarWords(star),
+          StarWords(star, maxLines: star.maxLines),
         ],
       );
 
@@ -138,10 +138,8 @@ class BlocksViews extends QuietViews {
             width: 76,
             height: 76,
             radius: 22,
-            // The words beside it begin with "since" for the other units.
-            unit: count.isPast && event.countUnit == EventCountUnit.days
-                ? 'since'
-                : count.unit,
+            // The words beside it begin with "since".
+            unit: count.unit,
             size: count.numberText.length > 2 ? 29 : 35,
           ),
           details: quietDetails(event),

@@ -34,6 +34,7 @@ class FolderFormPage extends ConsumerStatefulWidget {
 
 class _FolderFormPageState extends ConsumerState<FolderFormPage> {
   final ScrollController _scroll = ScrollController();
+  final GlobalKey _nameKey = GlobalKey();
   late final TextEditingController _name = TextEditingController();
   late FolderKind _kind =
       widget.existing?.kind ?? widget.kind ?? FolderKind.own;
@@ -127,8 +128,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
     final String name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Give it a name first, like "Dog".');
-      // The message is at the top, next to the name.
-      _scroll.jumpTo(0);
+      await showField(_scroll, _nameKey);
       return;
     }
     setState(() => _saving = true);
@@ -307,6 +307,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
       );
 
   Widget _nameField() => TextField(
+        key: _nameKey,
         controller: _name,
         autofocus: widget.existing == null && widget.kind == null,
         textCapitalization: TextCapitalization.sentences,

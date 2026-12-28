@@ -255,7 +255,11 @@ class EventPage extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             Text(<String>[
-                              reminderText(event.reminderDays),
+                              // The days are still set, but nothing comes.
+                              if (isOver && event.reminderDays.isNotEmpty)
+                                'None, as the day is over'
+                              else
+                                reminderText(event.reminderDays),
                               if (event.recurrence != EventRecurrence.once)
                                 'Repeats ${event.recurrence.label.toLowerCase()}',
                               if (event.liveNotification)
@@ -392,6 +396,9 @@ class LookSection extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
     final bool isCard = style.box == null;
     return LookWidth(
+        // Or a screen reader would read loose words of one part with another.
+        child: Semantics(
+      container: true,
       child: Container(
         margin: EdgeInsets.fromLTRB(24, 0, 24, isCard ? 14 : 0),
         padding: switch ((isCard, title)) {
@@ -433,7 +440,7 @@ class LookSection extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

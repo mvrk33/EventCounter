@@ -48,6 +48,8 @@ class CareFormPage extends ConsumerStatefulWidget {
 
 class _CareFormPageState extends ConsumerState<CareFormPage> {
   final ScrollController _scroll = ScrollController();
+  final GlobalKey _nameKey = GlobalKey();
+  final GlobalKey _rhythmKey = GlobalKey();
   late final TextEditingController _title =
       TextEditingController(text: widget.existing?.title);
   late final TextEditingController _notes =
@@ -251,14 +253,15 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
         _followTimes();
       });
 
-  Future<DateTime?> _pickDay(DateTime initial, {DateTime? first}) =>
-      showDatePicker(
-        context: context,
-        firstDate: first ?? DateTime(2000),
-        lastDate: DateTime(2100),
-        initialDate:
-            first != null && initial.isBefore(first) ? first : initial,
-      );
+  Future<DateTime?> _pickDay(DateTime initial, {DateTime? first}) {
+    hideKeyboard();
+    return showDatePicker(
+      context: context,
+      firstDate: first ?? DateTime(2000),
+      lastDate: DateTime(2100),
+      initialDate: first != null && initial.isBefore(first) ? first : initial,
+    );
+  }
 
   Future<void> _pickStart(DateTime shown) async {
     final DateTime? day = await _pickDay(shown);
@@ -294,14 +297,12 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    if (_title.text.trim().isEmpty || _everyError != null) {
+    final bool hasNoName = _title.text.trim().isEmpty;
+    if (hasNoName || _everyError != null) {
       setState(() {
-        if (_title.text.trim().isEmpty) {
-          _error = 'Give it a name first, like "Cut nails".';
-        }
+        if (hasNoName) _error = 'Give it a name first, like "Cut nails".';
       });
-      // The messages are at the top.
-      _scroll.jumpTo(0);
+      await showField(_scroll, hasNoName ? _nameKey : _rhythmKey);
       return;
     }
     final DateTime now = DateTime.now();
@@ -436,6 +437,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
                   for (final Widget part in <Widget>[
                     LookSection(title: 'Name', child: _nameField()),
                     LookSection(
+                        key: _rhythmKey,
                         title: 'How often', child: _rhythm(draft, now, clock)),
                     if (_unit != CareUnit.hours)
                       LookSection(title: 'At what time', child: _time(clock)),
@@ -544,6 +546,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         TextField(
+          key: _nameKey,
           controller: _title,
           textCapitalization: TextCapitalization.sentences,
           onChanged: (_) => setState(() => _error = null),
