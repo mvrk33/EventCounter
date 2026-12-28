@@ -1,5 +1,6 @@
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/models/suggestion_result.dart';
+import 'package:event_counter/features/events/utils/event_rules_data.dart';
 import 'package:event_counter/features/events/utils/suggestion_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,6 +43,159 @@ void main() {
     ]) {
       expect(repeats(name), EventRecurrence.once, reason: name);
     }
+  });
+
+  /// The category an event with this name gets without asking.
+  String category(String name) {
+    final SuggestionResult? s = SuggestionEngine.analyze(name);
+    return s != null && s.isWholeWord ? s.primaryCategory : 'Other';
+  }
+
+  test('a word inside another one is no hint', () {
+    for (final String name in <String>[
+      'Carpet fitter', // car, pet
+      'Emily arrives', // emi
+      'Scatter the ashes', // cat
+      'Strip the paint', // trip
+      'Meteor shower', // show
+      'Upgrade my phone', // grad
+      'Hotdogger', // dog
+      'Raceway', // race
+      'Zork',
+    ]) {
+      expect(category(name), 'Other', reason: name);
+    }
+  });
+
+  test('ordinary names get the category one expects', () {
+    const Map<String, List<String>> names = <String, List<String>>{
+      'Birthday': <String>[
+        "Mum's birthday",
+        "Bill's birthday",
+        'Birthday dinner at the restaurant',
+        "Dad's 60th",
+        'Noah was born',
+      ],
+      'Anniversary': <String>['Wedding anniversary', '50th anniversary'],
+      'Travel': <String>['Train to Leeds', 'Airport pickup', 'Roadtrip'],
+      'Health': <String>[
+        'Dr appointment',
+        'CAT scan',
+        'Eye test',
+        'Vaccination'
+      ],
+      'Fitness': <String>['Morning run', 'Marathon training', 'Exercise bike'],
+      'Work': <String>['Work', 'Hospital job starts', 'Project deadline'],
+      'Finance': <String>[
+        'Tax deadline',
+        'Health insurance renewal',
+        'Pay day'
+      ],
+      'Education': <String>[
+        'First day of school',
+        'Parents evening',
+        'School interview',
+        'Homework',
+      ],
+      'Home': <String>['Moved in', 'Housewarming', 'Plumber'],
+      'Vehicle': <String>['Car insurance', 'Driving test', 'New tyres'],
+      'Pet': <String>["Cat's vaccination", 'Pet insurance'],
+      'Habit': <String>['No sugar'],
+      'Personal': <String>[
+        'Parents visit',
+        'Baby shower',
+        'Diwali',
+        'Bank holiday',
+        'School concert',
+        'Visit Bill',
+      ],
+      'Food': <String>['Lunch with Bill', 'Hot dog day', 'Pizza night'],
+    };
+    names.forEach((String wanted, List<String> all) {
+      for (final String name in all) {
+        expect(category(name), wanted, reason: name);
+      }
+    });
+  });
+
+  test('mood, travel and tasks need whole words as well', () {
+    final SuggestionResult brunch = SuggestionEngine.analyze('Brunch')!;
+    expect(brunch.suggestedMood, isNull);
+    expect(brunch.suggestedDuration, isNull);
+    final SuggestionResult officer =
+        SuggestionEngine.analyze('Dentist and police officer')!;
+    expect(officer.requiresTravel, isFalse);
+    expect(SuggestionEngine.analyze('Dinner on the strip')!.suggestedChecklist,
+        isEmpty);
+    final SuggestionResult hike = SuggestionEngine.analyze('Hike')!;
+    expect(hike.suggestedVisualTheme, 'pine_trees');
+    expect(SuggestionEngine.analyze('Gym')!.suggestedMood, 'High Energy');
+  });
+
+  test('phrases that mean something else than their words', () {
+    const Map<String, String> names = <String, String>{
+      'Trial period ends': 'Other',
+      'Grace period over': 'Other',
+      'River bank cleanup': 'Other',
+      'Bank appointment': 'Finance',
+      'Operations meeting': 'Work',
+      'Car lease ends': 'Vehicle',
+      'Lease renewal': 'Home',
+      'Paint job on the car': 'Vehicle',
+      'Carmen at the opera house': 'Personal',
+      'Eye exam': 'Health',
+      'Help with bill payment': 'Finance',
+      'Done with bills': 'Finance',
+      'Dinner with Bill': 'Food',
+      'Bill visits': 'Personal',
+      'Mothers day': 'Personal',
+      'Team outing': 'Work',
+      'NBA finals': 'Other',
+    };
+    names.forEach((String name, String wanted) =>
+        expect(category(name), wanted, reason: name));
+  });
+
+  test('tasks are only offered where they fit', () {
+    for (final String name in <String>[
+      'Passport renewal',
+      'Annual leave starts',
+      "Dad's retirement",
+      'Nose job',
+    ]) {
+      expect(SuggestionEngine.analyze(name)!.suggestedChecklist, isEmpty,
+          reason: name);
+    }
+    expect(SuggestionEngine.analyze('Trip to Rome')!.suggestedChecklist,
+        contains('Passport'));
+    expect(SuggestionEngine.analyze('Job interview')!.suggestedChecklist,
+        contains('Take notes'));
+  });
+
+  test('a name is not ambiguous between a category and itself', () {
+    for (final String name in <String>[
+      "Dad's 60th birthday",
+      'New job',
+      'MRI scan',
+    ]) {
+      expect(SuggestionEngine.analyze(name)!.isAmbiguous, isFalse,
+          reason: name);
+    }
+  });
+
+  test('every rule can win', () {
+    for (final CategoryRule rule in kEventRules) {
+      final SuggestionResult s =
+          SuggestionEngine.analyze('${rule.keyword} 2027')!;
+      expect((s.isWholeWord, s.primaryCategory), (true, rule.categoryId),
+          reason: rule.keyword);
+    }
+  });
+
+  test('every keyword has one rule', () {
+    final List<String> all =
+        kEventRules.map((CategoryRule r) => r.keyword).toList();
+    expect(all.toSet(), hasLength(all.length));
   });
 
   test('renting a car is a trip, not a monthly payment', () {

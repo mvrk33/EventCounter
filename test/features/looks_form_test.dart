@@ -670,7 +670,12 @@ void main() {
     expect(find.text('Look, to do list, notes'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Parents visit');
     await wait(tester);
-    expect(find.text('Finance'), findsOneWidget);
+    // Not Finance because of "rent".
+    expect(find.text('Personal'), findsOneWidget);
+    // Not a birthday before the word is complete.
+    await tester.enterText(find.byType(TextField).first, 'Birthda');
+    await wait(tester);
+    expect(find.text('Look, to do list, notes'), findsOneWidget);
     await close(tester);
   });
 

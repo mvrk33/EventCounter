@@ -149,9 +149,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   }
 
   void _onTitle(String title) {
-    final SuggestionResult? s = SuggestionEngine.analyze(title);
-    // "Parents visit" is not about rent, and does not come back every month.
-    final SuggestionResult? sure = s != null && s.isWholeWord ? s : null;
+    SuggestionResult? s = SuggestionEngine.analyze(title);
+    // Nobody is asked here, so half a word is not enough.
+    if (s != null && !s.isWholeWord) s = null;
     setState(() {
       _error = null;
       _offeredItems = s?.suggestedChecklist ?? const <String>[];
@@ -168,12 +168,12 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       }
       if (!_touched.contains('repeat')) {
         _draft = _draft.copyWith(
-            recurrence: sure?.suggestedRecurrence ?? EventRecurrence.once);
+            recurrence: s?.suggestedRecurrence ?? EventRecurrence.once);
       }
       if (!_touched.contains('reminders')) {
         final List<int> days = <int>{
           ...plain.reminderDays,
-          ...?sure?.suggestedReminderDays,
+          ...?s?.suggestedReminderDays,
         }.toList()
           ..sort();
         _draft = _draft.copyWith(reminderDays: days);
@@ -208,9 +208,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     final List<String> added = text.characters.toList();
     _draft.emoji.characters.forEach(added.remove);
     // Digits such as 1️⃣ are symbols because of the marks that follow them.
-    final RegExp noSymbol = RegExp(
-        r'^[\p{L}\p{N}\p{P}\p{Z}\s][^\uFE0F\u20E3]*$',
-        unicode: true);
+    final RegExp noSymbol =
+        RegExp(r'^[\p{L}\p{N}\p{P}\p{Z}\s][^\uFE0F\u20E3]*$', unicode: true);
     final String emoji = added.lastWhere((String c) => !noSymbol.hasMatch(c),
         orElse: () => _draft.emoji);
     _emoji.value = TextEditingValue(

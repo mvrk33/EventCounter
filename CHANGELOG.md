@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- The app knows many more everyday words when it guesses the category of a new event, such as airport, homework, plumber and Diwali. If a name has several, the one that says what the event is counts: "Tax deadline" is about finance, "Birthday dinner" is a birthday.
+- Packing lists and meeting tasks are only offered for trips and meetings, not for a passport renewal or annual leave.
+
+### Fixed
+- The category, emoji, mood and tasks of a new event no longer come from a part of a word: "Parents visit" is not about rent.
+
 ## [1.4.1] - 2026-12-28
 
 Calendar page, Scenes and Sticker fun now tell you as much as Classic.

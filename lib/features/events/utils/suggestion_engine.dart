@@ -1,4 +1,4 @@
-﻿import '../models/event_model.dart';
+import '../models/event_model.dart';
 import '../models/suggestion_result.dart';
 import 'event_emoji_bank.dart';
 import 'event_rules_data.dart';
@@ -12,17 +12,12 @@ class SuggestionEngine {
   static SuggestionResult? analyze(String title) {
     final String t = title.trim();
     if (t.length < 3) return null;
-    final String resolved = _resolveAliases(t.toLowerCase());
-    final List<String> tokens = _tokenize(resolved);
-    if (tokens.isEmpty) return null;
-    final String words = _resolveWordAliases(_words(t));
+    final String words = _resolveAliases(_words(t));
     final List<_Hit> hits = <_Hit>[];
     for (final CategoryRule rule in kEventRules) {
       final bool isWhole = _hasWord(words, rule.keyword);
-      final double raw =
-          isWhole ? 1.0 : _partScore(resolved, tokens, rule.keyword);
-      if (raw > 0) {
-        hits.add(_Hit(rule, raw * rule.baseScore, isWhole));
+      if (isWhole || _endsWithBeginningOf(words, rule.keyword)) {
+        hits.add(_Hit(rule, (isWhole ? 1.0 : 0.85) * rule.baseScore, isWhole));
       }
     }
     if (hits.isEmpty) return null;
@@ -41,6 +36,7 @@ class SuggestionEngine {
     // compete with a whole one, nor "anniversary" with "wedding anniversary".
     final bool isAmbiguous = hits.length > 1 &&
         hits[1].isWhole == hits.first.isWhole &&
+        hits[1].rule.categoryId != top.categoryId &&
         !top.keyword.contains(hits[1].rule.keyword) &&
         (topScore - hits[1].score) < 0.15;
     final List<String> disambig = isAmbiguous
@@ -81,45 +77,55 @@ class SuggestionEngine {
         .take(4)
         .toList(growable: false);
 
-    final DateTime? suggestedDate = _extractDate(resolved);
+    final DateTime? suggestedDate = _extractDate(t.toLowerCase());
     final String? cleanedTitle = _cleanTitle(t, suggestedDate != null);
+
+    bool hasAny(List<String> keywords) =>
+        keywords.any((String k) => _hasWord(words, k));
 
     // Predict mood/energy level
     String? mood;
-    final String lowerTitle = t.toLowerCase();
-    if (RegExp(r'concert|party|gym|workout|run|dance|festival|sport').hasMatch(lowerTitle)) {
+    if (hasAny(const <String>['concert', 'party', 'gym', 'workout', 'run',
+        'running', 'dance', 'dancing', 'festival', 'sport'])) {
       mood = 'High Energy';
-    } else if (RegExp(r'reading|meditation|sleep|nap|chill|relax|library|study').hasMatch(lowerTitle)) {
+    } else if (hasAny(const <String>['reading', 'meditation', 'sleep', 'nap',
+        'chill', 'relax', 'library', 'study'])) {
       mood = 'Low Energy';
     }
 
     // Smart Preparation Checklists
     final List<String> checklist = <String>[];
-    if (top.categoryId == 'Travel' || lowerTitle.contains('trip') || lowerTitle.contains('flight')) {
+    // Papers are not a journey yet.
+    final bool isJourney = top.categoryId == 'Travel' &&
+        top.keyword != 'passport' && top.keyword != 'visa';
+    if (isJourney || hasAny(const <String>['trip', 'flight'])) {
       checklist.addAll(['Passport', 'Charger', 'Toiletries', 'Tickets']);
-    } else if (top.categoryId == 'Birthday' || lowerTitle.contains('birthday')) {
+    } else if (top.categoryId == 'Birthday' || _hasWord(words, 'birthday')) {
       checklist.addAll(['Buy gift', 'Order cake', 'Send invites']);
-    } else if (top.categoryId == 'Work' || lowerTitle.contains('meeting')) {
+    } else if (hasAny(const <String>['meeting', 'interview', 'presentation',
+        'conference', 'workshop', 'project', 'launch'])) {
       checklist.addAll(['Prepare agenda', 'Take notes', 'Follow up']);
     }
 
     // Smart Time-to-Leave & Travel
-    final bool requiresTravel = top.categoryId == 'Travel' ||
-        RegExp(r'coffee|dinner|meeting|gym|concert|party|airport|office').hasMatch(lowerTitle);
+    final bool requiresTravel = isJourney ||
+        hasAny(const <String>['coffee', 'dinner', 'meeting', 'gym', 'concert',
+            'party', 'airport', 'office']);
 
     // AI-Generated Visual Theme keyword
     String? visualTheme;
-    if (lowerTitle.contains('beach')) visualTheme = 'ocean_waves';
-    if (lowerTitle.contains('forest') || lowerTitle.contains('hike')) visualTheme = 'pine_trees';
-    if (lowerTitle.contains('coffee')) visualTheme = 'coffee_steam';
+    if (_hasWord(words, 'beach')) visualTheme = 'ocean_waves';
+    // "Hike" is a trek after the synonyms.
+    if (hasAny(const <String>['forest', 'trek'])) visualTheme = 'pine_trees';
+    if (_hasWord(words, 'coffee')) visualTheme = 'coffee_steam';
 
     // Time-Block Prediction
     Duration? suggestedDuration;
-    if (RegExp(r'meeting|call|coffee').hasMatch(lowerTitle)) {
+    if (hasAny(const <String>['meeting', 'call', 'coffee'])) {
       suggestedDuration = const Duration(minutes: 30);
-    } else if (RegExp(r'movie|concert|dinner|party').hasMatch(lowerTitle)) {
+    } else if (hasAny(const <String>['movie', 'concert', 'dinner', 'party'])) {
       suggestedDuration = const Duration(hours: 2, minutes: 30);
-    } else if (RegExp(r'gym|workout|run').hasMatch(lowerTitle)) {
+    } else if (hasAny(const <String>['gym', 'workout', 'run', 'running'])) {
       suggestedDuration = const Duration(hours: 1);
     }
 
@@ -242,15 +248,6 @@ class SuggestionEngine {
   }
 
   // ── Private helpers ────────────────────────────────────────────────────
-  static String _resolveAliases(String input) {
-    String out = input;
-    for (final MapEntry<String, String> entry in kAliasMap.entries) {
-      if (out.contains(entry.key)) {
-        out = out.replaceAll(entry.key, entry.value);
-      }
-    }
-    return out;
-  }
   /// The words of [text] with one space around each, as in " pay rent ".
   static String _words(String text) {
     final Iterable<String> words = text
@@ -259,7 +256,7 @@ class SuggestionEngine {
         .where((String w) => w.isNotEmpty);
     return ' ${words.join(' ')} ';
   }
-  static String _resolveWordAliases(String words) {
+  static String _resolveAliases(String words) {
     String out = words;
     for (final MapEntry<String, String> entry in kAliasMap.entries) {
       final String alias = _words(entry.key).trim();
@@ -281,34 +278,13 @@ class SuggestionEngine {
     }
     return RegExp(r'(s|x|z|ch|sh)$').hasMatch(word) ? '${word}es' : '${word}s';
   }
-  static List<String> _tokenize(String text) {
-    return text
-        .replaceAll(RegExp(r"['\-]"), ' ')
-        .split(RegExp(r'\s+'))
-        .where((String t) => t.isNotEmpty)
-        .toList(growable: false);
-  }
-  /// Match tiers for keywords that are not in the title as a whole, which
-  /// would be 1.00:
-  ///   0.85 — prefix match on any token (>= 4 chars typed)
-  ///   0.65 — infix / substring match
-  ///   0.00 — no match
-  static double _partScore(
-      String title, List<String> tokens, String keyword) {
-    if (!title.contains(keyword)) {
-      // Prefix: any typed token starts a keyword token
-      final List<String> kwTokens = _tokenize(keyword);
-      bool anyPrefix = false;
-      for (final String kt in kwTokens) {
-        for (final String t in tokens) {
-          if (kt.startsWith(t) && t.length >= 4) {
-            anyPrefix = true;
-          }
-        }
-      }
-      return anyPrefix ? 0.85 : 0.0;
-    }
-    return 0.65;
+  /// Whether the last word is most of [keyword] and still being typed, as in
+  /// "Mum's birthd". Shorter beginnings say little: "Train" is not training.
+  static bool _endsWithBeginningOf(String words, String keyword) {
+    final String last = words.trim().split(' ').last;
+    return last.length >= 5 &&
+        last.length >= keyword.length * 0.75 &&
+        keyword.startsWith(last);
   }
 }
 class _Hit {
