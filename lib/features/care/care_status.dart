@@ -19,9 +19,13 @@ class CareZone {
   DateTime at(DateTime day, int minutes) {
     final DateTime moment =
         local(day.year, day.month, day.day, minutes ~/ 60, minutes % 60);
-    final DateTime earlier = momentOf(
-        moment.millisecondsSinceEpoch - const Duration(hours: 1).inMilliseconds);
-    return earlier.hour * 60 + earlier.minute == minutes ? earlier : moment;
+    // By an hour, or by half an hour on Lord Howe Island.
+    for (final int change in const <int>[60, 30]) {
+      final DateTime earlier =
+          momentOf(moment.millisecondsSinceEpoch - change * 60000);
+      if (earlier.hour * 60 + earlier.minute == minutes) return earlier;
+    }
+    return moment;
   }
 
   /// The day of [moment] as midnight in UTC, which is safe to count with.
@@ -213,6 +217,17 @@ List<CareSlot> careReminders(CareTask task, DateTime from, DateTime to,
       final int byTime = a.remindAt.compareTo(b.remindAt);
       return byTime != 0 ? byTime : a.name.compareTo(b.name);
     });
+}
+
+/// Whether there is anything to remind of from [from] on, however late. Only for
+/// a rhythm that follows the calendar.
+bool hasCareReminders(CareTask task, DateTime from,
+    {CareZone zone = const CareZone()}) {
+  if (!task.remind || task.paused || !task.isUnderstood) return false;
+  final DateTime lastDay = _utcDay(task.until) ?? DateTime.utc(9999, 12, 31);
+  return _Plan(task, zone)
+      .openFrom(zone.dayOf(from), lastDay)
+      .any((CareSlot slot) => !slot.remindAt.isBefore(from));
 }
 
 /// The next time if [task] is done at [doneAt]. Only for a rhythm that counts

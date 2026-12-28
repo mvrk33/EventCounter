@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/care/services/care_reminders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -56,7 +57,7 @@ void main() {
           again: CareAgain.daily,
           repeat: CareReminderRepeat(
             every: 3,
-            unit: CareReminderUnit.weeks,
+            unit: CareUnit.weeks,
             until: DateTime(2027, 12, 31),
           ),
         ),
@@ -65,7 +66,7 @@ void main() {
           title: 'Eye drops',
           repeat: CareReminderRepeat(
             every: 8,
-            unit: CareReminderUnit.hours,
+            unit: CareUnit.hours,
             minute: 0,
             hasTime: true,
           ),
@@ -126,7 +127,7 @@ void main() {
       '{"id":"1798444800001-x9y8","task":"drops","slot":"h29971440",'
           '"action":"skip","at":1798444800001}',
     ];
-    final List<CareTick> ticks = await care.readInbox();
+    final List<CareTick> ticks = (await care.readInbox())!;
     expect(ticks.map((CareTick t) => t.taskId), <String>['nails', 'drops']);
     expect(ticks.map((CareTick t) => t.isSkipped), <bool>[false, true]);
     expect(ticks.first.slot, '20261228');
@@ -151,7 +152,7 @@ void main() {
     ]) {
       answers[method] = PlatformException(code: 'care');
     }
-    expect(await care.readInbox(), isEmpty);
+    expect(await care.readInbox(), isNull);
     expect(
         await care.confirm(<CareTick>[
           CareTick(
@@ -198,7 +199,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await care.start(onInboxChanged: () {}, onOpenTask: (_) {});
     expect(care.isSupported, isFalse);
-    expect(await care.readInbox(), isEmpty);
+    expect(await care.readInbox(), isNull);
     expect(await care.sendPlan(const CareReminderPlan()), isFalse);
     expect(await care.canBeExact(), isTrue);
     expect(await care.openExactSettings(), isFalse);

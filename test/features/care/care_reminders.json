@@ -1,5 +1,5 @@
 {
-  "about": "For the tests in Dart and Kotlin. Under 'plan' is what the app hands over to Android. Under 'next' is what follows Done for a task that counts from the day it was done: 'done' and 'at' are clock times, or moments if they end with Z.",
+  "about": "For the tests in Dart and Kotlin. Under 'plan' is what the app hands over to Android. Under 'next' is what follows Done for a task that counts from the day it was done: 'done' and 'at' are clock times, or moments if they end with Z. Under 'clock' is which moment a clock time is where the clock was changed.",
   "plan": {
     "tasks": {
       "vitamins": {
@@ -56,6 +56,19 @@
     { "every": 10, "unit": "days", "minute": 540, "hasTime": false, "until": "2027-01-07", "done": "2026-12-28T12:00", "slot": "20270107", "at": "2027-01-07T09:00" },
     { "every": 10, "unit": "days", "minute": 540, "hasTime": false, "until": "2027-01-06", "done": "2026-12-28T12:00", "slot": null, "at": null },
     { "every": 8, "unit": "hours", "minute": 0, "hasTime": true, "done": "2026-12-26T04:00:59Z", "slot": "h29971440", "at": "2026-12-26T12:00Z" },
-    { "every": 24, "unit": "hours", "minute": 0, "hasTime": true, "done": "2027-03-27T12:30:00Z", "slot": "h30103950", "at": "2027-03-28T12:30Z" }
+    { "every": 24, "unit": "hours", "minute": 0, "hasTime": true, "done": "2027-03-27T12:30:00Z", "slot": "h30103950", "at": "2027-03-28T12:30Z" },
+    { "every": 1, "unit": "days", "minute": 150, "hasTime": true, "done": "2027-10-30T12:00", "slot": "202710310230", "at": "2027-10-31T02:30" },
+    { "every": 1, "unit": "days", "minute": 90, "hasTime": true, "done": "2027-11-06T12:00", "slot": "202711070130", "at": "2027-11-07T01:30" },
+    { "every": 1, "unit": "days", "minute": 150, "hasTime": true, "done": "2027-03-27T12:00", "slot": "202703280230", "at": "2027-03-28T02:30" },
+    { "every": 9999, "unit": "years", "minute": 540, "hasTime": true, "done": "2027-03-27T12:00", "slot": null, "at": null },
+    { "every": 9999, "unit": "years", "minute": 540, "hasTime": false, "done": "2027-03-27T12:00", "slot": null, "at": null }
+  ],
+  "clock": [
+    { "zone": "Europe/Berlin", "at": "2027-10-31T02:00", "moment": "2027-10-31T00:00Z" },
+    { "zone": "Europe/Berlin", "at": "2027-10-31T02:30", "moment": "2027-10-31T00:30Z" },
+    { "zone": "Europe/Berlin", "at": "2027-10-31T03:00", "moment": "2027-10-31T02:00Z" },
+    { "zone": "America/New_York", "at": "2027-11-07T01:30", "moment": "2027-11-07T05:30Z" },
+    { "zone": "Europe/Berlin", "at": "2027-03-28T02:30", "moment": "2027-03-28T01:30Z" },
+    { "zone": "Australia/Lord_Howe", "at": "2027-04-04T01:45", "moment": "2027-04-03T14:45Z" }
   ]
 }

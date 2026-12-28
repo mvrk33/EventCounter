@@ -6,6 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'app/app.dart';
 import 'core/hive_boxes.dart';
 import 'features/care/models/care_task.dart';
+import 'features/care/providers/care_reminders_provider.dart';
 import 'features/events/models/event_model.dart';
 import 'features/events/services/export_service.dart';
 import 'features/folders/models/folder.dart';
@@ -62,6 +63,9 @@ Future<void> _start() async {
     // critical path; these can run shortly after first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
+        // Stays alive with the container. Before the question below, which the
+        // user may leave open.
+        container.read(careReminderSyncProvider);
         // Event notifications are handled by the events provider.
         final NotificationService notifications =
             container.read(notificationServiceProvider);

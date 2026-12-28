@@ -233,6 +233,8 @@ data class CareRepeat(
                 "years" -> day.plusYears(every)
                 else -> day.plusDays(every)
             }.atTime(minute / 60, minute % 60)
+            // The app has no names for later ones either.
+            if (next.year > 9999) return null
             next.format(if (hasTime) SLOT else DateTimeFormatter.BASIC_ISO_DATE) to next.toString()
         }
         val nextDay = CarePlan.momentOf(at, zone).atZone(zone).toLocalDate()
@@ -275,7 +277,7 @@ data class CareReminder(
     /** Set by "In 1 hour". */
     val snooze: Long? = null,
 ) {
-    val isWholeDay get() = slot.length == 8
+    val isWholeDay get() = slot.length == 8 && slot[0] != 'h'
 
     /** Not shown, as it is too late for that. More than once, so that no half hour follows. */
     fun passed(now: Instant) =

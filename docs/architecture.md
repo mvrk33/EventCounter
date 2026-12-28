@@ -85,6 +85,7 @@ A task in a folder that was deleted keeps the ID and is shown as being in no fol
 These do not use the plugin: medicine must not fall silent if the app is not opened for weeks, and "Done" has to work without starting Flutter. The app works out in advance what to show when, and the Kotlin code delivers it, as with the widgets.
 
 - [care_reminders.dart](../lib/features/care/services/care_reminders.dart) hands over the plan and reads the inbox, which holds what was ticked in notifications. The inbox must be read, saved and confirmed before a new plan is sent.
+- [care_reminder_plan.dart](../lib/features/care/care_reminder_plan.dart) works out the plan, and [care_reminder_sync.dart](../lib/features/care/services/care_reminder_sync.dart) alone does these steps, one round at a time. `careReminderSyncProvider` starts a round at the start of the app, on its return to the front, on a new day and after a change. If a step fails, Android keeps the old plan and the next round begins with the inbox again.
 - `CarePlan.kt` alone owns the files of both and decides what is due. It has no Android code, so `./gradlew :app:testDebugUnitTest` can test it.
 - `CareReceiver.kt` has one alarm, for the next reminder, and sets it again after a restart, an update and changes of time, time zone or the permission for exact alarms. A second, inexact one 15 minutes later only matters if the user takes back that permission, as Android then drops exact alarms without telling the app.
 - `CareNotifications.kt` draws them.

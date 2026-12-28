@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/care_task.dart';
+
 final Provider<CareReminders> careRemindersProvider =
     Provider<CareReminders>((Ref ref) => CareReminders());
 
@@ -23,7 +25,8 @@ final Provider<CareReminders> careRemindersProvider =
 /// app is closed after step 2, the same ticks come again with the same IDs.
 ///
 /// Send a plan at every start and on a new day too, and after every change of a
-/// task. Except on Android, nothing here does anything.
+/// task. CareReminderSync does all this. Except on Android, nothing here does
+/// anything.
 class CareReminders {
   static const MethodChannel _channel = MethodChannel('event_counter/app');
 
@@ -59,11 +62,10 @@ class CareReminders {
   }
 
   /// What was ticked in notifications and not confirmed yet, oldest first. They
-  /// stay until [confirm]. Empty if reading failed: Android then keeps them, and
-  /// leaves them out of a plan that is sent meanwhile.
-  Future<List<CareTick>> readInbox() async {
-    final List<Object?> lines =
-        await _call<List<Object?>>('readCareInbox') ?? const <Object?>[];
+  /// stay until [confirm]. Null if reading failed.
+  Future<List<CareTick>?> readInbox() async {
+    final List<Object?>? lines = await _call<List<Object?>>('readCareInbox');
+    if (lines == null) return null;
     return <CareTick>[
       for (final Object? line in lines)
         CareTick._(jsonDecode(line! as String) as Map<String, dynamic>),
@@ -212,6 +214,9 @@ class CareReminderTask {
   /// without a folder. The name does not leave the app then.
   final bool isHidden;
   final String? folder;
+
+  /// Once after half an hour, or on the next days at the same time, seven times
+  /// at most.
   final CareAgain again;
 
   /// Only for a task that counts from the day it was done, and for hours.
@@ -227,12 +232,6 @@ class CareReminderTask {
       };
 }
 
-/// Whether to remind again of what is not done: once after half an hour, or on
-/// the next days at the same time, seven times at most.
-enum CareAgain { off, halfHour, daily }
-
-enum CareReminderUnit { hours, days, weeks, months, years }
-
 /// Lets Android work out the next reminder after "Done" or "Skip" while the app
 /// is closed. The rule has to be the same as in the app;
 /// test/features/care/care_reminders.json has examples for both.
@@ -246,7 +245,7 @@ class CareReminderRepeat {
   });
 
   final int every;
-  final CareReminderUnit unit;
+  final CareUnit unit;
 
   /// When to remind, in minutes after midnight. Not used for hours.
   final int minute;

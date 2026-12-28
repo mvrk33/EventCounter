@@ -66,6 +66,24 @@ class CarePlanTest {
     }
 
     @Test
+    fun `a clock time is the same moment as in the app`() {
+        val list = examples.getJSONArray("clock")
+        for (i in 0 until list.length()) {
+            val example = list.getJSONObject(i)
+            val moment = CarePlan.momentOf(example.getString("at"), ZoneId.of(example.getString("zone")))
+            assertEquals(example.toString(), time(example.getString("moment").dropLast(1), ZoneId.of("UTC")), moment)
+        }
+    }
+
+    @Test
+    fun `only the name of a day is a whole day`() {
+        assertTrue(CareReminder("a", "20261228", "2026-12-28T09:00").isWholeDay)
+        assertFalse(CareReminder("a", "202612280800", "2026-12-28T08:00").isWholeDay)
+        // In 1980, where a phone can be after its battery was empty.
+        assertFalse(CareReminder("a", "h5259600", "1980-01-01T12:00Z").isWholeDay)
+    }
+
+    @Test
     fun `a rhythm that makes no sense has no next reminder`() {
         fun repeat(every: Long, unit: String, minute: Int = 0) =
             CareRepeat.parse(CareRepeat(every, unit, minute, true, null).toJson())
