@@ -145,7 +145,13 @@ class ColourScheme {
 
   /// Large parts of a picture: as light and as strong as [color], near the
   /// accent. [turn] keeps them apart.
-  Color backdrop(Color color, double turn) => _turnedTo(color, turn);
+  Color backdrop(Color color, double turn) {
+    // The other way around rather than through the mud: a green night would
+    // become a brown one.
+    final double to = (hue + turn) % 360;
+    final bool isMud = to > _mudFrom && to < _mudTo;
+    return _turnedTo(color, isMud ? -turn : turn);
+  }
 
   Color _turnedTo(Color color, double turn) {
     final Oklch own = toOklch(color);
