@@ -201,6 +201,24 @@ void main() {
     expect(await by('Nearest'), nearest);
   });
 
+  testWidgets('lists the nearest first, whatever is pinned',
+      (WidgetTester tester) async {
+    await add(tester, 'Cinema', 2);
+    await add(tester, 'Attic', 5);
+    await add(tester, 'Rome', 90);
+    await add(tester, 'Oslo', 200);
+    await add(tester, 'Past', -3);
+    await add(tester, 'Long ago', -900);
+    await tester.runAsync(() async {
+      for (final String id in <String>['Oslo', 'Long ago']) {
+        await eventsBox.put(id, eventsBox.get(id)!.copyWith(isPinned: true));
+      }
+    });
+    await show(tester);
+    expect(titles(tester),
+        <String>['Cinema', 'Attic', 'Rome', 'Oslo', 'Past', 'Long ago']);
+  });
+
   testWidgets('clears the text and starts at the top again',
       (WidgetTester tester) async {
     for (int i = 0; i < 40; i++) {

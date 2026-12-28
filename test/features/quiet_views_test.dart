@@ -83,7 +83,7 @@ void main() {
           find.byType(FolderRow),
           find.byType(CategoryLine),
           find.bySemanticsLabel('Pinned, 1 event'),
-          find.bySemanticsLabel('This week, 2 events'),
+          find.bySemanticsLabel('Next 7 days, 2 events'),
           find.bySemanticsLabel('Later, 1 event'),
           find.bySemanticsLabel('Days since, 1 event'),
           // 400 days on this very day.
@@ -132,22 +132,22 @@ void main() {
             isSemantics(isButton: true, hasTapAction: true));
         await tester.fling(find.byType(StarReel), const Offset(-200, 0), 1200);
         await settleApp(tester);
-        expect(shownStar.value?.id, 'Pinned one');
+        expect(shownStar.value?.id, 'Goa');
         await tester.tap(find.bySemanticsLabel('Next event'));
         await settleApp(tester);
-        expect(shownStar.value?.id, 'Goa');
+        expect(shownStar.value?.id, 'Exam');
         // The same one after the phone was turned.
         tester.view.physicalSize = const Size(892, 412);
         await settleApp(tester);
-        expect(shownStar.value?.id, 'Goa');
+        expect(shownStar.value?.id, 'Exam');
         expect(tester.getTopLeft(find.byType(StarReel)).dx,
-            lessThanOrEqualTo(tester.getTopLeft(inReel('Goa')).dx));
+            lessThanOrEqualTo(tester.getTopLeft(inReel('Exam')).dx));
         expect(tester.takeException(), isNull);
         tester.view.physicalSize = const Size(412, 892);
         await settleApp(tester);
         await tester.tapAt(tester.getCenter(find.byType(StarReel)));
         await settleApp(tester);
-        expect(tester.widget<EventPage>(find.byType(EventPage)).id, 'Goa');
+        expect(tester.widget<EventPage>(find.byType(EventPage)).id, 'Exam');
         await closeApp(tester);
         semantics.dispose();
       });
