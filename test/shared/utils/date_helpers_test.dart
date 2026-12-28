@@ -37,20 +37,20 @@ void main() {
 
     expect(unit, EventCountUnit.days);
     expect(DateHelpers.eventCountValue(event, unit: unit), 1);
-    expect(DateHelpers.eventCountDescription(event), '1 day left');
+    expect(DateHelpers.eventCountDescription(event), '1 day to go');
   });
 
   test('event today reads as 0 days', () {
     final EventModel event =
         _event(date: daysFromNow(0), unit: EventCountUnit.years);
-    expect(DateHelpers.eventCountDescription(event), '0 days left');
+    expect(DateHelpers.eventCountDescription(event), '0 days to go');
   });
 
   test('recurring countdown uses the next occurrence', () {
     final EventModel event =
         _event(date: daysFromNow(-10), recurrence: EventRecurrence.weekly);
     expect(DateHelpers.eventCountValue(event), 4);
-    expect(DateHelpers.eventCountDescription(event), '4 days left');
+    expect(DateHelpers.eventCountDescription(event), '4 days to go');
   });
 
   test('passed one-time countdown counts up instead of going negative', () {
@@ -114,7 +114,7 @@ void main() {
   test('an event that is still ahead never counts up', () {
     final EventModel event =
         _event(date: daysFromNow(20), mode: EventMode.countup);
-    expect(DateHelpers.eventCountDescription(event), '20 days left');
+    expect(DateHelpers.eventCountDescription(event), '20 days to go');
   });
 
   test('months from the end of a month do not drift', () {

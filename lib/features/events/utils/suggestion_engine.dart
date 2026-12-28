@@ -203,8 +203,10 @@ class SuggestionEngine {
       r'\b(next|last) (week|month|year|weekend)\b');
 
   /// Whether [title] speaks of a day, although it may not be clear which one.
-  static bool mentionsDate(String title) =>
-      _dateWords.hasMatch(_oneLine(title));
+  static bool mentionsDate(String title) {
+    final String text = _oneLine(title);
+    return _dateWords.hasMatch(text) || _fullDate.hasMatch(text);
+  }
 
   static String _oneLine(String text) =>
       text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();

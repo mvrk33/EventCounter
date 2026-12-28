@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:event_counter/app/router.dart';
@@ -201,7 +202,7 @@ void main() {
       <DatedEvent>[
         for (final EventModel event in events)
           (event: event, next: event.occurrenceOnOrAfter(today)),
-      ]..sort((DatedEvent a, DatedEvent b) => a.next.compareTo(b.next)),
+      ]..sort(byNextDate),
       today,
       habits: const <HabitModel>[],
       insights: insights,
@@ -228,10 +229,10 @@ void main() {
       ]);
       expect(data.next?.id, anyOf('first', 'today'));
       expect(data.groups.map((EventGroup g) => g.title),
-          <String>['This week', 'Later', 'Days since']);
-      expect(groupsOf(data)['This week'],
+          <String>['Next 7 days', 'Later', 'Days since']);
+      expect(groupsOf(data)['Next 7 days'],
           unorderedEquals(<String>['first', 'today', 'in 7']));
-      expect(groupsOf(data)['This week']!.first, data.next!.id);
+      expect(groupsOf(data)['Next 7 days']!.first, data.next!.id);
       expect(groupsOf(data)['Later'], <String>['in 8']);
       expect(groupsOf(data)['Days since'], <String>['yesterday']);
     });
@@ -289,11 +290,60 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['pinned later', 'pinned new', 'pinned old'],
-        'This week': <String>['next', 'soon'],
+        'Next 7 days': <String>['next', 'soon'],
         'Days since': <String>['old'],
       });
       expect(data.ahead.map((EventModel e) => e.id),
-          <String>['next', 'pinned later', 'soon']);
+          <String>['next', 'soon', 'pinned later']);
+    });
+
+    test('are swiped through by date, whatever is pinned', () {
+      final LookData data = dataOf(<EventModel>[
+        made('tomorrow', 1),
+        made('in 5', 5),
+        yearly('wedding', 40, isPinned: true),
+        made('in 90', 90).copyWith(isPinned: true),
+        made('in 200', 200),
+        made('over', -3).copyWith(isPinned: true),
+      ]);
+      expect(data.ahead.map((EventModel e) => e.id),
+          <String>['tomorrow', 'in 5', 'wedding', 'in 90', 'in 200']);
+    });
+
+    test('have the events of one day by name, however many there are', () {
+      // More than 32, where sorting alone would mix up those of the same day.
+      final List<String> names = <String>[
+        for (int i = 10; i < 50; i++) 'event $i',
+      ];
+      for (final int days in <int>[5, 50, -5]) {
+        final LookData data = dataOf(<EventModel>[
+          for (final String name in names.toList()..shuffle(Random(1)))
+            made(name, days, mode: days < 0 ? 'countup' : 'countdown'),
+        ]);
+        expect(groupsOf(data).values.single, names);
+        expect(data.next?.id, days < 0 ? null : names.first);
+      }
+    });
+
+    test('are in one order by date with the farthest first', () {
+      final LookData data = dataOf(<EventModel>[
+        made('in 5', 5),
+        yearly('wedding', 20),
+        made('in 50', 50),
+      ], sort: EventSort.farthest);
+      final List<EventModel> events = data.groups.single.events;
+      expect(events.map((EventModel e) => EventCount.of(e).sentence),
+          <String>['50 days to go', '20 days to go', '5 days to go']);
+      // By name, it is as it was saved.
+      expect(
+          EventCount.of(dataOf(<EventModel>[yearly('wedding', 20)],
+                      sort: EventSort.titleAz)
+                  .groups
+                  .single
+                  .events
+                  .single)
+              .isPast,
+          isTrue);
     });
 
     test('show a pinned event that repeats and counts up in both ways', () {
@@ -303,7 +353,7 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['wedding'],
-        'This week': <String>['next'],
+        'Next 7 days': <String>['next'],
         'Later': <String>['wedding'],
       });
       expect(EventCount.of(data.pinned.single).isPast, isTrue);
@@ -375,7 +425,7 @@ void main() {
         'Title A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
       });
       expect(by(EventSort.nearest).keys,
-          <String>['Pinned', 'This week', 'Later', 'Days since']);
+          <String>['Pinned', 'Next 7 days', 'Later', 'Days since']);
       expect(dataOf(<EventModel>[], sort: EventSort.farthest).groups, isEmpty);
     });
   });
@@ -453,7 +503,7 @@ void main() {
             of: find.byTooltip('Order and view'), matching: find.byType(Badge)))
         .isLabelVisible;
     expect(isMarked(), isFalse);
-    expect(find.text('This week (2)'), findsOneWidget);
+    expect(find.text('Next 7 days (2)'), findsOneWidget);
 
     await tapOn(tester, find.byTooltip('Order and view'));
     expect(<String>[

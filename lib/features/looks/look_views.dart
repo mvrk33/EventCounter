@@ -355,19 +355,25 @@ class LookData {
     }
     return <EventGroup>[
       if (pinned.isNotEmpty) (title: 'Pinned', events: pinned),
-      if (soon.isNotEmpty) (title: 'This week', events: soon),
+      if (soon.isNotEmpty) (title: 'Next 7 days', events: soon),
       if (later.isNotEmpty)
         (title: soon.isEmpty ? 'Coming up' : 'Later', events: later),
       if (past.isNotEmpty) (title: 'Days since', events: past),
     ];
   }
 
-  /// Everything there is to look forward to, for browsing.
-  List<EventModel> get ahead => <EventModel>[
-        if (next case final EventModel next) next,
-        ...pinned.where((EventModel e) => aheadOf(e, today) == e),
-        ...coming,
-      ];
+  /// Everything there is to look forward to, for browsing: by date, as there are
+  /// no headings that would explain another order.
+  late final List<EventModel> ahead = <EventModel>[
+    if (next case final EventModel next) next,
+    ...<EventModel>[
+      ...pinned.where((EventModel e) => aheadOf(e, today) == e),
+      ...coming,
+    ]..sort((EventModel a, EventModel b) {
+        final int byDate = eventDate(a).compareTo(eventDate(b));
+        return byDate != 0 ? byDate : byTitle(a, b);
+      }),
+  ];
   final List<HabitModel> habits;
 
   /// Without the next event, which is already shown large.
@@ -401,14 +407,21 @@ List<String> usedCategories(Iterable<String> used) {
       .toList();
 }
 
-/// All events and habits, whatever the main screen is set to show.
+/// All events and habits, whatever the main screen is set to show. Pinned events
+/// are in the order of the others, for lists without headings.
 final Provider<LookData> lookDataProvider =
     Provider<LookData>((Ref ref) => lookDataOf(
           ref.watch(datedEventsProvider),
           ref.watch(todayProvider),
           habits: ref.watch(habitsProvider),
           insights: ref.watch(insightsProvider),
+          pinsFirst: false,
         ));
+
+int _latestFirst(EventModel a, EventModel b) {
+  final int byDate = eventDate(b).compareTo(eventDate(a));
+  return byDate != 0 ? byDate : byTitle(a, b);
+}
 
 /// [all] must be sorted by next occurrence. Only events of [category] are
 /// listed, if it is given.
@@ -426,6 +439,7 @@ LookData lookDataOf(
   List<DatedCare> care = const <DatedCare>[],
   FolderOffer? offer,
   int birthdaysOver = 0,
+  bool pinsFirst = true,
 }) {
   final List<DatedEvent> listed = category == null
       ? all
@@ -437,29 +451,32 @@ LookData lookDataOf(
   EventModel? next;
   for (final (:EventModel event, next: _) in listed) {
     final EventModel? ahead = aheadOf(event, today);
+    final bool isPinned = pinsFirst && event.isPinned;
     // Counts up, whether or not it comes again.
-    if (ahead != event) (event.isPinned ? pinnedPast : past).add(event);
+    if (ahead != event) (isPinned ? pinnedPast : past).add(event);
     if (ahead == null) continue;
     if (next == null) {
       next = ahead;
-    } else if (event.isPinned && ahead == event) {
+    } else if (isPinned && ahead == event) {
       pinned.add(event);
     } else {
       coming.add(ahead);
     }
   }
-  int latestFirst(EventModel a, EventModel b) =>
-      eventDate(b).compareTo(eventDate(a));
   return LookData(
     today: today,
     next: next,
-    pinned: pinned..addAll(pinnedPast..sort(latestFirst)),
+    pinned: pinned..addAll(pinnedPast..sort(_latestFirst)),
     coming: coming,
-    past: past..sort(latestFirst),
+    past: past..sort(_latestFirst),
     sorted: sort == EventSort.nearest
         ? null
         : <EventModel>[
-            for (final DatedEvent e in sortEvents(listed, sort)) e.event,
+            for (final DatedEvent e in sortEvents(listed, sort))
+              // With the date it is sorted by, not the one it counts from.
+              sort == EventSort.farthest
+                  ? aheadOf(e.event, today) ?? e.event
+                  : e.event,
           ],
     sort: sort,
     category: category,
@@ -496,8 +513,7 @@ List<EventGroup> folderGroups(List<DatedEvent> contents, DateTime today) {
     if (ahead != null) coming.add(ahead);
     if (ahead != event) past.add(event);
   }
-  past.sort(
-      (EventModel a, EventModel b) => eventDate(b).compareTo(eventDate(a)));
+  past.sort(_latestFirst);
   return <EventGroup>[
     if (coming.isNotEmpty) (title: 'Coming up', events: coming),
     if (past.isNotEmpty) (title: 'Days since', events: past),
