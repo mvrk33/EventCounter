@@ -324,6 +324,18 @@ void main() {
         reason: name));
   });
 
+  test('a name can speak of a day that is not worked out', () {
+    for (final String name in <String>[
+      'Dentist 5 January', 'Dentist Jan 5th', 'Dentist 5/1', //
+      'Dentist 2027-01-05', 'Dentist next week', 'Dentist Friday',
+    ]) {
+      expect(SuggestionEngine.mentionsDate(name), isTrue, reason: name);
+    }
+    for (final String name in <String>["Dad's 60th birthday", 'Room 12']) {
+      expect(SuggestionEngine.mentionsDate(name), isFalse, reason: name);
+    }
+  });
+
   test('a whole word is preferred to a part of another one', () {
     // "quit" is worth less than the beginning of "quit smoking".
     final SuggestionResult quit = SuggestionEngine.analyze('Quit sugar')!;

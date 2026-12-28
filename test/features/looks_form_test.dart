@@ -847,6 +847,11 @@ void main() {
     expect(find.textContaining('as the name'), findsNothing);
     await type('Dentist with Mum');
     expect(shownDate(inDays(3)), findsOneWidget);
+    // It says another day now, although not one that is worked out.
+    await type('Dentist 5 January');
+    expect(shownDate(inDays(7)), findsOneWidget);
+    await type('Dentist in 3 days');
+    expect(shownDate(inDays(3)), findsOneWidget);
     // Nothing is left of the name, nor of what it said.
     await tap(tester, find.byTooltip('Clear the name'));
     expect(shownDate(inDays(7)), findsOneWidget);
