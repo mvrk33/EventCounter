@@ -77,6 +77,84 @@ void main() {
     expect(phone.titles(phone.scheduled), <String>['* b']);
   });
 
+  test('a reminder that has come goes with its event, or if it is changed',
+      () async {
+    final EventModel dentist = event('dentist', 1, reminderDays: <int>[1, 0]);
+    // Its first reminder came this morning, or will today.
+    final DateTime now = DateTime.now();
+    Future<void> deliver() async {
+      phone.showing.clear();
+      final EventReminder reminder = eventReminders(
+          dentist, 1, DateTime(now.year, now.month, now.day)).single;
+      phone.showing[reminder.id] = <String, Object?>{
+        'id': reminder.id,
+        'title': reminder.title,
+        'platformSpecifics': <String, Object?>{
+          'channelId': 'event_counter_events',
+        },
+      };
+      // Something else that is showing.
+      phone.showing[7] = <String, Object?>{
+        'id': 7,
+        'title': 'Vitamin D',
+        'platformSpecifics': <String, Object?>{
+          'channelId': 'event_counter_care',
+        },
+      };
+    }
+
+    // Before 9:00 it cannot have come yet.
+    if (now.hour >= 9) {
+      await deliver();
+      await service.syncEventReminders(<EventModel>[dentist]);
+      expect(phone.titles(phone.showing), <String>['* dentist', 'Vitamin D']);
+    }
+    for (final List<EventModel> events in <List<EventModel>>[
+      <EventModel>[],
+      <EventModel>[dentist.copyWith(title: 'Doctor')],
+      <EventModel>[dentist.copyWith(date: DateTime(now.year + 1))],
+    ]) {
+      await deliver();
+      await service.syncEventReminders(events);
+      expect(phone.titles(phone.showing), <String>['Vitamin D']);
+    }
+  });
+
+  test('reminders are at a time of the clock in the time zone of the phone',
+      () async {
+    final EventModel trip = event('trip', 9);
+    await service.syncEventReminders(<EventModel>[trip]);
+    await service.setHabitReminder(20 * 60 + 5);
+    expect(phone.scheduled, hasLength(2));
+    final Map<dynamic, dynamic> reminder = phone.scheduled.values.first;
+    final String day = trip.date.toIso8601String().substring(0, 10);
+    expect(reminder['timeZoneName'], 'Asia/Kolkata');
+    expect(reminder['scheduledDateTime'], '${day}T09:00:00');
+    // As EventReminders.kt reads it.
+    expect(reminder['payload'], startsWith('$day|'));
+    final Map<dynamic, dynamic> daily = phone.scheduled.values.last;
+    expect(daily['timeZoneName'], 'Asia/Kolkata');
+    expect(daily['scheduledDateTime'], endsWith('T20:05:00'));
+    expect(daily['payload'], 'daily');
+
+    // Not known: the same moment in UTC.
+    phone.scheduled.clear();
+    phone.timeZone = null;
+    await service.syncEventReminders(<EventModel>[trip]);
+    final DateTime at = DateTime(trip.date.year, trip.date.month, trip.date.day, 9);
+    expect(phone.scheduled.values.single['timeZoneName'], 'Etc/UTC');
+    expect(phone.scheduled.values.single['scheduledDateTime'],
+        at.toUtc().toIso8601String().substring(0, 19));
+  });
+
+  test('the alert for today ends with the day', () async {
+    await service.showLiveEventNotification(
+        <EventModel>[event('party', 0, reminderDays: <int>[1])]);
+    final int millis = phone
+        .showing.values.single['platformSpecifics']['timeoutAfter'] as int;
+    expect(millis, inInclusiveRange(1, const Duration(hours: 25).inMilliseconds));
+  });
+
   test('one bad event does not stop the reminders of the others', () async {
     phone.brokenTitle = '* broken';
     await service.syncEventReminders(<EventModel>[

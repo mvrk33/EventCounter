@@ -54,6 +54,17 @@ void main() {
     expect(before.map((EventReminder r) => r.id).toSet().length, before.length);
   });
 
+  test('says the day, which is right whenever it is read', () {
+    String text(int daysBefore) =>
+        eventReminders(event('2026-05-10', 'once'), daysBefore, DateTime(2025))
+            .single
+            .body;
+    expect(text(0), 'On Sunday, May 10');
+    expect(text(1), 'On Sunday, May 10');
+    // Which May would not be clear.
+    expect(text(365), 'On Sunday, May 10, 2026');
+  });
+
   test('the alert for today respects the reminder choice', () {
     bool wants(List<int> days) => NotificationService.wantsTodayAlert(
         event('2026-01-05', 'once', reminderDays: days));

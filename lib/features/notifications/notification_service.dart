@@ -231,6 +231,7 @@ class NotificationService {
         await _plugin.cancel(id: pending.id);
       }
     }
+    await _removeOutdatedReminders(events, now);
     // Outdated ones were cancelled all the same, as notifications can be allowed
     // again without opening the app.
     if (!isAllowed) return;
@@ -265,9 +266,10 @@ class NotificationService {
     }
 
     final AndroidScheduleMode mode = await _scheduleMode();
+    final String? place = await _place();
     for (final EventReminder reminder in missing) {
       try {
-        await _scheduleReminder(reminder, mode);
+        await _scheduleReminder(reminder, mode, place);
       } catch (e) {
         // One that fails must not stop the others.
         debugPrint('Scheduling a reminder failed: $e');
@@ -275,13 +277,42 @@ class NotificationService {
     }
   }
 
+  /// Removes reminders that have come from the notifications of the phone, if
+  /// their event was deleted or changed since, or was more than a week ago.
+  Future<void> _removeOutdatedReminders(
+      List<EventModel> events, DateTime now) async {
+    final List<ActiveNotification> showing = <ActiveNotification>[
+      for (final ActiveNotification n in await _plugin.getActiveNotifications())
+        if (n.id != null &&
+            !_reservedIds.contains(n.id) &&
+            // Android 7 does not tell the channel. On iOS only reminders have a
+            // payload.
+            (defaultTargetPlatform == TargetPlatform.android
+                ? n.channelId == _kEventChannel
+                : (n.payload ?? '').isNotEmpty))
+          n,
+    ];
+    if (showing.isEmpty) return;
+    final Map<int, String> valid = <int, String>{
+      for (final EventModel event in events)
+        for (final int day in event.reminderDays.toSet())
+          if (day >= 0 && day <= _maxReminderDays)
+            for (final EventReminder reminder in eventReminders(
+                event, day, DateTime(now.year, now.month, now.day - day - 7)))
+              if (!reminder.at.isAfter(now)) reminder.id: reminder.title,
+    };
+    for (final ActiveNotification n in showing) {
+      if (valid[n.id] != n.title) await _plugin.cancel(id: n.id!);
+    }
+  }
+
   Future<void> _scheduleReminder(
-          EventReminder reminder, AndroidScheduleMode mode) =>
+          EventReminder reminder, AndroidScheduleMode mode, String? place) =>
       _plugin.zonedSchedule(
         id: reminder.id,
         title: reminder.title,
         body: reminder.body,
-        scheduledDate: tz.TZDateTime.from(reminder.at, tz.UTC),
+        scheduledDate: _inPlace(reminder.at, place),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             _kEventChannel,
@@ -302,6 +333,32 @@ class NotificationService {
   /// Without permission for exact alarms, Android may deliver a notification
   /// this much later. Until then it must not be replaced or cancelled.
   static const Duration _deliveryDelay = Duration(hours: 2);
+
+  /// The name of the time zone, such as "Europe/Berlin". With it, the plugin
+  /// repeats what is daily by the clock, and Android can move the reminders to
+  /// another time zone without the app: see EventReminders.kt. Null if it is not
+  /// known, as on iOS.
+  Future<String?> _place() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      return await _appChannel.invokeMethod<String>('timeZone');
+    } catch (e) {
+      debugPrint('Asking for the time zone failed: $e');
+      return null;
+    }
+  }
+
+  /// [at] is a local time. The plugin only passes on the name of the place and
+  /// what the clock shows there, so the rules of all time zones are not needed.
+  static tz.TZDateTime _inPlace(DateTime at, String? place) =>
+      tz.TZDateTime.from(
+          at,
+          place == null
+              ? tz.UTC
+              : tz.Location(place, <int>[], <int>[], <tz.TimeZone>[
+                  tz.TimeZone(at.timeZoneOffset,
+                      isDst: false, abbreviation: at.timeZoneName),
+                ]));
 
   bool _hasRearmed = false;
 
@@ -345,9 +402,8 @@ class NotificationService {
     required int hour,
     required int minute,
   }) async {
-    // Worked out from the device clock and passed on as UTC, which needs no time
-    // zone database. Scheduled again on each launch, and when the app returns to
-    // the front in another time zone, so it follows DST changes.
+    // Scheduled again on each launch, and when the app returns to the front in
+    // another time zone. On iOS it only follows DST changes then.
     final DateTime now = DateTime.now();
     DateTime at = DateTime(now.year, now.month, now.day, hour, minute);
     if (!at.isAfter(now)) {
@@ -357,10 +413,12 @@ class NotificationService {
       id: id,
       title: title,
       body: body,
-      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      scheduledDate: _inPlace(at, await _place()),
       notificationDetails: details,
       androidScheduleMode: await _scheduleMode(),
       matchDateTimeComponents: DateTimeComponents.time,
+      // For EventReminders.kt.
+      payload: 'daily',
     );
   }
 
@@ -531,6 +589,10 @@ class NotificationService {
             importance: Importance.high,
             priority: Priority.high,
             onlyAlertOnce: true,
+            // Tomorrow it would be wrong. Android 8 and later remove it then.
+            timeoutAfter: DateTime(now.year, now.month, now.day + 1)
+                .difference(now)
+                .inMilliseconds,
             styleInformation: BigTextStyleInformation(body),
           ),
           iOS: const DarwinNotificationDetails(
@@ -705,11 +767,11 @@ List<EventReminder> eventReminders(
                 .hashCode &
             0x7FFFFFFF,
         at: at,
+        day: day,
         title: '${event.emoji} ${event.title}',
-        body: daysBefore == 0
-            ? '${event.emoji} Today is ${event.title}!'
-            : '${event.emoji} ${event.title} is in '
-                '${DateHelpers.plural(daysBefore, 'day')}.',
+        // The day and not "tomorrow": it can be read, or even come, days later
+        // if the phone was off.
+        body: 'On ${DateFormat(daysBefore < 300 ? 'EEEE, MMMM d' : 'EEEE, MMMM d, y').format(day)}',
         isExtra: reminders.length >= sure,
       ));
     }
@@ -723,6 +785,7 @@ class EventReminder {
   const EventReminder({
     required this.id,
     required this.at,
+    required this.day,
     required this.title,
     required this.body,
     this.isExtra = false,
@@ -730,6 +793,9 @@ class EventReminder {
 
   final int id;
   final DateTime at;
+
+  /// That of the event.
+  final DateTime day;
   final String title;
   final String body;
 
@@ -737,5 +803,7 @@ class EventReminder {
   final bool isExtra;
 
   /// Stored with the scheduled notification to detect when it is outdated.
-  String get payload => '${at.toUtc().toIso8601String()}|$title';
+  /// EventReminders.kt reads the day.
+  String get payload => '${DateFormat('yyyy-MM-dd', 'en_US').format(day)}|'
+      '${at.toUtc().toIso8601String()}|$title';
 }

@@ -834,7 +834,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Keep in my notifications'),
-          subtitle: const Text('Shows the date and progress all the time'),
+          subtitle: const Text('Date and progress, until the phone restarts'),
           value: event.liveNotification,
           onChanged: (bool on) =>
               _change('live', _draft.copyWith(liveNotification: on)),

@@ -92,7 +92,9 @@ Tick through `tickCare`: it names the slot the user saw, ignores a second tap wi
 
 ## Reminders
 
-[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. The notification that stays visible shows a date and not a number of days, as nothing updates it while the app is closed.
+[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. All notifications of events show a date and not a number of days, as nothing updates them while the app is closed. The one that stays visible is gone after a restart of the phone until the app is opened.
+
+`EventReminders.kt` takes the place of the plugin's receiver for restarts and updates. Before the plugin sets its alarms again, it corrects the list the plugin keeps: times follow the clock to another time zone, what is about a day that has passed is dropped, and alarms are exact only if that is allowed. It reads the payload, which begins with the day of the event or is `daily`; keep both sides the same. The correction itself, `ScheduledList`, has no Android code and is tested.
 
 ### Care reminders
 
@@ -104,17 +106,21 @@ These do not use the plugin: medicine must not fall silent if the app is not ope
 - `CareReceiver.kt` has one alarm, for the next reminder, and sets it again after a restart, an update and changes of time, time zone or the permission for exact alarms. A second, inexact one 15 minutes later only matters if the user takes back that permission, as Android then drops exact alarms without telling the app.
 - `CareNotifications.kt` draws them.
 
+A reminder that is more than 12 hours late is left out only if another one of the same task follows within 12 hours. If something was planned or ticked while the clock was more than a day ahead, only the app can put it right, so Android asks the user to open it.
+
 For a task that counts from the day it was done, Kotlin works out the next date itself. [care_reminders.json](../test/features/care/care_reminders.json) has examples that both sides are tested with.
 
 ## Home-screen widgets
 
 Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time.
 
+Each widget keeps its settings under its number. On a new phone Android gives it another one, and `WidgetMove.kt` moves the settings there.
+
 While the app lock is on, the list of events to choose from is not shared with the home screen, and widgets only know the name of the event they show, not of those that follow.
 
 ## Updates
 
-[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
+[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. If the connection breaks, the next try goes on from what has come. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
 
 | Asset | For |
 |---|---|

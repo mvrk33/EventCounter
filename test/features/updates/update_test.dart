@@ -35,6 +35,9 @@ String _release(String tag, {List<Object>? assets, bool prerelease = false}) =>
           ],
     });
 
+/// Tests are given a client that never connects.
+class _RealHttp extends HttpOverrides {}
+
 /// Finds version 9.0.0, and downloads and installs as the test wants.
 class _FakeUpdates extends UpdateService {
   _FakeUpdates({List<Object>? assets, super.now})
@@ -360,7 +363,8 @@ void main() {
     Future<File> download(List<List<int>> chunks,
             {String? sha256, bool Function()? isCancelled}) =>
         UpdateService(
-          open: (_, __) async => Stream<List<int>>.fromIterable(chunks),
+          open: (_, __, ___) async =>
+              (bytes: Stream<List<int>>.fromIterable(chunks), from: 0),
         ).download(
           UpdateFile(url: '', size: 4, sha256: sha256),
           onProgress: (_) {},
@@ -399,7 +403,7 @@ void main() {
       final StreamController<List<int>> stalled = StreamController<List<int>>();
       bool cancelled = false;
       final Future<File> first = UpdateService(
-        open: (_, __) async => stalled.stream,
+        open: (_, __, ___) async => (bytes: stalled.stream, from: 0),
       ).download(
         const UpdateFile(url: '', size: 4),
         onProgress: (_) {},
@@ -435,6 +439,139 @@ void main() {
         await expectLater(bad(), throwsA(isA<HttpException>()));
         expect(left(), isEmpty);
       }
+    });
+
+    group('that was interrupted', () {
+      late String sha256;
+      late List<int> askedFrom;
+
+      setUp(() async {
+        askedFrom = <int>[];
+        sha256 = (await Sha256().hash(contents))
+            .bytes
+            .map((int b) => b.toRadixString(16).padLeft(2, '0'))
+            .join();
+      });
+
+      /// Gives [bytes] beginning at [from], or at what was asked for.
+      Future<File> load(List<int> bytes,
+              {int? from,
+              Object? error,
+              String? checksum,
+              bool Function()? isCancelled}) =>
+          UpdateService(open: (_, __, int asked) async {
+            askedFrom.add(asked);
+            if (error != null && bytes.isEmpty) throw error;
+            return (
+              bytes: () async* {
+                yield bytes;
+                if (error != null) throw error;
+              }(),
+              from: from ?? asked,
+            );
+          }).download(
+            UpdateFile(url: '', size: 4, sha256: checksum ?? sha256),
+            onProgress: (_) {},
+            isCancelled: isCancelled ?? () => false,
+          );
+
+      Future<void> interrupt() => expectLater(
+          load(<int>[1, 2], error: const SocketException('gone')),
+          throwsA(isA<SocketException>()));
+
+      test('goes on from there, also after another failure', () async {
+        await interrupt();
+        expect(left(), hasLength(1));
+        await expectLater(
+            load(<int>[], error: const SocketException('still gone')),
+            throwsA(isA<SocketException>()));
+        await expectLater(
+            load(<int>[3], error: TimeoutException('slow')),
+            throwsA(isA<TimeoutException>()));
+        final File file = await load(<int>[4]);
+        expect(askedFrom, <int>[0, 2, 2, 3]);
+        expect(file.readAsBytesSync(), contents);
+        expect(file.path, endsWith('.apk'));
+        expect(left(), hasLength(1));
+      });
+
+      test('begins again if the server gives all of it', () async {
+        await interrupt();
+        final File file = await load(contents, from: 0);
+        expect(file.readAsBytesSync(), contents);
+      });
+
+      test('is given up if the rest does not fit', () async {
+        for (final Future<File> Function() bad in <Future<File> Function()>[
+          () => load(<int>[9, 9]),
+          () => load(<int>[4], from: 3),
+          () => load(<int>[3, 4, 5]),
+          () => load(<int>[3], isCancelled: () => true),
+          () => load(<int>[3], error: const FileSystemException('full')),
+        ]) {
+          await interrupt();
+          await expectLater(bad(), throwsA(isA<IOException>()));
+          expect(left(), isEmpty);
+        }
+      });
+
+      test('is not used for another file', () async {
+        await interrupt();
+        askedFrom.clear();
+        await expectLater(load(contents, checksum: '0' * 64),
+            throwsA(isA<HttpException>()));
+        expect(askedFrom, <int>[0]);
+        expect(left(), isEmpty);
+      });
+
+      test('stays at the next start only while the user wants the update',
+          () async {
+        await interrupt();
+        await Hive.box<dynamic>(HiveBoxes.settings).put('update_started', '9.0.0');
+        await UpdateService().cleanUp();
+        expect(left(), hasLength(1));
+        await Hive.box<dynamic>(HiveBoxes.settings).delete('update_started');
+        await UpdateService().cleanUp();
+        expect(left(), isEmpty);
+      });
+
+      test('asks a real server only for the rest', () async {
+        final HttpServer server =
+            await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final List<String?> ranges = <String?>[];
+        server.listen((HttpRequest request) async {
+          // GitHub sends to another address first.
+          if (request.uri.path == '/a') {
+            await request.response.redirect(Uri.parse('/b'));
+            return;
+          }
+          final String? range = request.headers.value('range');
+          ranges.add(range);
+          if (range != null) {
+            request.response
+              ..statusCode = HttpStatus.partialContent
+              ..headers.set('content-range', 'bytes 2-3/4')
+              ..add(<int>[3, 4]);
+          } else {
+            request.response.add(contents);
+          }
+          await request.response.close();
+        });
+        await interrupt();
+        await HttpOverrides.runZoned(() async {
+          final File file = await UpdateService().download(
+            UpdateFile(
+                url: 'http://127.0.0.1:${server.port}/a',
+                size: 4,
+                sha256: sha256),
+            onProgress: (_) {},
+            isCancelled: () => false,
+          );
+          expect(file.readAsBytesSync(), contents);
+        }, createHttpClient: _RealHttp().createHttpClient);
+        expect(ranges, <String?>['bytes=2-']);
+      });
     });
   });
 
