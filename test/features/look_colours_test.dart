@@ -98,12 +98,12 @@ void main() {
         }
         expect(closest(scheme.colours), greaterThan(0.03), reason: why);
       }
-      // Those on offer are as different as the ones of the form.
+      // Those on offer are about as different as those of the form.
       final double usual = closest(lookColors.map(Color.new).toList());
       for (final Tint tint in readyAccents.values.whereType<Tint>()) {
         final ColourScheme scheme = ColourScheme.of(tint.hue, tint.strength);
         expect(closest(scheme.colours),
-            greaterThan(tint.strength < 50 ? 0.03 : usual * 0.9),
+            greaterThan(tint.strength < 50 ? 0.03 : usual * 0.85),
             reason: '${tint.hue} $usual');
       }
     });

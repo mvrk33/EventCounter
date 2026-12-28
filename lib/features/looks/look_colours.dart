@@ -143,7 +143,7 @@ class LookColoursNotifier extends Notifier<LookColours> {
 const Map<String, Tint?> readyAccents = <String, Tint?>{
   'Original': null,
   'Ocean': Tint(235, 90),
-  'Lagoon': Tint(195, 90),
+  'Lagoon': Tint(205, 90),
   'Forest': Tint(150, 80),
   'Sunset': Tint(42, 100),
   'Coral': Tint(22, 85),
@@ -216,10 +216,12 @@ bool isDarkStyle(LookStyle style) =>
 /// [tint] on [room]. A green that could be mistaken for what is done is deeper,
 /// or lighter in the dark, so that it can stay a green.
 Color _accentIn(_Room room, Tint tint) {
-  final Color usual = room.accent(tint);
-  return colourDistance(usual, room.done) >= 0.10
-      ? usual
-      : room.accent(tint, by: 0.12);
+  Color accent = room.accent(tint);
+  for (double by = 0.03; by < 0.15; by += 0.03) {
+    if (colourDistance(accent, room.done) >= 0.10) break;
+    accent = room.accent(tint, by: by);
+  }
+  return accent;
 }
 
 /// [base] with the [colours] of the user.

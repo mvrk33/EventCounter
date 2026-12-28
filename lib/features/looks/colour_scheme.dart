@@ -81,7 +81,7 @@ class ColourScheme {
   /// Between these hues, a colour that is dark enough for white text is the one
   /// of mud. Turns go around them.
   static const double _mudFrom = 64;
-  static const double _mudTo = 128;
+  static const double _mudTo = 138;
   static const double _mud = _mudTo - _mudFrom;
 
   double _turned(double turn) {

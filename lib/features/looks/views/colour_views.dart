@@ -123,7 +123,7 @@ class ColourViews extends QuietViews {
 
   /// The colour of an event for its number.
   static Color _number(BuildContext context, EventModel event) =>
-      readableOn(LookStyle.of(context).card, Color(event.color | 0xFF000000),
+      readableOn(LookStyle.of(context).card, lookColour(context, event.color),
           contrast: 4.5);
 
   @override

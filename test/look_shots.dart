@@ -1,6 +1,7 @@
 // Writes pictures of a look: flutter test test/look_shots.dart
 //   --dart-define=LOOK=classic --dart-define=OUT=C:/some/folder
 // Only the colours the user can choose: --dart-define=COLOURS=true
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -36,6 +37,9 @@ import 'core/fake_devices.dart';
 
 void main() {
   const String out = String.fromEnvironment('OUT');
+  // Only those with this in their name.
+  const int width = int.fromEnvironment('WIDTH', defaultValue: 412);
+  const String only = String.fromEnvironment('ONLY');
   final AppLook look = AppLook.values
       .byName(const String.fromEnvironment('LOOK', defaultValue: 'classic'));
 
@@ -143,12 +147,13 @@ void main() {
       sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
     });
 
-    tester.view.physicalSize = const Size(824, 1784);
+    tester.view.physicalSize = const Size(width * 2, 1784);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
     Future<void> shoot(String name, Brightness brightness, Widget page,
         {Future<void> Function()? before}) async {
+      if (!name.contains(only)) return;
       final GlobalKey key = GlobalKey();
       await tester.pumpWidget(ProviderScope(
         key: UniqueKey(),
@@ -230,6 +235,8 @@ void main() {
             lookColoursKey, LookColours(accent: tint).toStored()));
         for (final Brightness b in Brightness.values) {
           await shoot('$name-${b.name}', b, const LookHome());
+          await shoot('$name-list-${b.name}', b, const LookHome(),
+              before: () => scroll(420));
         }
       }
       for (final (String name, LookColours colours) in <(String, LookColours)>[
@@ -245,13 +252,19 @@ void main() {
       ]) {
         await keep(() => settings.put(lookColoursKey, colours.toStored()));
         for (final Brightness b in Brightness.values) {
-          await shoot('page-$name-${b.name}', b, const LookColoursPage());
-          await shoot('page2-$name-${b.name}', b, const LookColoursPage(),
-              before: () => scroll(600));
-          await shoot(
-              'mix-$name-${b.name}', b, const OwnColourPage(isAccent: true));
-          await shoot('mix2-$name-${b.name}', b,
-              const OwnColourPage(isAccent: false));
+          // On top of another one, as they are no tabs.
+          Future<void> open(String as, Widget page, [double by = 0]) =>
+              shoot('$as-$name-${b.name}', b, const Scaffold(),
+                  before: () async {
+                unawaited(Navigator.of(tester.element(find.byType(Scaffold)))
+                    .push(MaterialPageRoute<void>(builder: (_) => page)));
+                await tester.pumpAndSettle();
+                if (by > 0) await scroll(by);
+              });
+          await open('page', const LookColoursPage());
+          await open('page2', const LookColoursPage(), 600);
+          await open('mix', const OwnColourPage(isAccent: true));
+          await open('mix2', const OwnColourPage(isAccent: false));
           await shoot('home-$name-${b.name}', b, const LookHome());
           await shoot('form-$name-${b.name}', b, const EventFormPage(),
               before: () => scroll(600));
@@ -380,6 +393,7 @@ void main() {
             })));
       });
       await shoot(name, light, const LookHome());
+      await shoot('dark-$name', Brightness.dark, const LookHome());
     }
     await keep(events.clear);
     await shoot('none', light, const LookHome());

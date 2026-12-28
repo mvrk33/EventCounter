@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
@@ -6,6 +8,7 @@ import '../look_views.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
+import 'scene_art.dart';
 
 /// Soft and friendly: round letters, warm white and one orange.
 class ClassicViews extends QuietViews {
@@ -89,16 +92,23 @@ class ClassicViews extends QuietViews {
   @override
   (Alignment, double) get dots => (Alignment.bottomCenter, QuietViews.side);
 
+  /// Of the large number.
+  static Color _numberColor(BuildContext context) =>
+      LookStyle.of(context).scheme != null
+          ? LookStyle.of(context).accent
+          : Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFFFF8A5E)
+              : _orange;
+
   @override
   Widget star(BuildContext context, QuietStar star) => Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: QuietViews.shapeSide),
-            child: StarPicture(star, radius: 24),
-          ),
-          StarWords(star, isCentred: true),
+          _CentredCount(star, color: _numberColor(context)),
+          StarWords(star,
+              isCentred: true,
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 6)),
         ],
       );
 
@@ -173,17 +183,17 @@ class ClassicViews extends QuietViews {
   @override
   Widget thumbnail(BuildContext context) => QuietThumbnail(
         ground: _light.ground,
-        top: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: QuietThumbnail.picture(
-              QuietThumbnail.art(Brightness.light),
-              number: Padding(
-                padding: const EdgeInsets.only(left: 7),
-                child: QuietThumbnail.number(_light, 44,
-                    QuietThumbnail.art(Brightness.light).colors.ink),
-              ),
+        top: SizedBox(
+          height: 88,
+          child: CustomPaint(
+            painter: AroundPainter(
+              QuietThumbnail.art(Brightness.light).withSky(_light.ground),
+              scale: 110 / AroundPainter.width,
+              quiet: const Rect.fromLTRB(146, 60, 266, 218),
+            ),
+            child: Align(
+              alignment: const Alignment(0, -0.35),
+              child: QuietThumbnail.number(_light, 42, _orange),
             ),
           ),
         ),
@@ -209,4 +219,123 @@ class ClassicViews extends QuietViews {
             ),
         ],
       );
+}
+
+/// The large number in the middle of the page, with the things of its picture
+/// around it. If no picture fits, the emoji stands above it.
+class _CentredCount extends StatelessWidget {
+  const _CentredCount(this.star, {required this.color});
+
+  final QuietStar star;
+  final Color color;
+
+  /// In the units of the drawing: above the number, and the number itself.
+  static const double _above = 38;
+  static const double _number = 116;
+
+  /// How large a number of that many digits is, so that things have room beside
+  /// it. A digit is 0.6 as wide.
+  static double _sizeOf(EventCount count) => count.isToday
+      ? 88
+      : const <double>[
+          136,
+          132,
+          120,
+          108,
+          88,
+          74
+        ][math.min(count.numberText.length, 6) - 1];
+
+  @override
+  Widget build(BuildContext context) {
+    // The drawing is as wide as the screen, not as a picture with a margin.
+    final double scale = star.scale * 0.95;
+    final SceneArt art = star.art.withSky(LookStyle.of(context).ground);
+    final EventModel? event = star.event;
+    if (event == null) {
+      return SizedBox(
+        height: 190 * scale,
+        child: CustomPaint(painter: AroundPainter(art, scale: scale)),
+      );
+    }
+    final EventCount count = EventCount.of(event);
+    final bool hasPicture = art.scene != Scene.balloon;
+    final double size = _sizeOf(count);
+    final double width =
+        (count.isToday ? 2.95 : count.numberText.length * 0.6) * size;
+    // The unit is no part of the picture, so it does not shrink with it.
+    final TextScaler scaler =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
+    final double unitSize = scaler.scale(18) / scale;
+    final double unitHeight = count.isToday ? 0 : unitSize * 1.35;
+    final double unitWidth = count.isToday
+        ? 0
+        : math.min(270, count.phrase.length * 0.56 * unitSize);
+    final Widget words = Column(
+      children: <Widget>[
+        SizedBox(
+          height: _number * scale,
+          width: width * scale,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            // A smaller one stays close to its unit.
+            alignment: const Alignment(0, 0.6),
+            child: Text(
+              count.numberText,
+              textScaler: TextScaler.noScaling,
+              style: quietText(context, size * scale,
+                  weight: FontWeight.w900,
+                  height: 0.9,
+                  letterSpacing: -0.02 * size * scale,
+                  color: color),
+            ),
+          ),
+        ),
+        if (!count.isToday)
+          SizedBox(
+            height: unitHeight * scale,
+            width: unitWidth * scale,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                // Without a picture between them, the name goes on with it.
+                hasPicture || count.isPast
+                    ? count.phrase
+                    : '${count.unit} until',
+                textScaler: scaler,
+                style: quietText(context, 18,
+                    weight: FontWeight.w600, height: 1.2),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (!hasPicture) {
+      return Padding(
+        padding: EdgeInsets.only(top: 14 * scale),
+        child: Column(
+          children: <Widget>[QuietEmoji(event.emoji, size: 58 * scale), words],
+        ),
+      );
+    }
+    final double bottom = _above + _number + unitHeight;
+    final double half = math.max(width, unitWidth) / 2 + 8;
+    return SizedBox(
+      height: (bottom + AroundPainter.lowerHeight) * scale,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: AroundPainter(
+            art,
+            scale: scale,
+            quiet: Rect.fromLTRB(AroundPainter.width / 2 - half, _above + 6,
+                AroundPainter.width / 2 + half, bottom),
+          ),
+          child: Padding(
+            padding: EdgeInsets.only(top: _above * scale),
+            child: Align(alignment: Alignment.topCenter, child: words),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -88,7 +88,7 @@ class BlocksViews extends QuietViews {
     final Color ground = LookStyle.of(context).ground;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Color.alphaBlend(
-        readableOn(ground, Color(color | 0xFF000000))
+        readableOn(ground, lookColour(context, color))
             .withValues(alpha: isDark ? 0.42 : 0.18),
         ground);
   }

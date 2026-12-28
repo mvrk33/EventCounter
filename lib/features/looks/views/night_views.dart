@@ -58,8 +58,8 @@ class NightViews extends QuietViews {
 
   /// The colour of an event in a light version, for its number. All are about
   /// as bright, whatever the hue; a grey one stays grey.
-  static Color _light(int color) {
-    final HSLColor hsl = HSLColor.fromColor(Color(color | 0xFF000000));
+  static Color _light(Color color) {
+    final HSLColor hsl = HSLColor.fromColor(color);
     // Greens glare where a blue is calm.
     final double strength = hsl.hue > 70 && hsl.hue < 200 ? 0.55 : 0.75;
     return readableOn(
@@ -77,10 +77,11 @@ class NightViews extends QuietViews {
 
   @override
   SceneArt art(BuildContext context, EventModel? event) =>
-      super.art(context, event).withSky(_dark.ground);
+      super.art(context, event).withSky(LookStyle.of(context).ground);
 
   @override
-  Color skyInk(BuildContext context, EventModel? event) => _dark.ink;
+  Color skyInk(BuildContext context, EventModel? event) =>
+      LookStyle.of(context).ink;
 
   @override
   Widget star(BuildContext context, QuietStar star) => Column(
@@ -89,9 +90,11 @@ class NightViews extends QuietViews {
           StarPicture(
             star,
             side: QuietViews.side,
-            numberColor: star.event == null ? null : _light(star.event!.color),
+            numberColor: star.event == null
+                ? null
+                : _light(lookColour(context, star.event!.color)),
           ),
-          StarWords(star, dim: _dark.ink),
+          StarWords(star, dim: LookStyle.of(context).ink),
         ],
       );
 
@@ -106,7 +109,8 @@ class NightViews extends QuietViews {
             constraints: const BoxConstraints(minHeight: 68),
             padding: const EdgeInsets.symmetric(vertical: 11),
             decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: _dark.line))),
+                border:
+                    Border(top: BorderSide(color: LookStyle.of(context).line))),
             child: QuietRow(
               event,
               lead: SizedBox(
@@ -115,7 +119,7 @@ class NightViews extends QuietViews {
                     size: 37,
                     todaySize: 27,
                     letterSpacing: -1,
-                    color: _light(event.color)),
+                    color: _light(lookColour(context, event.color))),
               ),
               details: quietDetails(event, withUnit: true),
               trail: QuietEmoji(event.emoji, size: 24),
@@ -127,7 +131,8 @@ class NightViews extends QuietViews {
   @override
   Widget compactRow(
           BuildContext context, EventModel event, VoidCallback onTap) =>
-      QuietCompactRow(event, color: _light(event.color), onTap: onTap);
+      QuietCompactRow(event,
+          color: _light(lookColour(context, event.color)), onTap: onTap);
 
   @override
   Widget eventCard(BuildContext context, EventModel event, VoidCallback onTap) {
@@ -135,7 +140,7 @@ class NightViews extends QuietViews {
     return EventTap(
       event: event,
       onTap: onTap,
-      color: _dark.card,
+      color: LookStyle.of(context).card,
       radius: 20,
       child: Container(
         constraints: const BoxConstraints(minHeight: 140),
@@ -152,7 +157,7 @@ class NightViews extends QuietViews {
                       size: 52,
                       todaySize: 36,
                       letterSpacing: -2,
-                      color: _light(event.color)),
+                      color: _light(lookColour(context, event.color))),
                 ),
                 QuietEmoji(event.emoji, size: 24),
               ],
@@ -161,7 +166,8 @@ class NightViews extends QuietViews {
             QuietName(event.title,
                 isPinned: event.isPinned, size: 16, maxLines: 3),
             Text(count.isToday ? quietDate(event) : count.phrase,
-                style: quietText(context, 13, height: 1.4, color: _dark.dim)),
+                style: quietText(context, 13,
+                    height: 1.4, color: LookStyle.of(context).dim)),
           ],
         ),
       ),
@@ -179,7 +185,8 @@ class NightViews extends QuietViews {
               QuietThumbnail.art(Brightness.dark).withSky(_dark.ground),
               number: Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: QuietThumbnail.number(_dark, 44, _light(0xFFC42F45)),
+                child: QuietThumbnail.number(
+                    _dark, 44, _light(const Color(0xFFC42F45))),
               ),
             ),
             Padding(
@@ -204,7 +211,7 @@ class NightViews extends QuietViews {
                   SizedBox(
                       width: 32,
                       child: QuietThumbnail.number(
-                          _dark, 17, _light(color), number)),
+                          _dark, 17, _light(Color(color)), number)),
                   QuietThumbnail.line(width, _dark.dim),
                 ],
               ),
