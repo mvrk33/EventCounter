@@ -663,7 +663,7 @@ class NotificationService {
     int maxProgress = 100;
     // The date and not the number of days: nothing updates this while the app is
     // closed, and a number would be wrong from the next day on.
-    final String day = DateFormat('EEEE, MMMM d, y').format(date);
+    final String day = DateFormat('EEEE d MMMM y').format(date);
     final String subtitle = daysUntil < 0 ? 'Since $day' : day;
 
     if (daysUntil >= 0) {
@@ -771,7 +771,7 @@ List<EventReminder> eventReminders(
         title: '${event.emoji} ${event.title}',
         // The day and not "tomorrow": it can be read, or even come, days later
         // if the phone was off.
-        body: 'On ${DateFormat(daysBefore < 300 ? 'EEEE, MMMM d' : 'EEEE, MMMM d, y').format(day)}',
+        body: 'On ${DateFormat(daysBefore < 300 ? 'EEEE d MMMM' : 'EEEE d MMMM y').format(day)}',
         isExtra: reminders.length >= sure,
       ));
     }

@@ -59,10 +59,10 @@ void main() {
         eventReminders(event('2026-05-10', 'once'), daysBefore, DateTime(2025))
             .single
             .body;
-    expect(text(0), 'On Sunday, May 10');
-    expect(text(1), 'On Sunday, May 10');
+    expect(text(0), 'On Sunday 10 May');
+    expect(text(1), 'On Sunday 10 May');
     // Which May would not be clear.
-    expect(text(365), 'On Sunday, May 10, 2026');
+    expect(text(365), 'On Sunday 10 May 2026');
   });
 
   test('the alert for today respects the reminder choice', () {
