@@ -7,24 +7,7 @@ import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakePinSecurityService extends PinSecurityService {
-  _FakePinSecurityService({
-    bool mockPassphraseEnabled = false,
-    String mockPassphraseSalt = 'fake_salt',
-  })  : _mockPassphraseEnabled = mockPassphraseEnabled,
-        _mockPassphraseSalt = mockPassphraseSalt,
-        super(settingsBox: null);
-
-  final bool _mockPassphraseEnabled;
-  final String _mockPassphraseSalt;
-
-  @override
-  Future<Map<String, String>?> encryptString(String clearText) async {
-    return <String, String>{
-      'nonce': 'n',
-      'ciphertext': clearText,
-      'mac': 'm',
-    };
-  }
+  _FakePinSecurityService() : super(settingsBox: null);
 
   @override
   Future<String?> decryptString(Map<String, dynamic> payload) async {
@@ -32,10 +15,7 @@ class _FakePinSecurityService extends PinSecurityService {
   }
 
   @override
-  bool get isPassphraseBackupEncryptionEnabled => _mockPassphraseEnabled;
-
-  @override
-  String? get passphraseBackupSalt => _mockPassphraseSalt;
+  String? get passphraseBackupSalt => 'fake_salt';
 
   @override
   Future<Map<String, String>?> encryptStringWithPassphrase(
@@ -119,7 +99,7 @@ void main() {
 
     test('parses passphrase-encrypted JSON backup', () async {
       final _FakePinSecurityService security =
-          _FakePinSecurityService(mockPassphraseEnabled: true);
+          _FakePinSecurityService();
       final String clearPayload =
           jsonEncode(<Map<String, dynamic>>[sampleEventJson()]);
       final String raw = jsonEncode(<String, dynamic>{
@@ -146,7 +126,7 @@ void main() {
 
     test('rejects passphrase-encrypted backup with wrong passphrase', () async {
       final _FakePinSecurityService security =
-          _FakePinSecurityService(mockPassphraseEnabled: true);
+          _FakePinSecurityService();
       final String clearPayload =
           jsonEncode(<Map<String, dynamic>>[sampleEventJson()]);
       final String raw = jsonEncode(<String, dynamic>{
@@ -271,20 +251,6 @@ void main() {
         service.parseBackup('{"events":[{"id":"e1","date":"2026-01-01","reminderDays":"x"}]}'),
         throwsFormatException,
       );
-    });
-  });
-
-  group('PinSecurityService defaults', () {
-    test('local backup encryption is enabled by default', () {
-      final PinSecurityService security = PinSecurityService(settingsBox: null);
-
-      expect(security.isLocalBackupEncryptionEnabled, isTrue);
-    });
-
-    test('passphrase backup encryption is disabled by default', () {
-      final PinSecurityService security = PinSecurityService(settingsBox: null);
-
-      expect(security.isPassphraseBackupEncryptionEnabled, isFalse);
     });
   });
 

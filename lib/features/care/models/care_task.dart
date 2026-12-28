@@ -276,13 +276,16 @@ class CareTask {
 
   /// When [slot] was done. More than one if two phones ticked it, which the user
   /// should know of a medicine.
-  List<DateTime> ticksOf(String slot) {
-    final List<DateTime> ticks = <DateTime>[];
+  List<DateTime> ticksOf(String slot) => ticks[slot] ?? const <DateTime>[];
+
+  /// What [ticksOf] says of every slot in the [log]. Reads the whole log, so ask
+  /// for it once when it is about many slots.
+  Map<String, List<DateTime>> get ticks {
+    final Map<String, List<DateTime>> ticks = <String, List<DateTime>>{};
     for (final CareEntry entry in entries) {
-      if (entry.slot != slot || entry.action == null) continue;
-      entry.action == CareAction.done
-          ? ticks.add(entry.doneAt)
-          : ticks.clear();
+      if (entry.action == null) continue;
+      final List<DateTime> own = ticks[entry.slot] ??= <DateTime>[];
+      entry.action == CareAction.done ? own.add(entry.doneAt) : own.clear();
     }
     return ticks;
   }

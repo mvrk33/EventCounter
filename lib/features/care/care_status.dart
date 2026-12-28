@@ -64,12 +64,14 @@ class CareSlot {
   factory CareSlot._of(DateTime day, int? minutes, CareZone zone) {
     final String name =
         '${'${day.year}'.padLeft(4, '0')}${_two(day.month)}${_two(day.day)}';
+    final DateTime at = zone.at(day, minutes ?? 0);
     return CareSlot._(
       minutes == null
           ? name
           : '$name${_two(minutes ~/ 60)}${_two(minutes % 60)}',
-      zone.at(day, minutes ?? 0),
-      zone.at(day, minutes ?? careDayReminder),
+      at,
+      // Not worked out twice, as that is slow.
+      minutes == null ? zone.at(day, careDayReminder) : at,
       day,
       minutes,
     );

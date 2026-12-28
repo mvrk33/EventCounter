@@ -34,14 +34,6 @@ class DateHelpers {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  static int countdownDays(DateTime target) {
-    return daysBetween(DateTime.now(), target);
-  }
-
-  static int countupDays(DateTime startDate) {
-    return daysBetween(startDate, DateTime.now());
-  }
-
   static int monthsBetween(DateTime from, DateTime to) {
     final DateBreakdown breakdown = breakdownBetween(from, to);
     return breakdown.sign * breakdown.totalMonths;
@@ -170,15 +162,6 @@ class DateHelpers {
         .map(((int, EventCountUnit) p) => '${p.$1} ${unitLabel(p.$2, p.$1)}')
         .join(' ');
     return joined.isEmpty ? '0 days' : joined;
-  }
-
-  static List<DateTime> lastNDays(int days) {
-    final DateTime today = normalizeDay(DateTime.now());
-    return List<DateTime>.generate(
-      days,
-      (int i) => DateTime(today.year, today.month, today.day - (days - i - 1)),
-      growable: false,
-    );
   }
 
   static int _eventTotalDays(EventModel event) {

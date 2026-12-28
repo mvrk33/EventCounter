@@ -63,11 +63,6 @@ class PinSecurityService {
   static const String _appLockKey = 'security_app_lock_enabled_v1';
   static const String _localItemsKey = 'sync_local_items_v1';
 
-  // Encryption is always on — these getters kept for backward compat with
-  // export_service.dart and sync_service.dart which check them.
-  bool get isLocalBackupEncryptionEnabled => true;
-  bool get isCloudBackupEncryptionEnabled => true;
-
   // App lock via system biometrics / device credential.
   bool get isAppLockEnabled {
     return (_settingsBox?.get(_appLockKey) as bool?) ?? false;
@@ -106,31 +101,6 @@ class PinSecurityService {
     await _settingsBox?.put(_localItemsKey, record);
   }
 
-  Future<void> ensureEncryptionKey() async {
-    if (_settingsBox == null) return;
-    if (_currentKeyBytes() != null) return;
-    await _settingsBox.put(_keyKey, base64Encode(_randomBytes(32)));
-  }
-
-  Future<Map<String, String>?> encryptJson(Map<String, dynamic> json) async {
-    await ensureEncryptionKey();
-    final List<int>? key = _currentKeyBytes();
-    if (key == null) return null;
-
-    final List<int> nonce = _randomBytes(12);
-    final SecretBox box = await _cipher.encrypt(
-      utf8.encode(jsonEncode(json)),
-      secretKey: SecretKey(key),
-      nonce: nonce,
-    );
-
-    return <String, String>{
-      'nonce': base64Encode(nonce),
-      'ciphertext': base64Encode(box.cipherText),
-      'mac': base64Encode(box.mac.bytes),
-    };
-  }
-
   Future<Map<String, dynamic>?> decryptJson(
       Map<String, dynamic> payload) async {
     final List<int>? key = _currentKeyBytes();
@@ -160,25 +130,6 @@ class PinSecurityService {
     }
   }
 
-  Future<Map<String, String>?> encryptString(String clearText) async {
-    await ensureEncryptionKey();
-    final List<int>? key = _currentKeyBytes();
-    if (key == null) return null;
-
-    final List<int> nonce = _randomBytes(12);
-    final SecretBox box = await _cipher.encrypt(
-      utf8.encode(clearText),
-      secretKey: SecretKey(key),
-      nonce: nonce,
-    );
-
-    return <String, String>{
-      'nonce': base64Encode(nonce),
-      'ciphertext': base64Encode(box.cipherText),
-      'mac': base64Encode(box.mac.bytes),
-    };
-  }
-
   Future<String?> decryptString(Map<String, dynamic> payload) async {
     final List<int>? key = _currentKeyBytes();
     if (key == null) return null;
@@ -204,7 +155,6 @@ class PinSecurityService {
   }
 
   // Kept for import backward-compat with old passphrase-encrypted backups.
-  bool get isPassphraseBackupEncryptionEnabled => false;
   String? get passphraseBackupSalt => null;
 
   Future<Map<String, String>?> encryptStringWithPassphrase(

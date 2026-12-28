@@ -233,7 +233,6 @@ void main() {
       expect(groupsOf(data)['This week'], contains('in 7'));
       expect(groupsOf(data)['Later'], <String>['in 8']);
       expect(groupsOf(data)['Days since'], <String>['yesterday']);
-      expect(data.thisWeek, 3);
     });
 
     test('have one heading for what is ahead if nothing comes this week', () {
@@ -317,8 +316,7 @@ void main() {
         'Days since': <String>['oslo'],
       });
       expect(travel.insights, isEmpty);
-      expect(travel.eventSummary, all.eventSummary);
-      expect(travel.eventSummary, '3 events · 2 this week');
+      expect(travel.eventCount, 3);
     });
 
     test('become one in any other order', () {

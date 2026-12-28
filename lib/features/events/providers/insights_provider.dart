@@ -76,15 +76,6 @@ class Insight {
   bool get isQuestion => offer != null || isAboutBirthdays;
 }
 
-/// How many events come up from today until this day next week.
-int countThisWeek(List<DatedEvent> events, DateTime today) {
-  final DateTime weekEnd = DateTime(today.year, today.month, today.day + 7);
-  return events
-      .where(
-          (DatedEvent e) => !e.next.isBefore(today) && !e.next.isAfter(weekEnd))
-      .length;
-}
-
 final Provider<List<Insight>> insightsProvider =
     Provider<List<Insight>>((Ref ref) => insightsOf(
           ref.watch(datedEventsProvider),

@@ -240,18 +240,6 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
           ? latest
           : latest.copyWith(paused: paused, since: paused ? null : () => now));
 
-  /// Puts tasks into the folder with the id [folderId], or into none if that is
-  /// empty.
-  Future<void> moveTasks(Iterable<String> ids, String folderId) =>
-      Future.wait(<Future<void>>[
-        for (final String id in ids.toSet())
-          _edit(
-              id,
-              (CareTask latest, _) => latest.folderId == folderId
-                  ? latest
-                  : latest.copyWith(folderId: folderId)),
-      ]);
-
   Future<void> deleteTask(String id) => _syncService.deleteCare(id);
 
   /// Returns how many tasks were new or newer than the local copy.
@@ -307,19 +295,6 @@ final Provider<List<DatedCare>> datedCareProvider =
       return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
     });
   return <DatedCare>[for (final (_, DatedCare item) in numbered) item];
-});
-
-/// What is overdue, due now, or due later today, the earliest first.
-final Provider<List<DatedCare>> careDueProvider =
-    Provider<List<DatedCare>>((Ref ref) {
-  final DateTime today = ref.watch(todayProvider);
-  final DateTime tomorrow = DateTime(today.year, today.month, today.day + 1);
-  return <DatedCare>[
-    for (final DatedCare item in ref.watch(datedCareProvider))
-      if (item.status.slot case final CareSlot slot
-          when slot.at.isBefore(tomorrow))
-        item,
-  ];
 });
 
 /// The tasks in the folder with this id, in the order of [datedCareProvider].
