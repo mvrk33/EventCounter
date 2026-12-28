@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,7 +12,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/auth_service.dart';
 import '../../../core/pin_security_service.dart';
-import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/utils/links.dart';
@@ -22,9 +20,9 @@ import '../../events/services/export_service.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../looks/look.dart';
-import '../../looks/look_picker.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/event_page.dart';
+import '../../looks/pages/look_colours_page.dart';
 import '../../looks/pages/look_parts.dart';
 import '../../updates/update_dialog.dart';
 import '../../updates/update_service.dart';
@@ -35,15 +33,6 @@ import '../widgets/sync_paused_banner.dart';
 import 'account_screen.dart';
 
 typedef ShareFilesCallback = Future<void> Function(List<XFile> files);
-
-final StateProvider<ThemeMode> themeModeProvider =
-    StateProvider<ThemeMode>((Ref ref) {
-  final dynamic saved = Hive.isBoxOpen(HiveBoxes.settings)
-      ? Hive.box<dynamic>(HiveBoxes.settings).get(_themeModeKey)
-      : null;
-  return ThemeMode.values.asNameMap()[saved] ?? ThemeMode.system;
-});
-const String _themeModeKey = 'theme_mode';
 
 final FutureProvider<String> _appVersionProvider =
     FutureProvider<String>((Ref ref) async {
@@ -114,7 +103,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final ThemeMode mode = ref.watch(themeModeProvider);
     final AsyncValue<User?> authState = ref.watch(authStateChangesProvider);
     final SyncService syncService = ref.read(syncServiceProvider);
     final BackupData backup = BackupData(
@@ -151,23 +139,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
         ],
       ),
-      _SettingsGroup(
-        title: 'Look',
-        children: <Widget>[
-          const LookPicker(),
-          _SettingsRow(
-            title: 'Light or dark',
-            trailing: _BrightnessChoice(
-              mode: mode,
-              onChanged: (ThemeMode mode) {
-                ref.read(themeModeProvider.notifier).state = mode;
-                Hive.box<dynamic>(HiveBoxes.settings)
-                    .put(_themeModeKey, mode.name);
-              },
-            ),
-          ),
-        ],
-      ),
+      const LookColoursRow(),
       // The others have a tab for these.
       if (!views.pages.contains(LookPage.reminders))
         const _SettingsGroup(
@@ -812,50 +784,6 @@ class _SettingsRow extends StatelessWidget {
       sign: sign,
       onTap: onTap,
       onLongPress: onLongPress,
-    );
-  }
-}
-
-/// Light, as the phone, or dark.
-class _BrightnessChoice extends StatelessWidget {
-  const _BrightnessChoice({required this.mode, required this.onChanged});
-
-  final ThemeMode mode;
-  final ValueChanged<ThemeMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    return SegmentedButton<ThemeMode>(
-      selected: <ThemeMode>{mode},
-      onSelectionChanged: (Set<ThemeMode> value) => onChanged(value.first),
-      segments: <ButtonSegment<ThemeMode>>[
-        for (final (ThemeMode mode, IconData icon, String label)
-            in const <(ThemeMode, IconData, String)>[
-          (ThemeMode.light, Icons.light_mode_rounded, 'Light'),
-          (ThemeMode.system, Icons.brightness_auto_rounded, 'As the phone'),
-          (ThemeMode.dark, Icons.dark_mode_rounded, 'Dark'),
-        ])
-          ButtonSegment<ThemeMode>(
-            value: mode,
-            icon: Icon(icon, size: 20),
-            tooltip: label,
-          ),
-      ],
-      showSelectedIcon: false,
-      style: SegmentedButton.styleFrom(
-        // 50 x 48 each. There is no other way to the width.
-        visualDensity: const VisualDensity(horizontal: -3.5),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        backgroundColor: style.card,
-        foregroundColor: style.ink,
-        selectedBackgroundColor: style.accent,
-        selectedForegroundColor: style.onAccent,
-        side: style.edge,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(style.buttonRadius)),
-      ),
     );
   }
 }

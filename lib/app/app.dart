@@ -11,7 +11,7 @@ import '../core/pin_security_service.dart';
 import '../core/sync_service.dart';
 import '../features/auth/screens/app_lock_screen.dart';
 import '../features/looks/look.dart';
-import '../features/settings/screens/settings_screen.dart';
+import '../features/looks/look_colours.dart';
 import '../shared/theme/app_theme.dart';
 import 'router.dart';
 
@@ -104,6 +104,7 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
     final themeMode = ref.watch(themeModeProvider);
     final bool isLocked = ref.watch(appLockedProvider);
     final AppLook look = ref.watch(lookProvider);
+    final LookColours colours = ref.watch(lookColoursProvider);
 
     if (_showsDamage) {
       return MaterialApp(
@@ -132,8 +133,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
 
     return MaterialApp.router(
       title: 'Event Counter',
-      theme: look.theme(Brightness.light),
-      darkTheme: look.theme(Brightness.dark),
+      theme: look.theme(Brightness.light, colours),
+      darkTheme: look.theme(Brightness.dark, colours),
       themeMode: themeMode,
       // The screens change with the look, so its colours must not lag behind.
       themeAnimationStyle: AnimationStyle.noAnimation,

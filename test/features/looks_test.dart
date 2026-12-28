@@ -18,6 +18,7 @@ import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/event_tools.dart';
 import 'package:event_counter/features/looks/pages/habit_parts.dart';
+import 'package:event_counter/features/looks/pages/look_colours_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/views/calendar_views.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
@@ -873,6 +874,10 @@ void main() {
     expect(find.text('Board'), findsOneWidget);
     await tester.tap(find.text('Settings').last);
     await settle();
+    await tester.ensureVisible(find.text('Look and colours'));
+    await settle();
+    await tester.tap(find.text('Look and colours'));
+    await settle();
     for (final AppLook look in <AppLook>[
       AppLook.calendar,
       AppLook.scenes,
@@ -884,8 +889,11 @@ void main() {
       await tester.tap(find.text(look.title));
       await settle();
       expect(container.read(lookProvider), look);
-      expect(find.byType(SettingsScreen), findsOneWidget, reason: look.name);
+      expect(find.byType(LookColoursPage), findsOneWidget, reason: look.name);
     }
+    Navigator.of(tester.element(find.byType(LookColoursPage))).pop();
+    await settle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     // Its timer waits for midnight.
     container.dispose();

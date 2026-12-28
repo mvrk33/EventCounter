@@ -18,7 +18,9 @@ import 'package:event_counter/features/looks/pages/folder_form_page.dart';
 import 'package:event_counter/features/looks/pages/folder_order_page.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/looks/pages/look_colours_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
@@ -149,6 +151,8 @@ void main() {
     'five weeks': () => const _OnTab('Habits'),
     'settings': () => const _OnTab('Settings'),
     'reminders': NotificationsScreen.new,
+    'colours': LookColoursPage.new,
+    'own colour': () => const OwnColourPage(isAccent: true),
     'event page': () => const EventPage(id: 'trip'),
     'past event': () => const EventPage(id: 'old'),
     'form': EventFormPage.new,

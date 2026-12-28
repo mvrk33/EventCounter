@@ -1,5 +1,6 @@
 // Writes pictures of a look: flutter test test/look_shots.dart
 //   --dart-define=LOOK=calendar --dart-define=OUT=C:/some/folder
+// Without the folders, with --dart-define=COLOURS=true
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,13 +11,16 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
 import 'package:event_counter/features/looks/pages/folder_order_page.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/looks/pages/look_colours_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -162,7 +166,10 @@ void main() {
           key: key,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: look.theme(brightness),
+            theme: look.theme(
+                brightness,
+                LookColours.fromStored(Hive.box<dynamic>(HiveBoxes.settings)
+                    .get(lookColoursKey))),
             builder: (BuildContext context, Widget? child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                   padding: const EdgeInsets.only(top: 34, bottom: 14)),
@@ -218,6 +225,44 @@ void main() {
     await shoot('9-dark-event', Brightness.dark, const EventPage(id: 'e2'));
     await shoot('10-dark-habits', Brightness.dark, const LookHome(),
         before: () => tester.tap(find.text('Habits').last));
+
+    // The colours, first those of the look and then some of the user.
+    for (final bool own in <bool>[false, true]) {
+      if (own) {
+        await tester.runAsync(() => Hive.box<dynamic>(HiveBoxes.settings).put(
+            lookColoursKey,
+            const LookColours(
+              accent: Tint(295, 75),
+              background: Tint(85, 75),
+              trueBlack: true,
+              strongText: true,
+            ).toStored()));
+      }
+      for (final Brightness b in Brightness.values) {
+        final String name = 'colours-${own ? 'own-' : ''}${b.name}';
+        await shoot('$name-1', b, const LookColoursPage());
+        await shoot('$name-2', b, const LookColoursPage(),
+            before: () => tester.drag(
+                find.byType(CustomScrollView).first, const Offset(0, -700)));
+        await shoot('$name-3-accent', b, const OwnColourPage(isAccent: true));
+        await shoot(
+            '$name-4-background', b, const OwnColourPage(isAccent: false));
+        if (own) {
+          await shoot('$name-5-today', b, const LookHome());
+          await shoot('$name-6-form', b, const EventFormPage());
+        }
+        await shoot('$name-7-settings', b, const LookHome(),
+            before: () => tester.tap(find.text('Settings').last));
+      }
+    }
+    await tester.runAsync(
+        () => Hive.box<dynamic>(HiveBoxes.settings).delete(lookColoursKey));
+    if (const bool.fromEnvironment('COLOURS')) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+      await tester.runAsync(Hive.close);
+      return;
+    }
 
     // Folders: the usual one with a few events, a long name, and an empty one.
     await tester.runAsync(() async {
