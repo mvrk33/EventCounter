@@ -159,8 +159,9 @@ void main() {
       await habits.put('h', habit('h'));
       final Box<dynamic> settings =
           await Hive.openBox<dynamic>(HiveBoxes.settings);
-      await settings.put('security_app_lock_enabled_v1', locked);
       await settings.put('board_view_mode_v1', 'grid');
+      // Last, as the tests damage the end of this file.
+      await settings.put('security_app_lock_enabled_v1', locked);
       await Hive.close();
     });
     Hive.registerAdapter<EventModel>(EventModelAdapter(), override: true);
@@ -180,8 +181,10 @@ void main() {
     await tester.runAsync(() {
       final Completer<void> started = Completer<void>();
       // Hive also reports a file it cannot open as an uncaught error.
-      runZonedGuarded(() => app.main().then((_) => started.complete()), (_, __) {});
-      return started.future;
+      runZonedGuarded(
+          () => app.main().then((_) => started.complete()), (_, __) {});
+      // A failed test must not leave the next ones waiting for minutes.
+      return started.future.timeout(const Duration(seconds: 20));
     });
     await tester.pump();
   }
@@ -194,6 +197,18 @@ void main() {
     await pumpUntil(tester, () => isClosed);
   }
 
+  /// Closes the files after a failure too. Otherwise the next test would wait
+  /// for them until it times out.
+  void testStart(String description, WidgetTesterCallback body) =>
+      testWidgets(description, (WidgetTester tester) async {
+        try {
+          await body(tester);
+        } catch (_) {
+          await stop(tester);
+          rethrow;
+        }
+      }, timeout: const Timeout(Duration(minutes: 1)));
+
   Box<EventModel> events() => Hive.box<EventModel>(HiveBoxes.events);
 
   /// Changes a byte inside the title of an event.
@@ -204,7 +219,7 @@ void main() {
     file(HiveBoxes.events).writeAsBytesSync(bytes);
   }
 
-  testWidgets('opens data from other versions', (WidgetTester tester) async {
+  testStart('opens data from other versions', (WidgetTester tester) async {
     final EventModel old =
         event('e', title: 'Old').copyWith(date: DateTime(2020, 2, 29));
     for (final _OtherVersionAdapter adapter in <_OtherVersionAdapter>[
@@ -223,7 +238,7 @@ void main() {
     }
   });
 
-  testWidgets('keeps a copy of a file that is damaged in part',
+  testStart('keeps a copy of a file that is damaged in part',
       (WidgetTester tester) async {
     await seed(tester, <EventModel>[
       for (int i = 0; i < 10; i++) event('e$i', title: 'Title $i'),
@@ -264,7 +279,7 @@ void main() {
     return file(HiveBoxes.events).readAsBytesSync();
   }
 
-  testWidgets('tells a save that did not finish from damage',
+  testStart('tells a save that did not finish from damage',
       (WidgetTester tester) async {
     final Uint8List whole = await seedTen(tester);
     final List<int> starts = recordsOf(whole);
@@ -292,7 +307,7 @@ void main() {
   });
 
   for (final bool isFull in <bool>[false, true]) {
-    testWidgets(
+    testStart(
         'a save that did not finish is no reason to worry'
         '${isFull ? ', also without free storage' : ''}',
         (WidgetTester tester) async {
@@ -312,7 +327,7 @@ void main() {
     });
   }
 
-  testWidgets('without storage for a copy, a damaged file is left alone',
+  testStart('without storage for a copy, a damaged file is left alone',
       (WidgetTester tester) async {
     await seedTen(tester);
     damage('Title 6');
@@ -333,7 +348,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a file can be set aside without free storage',
+  testStart('a file can be set aside without free storage',
       (WidgetTester tester) async {
     final File data = file(HiveBoxes.events)..writeAsStringSync('x');
     await tester.runAsync(() async {
@@ -347,7 +362,7 @@ void main() {
     expect(copies().single.readAsStringSync(), 'x');
   });
 
-  testWidgets('says that events were lost even if starting failed first',
+  testStart('says that events were lost even if starting failed first',
       (WidgetTester tester) async {
     await seedTen(tester);
     damage('Title 6');
@@ -389,7 +404,7 @@ void main() {
     });
   }
 
-  testWidgets('says that the app lock can be off after settings were lost',
+  testStart('says that the app lock can be off after settings were lost',
       (WidgetTester tester) async {
     await seedSettings(tester, opens: true);
     await start(tester);
@@ -411,7 +426,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('starting without the settings needs the fingerprint or PIN',
+  testStart('starting without the settings needs the fingerprint or PIN',
       (WidgetTester tester) async {
     final _FakePrompt prompt = _FakePrompt();
     LocalAuthPlatform.instance = prompt;
@@ -446,7 +461,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a file that cannot be read is only set aside when asked to',
+  testStart('a file that cannot be read is only set aside when asked to',
       (WidgetTester tester) async {
     // A name this long is what version 1.3.0 could import.
     await seed(tester, <EventModel>[event('ü' * 130), event('e')]);
@@ -472,7 +487,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('trying again works once a file can be opened',
+  testStart('trying again works once a file can be opened',
       (WidgetTester tester) async {
     await seed(tester, <EventModel>[event('e')]);
     final File kept = file(HiveBoxes.events).renameSync('${dir.path}/kept');
@@ -492,7 +507,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('damaged data stays behind the app lock',
+  testStart('damaged data stays behind the app lock',
       (WidgetTester tester) async {
     await seed(tester, <EventModel>[event('ü' * 130)], locked: true);
     await start(tester);
@@ -501,7 +516,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('the app lock also covers an open question',
+  testStart('the app lock also covers an open question',
       (WidgetTester tester) async {
     final _FakePrompt prompt = _FakePrompt(answer: true);
     LocalAuthPlatform.instance = prompt;
@@ -527,7 +542,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('removes exports of older versions once, and nothing else',
+  testStart('removes exports of older versions once, and nothing else',
       (WidgetTester tester) async {
     final File json = File('${dir.path}/event_counter_events.json');
     final File csv = File('${dir.path}/event_counter_events.csv');
@@ -537,8 +552,13 @@ void main() {
     }
     await start(tester);
     await stop(tester);
-    expect(<bool>[for (final File f in <File>[json, csv, other]) f.existsSync()],
-        <bool>[false, false, true]);
+    expect(<bool>[
+      for (final File f in <File>[json, csv, other]) f.existsSync()
+    ], <bool>[
+      false,
+      false,
+      true
+    ]);
 
     json.writeAsStringSync('Saved here by the user');
     await start(tester);
@@ -546,7 +566,7 @@ void main() {
     expect(json.existsSync(), isTrue);
   });
 
-  testWidgets('copies of damaged files can be removed, and nothing else',
+  testStart('copies of damaged files can be removed, and nothing else',
       (WidgetTester tester) async {
     final File copy = File('${dir.path}/damaged_events_box_1.hive')
       ..writeAsStringSync('x');
@@ -566,7 +586,7 @@ void main() {
     expect(copy.existsSync(), isFalse);
   });
 
-  testWidgets('starts without the unused categories file',
+  testStart('starts without the unused categories file',
       (WidgetTester tester) async {
     Directory(file(HiveBoxes.categories).path).createSync();
     await start(tester);

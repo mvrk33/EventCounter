@@ -180,8 +180,7 @@ void main() {
           style.card,
           desk.wall
         ]) {
-          expect(_contrast(_style(brightness).fieldLine!, ground),
-              greaterThan(3.2));
+          expect(_contrast(style.fieldLine!, ground), greaterThan(3.2));
           expect(_contrast(desk.eyes.trim, ground), greaterThan(4));
         }
         expect(_contrast(desk.tabMark, style.card), greaterThan(5));
@@ -683,41 +682,29 @@ double _contrast(Color a, Color b) {
 TextStyle _body({TextStyle? textStyle}) =>
     (textStyle ?? const TextStyle()).copyWith(fontFamily: 'Desk');
 
-/// The colours of the look around the clocks.
-LookStyle _style(Brightness brightness) => brightness == Brightness.dark
-    ? const LookStyle(
-        ground: Color(0xFF151A1B),
-        card: Color(0xFF1E2527),
-        soft: Color(0xFF2A3335),
-        ink: Color(0xFFEEF0ED),
-        dim: Color(0xFFAAB6B6),
-        line: Color(0xFF384446),
-        accent: Color(0xFFBFDAD8),
-        onAccent: Color(0xFF13282B),
-        link: Color(0xFF7FC4D1),
-        done: Color(0xFF5CC08A),
-        onDone: Color(0xFF0E1A14),
-        doneSoft: Color(0xFF1D3B2C),
-        cardRadius: 10,
-        buttonRadius: 10,
-        heading: _body,
-        body: _body,
-      )
-    : const LookStyle(
-        ground: Color(0xFFF6F8F6),
-        card: Color(0xFFFFFFFF),
-        soft: Color(0xFFE4EBE8),
-        ink: Color(0xFF1F2528),
-        dim: Color(0xFF4B585B),
-        line: Color(0xFFC6D0CD),
-        accent: Color(0xFF23434A),
-        onAccent: Color(0xFFFFFFFF),
-        link: Color(0xFF17606E),
-        done: Color(0xFF1F7A4D),
-        onDone: Color(0xFFFFFFFF),
-        doneSoft: Color(0xFFD3EADD),
-        cardRadius: 10,
-        buttonRadius: 10,
-        heading: _body,
-        body: _body,
-      );
+/// The look itself, with the font that the tests have.
+LookStyle _style(Brightness brightness) {
+  final LookStyle style = AppLook.classic.views.style(brightness);
+  return LookStyle(
+    ground: style.ground,
+    card: style.card,
+    soft: style.soft,
+    ink: style.ink,
+    dim: style.dim,
+    line: style.line,
+    accent: style.accent,
+    onAccent: style.onAccent,
+    link: style.link,
+    done: style.done,
+    onDone: style.onDone,
+    doneSoft: style.doneSoft,
+    cardRadius: style.cardRadius,
+    buttonRadius: style.buttonRadius,
+    box: style.box,
+    fieldLine: style.fieldLine,
+    sideSpace: style.sideSpace,
+    error: style.error,
+    heading: _body,
+    body: _body,
+  );
+}
