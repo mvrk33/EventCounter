@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/auth_service.dart';
+import '../../../core/hive_boxes.dart';
 import '../../../core/pin_security_service.dart';
 import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
@@ -106,7 +108,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _SettingsGroup(
         title: 'Cloud backup',
         children: <Widget>[
-          SyncRow(sync: syncService, isSignedIn: isSignedIn),
+          _whenSyncChanges(
+              () => SyncRow(sync: syncService, isSignedIn: isSignedIn)),
         ],
       ),
       const LookColoursRow(),
@@ -151,38 +154,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _SettingsGroup(
         title: 'Security',
         children: <Widget>[
-          _SettingsRow(
-            icon: Icons.lock_outline_rounded,
-            title: 'End-to-end encryption',
-            subtitle: !isSignedIn
-                ? 'Sign in to encrypt your cloud backup'
-                : switch (syncService.encryptionStatus) {
-                    CloudEncryptionStatus.off =>
-                      'Lock your cloud backup with a passphrase',
-                    CloudEncryptionStatus.on =>
-                      'On. Only you can read your cloud backup',
-                    CloudEncryptionStatus.locked =>
-                      'Enter your passphrase to sync',
-                    CloudEncryptionStatus.missing =>
-                      'Removed from your account. Sync is paused',
-                  },
-            trailing: !isSignedIn
-                ? null
-                : LookRowButton(
-                    label: switch (syncService.encryptionStatus) {
-                      CloudEncryptionStatus.off => 'Turn on',
-                      CloudEncryptionStatus.on => 'Manage',
-                      CloudEncryptionStatus.locked => 'Unlock',
-                      CloudEncryptionStatus.missing => 'Decide',
+          _whenSyncChanges(
+            () => _SettingsRow(
+              icon: Icons.lock_outline_rounded,
+              title: 'End-to-end encryption',
+              subtitle: !isSignedIn
+                  ? 'Sign in to encrypt your cloud backup'
+                  : switch (syncService.encryptionStatus) {
+                      CloudEncryptionStatus.off =>
+                        'Lock your cloud backup with a passphrase',
+                      CloudEncryptionStatus.on =>
+                        'On. Only you can read your cloud backup',
+                      CloudEncryptionStatus.locked =>
+                        'Enter your passphrase to sync',
+                      CloudEncryptionStatus.missing =>
+                        'Removed from your account. Sync is paused',
                     },
-                    onPressed: () async {
-                      if (await resolveOtherAccount(context, syncService) &&
-                          context.mounted) {
-                        await showEncryptionDialog(context, syncService);
-                      }
-                      if (mounted) setState(() {});
-                    },
-                  ),
+              trailing: !isSignedIn
+                  ? null
+                  : LookRowButton(
+                      label: switch (syncService.encryptionStatus) {
+                        CloudEncryptionStatus.off => 'Turn on',
+                        CloudEncryptionStatus.on => 'Manage',
+                        CloudEncryptionStatus.locked => 'Unlock',
+                        CloudEncryptionStatus.missing => 'Decide',
+                      },
+                      onPressed: () async {
+                        if (await resolveOtherAccount(context, syncService) &&
+                            context.mounted) {
+                          await showEncryptionDialog(context, syncService);
+                        }
+                        if (mounted) setState(() {});
+                      },
+                    ),
+            ),
           ),
           _SettingsRow(
             icon: Icons.fingerprint_rounded,
@@ -256,6 +261,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       children: groups,
     );
   }
+
+  /// A sync can end, or stop for want of the passphrase, while this is open.
+  Widget _whenSyncChanges(Widget Function() build) =>
+      ValueListenableBuilder<Box<dynamic>>(
+        valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
+        builder: (_, __, ___) => build(),
+      );
 
   Future<void> _export(Future<File> Function() write) async {
     if (_isMovingData) return;

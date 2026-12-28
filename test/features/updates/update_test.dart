@@ -15,7 +15,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../core/fake_devices.dart' show event;
+import '../../core/fake_devices.dart' show careTask, event;
 import '../classic_app.dart';
 
 const String _download =
@@ -205,6 +205,26 @@ void main() {
         }).check(),
         throwsA(isA<SocketException>()));
     expect(asked, <String>[UpdateService.description]);
+
+    // A file that was damaged when it was added must not hide the release.
+    for (final String damaged in <String>['', '{"tag_name": "1.6"}', '[]']) {
+      asked.clear();
+      expect(
+          (await service(<String, Object>{
+            UpdateService.description: damaged,
+            UpdateService.api: _release('v1.5.0'),
+          }).check())
+              ?.version,
+          '1.5.0');
+      expect(asked, <String>[UpdateService.description, UpdateService.api]);
+    }
+  });
+
+  test('never says that this is the latest version without knowing it',
+      () async {
+    await expectLater(
+        UpdateService(fetch: (_) async => '{"message": "Not Found"}').check(),
+        throwsA(isA<FormatException>()));
   });
 
   group('looking for updates unasked', () {
@@ -549,6 +569,23 @@ void main() {
         expect(left(), isEmpty);
       });
 
+      // Android 11 ends the app when the user allows it to install updates.
+      test('after its end is not loaded again', () async {
+        final File file = await load(contents);
+        await Hive.box<dynamic>(HiveBoxes.settings).put('update_started', '9.0.0');
+        await UpdateService().cleanUp();
+        askedFrom.clear();
+        final File again = await load(<int>[9]);
+        expect(askedFrom, isEmpty);
+        expect(again.readAsBytesSync(), contents);
+        expect(left(), hasLength(1));
+
+        // Damaged meanwhile.
+        file.writeAsBytesSync(<int>[1, 2, 3, 5]);
+        await expectLater(load(<int>[]), throwsA(isA<HttpException>()));
+        expect(left(), isEmpty);
+      });
+
       test('asks a real server only for the rest', () async {
         final HttpServer server =
             await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -605,6 +642,14 @@ void main() {
       await settleApp(tester);
       expect(find.text('Look for updates?'), findsNothing);
       expect(find.textContaining('Event Counter 9'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('also comes to those who only use reminders', (tester) async {
+      await tester.runAsync(() => careBox.put('c', careTask('c')));
+      await open(tester);
+      await settleApp(tester);
+      expect(find.text('Look for updates?'), findsOneWidget);
       await closeApp(tester);
     });
 

@@ -63,8 +63,20 @@ jobs:
           cd android
           ./gradlew :app:testDebugUnitTest
 
+      # Just as for a release, see "Updates" in docs/architecture.md.
       - name: Build APK
-        run: flutter build apk --release --target-platform android-arm,android-arm64
+        run: flutter build apk --release
+
+      - name: Make the APKs for each processor
+        run: |
+          version=$(sed -nE 's/^version: ([0-9.]+)\+.*/\1/p' pubspec.yaml)
+          cd android
+          ./gradlew :app:splitApk \
+            -Papk=../build/app/outputs/flutter-apk/app-release.apk \
+            -Pout=../build/release -Prelease="$version"
+          for kind in arm64 arm32 x86_64; do
+            test -s "../build/release/event-counter-$kind-$version.apk"
+          done
 
   test:
     runs-on: ubuntu-latest
