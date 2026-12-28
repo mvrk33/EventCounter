@@ -1,11 +1,13 @@
 package com.mvrk.event_counter
 
 import android.appwidget.AppWidgetManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
@@ -19,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONException
 import java.io.File
+import java.io.IOException
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDateTime
@@ -26,13 +29,47 @@ import java.time.ZoneId
 import kotlin.concurrent.thread
 
 class MainActivity : FlutterFragmentActivity() {
+    private var channel: MethodChannel? = null
+
+    /** The care task whose notification was tapped, until the app asks for it. */
+    private var openedCareTask: String? = null
+    private val tellInboxChanged: () -> Unit = {
+        runOnUiThread { channel?.invokeMethod("careInboxChanged", null) }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Not again when Android brings back the activity, or it is opened from the recent apps.
+        if (savedInstanceState == null &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        ) {
+            openCareTask(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openCareTask(intent)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        channel = null
+        // A new activity may have taken over already.
+        if (CareReceiver.onInboxChanged === tellInboxChanged) CareReceiver.onInboxChanged = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "event_counter/app"
-        ).setMethodCallHandler { call, result ->
+        )
+        this.channel = channel
+        CareReceiver.onInboxChanged = tellInboxChanged
+        CareReceiver.refreshLater(applicationContext)
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "saveWidgetData" -> {
                     saveWidgetData(call.arguments())
@@ -49,8 +86,55 @@ class MainActivity : FlutterFragmentActivity() {
                     hidePreview(call.arguments as Boolean)
                     result.success(null)
                 }
+                "readCareInbox" -> answerLater(result) {
+                    CareReceiver.files(this).readInbox().map { it.toJson().toString() }
+                }
+                "confirmCareInbox" -> answerLater(result) {
+                    CareReceiver.files(this).confirm(call.arguments()!!, ZoneId.systemDefault())
+                }
+                "setCarePlan" -> answerLater(result) {
+                    CareReceiver.setPlan(applicationContext, call.arguments as String)
+                }
+                "canSetExactAlarms" -> result.success(CareReceiver.canBeExact(this))
+                "openExactAlarmSettings" -> result.success(openExactAlarmSettings())
+                "takeOpenedCareTask" -> {
+                    result.success(openedCareTask)
+                    openedCareTask = null
+                }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun openCareTask(intent: Intent) {
+        openedCareTask = intent.getStringExtra(CareNotifications.EXTRA_TASK) ?: return
+        // While the app starts, nobody listens yet. It asks for the task when it is ready.
+        channel?.invokeMethod("careTaskOpened", null)
+    }
+
+    /** Runs [action] in the background, as it reads or writes files. */
+    private fun answerLater(result: MethodChannel.Result, action: () -> Any?) =
+        CareReceiver.work.execute {
+            try {
+                val answer = action().takeIf { it != Unit }
+                runOnUiThread { result.success(answer) }
+            } catch (e: IOException) {
+                runOnUiThread { result.error("care", e.message, null) }
+            } catch (e: JSONException) {
+                runOnUiThread { result.error("care", e.message, null) }
+            }
+        }
+
+    /** Opens Android's page for exact alarms. Returns false if there is none, as before Android 12. */
+    private fun openExactAlarmSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+            )
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
         }
     }
 

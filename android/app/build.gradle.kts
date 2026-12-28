@@ -181,4 +181,7 @@ tasks.register("splitApk") {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    testImplementation("junit:junit:4.13.2")
+    // Outside a phone, Android's own org.json only throws.
+    testImplementation("org.json:json:20250517")
 }
