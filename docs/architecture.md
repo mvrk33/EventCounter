@@ -6,7 +6,7 @@ For anyone changing the code. The details are in comments next to the code; this
 
 The phone holds the data, and the cloud holds a copy. Every change is saved in [Hive](https://pub.dev/packages/hive) first and shown right away. Uploading comes after that and may fail or wait without the user noticing. Without an account, nothing is uploaded.
 
-The screens read their data from [Riverpod](https://riverpod.dev) providers. The two main ones are in `events_provider.dart` and `habits_provider.dart`.
+The screens read their data from [Riverpod](https://riverpod.dev) providers. Events, habits, folders and care tasks each have one: `events_provider.dart`, `habits_provider.dart`, `folders_provider.dart` and `care_provider.dart`.
 
 | Hive box | What is in it |
 | --- | --- |
@@ -108,7 +108,7 @@ For a task that counts from the day it was done, Kotlin works out the next date 
 
 ## Home-screen widgets
 
-Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time.
+Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time. [widget_counts.json](../test/features/events/widget_counts.json) has examples that both sides are tested with.
 
 While the app lock is on, the list of events to choose from is not shared with the home screen, and widgets only know the name of the event they show, not of those that follow.
 
@@ -118,8 +118,8 @@ While the app lock is on, the list of events to choose from is not shared with t
 
 | Asset | For |
 |---|---|
-| `event-counter-1.4.3.apk` | all phones, about 67 MB |
-| `event-counter-arm64-1.4.3.apk` | phones from recent years, about 27 MB |
+| `event-counter-1.4.3.apk` | all phones, about 32 MB |
+| `event-counter-arm64-1.4.3.apk` | phones from recent years, about 14 MB |
 | `event-counter-arm32-1.4.3.apk` | older phones |
 | `event-counter-x86_64-1.4.3.apk` | emulators and some Chromebooks |
 | `latest.json` | the app, see below |
@@ -132,7 +132,7 @@ cd android
 ./gradlew :app:splitApk -Papk=../build/app/outputs/flutter-apk/app-release.apk -Pout=<folder> -Prelease=1.4.3
 ```
 
-`splitApk` leaves out the code for other processors and signs the result. Do not use `--split-per-abi`: it changes the version code, and Android would then refuse an APK for all phones as older.
+The code in the APK is compressed (`useLegacyPackaging`), which halves the download; Android unpacks it when it installs the app. `splitApk` leaves out the code for other processors and signs the result. Do not use `--split-per-abi`: it changes the version code, and Android would then refuse an APK for all phones as older.
 
 The app reads the latest release from its asset `latest.json`, because GitHub's API answers only 60 questions an hour from one address, which many phones of a mobile network can share. If a release lacks the file, the app asks the API. Add it after publishing:
 
