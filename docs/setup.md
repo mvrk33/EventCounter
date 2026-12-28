@@ -40,6 +40,8 @@ Release builds must be signed.
    flutter build apk --release
    ```
 
+   It runs on all types of processors. [Updates](architecture.md#updates) says how to make a smaller one for each.
+
 Keep the keystore and `key.properties` out of version control, and keep a backup: Android only installs an update that is signed with the same key.
 
 ## iOS

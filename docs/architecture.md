@@ -45,7 +45,7 @@ The constants for the default key must never change, or existing backups could n
 
 ## Looks
 
-A look changes how the app is drawn, not what it can do. Classic has its own screens. The others share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks.
+A look changes how the app is drawn, not what it can do. Classic has its own screens. The others share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks. Which events it lists, in which order and layout, is worked out in [look_board.dart](../lib/features/looks/look_board.dart); the views only draw it.
 
 To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1.
 
@@ -61,13 +61,31 @@ While the app lock is on, the list of events to choose from is not shared with t
 
 ## Updates
 
-[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and the APK as its asset.
+[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
+
+| Asset | For |
+|---|---|
+| `event-counter-1.4.3.apk` | all phones, about 67 MB |
+| `event-counter-arm64-1.4.3.apk` | phones from recent years, about 27 MB |
+| `event-counter-arm32-1.4.3.apk` | older phones |
+| `event-counter-x86_64-1.4.3.apk` | emulators and some Chromebooks |
+| `latest.json` | the app, see below |
+
+The app takes the file for its processor, or else the one for all phones. Keep these names: versions up to 1.4.2 take the first APK, GitHub sorts them by name, and only the one for all phones works everywhere.
+
+```bash
+flutter build apk --release
+cd android
+./gradlew :app:splitApk -Papk=../build/app/outputs/flutter-apk/app-release.apk -Pout=<folder> -Prelease=1.4.3
+```
+
+`splitApk` leaves out the code for other processors and signs the result. Do not use `--split-per-abi`: it changes the version code, and Android would then refuse an APK for all phones as older.
 
 The app reads the latest release from its asset `latest.json`, because GitHub's API answers only 60 questions an hour from one address, which many phones of a mobile network can share. If a release lacks the file, the app asks the API. Add it after publishing:
 
 ```bash
-gh api repos/mvrk33/EventCounter/releases/tags/v1.4.2 --jq '{tag_name, draft, prerelease, body, assets: [.assets[] | select(.name | endswith(".apk")) | {browser_download_url, size, digest}]}' > latest.json
-gh release upload v1.4.2 latest.json
+gh api repos/mvrk33/EventCounter/releases/tags/v1.4.3 --jq '{tag_name, draft, prerelease, body, assets: [.assets[] | select(.name | endswith(".apk")) | {browser_download_url, size, digest}]}' > latest.json
+gh release upload v1.4.3 latest.json
 ```
 
 Google Play does not allow apps to update themselves. For a version there, remove `REQUEST_INSTALL_PACKAGES` from the manifest.

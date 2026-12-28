@@ -110,6 +110,43 @@ void main() {
     expect(UpdateService.readRelease(_release('nightly')), isNull);
   });
 
+  test('every phone gets the smallest file that runs on it', () {
+    String? file(String processor, List<String> names) =>
+        UpdateService.readRelease(
+          _release('v1.5.0', assets: <Object>[
+            for (final String name in names)
+              <String, dynamic>{
+                'browser_download_url': '$_download/v1.5.0/$name',
+                'size': 4,
+              },
+          ]),
+          processor: processor,
+        )!
+            .apk
+            ?.url
+            .split('/')
+            .last;
+
+    const String all = 'event-counter-1.5.0.apk';
+    const String arm64 = 'event-counter-arm64-1.5.0.apk';
+    const String arm32 = 'event-counter-arm32-1.5.0.apk';
+    const String x64 = 'event-counter-x86_64-1.5.0.apk';
+    for (final List<String> names in <List<String>>[
+      <String>[all, arm32, arm64, 'latest.json', x64],
+      <String>[x64, arm64, arm32, all],
+    ]) {
+      expect(file('arm64', names), arm64);
+      expect(file('arm', names), arm32);
+      expect(file('x64', names), x64);
+      expect(file('riscv64', names), all);
+    }
+    expect(file('arm64', <String>[all]), all);
+    // Better the page of the release than a file that cannot be installed.
+    expect(file('arm', <String>[arm64]), isNull);
+    // Versions up to 1.4.2 take the first file, and GitHub sorts by name.
+    expect((<String>[x64, arm64, arm32, all]..sort()).first, all);
+  });
+
   test('the limited address is only asked if the release lacks the file',
       () async {
     final List<String> asked = <String>[];

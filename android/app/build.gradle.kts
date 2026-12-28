@@ -1,5 +1,8 @@
 import java.io.FileInputStream
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -86,6 +89,94 @@ if (!hasReleaseSigning) {
 
 flutter {
     source = "../.."
+}
+
+// Makes a small APK for each type of processor out of one that has them all, so
+// that the app in it is the one that was tested. Unlike "--split-per-abi", this
+// keeps the version code: with another one, going back to an APK for all phones
+// would count as a downgrade.
+// gradlew :app:splitApk -Papk=<file> -Pout=<folder> -Prelease=<1.4.3>
+tasks.register("splitApk") {
+    doLast {
+        val apk = rootProject.file(project.property("apk")!!)
+        val out = rootProject.file(project.property("out")!!).apply { mkdirs() }
+        val version = project.property("release")
+        val key = android.signingConfigs.getByName("release")
+        val tools = android.sdkDirectory.resolve("build-tools").listFiles()!!
+            .maxByOrNull { dir ->
+                dir.name.split(".").map { it.toIntOrNull() ?: 0 }
+                    .fold(0L) { sum, part -> sum * 1000 + part }
+            }!!
+        fun run(vararg command: String) {
+            val process = ProcessBuilder(*command).redirectErrorStream(true).apply {
+                environment()["STORE_PASSWORD"] = key.storePassword
+                environment()["KEY_PASSWORD"] = key.keyPassword
+            }.start()
+            val answer = process.inputStream.bufferedReader().readText()
+            if (process.waitFor() != 0) throw GradleException(answer)
+        }
+        val processors = mapOf(
+            "arm64-v8a" to "arm64",
+            "armeabi-v7a" to "arm32",
+            "x86_64" to "x86_64",
+        )
+        // Plugins bring code for all processors even if the app was built for one.
+        // Phones would install such a part, but the app in it could not start.
+        ZipFile(apk).use { zip ->
+            for (folder in processors.keys) {
+                for (code in listOf("libapp.so", "libflutter.so")) {
+                    if (zip.getEntry("lib/$folder/$code") == null) {
+                        throw GradleException(
+                            "$apk has no $code for $folder. " +
+                                "Build it with: flutter build apk --release",
+                        )
+                    }
+                }
+            }
+        }
+        for ((folder, name) in processors) {
+            val unsigned = temporaryDir.resolve("$name-unsigned.apk")
+            val aligned = temporaryDir.resolve("$name-aligned.apk")
+            val result = out.resolve("event-counter-$name-$version.apk")
+            ZipFile(apk).use { from ->
+                ZipOutputStream(unsigned.outputStream()).use { to ->
+                    for (entry in from.entries()) {
+                        if (entry.name.startsWith("lib/") &&
+                            !entry.name.startsWith("lib/$folder/")
+                        ) {
+                            continue
+                        }
+                        val copy = ZipEntry(entry.name)
+                        copy.method = entry.method
+                        copy.time = entry.time
+                        if (entry.method == ZipEntry.STORED) {
+                            copy.size = entry.size
+                            copy.crc = entry.crc
+                        }
+                        to.putNextEntry(copy)
+                        from.getInputStream(entry).use { it.copyTo(to) }
+                        to.closeEntry()
+                    }
+                }
+            }
+            val exe = if (File.separatorChar == '\\') ".exe" else ""
+            run(
+                tools.resolve("zipalign$exe").path,
+                "-f", "-P", "16", "4", unsigned.path, aligned.path,
+            )
+            run(
+                File(System.getProperty("java.home"), "bin/java$exe").path,
+                "-jar", tools.resolve("lib/apksigner.jar").path, "sign",
+                "--ks", key.storeFile!!.path,
+                "--ks-key-alias", key.keyAlias!!,
+                "--ks-pass", "env:STORE_PASSWORD",
+                "--key-pass", "env:KEY_PASSWORD",
+                "--v4-signing-enabled", "false",
+                "--out", result.path, aligned.path,
+            )
+            println("${result.name}: ${result.length()} bytes")
+        }
+    }
 }
 
 dependencies {

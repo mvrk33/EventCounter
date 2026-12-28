@@ -171,8 +171,9 @@ class UpdateService {
 
   /// Reads GitHub's description of a release. Null if it is not a version of the
   /// app that users should get.
+  /// [processor] is that of this phone: "arm64", "arm" or "x64".
   @visibleForTesting
-  static AppUpdate? readRelease(String json) {
+  static AppUpdate? readRelease(String json, {String? processor}) {
     final dynamic release = jsonDecode(json);
     if (release is! Map ||
         release['draft'] == true ||
@@ -182,7 +183,8 @@ class UpdateService {
     final String version =
         (release['tag_name'] ?? '').toString().replaceFirst('v', '');
     if (_numbers(version) == null) return null;
-    UpdateFile? apk;
+    // By the start of their names, see [_kind].
+    final Map<String?, UpdateFile> apks = <String?, UpdateFile>{};
     final dynamic assets = release['assets'];
     for (final dynamic asset in assets is List ? assets : const <dynamic>[]) {
       final String link =
@@ -196,16 +198,30 @@ class UpdateService {
           size <= _maxApkBytes) {
         final RegExpMatch? digest = RegExp(r'^sha256:([0-9a-f]{64})$')
             .firstMatch((asset as Map)['digest'].toString());
-        apk = UpdateFile(url: link, size: size, sha256: digest?[1]);
-        break;
+        apks.putIfAbsent(_kind(link),
+            () => UpdateFile(url: link, size: size, sha256: digest?[1]));
       }
     }
     return AppUpdate(
         version: version,
         notes: _plainText((release['body'] ?? '').toString()),
         page: '$_releases/tag/v$version',
-        apk: apk);
+        apk: apks[processor ?? _processor] ?? apks[null]);
   }
+
+  /// "arm64" for event-counter-arm64-1.4.3.apk, which only runs on phones with
+  /// that processor. Null for event-counter-1.4.3.apk, which runs on all.
+  static String? _kind(String link) =>
+      switch (RegExp(r'/event-counter-(arm64|arm32|x86_64)-[^/]*$')
+          .firstMatch(link)?[1]) {
+        'arm32' => 'arm',
+        'x86_64' => 'x64',
+        final String? kind => kind,
+      };
+
+  /// What the app runs as: ... on "android_arm64".
+  static final String? _processor =
+      RegExp(r'_(\w+)"$').firstMatch(Platform.version)?[1];
 
   static const int _maxApkBytes = 300 * 1024 * 1024;
   static const MethodChannel _appChannel = MethodChannel('event_counter/app');
