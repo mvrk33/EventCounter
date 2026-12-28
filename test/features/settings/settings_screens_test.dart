@@ -168,7 +168,7 @@ void main() {
       (tester) async {
     auth.user = TestUser();
     sync = _LockedSync(auth);
-    await showScreen(tester, const Scaffold(body: SyncPausedBanner()));
+    await showScreen(tester, Scaffold(body: SyncPausedBanner(onClose: () {})));
     await tapText(tester, 'Cloud backup paused');
     await unlock(tester);
     expect(find.text('Could not sync. Check your connection.'), findsOneWidget);
@@ -273,7 +273,7 @@ void main() {
       (tester) async {
     await showScreen(tester, const LookHome());
     await tapText(tester, 'Reminders');
-    await tapText(tester, 'Board');
+    await tapText(tester, 'Events');
     final int before = notifications.reminderSyncs;
     await tapText(tester, 'Reminders');
     expect(notifications.reminderSyncs, before);
@@ -288,7 +288,7 @@ void main() {
     await tapText(tester, 'Settings');
     await tester.tap(find.byType(Switch));
     await settleApp(tester);
-    await tapText(tester, 'Board');
+    await tapText(tester, 'Events');
     prompt.answer.complete(true);
     await settleApp(tester);
     expect(tester.takeException(), isNull);

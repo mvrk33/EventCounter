@@ -21,15 +21,12 @@ import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../habits/providers/habits_provider.dart';
-import '../../looks/look.dart';
 import '../../looks/look_picker.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/event_page.dart';
 import '../../looks/pages/look_parts.dart';
 import '../../updates/update_dialog.dart';
 import '../../updates/update_service.dart';
-import '../../notifications/notification_service.dart';
-import '../../notifications/screens/notifications_screen.dart';
 import '../widgets/encryption_dialogs.dart';
 import '../widgets/sync_paused_banner.dart';
 import 'account_screen.dart';
@@ -129,7 +126,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final user = authState.value;
     final bool isSignedIn = user != null;
 
-    final LookViews views = ref.watch(lookViewsProvider);
     final List<Widget> groups = <Widget>[
       _ProfileCard(user: user),
       _SettingsGroup(
@@ -168,12 +164,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
         ],
       ),
-      // The others have a tab for these.
-      if (!views.pages.contains(LookPage.reminders))
-        const _SettingsGroup(
-          title: 'Reminders',
-          children: <Widget>[_RemindersRow()],
-        ),
       _SettingsGroup(
         title: 'Data management',
         children: <Widget>[
@@ -856,74 +846,6 @@ class _BrightnessChoice extends StatelessWidget {
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(style.buttonRadius)),
       ),
-    );
-  }
-}
-
-/// Says how the reminders are set, and opens their page.
-class _RemindersRow extends ConsumerStatefulWidget {
-  const _RemindersRow();
-
-  @override
-  ConsumerState<_RemindersRow> createState() => _RemindersRowState();
-}
-
-class _RemindersRowState extends ConsumerState<_RemindersRow> {
-  late final AppLifecycleListener _listener;
-  bool _isAllowed = true;
-
-  @override
-  void initState() {
-    super.initState();
-    // The permission may have been changed in the settings of the phone.
-    _listener = AppLifecycleListener(onResume: _refresh);
-    _refresh();
-  }
-
-  @override
-  void dispose() {
-    _listener.dispose();
-    super.dispose();
-  }
-
-  Future<void> _refresh() async {
-    bool isAllowed = true;
-    try {
-      isAllowed = await ref
-          .read(notificationServiceProvider)
-          .hasNotificationPermission();
-    } on Exception catch (error) {
-      debugPrint('The permission for notifications is not known: $error');
-    }
-    if (mounted) setState(() => _isAllowed = isAllowed);
-  }
-
-  Future<void> _open() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
-    );
-    if (mounted) await _refresh();
-  }
-
-  String get _summary {
-    if (!_isAllowed) return 'Notifications are off';
-    final NotificationService service = ref.read(notificationServiceProvider);
-    String at(int? minute) => minute == null
-        ? 'off'
-        : 'at ${TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context)}';
-    // Not "all off": those of the events are set with each event.
-    return 'Habits ${at(service.habitReminderMinute)}, '
-        'mornings ${at(service.isMorningReminderOn ? 8 * 60 : null)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsRow(
-      icon: Icons.notifications_none_rounded,
-      title: 'Daily reminders',
-      subtitle: _summary,
-      sign: const Icon(Icons.chevron_right_rounded, size: 22),
-      onTap: _open,
     );
   }
 }

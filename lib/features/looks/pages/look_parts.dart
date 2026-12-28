@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,6 +64,96 @@ class StatusBarStrip extends StatelessWidget {
             ),
         ],
       );
+}
+
+/// Something to know, as one quiet line that can be closed.
+class LookNotice extends StatelessWidget {
+  const LookNotice({
+    super.key,
+    this.icon,
+    this.emoji,
+    required this.title,
+    this.text,
+    this.closeLabel = 'Close',
+    this.onTap,
+    required this.onClose,
+  });
+
+  final IconData? icon;
+
+  /// Instead of [icon].
+  final String? emoji;
+  final String title;
+
+  /// What a tap is for.
+  final String? text;
+  final String closeLabel;
+  final VoidCallback? onTap;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    TextStyle words(Color color, FontWeight weight) => style.body(
+        textStyle: TextStyle(
+            fontSize: 14, height: 1.3, color: color, fontWeight: weight));
+    final double side = style.sideSpace ?? 18;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Semantics(
+            container: true,
+            button: onTap != null,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onTap,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(side, 4, 8, 4),
+                    child: Row(
+                      spacing: 10,
+                      children: <Widget>[
+                        ExcludeSemantics(
+                          child: emoji == null
+                              ? Icon(icon, size: 19, color: style.dim)
+                              : Text(emoji!,
+                                  textScaler: TextScaler.noScaling,
+                                  style: const TextStyle(
+                                      fontSize: 17, height: 1.2)),
+                        ),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            children: <Widget>[
+                              Text(title,
+                                  style: words(style.ink, FontWeight.w500)),
+                              if (text case final String text)
+                                Text(text,
+                                    style: words(style.dim, FontWeight.w400)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: closeLabel,
+          icon: const Icon(Icons.close_rounded, size: 20),
+          color: style.dim,
+          onPressed: onClose,
+        ),
+        // The cross ends where the page does.
+        SizedBox(width: math.max(0, side - 14)),
+      ],
+    );
+  }
 }
 
 /// Gives the list tiles below it the texts of the look. Only for what the look

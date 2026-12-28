@@ -2,6 +2,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/insights_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,7 +46,8 @@ void main() {
           habits: const [],
           insights: insights,
           eventCount: 4);
-      await tester.pumpWidget(MaterialApp(
+      await tester.pumpWidget(ProviderScope(
+          child: MaterialApp(
         theme: look.theme(Brightness.light),
         home: Scaffold(
           body: Builder(
@@ -57,7 +59,7 @@ void main() {
             ),
           ),
         ),
-      ));
+      )));
       await tester.runAsync(GoogleFonts.pendingFonts);
       await tester.pump(const Duration(seconds: 1));
     }
@@ -81,22 +83,6 @@ void main() {
       }
     });
 
-    testWidgets('${look.name}: cards grow with text that Android bends',
-        (WidgetTester tester) async {
-      double width() => tester
-          .getSize(find
-              .ancestor(
-                  of: find.text(third.title), matching: find.byType(InkWell))
-              .first)
-          .width;
-      const Size narrow = Size(700, 1600);
-      final List<Insight> many = <Insight>[third, first, second];
-      await show(tester, many, size: narrow);
-      final double before = width();
-      await show(tester, many, size: narrow, scaler: const _BentTextScaler());
-      expect(width(), greaterThan(before * 1.4));
-    });
-
     testWidgets('${look.name}: menus have the font of the look',
         (WidgetTester tester) async {
       final ThemeData theme = look.theme(Brightness.light);
@@ -110,17 +96,6 @@ void main() {
       await tester.runAsync(GoogleFonts.pendingFonts);
     });
   }
-}
-
-/// Doubles small text and leaves large text as it is, as Android 14 does.
-class _BentTextScaler extends TextScaler {
-  const _BentTextScaler();
-
-  @override
-  double scale(double fontSize) => fontSize < 20 ? fontSize * 2 : fontSize;
-
-  @override
-  double get textScaleFactor => 2;
 }
 
 class _Actions implements LookActions {

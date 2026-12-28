@@ -19,7 +19,8 @@ import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/event_tools.dart';
 import 'package:event_counter/features/looks/pages/habit_parts.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
-import 'package:event_counter/features/looks/views/calendar_views.dart';
+import 'package:event_counter/features/looks/views/classic_views.dart';
+import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,17 +33,25 @@ import '../core/fake_devices.dart';
 import 'classic_app.dart' show TestAuth, TestSync, TestUser, contrast;
 
 /// Shows what the shared parts hand to a look, whatever the looks make of it.
-class _PlainViews extends CalendarViews {
+class _PlainViews extends ClassicViews {
   const _PlainViews();
 
   @override
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
-          {Widget? notice, LookTools? tools}) =>
+          {Widget? notice}) =>
       <Widget>[
         SliverList.list(children: <Widget>[
           if (notice != null) notice,
-          if (tools != null) tools.bar,
-          if (tools?.filter case final Widget filter) filter,
+          if (data.eventCount > 0)
+            EventMenuButton(onNewFolder: actions.addFolder),
+          if (data.categories.length > 1)
+            CategoryLine(
+              categories: data.categories,
+              chosen: data.category,
+              onChosen: actions.showCategory,
+              side: 24,
+              color: Colors.black,
+            ),
           for (final EventGroup group in data.groups) ...<Widget>[
             Text('${group.title} (${group.events.length})'),
             for (final EventModel event in group.events) Text(event.title),
@@ -369,13 +378,13 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  /// Shows [home] in the look "Calendar page".
+  /// Shows [home] in the look Classic.
   Future<void> open(WidgetTester tester, Widget home) async {
-    container.read(lookProvider.notifier).state = AppLook.calendar;
+    container.read(lookProvider.notifier).state = AppLook.classic;
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-          theme: AppLook.calendar.theme(Brightness.light), home: home),
+          theme: AppLook.classic.theme(Brightness.light), home: home),
     ));
     await settleLook(tester);
   }
@@ -393,6 +402,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
+  Finder category(String name) =>
+      find.descendant(of: find.byType(CategoryLine), matching: find.text(name));
+
   const LookShell plain = LookShell(views: _PlainViews());
 
   testWidgets('order, layout and category can be chosen above the events',
@@ -403,59 +415,49 @@ void main() {
     await open(tester, plain);
     bool isMarked() => tester
         .widget<Badge>(find.descendant(
-            of: find.byTooltip('Sort'), matching: find.byType(Badge)))
+            of: find.byTooltip('Order and view'), matching: find.byType(Badge)))
         .isLabelVisible;
     expect(isMarked(), isFalse);
     expect(find.text('This week (1)'), findsOneWidget);
-    expect(
-        tester.getSemantics(find.text('Search events')),
-        matchesSemantics(
-            label: 'Search events',
-            isButton: true,
-            isFocusable: true,
-            hasTapAction: true,
-            hasFocusAction: true));
 
-    await tapOn(tester, find.byTooltip('Sort'));
-    expect(
-        tester
-            .widgetList<CheckedPopupMenuItem<EventSort>>(
-                find.byType(CheckedPopupMenuItem<EventSort>))
-            .where((CheckedPopupMenuItem<EventSort> i) => i.checked)
-            .single
-            .value,
-        EventSort.nearest);
-    await tapOn(tester,
-        find.widgetWithText(CheckedPopupMenuItem<EventSort>, 'Title A–Z'));
+    await tapOn(tester, find.byTooltip('Order and view'));
+    expect(<String>[
+      for (final CheckedPopupMenuItem<void> item
+          in tester.widgetList<CheckedPopupMenuItem<void>>(
+              find.byType(CheckedPopupMenuItem<void>)))
+        if (item.checked) (item.child! as Text).data!,
+    ], <String>[
+      'Nearest',
+      'List'
+    ]);
+    await tapOn(
+        tester, find.widgetWithText(CheckedPopupMenuItem<void>, 'Title A–Z'));
     expect(find.text('Title A–Z (5)'), findsOneWidget);
     expect(isMarked(), isTrue);
     // The mark is not only for the eye.
     expect(find.bySemanticsLabel('Title A–Z'), findsOneWidget);
 
-    await tapOn(tester, find.byTooltip('View'));
+    await tapOn(tester, find.byTooltip('Order and view'));
     await tapOn(
-        tester, find.widgetWithText(CheckedPopupMenuItem<LookLayout>, 'Cards'));
+        tester, find.widgetWithText(CheckedPopupMenuItem<void>, 'Cards'));
     expect(container.read(boardDataProvider).layout, LookLayout.cards);
 
-    await tapOn(tester, find.widgetWithText(LookChoice, 'Travel'));
+    await tapOn(tester, category('Travel'));
     expect(find.text('Title A–Z (1)'), findsOneWidget);
-    expect(
-        tester
-            .widget<LookChoice>(find.widgetWithText(LookChoice, 'Travel'))
-            .selected,
-        isTrue);
-    await tapOn(tester, find.widgetWithText(LookChoice, 'All'));
+    expect(tester.getSemantics(category('Travel')),
+        isSemantics(label: 'Travel', isButton: true, isSelected: true));
+    await tapOn(tester, category('All'));
     expect(find.text('Title A–Z (5)'), findsOneWidget);
 
     // Each look has its own layout, which is kept.
-    for (final AppLook look in <AppLook>[AppLook.scenes, AppLook.stickers]) {
+    for (final AppLook look in <AppLook>[AppLook.tiles]) {
       container.read(lookProvider.notifier).state = look;
       expect(container.read(lookLayoutProvider), look.views.usualLayout);
     }
-    container.read(lookProvider.notifier).state = AppLook.calendar;
+    container.read(lookProvider.notifier).state = AppLook.classic;
     expect(container.read(lookLayoutProvider), LookLayout.cards);
     final ProviderContainer restarted = ProviderContainer(overrides: <Override>[
-      lookProvider.overrideWith((_) => AppLook.calendar),
+      lookProvider.overrideWith((_) => AppLook.classic),
     ]);
     expect(restarted.read(lookLayoutProvider), LookLayout.cards);
     restarted.dispose();
@@ -467,11 +469,11 @@ void main() {
       'there are no tools without events, and no choice of one category',
       (WidgetTester tester) async {
     await open(tester, plain);
-    expect(find.byType(EventToolsBar), findsOneWidget);
-    expect(find.byType(CategoryFilter), findsNothing);
+    expect(find.byType(EventMenuButton), findsOneWidget);
+    expect(find.byType(CategoryLine), findsNothing);
     await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events).clear());
     await settleLook(tester);
-    expect(find.byType(EventToolsBar), findsNothing);
+    expect(find.byType(EventMenuButton), findsNothing);
     await close(tester);
   });
 
@@ -582,7 +584,7 @@ void main() {
   testWidgets('a new event is shown on the first tab, unless it is cancelled',
       (WidgetTester tester) async {
     await open(tester, plain);
-    int tab() => <Type>[EventToolsBar, SettingsScreen]
+    int tab() => <Type>[EventMenuButton, SettingsScreen]
         .indexWhere((Type t) => find.byType(t).evaluate().isNotEmpty);
     for (final String? saved in <String?>[null, 'Travel']) {
       await tapOn(tester, find.text('Settings').last);
@@ -620,7 +622,7 @@ void main() {
     await change(() => events.put('rome', rome));
     expect(container.read(boardDataProvider).category, isNull);
 
-    await tapOn(tester, find.widgetWithText(LookChoice, 'Travel'));
+    await tapOn(tester, category('Travel'));
     expect(chosen(), 'Travel');
     await change(() => events.delete('rome'));
     expect(chosen(), 'All');
@@ -632,7 +634,7 @@ void main() {
       ('Travel', 'Travel'),
       ('Birthday', 'All'),
     ]) {
-      await tapOn(tester, find.widgetWithText(LookChoice, 'Travel'));
+      await tapOn(tester, category('Travel'));
       await tapOn(tester, find.byTooltip('Add an event'));
       Navigator.of(tester.element(find.byType(EventFormPage))).pop(saved);
       await settleLook(tester);
@@ -686,7 +688,7 @@ void main() {
     }
 
     final Finder page = find.byType(CustomScrollView);
-    final Finder choices = find.byType(CategoryFilter);
+    final Finder choices = find.byType(CategoryLine);
     await swipe(choices, -300);
     expect(choices, findsOneWidget);
     // Also where it cannot go on.
@@ -708,13 +710,17 @@ void main() {
     await swipe(page, -300);
     expect(find.text('One week'), findsOneWidget);
     await swipe(page, -300);
+    expect(find.byType(NotificationsScreen), findsOneWidget);
+    await swipe(page, -300);
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(container.read(settingsOpenProvider), isTrue);
-    await tester.flingFrom(const Offset(50, 100), const Offset(300, 0), 1200);
-    await settleLook(tester);
+    for (int i = 0; i < 2; i++) {
+      await tester.flingFrom(const Offset(50, 100), const Offset(300, 0), 1200);
+      await settleLook(tester);
+    }
     expect(find.text('One week'), findsOneWidget);
     await swipe(page, 300);
-    expect(find.byType(EventToolsBar), findsOneWidget);
+    expect(find.byType(EventMenuButton), findsOneWidget);
     await close(tester);
   });
 
@@ -751,7 +757,7 @@ void main() {
       await open(tester, plain);
       expect(notice, signedIn ? findsOneWidget : findsNothing);
       // The events on this phone can be used meanwhile.
-      expect(find.byType(EventToolsBar), findsOneWidget);
+      expect(find.byType(EventMenuButton), findsOneWidget);
       if (fails) {
         sync.fetched.completeError(StateError('no connection'));
       } else {
@@ -870,13 +876,11 @@ void main() {
     }
 
     await settle();
-    expect(find.text('Board'), findsOneWidget);
+    expect(find.text('Events'), findsOneWidget);
     await tester.tap(find.text('Settings').last);
     await settle();
     for (final AppLook look in <AppLook>[
-      AppLook.calendar,
-      AppLook.scenes,
-      AppLook.stickers,
+      ...AppLook.values.skip(1),
       AppLook.classic,
     ]) {
       await tester.ensureVisible(find.text(look.title));
@@ -901,11 +905,11 @@ void main() {
     final EventModel over = made('over', -20);
     await tester.runAsync(
         () => Hive.box<EventModel>(HiveBoxes.events).put(over.id, over));
-    container.read(lookProvider.notifier).state = AppLook.calendar;
+    container.read(lookProvider.notifier).state = AppLook.classic;
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-          theme: AppLook.calendar.theme(Brightness.light),
+          theme: AppLook.classic.theme(Brightness.light),
           home: EventFormPage(existing: over)),
     ));
     await tester.runAsync(GoogleFonts.pendingFonts);
@@ -1008,9 +1012,10 @@ void main() {
       ));
       await tester.runAsync(GoogleFonts.pendingFonts);
       await tester.pump(const Duration(seconds: 1));
+      await tapOn(tester, find.text('Habits').last);
       final SemanticsFinder walk = find.semantics.byPredicate(
           (SemanticsNode node) =>
-              node.label.contains('Walk') &&
+              node.label.contains('Walk, done today') &&
               node.getSemanticsData().hasAction(SemanticsAction.tap));
       expect(walk, findsAtLeast(1));
       tester.semantics.tap(walk.first);

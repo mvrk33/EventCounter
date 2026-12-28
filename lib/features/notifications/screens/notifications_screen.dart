@@ -199,7 +199,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         ),
         LookWidth(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,

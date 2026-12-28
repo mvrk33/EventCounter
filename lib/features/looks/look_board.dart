@@ -27,8 +27,14 @@ final StateProvider<LookLayout> lookLayoutProvider =
       look.views.usualLayout;
 });
 
-/// Until version 1.4.3 Classic had its own settings for this. Taken over once.
-Future<void> keepClassicLayout(Box<dynamic> settings) async {
+/// The looks of version 1.5.0 that are gone. Whoever had one gets Classic, with
+/// the layout they had chosen.
+const List<String> _oldLooks = <String>['calendar', 'scenes', 'stickers'];
+
+/// Takes over what older versions have saved, once.
+Future<void> keepOldLook(Box<dynamic> settings) async {
+  final String key = _layoutKey(AppLook.classic);
+  // Until version 1.4.3 Classic had its own settings for this.
   const String modeKey = 'board_view_mode_v1';
   const String cardsKey = 'home_card_view_v1';
   // The grid did not follow the setting for the list.
@@ -37,11 +43,18 @@ Future<void> keepClassicLayout(Box<dynamic> settings) async {
       : settings.get(cardsKey) == 'compact'
           ? LookLayout.compact
           : null;
-  final String key = _layoutKey(AppLook.classic);
   if (layout != null && !settings.containsKey(key)) {
     await settings.put(key, layout.name);
   }
   await settings.deleteAll(<String>[modeKey, cardsKey]);
+
+  final dynamic look = settings.get(lookSettingKey);
+  if (_oldLooks.contains(look)) {
+    final dynamic chosen = settings.get('look_layout_$look');
+    if (chosen != null) await settings.put(key, chosen);
+    // Last, so that a start that is interrupted here does it all again.
+    await settings.put(lookSettingKey, AppLook.classic.name);
+  }
 }
 
 Future<void> setLookLayout(WidgetRef ref, LookLayout layout) {
@@ -83,6 +96,7 @@ final Provider<LookData> boardDataProvider =
           habits: ref.watch(habitsProvider),
           insights: ref.watch(insightsProvider),
           category: ref.watch(lookCategoryProvider),
+          categories: ref.watch(usedCategoriesProvider),
           sort: ref.watch(eventFiltersProvider
               .select((EventFilters filters) => filters.sort)),
           layout: ref.watch(lookLayoutProvider),

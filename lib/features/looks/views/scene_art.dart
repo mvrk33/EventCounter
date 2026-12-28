@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
-import '../../habits/models/habit_model.dart';
 
 /// The places an event can be pictured at. All are drawn in the same units:
 /// 360 wide, with the band for the name starting at [SceneArt.horizon].
@@ -246,7 +245,7 @@ enum Scene {
       }
     }
     for (final (Scene scene, _, _, String category) in _signs) {
-      if (category == event.category) return scene;
+      if (category.isNotEmpty && category == event.category) return scene;
     }
     return Scene.balloon;
   }
@@ -388,13 +387,14 @@ class SceneColors {
     required this.onDeep,
   });
 
-  factory SceneColors.of(Scene scene, int seed, {required bool night}) {
+  factory SceneColors.of(Scene scene, int seed,
+      {required bool night, Color? sky}) {
     final int variant = _chance(seed, 0, 3);
     if (night) {
       final Color deep = _rgb(scene.deep);
       final Color tint = Color.lerp(_rgb(0x0E1322), deep, 0.14)!;
       return SceneColors._(
-        sky: _rgb(scene.nightSkies[variant]),
+        sky: sky ?? _rgb(scene.nightSkies[variant]),
         ink: _rgb(scene.nightInk),
         ground: _rgb(scene.nightGround),
         onGround: Colors.white,
@@ -406,7 +406,7 @@ class SceneColors {
     }
     final Color ground = _rgb(scene.ground);
     return SceneColors._(
-      sky: _rgb(scene.skies[variant]),
+      sky: sky ?? _rgb(scene.skies[variant]),
       ink: _rgb(scene.ink),
       ground: ground,
       onGround:
@@ -433,8 +433,8 @@ class SceneColors {
 /// A scene as one event has it. The same event always gets the same picture.
 @immutable
 class SceneArt {
-  const SceneArt._(
-      this.scene, this.seed, this.accent, this.candles, this.night);
+  const SceneArt._(this.scene, this.seed, this.accent, this.candles, this.night,
+      {this.sky});
 
   factory SceneArt.of(EventModel event, Brightness brightness) {
     final int all = event.checklist.length;
@@ -472,7 +472,13 @@ class SceneArt {
   final int candles;
   final bool night;
 
-  SceneColors get colors => SceneColors.of(scene, seed, night: night);
+  /// Instead of the colour of the scene, for a night that goes on in the page.
+  final Color? sky;
+
+  SceneArt withSky(Color sky) =>
+      SceneArt._(scene, seed, accent, candles, night, sky: sky);
+
+  SceneColors get colors => SceneColors.of(scene, seed, night: night, sky: sky);
 
   @override
   bool operator ==(Object other) =>
@@ -481,10 +487,11 @@ class SceneArt {
       other.seed == seed &&
       other.accent == accent &&
       other.candles == candles &&
-      other.night == night;
+      other.night == night &&
+      other.sky == sky;
 
   @override
-  int get hashCode => Object.hash(scene, seed, accent, candles, night);
+  int get hashCode => Object.hash(scene, seed, accent, candles, night, sky);
 }
 
 Color _rgb(int rgb) => Color(0xFF000000 | rgb);
@@ -509,27 +516,21 @@ Color _harmonious(Color color) {
 
 /// Draws a scene, or only its [Scene.crop] for a stamp.
 class ScenePainter extends CustomPainter {
-  /// The picture stands on the lower edge of the canvas and keeps to the right;
-  /// the sky fills the rest. The ground goes on below the canvas, so the parent
-  /// has to clip it.
-  const ScenePainter(this.art,
-      {required double this.scale, this.inset = 0, this.below = 0});
+  /// The picture stands on the ground at the lower edge of the canvas and keeps
+  /// to the right; the sky fills the rest.
+  const ScenePainter(this.art, {required double this.scale, this.ground = 0});
 
   const ScenePainter.stamp(this.art)
       : scale = null,
-        inset = 0,
-        below = 0;
+        ground = 0;
 
   final SceneArt art;
 
   /// The size of a drawing unit.
   final double? scale;
 
-  /// How far the picture is moved in from the right, to make way for a button.
-  final double inset;
-
-  /// How much ground to draw below the canvas.
-  final double below;
+  /// How much of the canvas is ground, below the picture.
+  final double ground;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -538,9 +539,9 @@ class ScenePainter extends CustomPainter {
         scale ?? math.max(size.width / crop.width, size.height / crop.height);
     final Offset origin = scale == null
         ? -crop.topLeft * unit
-        : Offset(size.width - inset - 360 * unit,
-            size.height - SceneArt.horizon * unit);
-    final Rect area = Offset.zero & Size(size.width, size.height + below);
+        : Offset(size.width - 360 * unit,
+            size.height - ground - SceneArt.horizon * unit);
+    final Rect area = Offset.zero & size;
     canvas
       ..save()
       ..clipRect(area)
@@ -557,10 +558,7 @@ class ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ScenePainter old) =>
-      old.art != art ||
-      old.scale != scale ||
-      old.inset != inset ||
-      old.below != below;
+      old.art != art || old.scale != scale || old.ground != ground;
 }
 
 final RegExp _pathToken = RegExp(r'-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?|[a-zA-Z]');
@@ -1792,229 +1790,4 @@ class _Pen {
       }
     });
   }
-}
-
-/// A postage stamp around its child: paper with a toothed edge.
-class StampPainter extends CustomPainter {
-  const StampPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()..color = color;
-    canvas.drawRect((Offset.zero & size).deflate(4), paint);
-    final int across = (size.width / 8).round();
-    final int down = (size.height / 8).round();
-    final double stepX = (size.width - 8) / (across - 1);
-    final double stepY = (size.height - 8) / (down - 1);
-    for (int i = 0; i < across; i++) {
-      canvas
-        ..drawCircle(Offset(4 + i * stepX, 4), 3.7, paint)
-        ..drawCircle(Offset(4 + i * stepX, size.height - 4), 3.7, paint);
-    }
-    for (int i = 1; i < down - 1; i++) {
-      canvas
-        ..drawCircle(Offset(4, 4 + i * stepY), 3.7, paint)
-        ..drawCircle(Offset(size.width - 4, 4 + i * stepY), 3.7, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(StampPainter old) => old.color != color;
-}
-
-/// What the suns of a habit rise behind.
-enum Land {
-  books,
-  hills,
-  sea,
-  mountains,
-  town;
-
-  /// Something that fits the habit, or simply the next one.
-  static Land of(HabitModel habit, int index) {
-    for (final (Land land, RegExp words) in _habitSigns) {
-      if (words.hasMatch(habit.title)) return land;
-    }
-    return values[(index + 1) % values.length];
-  }
-
-  static final List<(Land, RegExp)> _habitSigns = <(Land, RegExp)>[
-    (books, _words(r'read(?:ing)?|books?|study|learn|write|writing|journal')),
-    (sea, _words(r'water|swim(?:ming)?|drink|shower|sail')),
-    (hills, _words(r'walk(?:ing)?|run(?:ning)?|garden|cycle|cycling')),
-    (mountains, _words(r'gym|work ?out|exercise|train(?:ing)?|climb|stretch')),
-  ];
-}
-
-/// The colours of a habit's band. The sky is the habit's own colour, deep
-/// enough for white text.
-@immutable
-class LandColors {
-  const LandColors._(this.sky, this.ground, this.below);
-
-  factory LandColors.of(Color color, {required bool night}) {
-    final HSLColor own = HSLColor.fromColor(color.withValues(alpha: 1));
-    HSLColor sky =
-        own.withSaturation(math.min(own.saturation, 0.68)).withLightness(0.42);
-    final double most = night ? 0.05 : 0.15;
-    while (sky.toColor().computeLuminance() > most) {
-      sky = sky.withLightness(sky.lightness - 0.01);
-    }
-    return LandColors._(
-      sky.toColor(),
-      sky.withLightness(sky.lightness * 0.62).toColor(),
-      Color.lerp(sky.toColor(), Colors.white, night ? 0.22 : 0.34)!,
-    );
-  }
-
-  final Color sky;
-  final Color ground;
-
-  /// A sun that has not risen.
-  final Color below;
-}
-
-/// Seven suns over a landscape at the bottom of the canvas. A day that was done
-/// has its sun up. [today] is how far the last one has come.
-class SunsPainter extends CustomPainter {
-  const SunsPainter({
-    required this.land,
-    required this.colors,
-    required this.days,
-    required this.today,
-    required this.night,
-    this.inset = 12,
-  });
-
-  final Land land;
-  final LandColors colors;
-  final List<bool> days;
-  final double today;
-  final bool night;
-
-  /// On both sides of the suns, so that they stand over the names of the days.
-  final double inset;
-
-  static const double height = 112;
-  static const Color sun = Color(0xFFFFD34D);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double top = size.height - height;
-    canvas
-      ..save()
-      ..clipRect(Offset.zero & size)
-      ..drawColor(colors.sky, BlendMode.src)
-      ..translate(0, top);
-    if (night) {
-      for (int i = 0; i < size.width / 16; i++) {
-        canvas.drawCircle(
-            Offset(_chance(land.index, i, 1000) / 1000 * size.width,
-                _chance(land.index, 200 + i, 1000) / 1000 * size.height - top),
-            i % 3 == 0 ? 1.5 : 1,
-            Paint()..color = Colors.white.withValues(alpha: 0.4));
-      }
-    }
-    final double step = (size.width - 2 * inset) / days.length;
-    for (final (int i, bool done) in days.indexed) {
-      final double up = i == days.length - 1 ? today : (done ? 1 : 0);
-      final Offset at = Offset(inset + step * (i + 0.5), 66 - 26 * up);
-      if (night && up > 0) {
-        canvas.drawCircle(
-            at, 24, Paint()..color = sun.withValues(alpha: 0.12 * up));
-      }
-      canvas.drawCircle(
-          at, 18, Paint()..color = Color.lerp(colors.below, sun, up)!);
-    }
-    // The drawings are 360 wide; on a wide screen there are more of them.
-    final double unit = (size.width / 360).clamp(1, 1.2);
-    canvas.scale(unit, 1);
-    for (double x = 0; x < size.width / unit; x += 360) {
-      canvas
-        ..save()
-        ..translate(x, 0);
-      _drawLand(canvas);
-      canvas.restore();
-    }
-    canvas.restore();
-  }
-
-  void _drawLand(Canvas canvas) {
-    final Paint ground = Paint()..color = colors.ground;
-    void fill(String path, Color color) =>
-        canvas.drawPath(_path(path), Paint()..color = color);
-    void tree(double x, double y) {
-      final Color crown =
-          Color.lerp(colors.sky, Colors.white, night ? 0.12 : 0.24)!;
-      canvas
-        ..drawRect(Rect.fromLTWH(x - 1.5, y - 10, 3, 14),
-            Paint()..color = const Color(0xFF5B3A3A))
-        ..drawOval(
-            Rect.fromLTWH(x - 9, y - 30, 18, 23), Paint()..color = crown);
-    }
-
-    final Color mark = Color.lerp(colors.below, Colors.white, 0.35)!;
-    switch (land) {
-      case Land.books:
-        canvas.drawPath(
-            _path('M-1 113V66h19v-9h70v9h18v-6h14v-9h74v9h8v6h60v-9h88v9h11v47'
-                'z'),
-            ground);
-        for (final (double x, double y) in <(double, double)>[
-          (28, 60), (128, 54), (272, 60), //
-        ]) {
-          canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromLTWH(x, y, 34, 3), const Radius.circular(1)),
-              Paint()..color = mark);
-        }
-      case Land.hills:
-        canvas.drawPath(
-            _path('M-1 113V68q61-24 121-6t120-4 121 10v45z'), ground);
-        tree(60, 64);
-        tree(204, 68);
-        tree(300, 60);
-      case Land.sea:
-        canvas
-          ..save()
-          ..translate(108, 58)
-          ..scale(0.55);
-        fill('M-26 0h52l-8 13h-36z', const Color(0xFFF2546F));
-        fill('M-2-48v44h-22z', Colors.white);
-        fill('M3-54V-4h24z', const Color(0xFFCFE0FF));
-        canvas.restore();
-        canvas.drawPath(
-            _path('M0 113V64${'q15-10 30 0t30 0' * 6}v49z'), ground);
-      case Land.mountains:
-        canvas.drawPath(
-            _path('M-1 113V70l44-22 40 20 50-30 46 30 40-18 52 20 50-28 40 28v'
-                '43z'),
-            ground);
-        fill('M133 38l-16 10 9 2 8-3 9 4 6-3zM321 42l-14 8 8 2 7-3 8 3 5-3z',
-            mark);
-      case Land.town:
-        canvas.drawPath(
-            _path('M-1 113V62h27v-8h30v14h22V50h12l10-8 10 8h12v16h34V56h26v10h'
-                '20V46h30v18h26v-6l16-10 16 10v8h34V52h24v10h13v51z'),
-            ground);
-        for (final (double x, double y) in <(double, double)>[
-          (34, 60), (46, 60), (94, 56), (106, 56), (166, 62), (212, 53), //
-          (222, 62), (274, 60), (332, 58),
-        ]) {
-          canvas.drawRect(Rect.fromLTWH(x, y, 5, 5),
-              Paint()..color = night ? const Color(0xFFFFD977) : mark);
-        }
-    }
-  }
-
-  @override
-  bool shouldRepaint(SunsPainter old) =>
-      old.land != land ||
-      old.colors.sky != colors.sky ||
-      old.today != today ||
-      old.night != night ||
-      old.inset != inset ||
-      !identical(old.days, days) && old.days.join() != days.join();
 }

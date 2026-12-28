@@ -109,7 +109,7 @@ void main() {
 
   /// Opens [page] above a page that says "home".
   Future<void> open(WidgetTester tester, Widget page,
-      {AppLook look = AppLook.calendar,
+      {AppLook look = AppLook.classic,
       Size size = const Size(400, 1400),
       double textScale = 1}) async {
     tester.view.physicalSize = size;

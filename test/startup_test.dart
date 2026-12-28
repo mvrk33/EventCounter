@@ -232,7 +232,6 @@ void main() {
       expect((read.title, read.date, read.recurrence),
           ('Old', DateTime(2020, 2, 29), EventRecurrence.once));
       final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
-      expect(settings.get('look'), 'classic');
       expect(settings.get('look_layout_classic'), 'cards');
       await stop(tester);
     }

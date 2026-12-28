@@ -35,7 +35,7 @@ void main() {
           ));
 
   Future<void> show(WidgetTester tester,
-      {AppLook look = AppLook.calendar}) async {
+      {AppLook look = AppLook.classic}) async {
     await tester.runAsync(() =>
         Hive.box<dynamic>(HiveBoxes.settings).put(lookSettingKey, look.name));
     await showApp(

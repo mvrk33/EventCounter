@@ -1,5 +1,5 @@
 // Writes pictures of a look: flutter test test/look_shots.dart
-//   --dart-define=LOOK=calendar --dart-define=OUT=C:/some/folder
+//   --dart-define=LOOK=classic --dart-define=OUT=C:/some/folder
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +10,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
@@ -18,6 +19,7 @@ import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
+import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,7 +33,7 @@ import 'core/fake_devices.dart';
 void main() {
   const String out = String.fromEnvironment('OUT');
   final AppLook look = AppLook.values
-      .byName(const String.fromEnvironment('LOOK', defaultValue: 'calendar'));
+      .byName(const String.fromEnvironment('LOOK', defaultValue: 'classic'));
 
   testWidgets('shots of ${look.name}', (WidgetTester tester) async {
     final DateTime now = DateTime.now();
@@ -60,10 +62,6 @@ void main() {
       // otherwise. A phone finds its own emoji there; here they need a font.
       for (final String family in <String>[
         'Segoe UI Emoji',
-        'BagelFatOne',
-        'Caprasimo',
-        'Figtree',
-        'Fredoka',
         'Nunito',
         'PlusJakartaSans',
         'Rubik',
@@ -107,27 +105,23 @@ void main() {
         );
       }
 
-      await event(
-          "Mum's birthday", '🎂', 5, 'Birthday', 0xFFC42F45, <String, dynamic>{
-        'recurrence': 'yearly',
-        'notes': 'Order the cake and call Dad about the surprise.',
-        'checklist': <String>['Order cake', 'Buy gift', 'Send invites'],
-        'checklistDone': <String>['Order cake'],
-      });
-      await event('Concert night', '🎵', 12, 'Personal', 0xFF6A45B0);
-      await event('Summer trip to Copenhagen', '🏝️', 23, 'Travel', 0xFF0A6F6A);
-      await event('Final exam', '🎓', 41, 'Education', 0xFF1C5FB8);
-      await event('Marathon', '🏃', 64, 'Fitness', 0xFFB24A00);
-      await event('Quit smoking', '🚭', -400, 'Health', 0xFF2F7A36);
-      await event('Moved to Hyderabad', '🏡', -1890, 'Home', 0xFF6B4A3F);
-      // For all kinds of insights: a day that comes again, a full day, and most
-      // events in one category.
-      await event('Our first date', '💕', -362, 'Travel', 0xFFC42F45,
-          <String, dynamic>{'recurrence': 'yearly'});
-      for (int i = 0; i < 6; i++) {
-        await event('Hike number ${i + 1}', '🥾', i < 2 ? 12 : 80 + 90 * i,
-            'Travel', 0xFF0A6F6A);
+      // Those of the drafts: the nearest one in the large picture.
+      Future<void> usual() async {
+        await event('Our first date', '💕', -362, 'Anniversary', 0xFFD8433B,
+            <String, dynamic>{'recurrence': 'yearly'});
+        await event('Beach trip', '✈️', 7, 'Travel', 0xFF1769C2);
+        await event("Mum's birthday", '🎂', 7, 'Birthday',
+            0xFFB8327E, <String, dynamic>{
+          'recurrence': 'yearly',
+          'notes': 'Order the cake and call Dad about the surprise.',
+          'checklist': <String>['Order cake', 'Buy gift', 'Send invites'],
+        });
+        await event("Trim Bruno's nails", '🐶', 19, 'Pet', 0xFF7A4FC0);
+        await event('Wedding anniversary', '💍', 44, 'Anniversary', 0xFF0F766E);
+        await event('Quit smoking', '🚭', -400, 'Health', 0xFF3D6B35);
       }
+
+      await usual();
       HabitModel make(String id, String title, String emoji, List<int> ago) =>
           habit(id, checkIns: <DateTime>[
             for (final int d in ago) DateTime(now.year, now.month, now.day - d),
@@ -145,7 +139,7 @@ void main() {
       sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
     });
 
-    tester.view.physicalSize = const Size(780, 1640);
+    tester.view.physicalSize = const Size(824, 1784);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
@@ -192,7 +186,7 @@ void main() {
       await tester.runAsync(() async {
         final ui.Image image = await (key.currentContext!.findRenderObject()!
                 as RenderRepaintBoundary)
-            .toImage(pixelRatio: 1.5);
+            .toImage(pixelRatio: 2);
         final ByteData? png =
             await image.toByteData(format: ui.ImageByteFormat.png);
         File('$out/${look.name}-$name.png')
@@ -201,125 +195,138 @@ void main() {
     }
 
     const Brightness light = Brightness.light;
-    await shoot('1-today', light, const LookHome());
-    await shoot('2-today-scrolled', light, const LookHome(),
-        before: () => tester.drag(
-            find.byType(CustomScrollView).first, const Offset(0, -500)));
-    await shoot('3-habits', light, const LookHome(),
-        before: () => tester.tap(find.text('Habits').last));
-    await shoot('4-event', light, const EventPage(id: 'e0'));
-    await shoot('5-form', light, const EventFormPage(),
-        before: () =>
-            tester.enterText(find.byType(TextField).first, 'Flight to Paris'));
-    await shoot('6-habit', light, const HabitPage(id: 'h2'));
-    await shoot('7-settings', light, const LookHome(),
-        before: () => tester.tap(find.text('Settings').last));
-    await shoot('8-dark-today', Brightness.dark, const LookHome());
-    await shoot('9-dark-event', Brightness.dark, const EventPage(id: 'e2'));
-    await shoot('10-dark-habits', Brightness.dark, const LookHome(),
-        before: () => tester.tap(find.text('Habits').last));
+    Future<void> scroll(double by) =>
+        tester.dragFrom(const Offset(200, 700), Offset(0, -by));
+    Future<void> keep(Future<void> Function() change) =>
+        tester.runAsync(() async {
+          await change();
+          await pumpEventQueue();
+        });
+    final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
+    final Box<Folder> folders = Hive.box<Folder>(HiveBoxes.folders);
+    final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
 
-    // Folders: the usual one with a few events, a long name, and an empty one.
-    await tester.runAsync(() async {
-      final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
-      final Box<Folder> folders = Hive.box<Folder>(HiveBoxes.folders);
-      for (final (int i, (String, String, int, int) pet)
-          in const <(String, String, int, int)>[
-        ("Bruno's deworming", '💊', 7, 0xFF6B4A3F),
-        ("Trim Bruno's nails", '✂️', 19, 0xFF6A45B0),
-        ('Dog park with Milo', '🎾', 27, 0xFF2F7A36),
-        ('Bruno came home', '🏡', -940, 0xFF1C5FB8),
-      ].indexed) {
-        final (String title, String emoji, int days, int color) = pet;
-        await events.put(
-            'p$i',
-            events.get('e3')!.copyWith(
-                id: 'p$i',
-                title: title,
-                emoji: emoji,
-                color: color,
-                category: 'Pet',
-                date: DateTime(now.year, now.month, now.day + days),
-                mode: days < 0 ? EventMode.countup : EventMode.countdown));
+    await shoot('plain', light, const LookHome());
+    await keep(() async {
+      for (final (String id, String name, String emoji, int color, String of)
+          in const <(String, String, String, int, String)>[
+        ('kind-birthdays', 'Birthdays', '🎂', 0xFFC42F45, 'Birthday'),
+        ('dog', 'Dog', '🐶', 0xFF6B4A3F, 'Pet'),
+        ('home', 'Home', '🏠', 0xFF1E2A78, 'Home'),
+      ]) {
+        await folders.put(
+            id,
+            folder(id, name: name, categories: <String>[of])
+                .copyWith(emoji: emoji, color: color, order: folders.length));
       }
-      Future<void> add(String id, String name, String emoji, int color,
-              List<String> categories) =>
-          folders.put(
-              id,
-              folder(id, name: name, categories: categories)
-                  .copyWith(emoji: emoji, color: color, order: folders.length));
-      await add('kind-birthdays', 'Birthdays', '🎂', 0xFFA8327D,
-          <String>['Birthday']);
-      await add('dog', 'Dog', '🐶', 0xFF6B4A3F, <String>['Pet']);
-      await add('trips', 'Travels with the whole family', '🧳', 0xFF0A6F6A,
-          <String>['Travel']);
-      await add('bike', 'Cycling', '🚲', 0xFF0B6078, <String>[]);
-      // A colour that is close to a dark page.
-      await add('home', 'Home', '🏠', 0xFF1E2A78, <String>['Home']);
     });
-    final Finder page = find.byType(Scrollable).first;
-    for (final Brightness b in <Brightness>[light, Brightness.dark]) {
-      final String name = b == light ? 'folders' : 'folders-dark';
-      await shoot('$name-1-today', b, const LookHome());
-      await shoot('$name-2-scrolled', b, const LookHome(),
-          before: () => tester.drag(page, const Offset(0, -330)));
-      await shoot('$name-3-folder', b, const FolderPage(id: 'dog'));
-      await shoot('$name-4-empty', b, const FolderPage(id: 'bike'));
-      await shoot('$name-5-new', b, const FolderFormPage(kind: FolderKind.pet));
-      await shoot('$name-6-new-scrolled', b,
-          const FolderFormPage(kind: FolderKind.health),
-          before: () => tester.drag(page, const Offset(0, -600)));
-      await shoot('$name-7-delete', b, const FolderPage(id: 'dog'),
-          before: () async {
-        await tester.tap(find.byTooltip('More'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Delete'));
-      });
-      await shoot('$name-8-events', b, const FolderPage(id: 'dog'),
-          before: () async {
-        await tester.tap(find.byTooltip('More'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Add or remove events').last);
-      });
-      await shoot('$name-9-order', b, const FolderOrderPage());
-      await shoot('$name-10-search', b, const SearchPage(),
-          before: () => tester.enterText(find.byType(TextField), 'o'));
-      await shoot('$name-11-event-form', b,
-          EventFormPage(folder: Hive.box<Folder>(HiveBoxes.folders).get('dog')),
-          before: () async {
-        await tester.drag(page, const Offset(0, -500));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Look and details'));
-        await tester.pumpAndSettle();
-        await tester.drag(page, const Offset(0, -500));
-      });
-      await shoot('$name-12-event', b, const EventPage(id: 'p0'),
-          before: () => tester.drag(page, const Offset(0, -400)));
-      await shoot('$name-13-menu', b, const LookHome(),
-          before: () => tester.tap(find.byTooltip('View')));
+    for (final Brightness b in Brightness.values.reversed) {
+      final String name = b == light ? '' : 'dark-';
+      await shoot('${name}today', b, const LookHome());
+      await shoot('${name}scrolled', b, const LookHome(),
+          before: () => scroll(700));
+      for (final LookLayout layout in LookLayout.values) {
+        await keep(() => settings.put('look_layout_${look.name}', layout.name));
+        await shoot('$name${layout.name}', b, const LookHome(),
+            before: () => scroll(300));
+      }
+      await keep(() => settings.delete('look_layout_${look.name}'));
+      await shoot('${name}event', b, const EventPage(id: 'e2'));
+      await shoot('${name}form', b, const EventFormPage(),
+          before: () => tester.enterText(
+              find.byType(TextField).first, 'Flight to Paris'));
+      await shoot('${name}folder', b, const FolderPage(id: 'dog'));
     }
+    await shoot('menu', light, const LookHome(),
+        before: () => tester.tap(find.byTooltip('Order and view')));
+    await shoot('swiped', light, const LookHome(),
+        before: () =>
+            tester.fling(find.byType(StarReel), const Offset(-300, 0), 1500));
+    await shoot('habits', light, const LookHome(),
+        before: () => tester.tap(find.text('Habits').last));
+    await shoot('settings', light, const LookHome(),
+        before: () => tester.tap(find.text('Settings').last));
+    await shoot('habit', light, const HabitPage(id: 'h2'));
+    await shoot('search', light, const SearchPage(),
+        before: () => tester.enterText(find.byType(TextField), 'o'));
+    await shoot(
+        'new-folder', light, const FolderFormPage(kind: FolderKind.pet));
+    await shoot('order', light, const FolderOrderPage());
 
-    // Without folders, one is offered.
-    await tester.runAsync(Hive.box<Folder>(HiveBoxes.folders).clear);
-    for (final Brightness b in <Brightness>[light, Brightness.dark]) {
-      final String name = b == light ? 'folders' : 'folders-dark';
-      await shoot('$name-14-offer', b, const LookHome(),
-          before: () => Scrollable.ensureVisible(
-              tester.element(find.text('Put them in a folder?')),
-              alignment: 0.5));
+    // One event, in each kind of picture and with every kind of number.
+    for (final (String name, EventModel Function(EventModel) change)
+        in <(String, EventModel Function(EventModel))>[
+      ('one-birthday', (EventModel e) => e),
+      (
+        'one-trip',
+        (EventModel e) =>
+            e.copyWith(title: 'Trip to Goa', emoji: '✈️', category: 'Travel')
+      ),
+      (
+        'one-wedding',
+        (EventModel e) =>
+            e.copyWith(title: "Priya's wedding", emoji: '💍', category: 'Other')
+      ),
+      (
+        'one-dentist',
+        (EventModel e) =>
+            e.copyWith(title: 'Dentist', emoji: '🦷', category: 'Health')
+      ),
+      (
+        'one-other',
+        (EventModel e) =>
+            e.copyWith(title: 'Something nice', emoji: '⭐', category: 'Other')
+      ),
+      (
+        'one-long',
+        (EventModel e) => e.copyWith(
+            title: 'A long summer weekend in Copenhagen with the whole family',
+            category: 'Other',
+            emoji: '🏝️',
+            isPinned: true,
+            date: DateTime(now.year, now.month, now.day + 1234))
+      ),
+      (
+        'one-years',
+        (EventModel e) => e.copyWith(
+            date: DateTime(now.year + 2, now.month + 2, now.day + 3),
+            recurrence: EventRecurrence.once,
+            countUnit: EventCountUnit.years)
+      ),
+      (
+        'one-today',
+        (EventModel e) =>
+            e.copyWith(date: DateTime(now.year, now.month, now.day))
+      ),
+      (
+        'one-far',
+        (EventModel e) => e.copyWith(
+            title: 'The next comet',
+            emoji: '☄️',
+            category: 'Other',
+            recurrence: EventRecurrence.once,
+            date: DateTime(now.year + 400))
+      ),
+    ]) {
+      await keep(() async {
+        await events.clear();
+        await folders.clear();
+        await events.put(
+            'e2',
+            change(EventModel.fromMap(<String, dynamic>{
+              'id': 'e2',
+              'title': 'Aunt Leela',
+              'emoji': '🎂',
+              'date':
+                  DateTime(now.year, now.month, now.day + 7).toIso8601String(),
+              'category': 'Birthday',
+              'color': 0xFFB8327E,
+            })));
+      });
+      await shoot(name, light, const LookHome());
     }
-
-    // A single event far ahead: its count in years, and to the day.
-    await tester.runAsync(() async {
-      final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);
-      final EventModel far = events.get('e2')!.copyWith(
-          date: DateTime(now.year + 1, now.month + 2, now.day + 3),
-          countUnit: EventCountUnit.years);
-      await events.clear();
-      await events.put(far.id, far);
-    });
-    await shoot('11-today-years', light, const LookHome());
-    await shoot('12-dark-today-years', Brightness.dark, const LookHome());
+    await keep(events.clear);
+    await shoot('none', light, const LookHome());
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 3));
     await tester.runAsync(Hive.close);
