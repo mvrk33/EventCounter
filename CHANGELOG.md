@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.6.0] - 2026-12-28
+
+Reminders for what comes again and again, a new app icon that follows your colours, and small pictures in the bar.
+
+### Added
+- Reminders in folders, such as medicine, cutting the dog's nails or watering plants: every day, week or month, or every few hours, days, weeks, months or years, at one or more times of the day. They follow the calendar, or count from the day it was done.
+- Their notifications have Done, Skip and "In 1 hour", which work without opening the app. They come again if something is not done, and also after the phone was restarted.
+- "Due today" on the main screen, and a page for each reminder with its history, which you can correct. If two phones tick the same one, it says so.
+- A folder can hide the names of its reminders in notifications. The app lock does so for all of them.
+- Reminders are part of the backup, of exported files and of the search. Update all your phones, so that every one of them shows your reminders.
+- A new app icon, a day circled on a calendar. It takes the colours of your look and accent. You can switch that off under Settings > Look and colours.
+
+### Changed
+- The bar at the bottom has a small picture for each page, in your colours.
+- The pickers for a day and a time have the colours of your look.
+- The app has a clear symbol of its own in the status bar.
+
+A phone can hold back notifications, for example to save battery, so do not rely on this app alone for important medicine.
+
 ## [1.5.1] - 2026-12-28
 
 ### Fixed
