@@ -12,15 +12,19 @@ For phones from recent years, take the file with `arm64` in its name. The one wi
 
 ## Screenshots
 
-| Today | An event | Habits |
+| Events | One event | Habits |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/calendar-today.png" width="240" alt="Today screen with a search bar, categories, three habits and the next event in 3 days"> | <img src="docs/screenshots/calendar-event.png" width="240" alt="Event screen with the days left, a checklist and notes"> | <img src="docs/screenshots/calendar-habits.png" width="240" alt="Habits screen with the streak and the last seven days of each habit"> |
+| <img src="docs/screenshots/classic.png" width="240" alt="Main screen with a large number, a cake and balloons around it, and a list of events"> | <img src="docs/screenshots/event.png" width="240" alt="The page of an event with its picture, a checklist and notes"> | <img src="docs/screenshots/habits.png" width="240" alt="Habits with their streaks and the last seven days"> |
 
-The app comes in four looks. Above is Calendar page; these are Scenes, in light and dark mode, and Sticker fun. The fourth is Classic, where every event is a little desk clock on a wooden shelf.
+The app comes in five looks. Above is Classic; these are the others. You can give each an accent and a background of your own.
 
-| Scenes | Scenes, dark | Sticker fun |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/scenes-today.png" width="240" alt="Scenes look with an illustrated wedding and the events below it"> | <img src="docs/screenshots/scenes-dark.png" width="240" alt="Scenes look in dark mode with the same picture at night"> | <img src="docs/screenshots/stickers-today.png" width="240" alt="Sticker fun look with colorful cards"> |
+| Tiles | Full colour |
+| :---: | :---: |
+| <img src="docs/screenshots/tiles.png" width="240" alt="Tiles look with a coloured tile for every event"> | <img src="docs/screenshots/colour.png" width="240" alt="Full colour look with a birthday picture up to the top"> |
+
+| Night | Number blocks |
+| :---: | :---: |
+| <img src="docs/screenshots/night.png" width="240" alt="Night look with moon, stars and coloured numbers"> | <img src="docs/screenshots/blocks.png" width="240" alt="Number blocks look with every number in a soft block"> |
 
 ## Features
 
@@ -33,7 +37,7 @@ The app comes in four looks. Above is Calendar page; these are Scenes, in light 
 - **End-to-end encryption** for the backup, if you set a passphrase
 - **App lock** with your fingerprint, face or screen lock
 - **Export and import** as JSON or CSV, and events shared as pictures
-- **Light and dark mode** in every look
+- **Five looks** with light and dark mode, and an accent and background of your choice
 - **Updates** from GitHub, found and installed in the app on Android
 
 ## How your data is handled

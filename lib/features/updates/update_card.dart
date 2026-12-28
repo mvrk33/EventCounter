@@ -105,7 +105,7 @@ class _UpdateCardState extends State<UpdateCard> {
         child: style == null
             ? content
             : DecoratedBox(
-                decoration: style.cardBox,
+                decoration: style.floatingBox,
                 child: ClipRRect(
                   borderRadius: corners!,
                   child: Padding(

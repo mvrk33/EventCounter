@@ -109,9 +109,11 @@ class LookStyle extends ThemeExtension<LookStyle> {
   BorderSide get fieldEdge =>
       fieldLine == null ? edge : BorderSide(color: fieldLine!, width: 1.5);
 
-  BoxDecoration get cardBox =>
-      box ??
-      BoxDecoration(
+  /// Around a part of a page. Some looks draw only a line there, see [box].
+  BoxDecoration get cardBox => box ?? floatingBox;
+
+  /// For what lies above a page, which must not show through.
+  BoxDecoration get floatingBox => BoxDecoration(
         color: card,
         borderRadius: BorderRadius.circular(cardRadius),
         border: Border.fromBorderSide(edge),
