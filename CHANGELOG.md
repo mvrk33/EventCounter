@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.0] - 2026-12-28
+
+### Added
+- The app tells you when there is a new version, and can download and install it. It asks you once whether it may look for updates, and contacts nobody until you agree. You can change that under Settings > About, and check there yourself. Android asks you once to allow Event Counter to install updates.
+
 ## [1.3.1] - 2026-12-28
 
 ### Added
