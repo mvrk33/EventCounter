@@ -836,18 +836,18 @@ class _BrightnessChoice extends StatelessWidget {
       ],
       showSelectedIcon: false,
       style: SegmentedButton.styleFrom(
-              // 50 x 48 each. There is no other way to the width.
-              visualDensity: const VisualDensity(horizontal: -3.5),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              backgroundColor: style.card,
-              foregroundColor: style.ink,
-              selectedBackgroundColor: style.accent,
-              selectedForegroundColor: style.onAccent,
-              side: style.edge,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(style.buttonRadius)),
-            ),
+        // 50 x 48 each. There is no other way to the width.
+        visualDensity: const VisualDensity(horizontal: -3.5),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        backgroundColor: style.card,
+        foregroundColor: style.ink,
+        selectedBackgroundColor: style.accent,
+        selectedForegroundColor: style.onAccent,
+        side: style.edge,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(style.buttonRadius)),
+      ),
     );
   }
 }
