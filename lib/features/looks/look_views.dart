@@ -293,7 +293,7 @@ class LookData {
   /// The pinned ones without [next]: those ahead, then the past.
   final List<EventModel> pinned;
 
-  /// The others that are ahead, by date.
+  /// The others that are ahead, by date, without [next].
   final List<EventModel> coming;
 
   /// The others, the most recent first. Those that repeat are also ahead, where
@@ -324,7 +324,8 @@ class LookData {
   /// Whether there are reminders at all.
   final bool hasCare;
 
-  /// The events below the large one.
+  /// The events below the large one, which is the first of them: without it, the
+  /// list would seem to begin with the wrong one. Unless it is the only one ahead.
   late final List<EventGroup> groups = _groups();
 
   List<EventGroup> _groups() {
@@ -333,9 +334,22 @@ class LookData {
         if (sorted.isNotEmpty) (title: sort.label, events: sorted),
       ];
     }
+    final EventModel? first = ahead.length > 1 ? next : null;
+    // One that counts up as well is among the pinned with its days since, and
+    // counts down with those ahead, like the others.
+    final bool isPinned = first != null &&
+        first.isPinned &&
+        !this.pinned.any((EventModel e) => e.id == first.id);
+    final List<EventModel> pinned = <EventModel>[
+      if (isPinned) first,
+      ...this.pinned,
+    ];
     final List<EventModel> soon = <EventModel>[];
     final List<EventModel> later = <EventModel>[];
-    for (final EventModel event in coming) {
+    for (final EventModel event in <EventModel>[
+      if (first != null && !isPinned) first,
+      ...coming,
+    ]) {
       (DateHelpers.daysBetween(today, eventDate(event)) > 7 ? later : soon)
           .add(event);
     }

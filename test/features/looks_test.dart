@@ -229,20 +229,53 @@ void main() {
       expect(data.next?.id, anyOf('first', 'today'));
       expect(data.groups.map((EventGroup g) => g.title),
           <String>['This week', 'Later', 'Days since']);
-      expect(groupsOf(data)['This week'], hasLength(2));
-      expect(groupsOf(data)['This week'], contains('in 7'));
+      expect(groupsOf(data)['This week'],
+          unorderedEquals(<String>['first', 'today', 'in 7']));
+      expect(groupsOf(data)['This week']!.first, data.next!.id);
       expect(groupsOf(data)['Later'], <String>['in 8']);
       expect(groupsOf(data)['Days since'], <String>['yesterday']);
     });
 
     test('have one heading for what is ahead if nothing comes this week', () {
       expect(
-          groupsOf(dataOf(<EventModel>[made('next', 1), made('in 8', 8)])),
+          groupsOf(dataOf(<EventModel>[made('next', 9), made('later', 19)])),
           <String, List<String>>{
-            'Coming up': <String>['in 8'],
+            'Coming up': <String>['next', 'later'],
           });
-      // The large one is not repeated.
+      // The large one is not repeated if there is no other.
       expect(dataOf(<EventModel>[made('next', 1)]).groups, isEmpty);
+    });
+
+    test('begin with the nearest event, as the large one does', () {
+      final List<EventModel> events = <EventModel>[
+        made('anniversary', 61).copyWith(recurrence: EventRecurrence.yearly),
+        made('birthday', 43).copyWith(recurrence: EventRecurrence.yearly),
+      ];
+      final LookData data = dataOf(events);
+      expect(data.next?.id, 'birthday');
+      expect(groupsOf(data), <String, List<String>>{
+        'Coming up': <String>['birthday', 'anniversary'],
+      });
+      // Among the pinned ones if it is pinned, and only there.
+      expect(
+          groupsOf(dataOf(<EventModel>[
+            events.first,
+            events.last.copyWith(isPinned: true),
+          ])),
+          <String, List<String>>{
+            'Pinned': <String>['birthday'],
+            'Coming up': <String>['anniversary'],
+          });
+      // With its days since if it counts up as well.
+      final LookData both = dataOf(<EventModel>[
+        events.first,
+        yearly('wedding', 43, isPinned: true),
+      ]);
+      expect(groupsOf(both), <String, List<String>>{
+        'Pinned': <String>['wedding'],
+        'Coming up': <String>['wedding', 'anniversary'],
+      });
+      expect(EventCount.of(both.groups.first.events.single).isPast, isTrue);
     });
 
     test('start with the pinned events, past ones too', () {
@@ -256,7 +289,7 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['pinned later', 'pinned new', 'pinned old'],
-        'This week': <String>['soon'],
+        'This week': <String>['next', 'soon'],
         'Days since': <String>['old'],
       });
       expect(data.ahead.map((EventModel e) => e.id),
@@ -270,7 +303,8 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['wedding'],
-        'Coming up': <String>['wedding'],
+        'This week': <String>['next'],
+        'Later': <String>['wedding'],
       });
       expect(EventCount.of(data.pinned.single).isPast, isTrue);
       expect(EventCount.of(data.coming.single).sentence, '40 days to go');
@@ -290,7 +324,6 @@ void main() {
         made('f', -3).copyWith(isPinned: true),
       ]);
       expect(<String>[
-        data.next!.id,
         for (final List<String> ids in groupsOf(data).values) ...ids,
       ], unorderedEquals(<String>['a', 'b', 'c', 'd', 'e', 'f']));
     });
@@ -342,7 +375,7 @@ void main() {
         'Title A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
       });
       expect(by(EventSort.nearest).keys,
-          <String>['Pinned', 'Coming up', 'Days since']);
+          <String>['Pinned', 'This week', 'Later', 'Days since']);
       expect(dataOf(<EventModel>[], sort: EventSort.farthest).groups, isEmpty);
     });
   });
@@ -420,7 +453,7 @@ void main() {
             of: find.byTooltip('Order and view'), matching: find.byType(Badge)))
         .isLabelVisible;
     expect(isMarked(), isFalse);
-    expect(find.text('This week (1)'), findsOneWidget);
+    expect(find.text('This week (2)'), findsOneWidget);
 
     await tapOn(tester, find.byTooltip('Order and view'));
     expect(<String>[

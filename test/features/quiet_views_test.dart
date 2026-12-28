@@ -83,7 +83,7 @@ void main() {
           find.byType(FolderRow),
           find.byType(CategoryLine),
           find.bySemanticsLabel('Pinned, 1 event'),
-          find.bySemanticsLabel('This week, 1 event'),
+          find.bySemanticsLabel('This week, 2 events'),
           find.bySemanticsLabel('Later, 1 event'),
           find.bySemanticsLabel('Days since, 1 event'),
           // 400 days on this very day.
@@ -124,9 +124,11 @@ void main() {
         await show(tester, look);
         expect(shownStar.value?.id, 'Star');
         expect(
-            tester.getSemantics(find.bySemanticsLabel(
-                'Star, 3 days to go, ${longDate(eventDate(usual.first))}, '
-                'Travel')),
+            tester.getSemantics(find.descendant(
+                of: find.byType(StarReel),
+                matching: find.bySemanticsLabel(
+                    'Star, 3 days to go, ${longDate(eventDate(usual.first))}, '
+                    'Travel'))),
             isSemantics(isButton: true, hasTapAction: true));
         await tester.fling(find.byType(StarReel), const Offset(-200, 0), 1200);
         await settleApp(tester);

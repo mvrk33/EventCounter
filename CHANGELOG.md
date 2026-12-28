@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The list on the main screen begins with your nearest event. It was only shown large at the top, so the list seemed to start with the wrong one.
+
 ## [1.6.1] - 2026-12-29
 
 The whole app was reviewed. The download is about half as large, reminders are more reliable, and the last pages have the new design.
