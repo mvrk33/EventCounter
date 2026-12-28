@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/core/pin_security_service.dart';
+import 'package:event_counter/features/updates/release_notes.dart';
 import 'package:event_counter/features/updates/update_dialog.dart';
 import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/services.dart';
@@ -35,10 +37,12 @@ String _release(String tag, {List<Object>? assets, bool prerelease = false}) =>
 
 /// Finds version 9.0.0, and downloads and installs as the test wants.
 class _FakeUpdates extends UpdateService {
-  _FakeUpdates() : super(fetch: (_) async => _release('v9.0.0'));
+  _FakeUpdates({List<Object>? assets, super.now})
+      : super(fetch: (_) async => _release('v9.0.0', assets: assets));
 
-  final Completer<File> file = Completer<File>();
+  Completer<File> file = Completer<File>();
   InstallStart answer = InstallStart.started;
+  int downloads = 0;
   int installs = 0;
   late bool Function() isCancelled;
 
@@ -46,6 +50,7 @@ class _FakeUpdates extends UpdateService {
   Future<File> download(UpdateFile apk,
       {required void Function(int bytes) onProgress,
       required bool Function() isCancelled}) {
+    downloads++;
     this.isCancelled = isCancelled;
     onProgress(2);
     return file.future;
@@ -96,7 +101,8 @@ void main() {
       asset('$_download/v1.4.0/app.apk', digest: 'sha256:${'a' * 64}'),
     ])!;
     expect(update.version, '1.4.0');
-    expect(update.notes, 'Added\n• Updates in the app');
+    expect(readReleaseNotes(update.notes).join('\n'),
+        'heading: Added\nbullet: **Updates** in the app');
     expect(update.apk!.url, '$_download/v1.4.0/app.apk');
     expect(update.apk!.sha256, 'a' * 64);
     expect(update.page,
@@ -222,6 +228,60 @@ void main() {
       expect((await updates.checkQuietly())?.version, '1.5.0');
     });
 
+    test('comes back on the next day after "Not today"', () async {
+      now = DateTime(2027, 1, 5, 23, 50);
+      final UpdateService updates = service();
+      await updates.markOffered((await updates.checkQuietly())!);
+      await updates.remindTomorrow();
+      now = DateTime(2027, 1, 5, 23, 59);
+      expect(await updates.checkQuietly(), isNull);
+      expect(requests, 1);
+
+      // Less than a day later, and the latest version by then.
+      now = DateTime(2027, 1, 6, 0, 10);
+      tag = 'v1.5.0';
+      expect((await updates.checkQuietly())?.version, '1.5.0');
+    });
+
+    test('"Not today" takes back an earlier "Later"', () async {
+      final UpdateService updates = service();
+      final AppUpdate update = (await updates.checkQuietly())!;
+      await updates.markShown(update);
+      // Then looked for in the settings.
+      await updates.remindTomorrow();
+      expect(await updates.checkQuietly(), isNull);
+      now = now.add(const Duration(days: 1));
+      expect((await updates.checkQuietly())?.version, '1.4.0');
+    });
+
+    test('never offers anything twice a day', () async {
+      final UpdateService updates = service();
+      // The app was closed without an answer.
+      await updates.markOffered((await updates.checkQuietly())!);
+      tag = 'v1.5.0';
+      now = now.add(const Duration(hours: 20));
+      expect(await updates.checkQuietly(), isNull);
+      now = now.add(const Duration(hours: 4));
+      expect((await updates.checkQuietly())?.version, '1.5.0');
+    });
+
+    test('comes back at once if the app ended during the update', () async {
+      final UpdateService updates = service();
+      final AppUpdate update = (await updates.checkQuietly())!;
+      await updates.markShown(update);
+      // Looked for in the settings, although it was told about today.
+      await updates.markOffered(update);
+      await updates.markStarted(update);
+      expect((await service().checkQuietly())?.version, '1.4.0');
+
+      // Not once the user has closed it, or it is installed.
+      await updates.markShown(update);
+      expect(await service().checkQuietly(), isNull);
+      await updates.markStarted(update);
+      install(version: '1.4.0');
+      expect(await service().checkQuietly(), isNull);
+    });
+
     test('is silent without a connection, and tries again', () async {
       tag = '';
       expect(await service().checkQuietly(), isNull);
@@ -238,6 +298,49 @@ void main() {
       expect(await updates.checkQuietly(), isNull);
       expect(await updates.isUsed, isFalse);
       expect(requests, 0);
+    });
+  });
+
+  group('the notes of the version that was installed', () {
+    Future<void> offer(String tag) async {
+      final UpdateService updates =
+          UpdateService(fetch: (_) async => _release(tag));
+      await updates.markOffered((await updates.check())!);
+    }
+
+    UpdateService offline() =>
+        UpdateService(fetch: (_) => throw const SocketException('offline'));
+
+    test('are kept from when it was offered, and told once', () async {
+      await offer('v1.4.0');
+      expect(await offline().justInstalled(), isNull);
+      install(version: '1.4.0');
+      final AppUpdate update = (await offline().justInstalled())!;
+      expect(update.version, '1.4.0');
+      expect(update.notes, contains('**Updates** in the app'));
+      await offline().markWelcomed();
+      expect(await offline().justInstalled(), isNull);
+    });
+
+    test('are not shown for a new installation or another version', () async {
+      expect(await offline().justInstalled(), isNull);
+      await offer('v1.4.0');
+      install(version: '1.5.0');
+      expect(await offline().justInstalled(), isNull);
+      // Forgotten, not only skipped.
+      install(version: '1.4.0');
+      expect(await offline().justInstalled(), isNull);
+    });
+
+    test('are not worth a card if there are none', () async {
+      final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
+      for (final Object damaged in <Object>[
+        'nonsense',
+        <String, String>{'version': '1.3.1', 'notes': '  \n\n'},
+      ]) {
+        await settings.put('update_offered', damaged);
+        expect(await offline().justInstalled(), isNull, reason: '$damaged');
+      }
     });
   });
 
@@ -350,7 +453,7 @@ void main() {
       await open(tester);
       await settleApp(tester);
       expect(find.text('Look for updates?'), findsNothing);
-      expect(find.textContaining('is available'), findsNothing);
+      expect(find.textContaining('Event Counter 9'), findsNothing);
       await closeApp(tester);
     });
 
@@ -361,10 +464,10 @@ void main() {
         await open(tester);
         await settleApp(tester);
         expect(find.text('Look for updates?'), findsOneWidget);
-        expect(find.textContaining('is available'), findsNothing);
+        expect(find.textContaining('Event Counter 9'), findsNothing);
         await tester.tap(find.text(agrees ? 'Yes' : 'No, thanks'));
         await settleApp(tester);
-        expect(find.text('Version 9.0.0 is available'),
+        expect(find.text('Event Counter 9.0.0'),
             agrees ? findsOneWidget : findsNothing);
         await closeApp(tester);
 
@@ -390,14 +493,14 @@ void main() {
         ),
       );
       await settleApp(tester);
-      expect(find.text('Version 9.0.0 is available'), findsOneWidget);
+      expect(find.text('Event Counter 9.0.0'), findsOneWidget);
       return updates;
     }
 
     testWidgets('downloads, asks for permission and installs', (tester) async {
       final _FakeUpdates updates = await open(tester);
       updates.answer = InstallStart.needsPermission;
-      await tester.tap(find.text('Update (0 MB)'));
+      await tester.tap(find.text('Update now'));
       await tester.pump();
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       updates.file.complete(File('update.apk'));
@@ -414,12 +517,22 @@ void main() {
 
     testWidgets('says when the download failed', (tester) async {
       final _FakeUpdates updates = await open(tester);
-      await tester.tap(find.text('Update (0 MB)'));
+      await tester.tap(find.text('Update now'));
       await tester.pump();
       updates.file.completeError(const HttpException('no'));
       await settleApp(tester);
       expect(find.textContaining('The download failed'), findsOneWidget);
-      expect(find.text('Update (0 MB)'), findsOneWidget);
+      expect(find.textContaining('Check your connection'), findsOneWidget);
+      expect(find.text('Close'), findsOneWidget);
+      expect(find.text('Open in the browser'), findsOneWidget);
+
+      updates.file = Completer<File>();
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(find.text('Downloading'), findsOneWidget);
+      updates.file.complete(File('update.apk'));
+      await settleApp(tester);
+      expect(updates.installs, 1);
       await closeApp(tester);
     });
 
@@ -427,11 +540,15 @@ void main() {
         (tester) async {
       final _FakeUpdates updates = await open(tester);
       updates.answer = InstallStart.refused;
-      await tester.tap(find.text('Update (0 MB)'));
+      await tester.tap(find.text('Update now'));
       updates.file.complete(File('update.apk'));
       await settleApp(tester);
       expect(find.textContaining('cannot be installed'), findsOneWidget);
-      expect(find.text('Update (0 MB)'), findsOneWidget);
+      updates.answer = InstallStart.started;
+      await tester.tap(find.text('Try again'));
+      await settleApp(tester);
+      expect(updates.downloads, 2);
+      expect(find.text('Ready to install'), findsOneWidget);
       // Closing the app now would offer it again.
       expect(Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), isNull);
       await closeApp(tester);
@@ -448,7 +565,7 @@ void main() {
 
     testWidgets('ends the download when it is closed', (tester) async {
       final _FakeUpdates updates = await open(tester);
-      await tester.tap(find.text('Update (0 MB)'));
+      await tester.tap(find.text('Update now'));
       await tester.pump();
       expect(updates.isCancelled(), isFalse);
       await tester.tap(find.text('Cancel'));
@@ -458,6 +575,174 @@ void main() {
       // It was told about this version.
       expect(
           Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), '9.0.0');
+      await closeApp(tester);
+    });
+
+    testWidgets('ends the download with Back, but not with a tap beside it',
+        (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      await tester.tap(find.text('Update now'));
+      await tester.pump();
+      await tester.tapAt(const Offset(5, 5));
+      await settleApp(tester);
+      expect(updates.isCancelled(), isFalse);
+      expect(find.text('Downloading'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settleApp(tester);
+      expect(updates.isCancelled(), isTrue);
+      expect(find.byType(UpdateDialog), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('"Later" says where the update waits', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Later'));
+      await settleApp(tester);
+      expect(find.textContaining('Check now in the settings'), findsOneWidget);
+      expect(
+          Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), '9.0.0');
+      await closeApp(tester);
+    });
+
+    testWidgets('"Not today" does not end the notices', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Not today'));
+      await settleApp(tester);
+      expect(find.byType(UpdateDialog), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
+      expect(settings.get('update_shown'), isNull);
+      expect(settings.get('update_told_on'), isNotNull);
+      await closeApp(tester);
+
+      Future<void> openOn(DateTime day) async {
+        await showScreen(
+            tester,
+            ProviderScope(
+              overrides: <Override>[
+                updateServiceProvider
+                    .overrideWithValue(_FakeUpdates(now: () => day)),
+              ],
+              child: const UpdateNotice(child: Scaffold(body: Text('home'))),
+            ));
+        await settleApp(tester);
+      }
+
+      final DateTime today = DateTime.now();
+      await openOn(today);
+      expect(find.byType(UpdateDialog), findsNothing);
+      await closeApp(tester);
+      await openOn(DateTime(today.year, today.month, today.day + 1));
+      expect(find.byType(UpdateDialog), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('from the settings promises nothing if notices are off',
+        (tester) async {
+      final _FakeUpdates updates = _FakeUpdates();
+      await updates.setAutomatic(false);
+      await showScreen(tester, const Scaffold(body: Text('home')));
+      unawaited(checkForUpdate(tester.element(find.text('home')), updates));
+      await settleApp(tester);
+      expect(find.text('Event Counter 9.0.0'), findsOneWidget);
+      expect(find.text('You have 1.3.1 · 0\u00A0MB'), findsOneWidget);
+      expect(find.text('Not today'), findsNothing);
+      await tester.tap(find.text('Later'));
+      await settleApp(tester);
+      expect(find.byType(SnackBar), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('leads to the browser if no file fits the phone',
+        (tester) async {
+      final _FakeUpdates updates = _FakeUpdates(assets: <Object>[]);
+      await showScreen(tester, const Scaffold(body: Text('home')));
+      unawaited(checkForUpdate(tester.element(find.text('home')), updates));
+      await settleApp(tester);
+      expect(find.widgetWithText(FilledButton, 'Open in the browser'),
+          findsOneWidget);
+      expect(find.text('Update now'), findsNothing);
+      expect(find.text('You have 1.3.1'), findsOneWidget);
+      await closeApp(tester);
+    });
+  });
+
+  group('after an update', () {
+    Future<void> open(WidgetTester tester) => showScreen(
+          tester,
+          ProviderScope(
+            overrides: <Override>[
+              updateServiceProvider.overrideWithValue(_FakeUpdates()),
+            ],
+            child: const UpdateNotice(child: Scaffold(body: Text('home'))),
+          ),
+        );
+
+    setUp(() async {
+      final _FakeUpdates updates = _FakeUpdates();
+      await updates.setAutomatic(true);
+      await updates.markOffered((await updates.check())!);
+      // The update came a day later.
+      await Hive.box<dynamic>(HiveBoxes.settings).delete('update_told_on');
+      install(version: '9.0.0');
+    });
+
+    testWidgets('its notes are shown once', (tester) async {
+      await open(tester);
+      await settleApp(tester);
+      expect(find.text('Just updated'), findsOneWidget);
+      expect(find.text('Event Counter 9.0.0'), findsOneWidget);
+      expect(find.textContaining('Updates in the app', findRichText: true),
+          findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await settleApp(tester);
+      expect(find.text('Just updated'), findsNothing);
+      await closeApp(tester);
+
+      await open(tester);
+      await settleApp(tester);
+      expect(find.text('Just updated'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('nothing appears while the app is locked', (tester) async {
+      await showScreen(
+        tester,
+        ProviderScope(
+          overrides: <Override>[
+            updateServiceProvider.overrideWithValue(_FakeUpdates()),
+            appLockedProvider.overrideWith((_) => true),
+          ],
+          child: const UpdateNotice(child: Scaffold(body: Text('home'))),
+        ),
+      );
+      await settleApp(tester);
+      expect(find.text('Just updated'), findsNothing);
+      ProviderScope.containerOf(tester.element(find.text('home')))
+          .read(appLockedProvider.notifier)
+          .state = false;
+      await settleApp(tester);
+      expect(find.text('Just updated'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('it waits while something else is open', (tester) async {
+      await open(tester);
+      final BuildContext context = tester.element(find.text('home'));
+      expect(find.text('Just updated'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await settleApp(tester);
+      // The next version, while a form is open.
+      final _FakeUpdates updates = _FakeUpdates();
+      install();
+      final AppUpdate update = (await updates.check())!;
+      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('form')))));
+      await settleApp(tester);
+      await showUpdateDialog(context, updates, update);
+      await settleApp(tester);
+      expect(find.byType(UpdateDialog), findsNothing);
       await closeApp(tester);
     });
   });

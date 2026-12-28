@@ -12,6 +12,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/hive_boxes.dart';
+import 'release_notes.dart';
 
 /// A version that is newer than the one installed.
 @immutable
@@ -21,19 +22,23 @@ class AppUpdate {
     required this.notes,
     required this.page,
     this.apk,
+    this.installed,
   });
 
   /// For example "1.4.0".
   final String version;
 
-  /// What has changed, as plain text.
+  /// What has changed, in Markdown. See [readReleaseNotes].
   final String notes;
 
   /// The page of the release, for downloading it with the browser.
   final String page;
 
-  /// Null if the release has none.
+  /// Null if the release has none for this phone.
   final UpdateFile? apk;
+
+  /// The version the user has now, if that is an older one.
+  final String? installed;
 }
 
 /// The APK of a release.
@@ -99,7 +104,19 @@ class UpdateService {
 
   static const String _automaticKey = 'update_check';
   static const String _checkedKey = 'update_checked_at';
+
+  /// The version the user does not want to be told about again.
   static const String _shownKey = 'update_shown';
+
+  /// The last day on which an update was offered, or the notes of the installed
+  /// version were shown.
+  static const String _dayKey = 'update_told_on';
+
+  /// The version the user has begun to install.
+  static const String _startedKey = 'update_started';
+
+  /// The version that was offered last, and its notes.
+  static const String _offeredKey = 'update_offered';
 
   Box<dynamic> get _settings => Hive.box<dynamic>(HiveBoxes.settings);
 
@@ -123,7 +140,8 @@ class UpdateService {
   /// found out.
   Future<AppUpdate?> check() async {
     final String installed = (await PackageInfo.fromPlatform()).version;
-    final AppUpdate? latest = readRelease(await _fetchLatest());
+    final AppUpdate? latest =
+        readRelease(await _fetchLatest(), installed: installed);
     return latest != null && isNewer(latest.version, installed) ? latest : null;
   }
 
@@ -140,9 +158,12 @@ class UpdateService {
   /// if the user has not been told about that version, and without ever failing.
   Future<AppUpdate?> checkQuietly() async {
     try {
-      if (!isAutomatic || _checkedRecently || !await isUsed) return null;
+      if (!isAutomatic || !await isUsed) return null;
+      final bool isInstalling = await _isInstalling;
+      if (!isInstalling && (_wasToldToday || _checkedRecently)) return null;
       final AppUpdate? update = await check();
-      if (update != null && update.version != _settings.get(_shownKey)) {
+      if (update != null &&
+          (isInstalling || update.version != _settings.get(_shownKey))) {
         return update;
       }
       await _settings.put(_checkedKey, _now().millisecondsSinceEpoch);
@@ -150,6 +171,15 @@ class UpdateService {
       debugPrint('Looking for an update failed: $e');
     }
     return null;
+  }
+
+  /// Whether the user was in the middle of an update when the app ended. Then
+  /// it is offered again right away: Android 11 ends the app when the user
+  /// allows it to install updates.
+  Future<bool> get _isInstalling async {
+    final dynamic started = _settings.get(_startedKey);
+    return started is String &&
+        isNewer(started, (await PackageInfo.fromPlatform()).version);
   }
 
   bool get _checkedRecently {
@@ -160,20 +190,79 @@ class UpdateService {
     return age >= 0 && age < const Duration(days: 1).inMilliseconds;
   }
 
-  /// Call this when the user has closed the notice about [update]. Until then it
-  /// is offered again whenever the app is opened: Android 11 ends the app when
-  /// the user allows it to install updates.
-  Future<void> markShown(AppUpdate update) =>
+  /// For example "2027-01-31".
+  String get _today => _now().toIso8601String().substring(0, 10);
+
+  bool get _wasToldToday => _settings.get(_dayKey) == _today;
+
+  /// Call this when [update] is offered. Keeps the notes for [justInstalled],
+  /// and nothing comes up by itself for the rest of the day.
+  Future<void> markOffered(AppUpdate update) =>
       _settings.putAll(<String, dynamic>{
-        _shownKey: update.version,
-        _checkedKey: _now().millisecondsSinceEpoch,
+        _dayKey: _today,
+        _offeredKey: <String, String>{
+          'version': update.version,
+          'notes': update.notes,
+        },
       });
+
+  /// Call this when the user has decided to install [update]. Until the card is
+  /// closed, it comes back whenever the app is opened.
+  Future<void> markStarted(AppUpdate update) =>
+      _settings.put(_startedKey, update.version);
+
+  /// "Later": this version is not offered again by itself, only in the settings.
+  /// A newer one is.
+  Future<void> markShown(AppUpdate update) async {
+    await _settings.putAll(<String, dynamic>{
+      _shownKey: update.version,
+      _checkedKey: _now().millisecondsSinceEpoch,
+    });
+    await _settings.delete(_startedKey);
+  }
+
+  /// "Not today": the latest version is offered again from tomorrow on.
+  Future<void> remindTomorrow() async {
+    await _settings.put(_dayKey, _today);
+    // Tomorrow can be less than a day away.
+    await _settings.deleteAll(<String>[_shownKey, _checkedKey, _startedKey]);
+  }
+
+  /// This version with its notes, if the app was updated to it since it was
+  /// offered. Null for a new installation. Never asks GitHub and never fails.
+  Future<AppUpdate?> justInstalled() async {
+    try {
+      final dynamic offered = _settings.get(_offeredKey);
+      if (offered is! Map) return null;
+      final String version = offered['version'].toString();
+      final String installed = (await PackageInfo.fromPlatform()).version;
+      if (isNewer(version, installed)) return null;
+      final String notes = offered['notes'].toString();
+      if (version == installed && readReleaseNotes(notes).isNotEmpty) {
+        return AppUpdate(
+            version: version, notes: notes, page: '$_releases/tag/v$version');
+      }
+      // There is nothing to say, or another way led to a later version, whose
+      // notes are not known.
+      await _settings.delete(_offeredKey);
+    } catch (e) {
+      debugPrint('The notes of this version were not read: $e');
+    }
+    return null;
+  }
+
+  /// Call this when the user is told what [justInstalled] says, which is once.
+  Future<void> markWelcomed() async {
+    await _settings.put(_dayKey, _today);
+    await _settings.deleteAll(<String>[_offeredKey, _startedKey]);
+  }
 
   /// Reads GitHub's description of a release. Null if it is not a version of the
   /// app that users should get.
   /// [processor] is that of this phone: "arm64", "arm" or "x64".
   @visibleForTesting
-  static AppUpdate? readRelease(String json, {String? processor}) {
+  static AppUpdate? readRelease(String json,
+      {String? processor, String? installed}) {
     final dynamic release = jsonDecode(json);
     if (release is! Map ||
         release['draft'] == true ||
@@ -202,11 +291,13 @@ class UpdateService {
             () => UpdateFile(url: link, size: size, sha256: digest?[1]));
       }
     }
+    final String notes = (release['body'] ?? '').toString();
     return AppUpdate(
         version: version,
-        notes: _plainText((release['body'] ?? '').toString()),
+        notes: notes.substring(0, notes.length.clamp(0, maxNotesLength)),
         page: '$_releases/tag/v$version',
-        apk: apks[processor ?? _processor] ?? apks[null]);
+        apk: apks[processor ?? _processor] ?? apks[null],
+        installed: installed);
   }
 
   /// "arm64" for event-counter-arm64-1.4.3.apk, which only runs on phones with
@@ -315,14 +406,6 @@ class UpdateService {
         await _appChannel.invokeMethod<String>('installUpdate', file.path);
     return InstallStart.values.asNameMap()[answer] ?? InstallStart.refused;
   }
-
-  /// The notes are Markdown, with headings and lists only.
-  static String _plainText(String markdown) => markdown
-      .replaceAll('\r\n', '\n')
-      .replaceAll(RegExp(r'^#+ *', multiLine: true), '')
-      .replaceAll(RegExp(r'^[-*] +', multiLine: true), '• ')
-      .replaceAll(RegExp(r'[*`]'), '')
-      .trim();
 
   @visibleForTesting
   static bool isNewer(String version, String installed) {
