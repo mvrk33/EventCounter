@@ -1,6 +1,7 @@
 // Writes pictures of a look: flutter test test/look_shots.dart
 //   --dart-define=LOOK=classic --dart-define=OUT=C:/some/folder
 // Only the colours the user can choose: --dart-define=COLOURS=true
+// Only the reminders in folders: --dart-define=ONLY=care
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -8,12 +9,16 @@ import 'dart:ui' as ui;
 import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/pages/care_form_page.dart';
+import 'package:event_counter/features/looks/pages/care_list_page.dart';
+import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
@@ -25,6 +30,7 @@ import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
+import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,17 +41,28 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/fake_devices.dart';
 
+String _slotName(DateTime day, int minutes) =>
+    '${day.year}${'${day.month}'.padLeft(2, '0')}${'${day.day}'.padLeft(2, '0')}'
+    '${'${minutes ~/ 60}'.padLeft(2, '0')}${'${minutes % 60}'.padLeft(2, '0')}';
+
 void main() {
   const String out = String.fromEnvironment('OUT');
   // Only those with this in their name.
   const int width = int.fromEnvironment('WIDTH', defaultValue: 412);
   const String only = String.fromEnvironment('ONLY');
+  // In percent.
+  const int textSize = int.fromEnvironment('TEXT', defaultValue: 100);
   final AppLook look = AppLook.values
       .byName(const String.fromEnvironment('LOOK', defaultValue: 'classic'));
 
   testWidgets('shots of ${look.name}', (WidgetTester tester) async {
     final DateTime now = DateTime.now();
     final FakeAuth auth = FakeAuth()..uid = null;
+    // Notifications are allowed.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter.baseflow.com/permissions/methods'),
+        (MethodCall call) async =>
+            call.method == 'checkPermissionStatus' ? 1 : null);
     late final SyncService sync;
     await tester.runAsync(() async {
       final Directory fonts =
@@ -79,12 +96,14 @@ void main() {
       Hive.registerAdapter(EventModelAdapter());
       Hive.registerAdapter(HabitModelAdapter());
       Hive.registerAdapter(FolderAdapter());
+      Hive.registerAdapter(CareTaskAdapter());
       final Uint8List none = Uint8List(0);
       final Box<EventModel> events =
           await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
       final Box<HabitModel> habits =
           await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
       await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
+      await Hive.openBox<CareTask>(HiveBoxes.care, bytes: none);
       final Box<dynamic> settings =
           await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
       await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);
@@ -171,6 +190,8 @@ void main() {
                     .get(lookColoursKey))),
             builder: (BuildContext context, Widget? child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
+                  alwaysUse24HourFormat: true,
+                  textScaler: const TextScaler.linear(textSize / 100),
                   padding: const EdgeInsets.only(top: 34, bottom: 14)),
               child: DefaultTextStyle.merge(
                 style: const TextStyle(
@@ -321,6 +342,120 @@ void main() {
     await shoot(
         'new-folder', light, const FolderFormPage(kind: FolderKind.pet));
     await shoot('order', light, const FolderOrderPage());
+
+    // Reminders in folders.
+    final Box<CareTask> care = Hive.box<CareTask>(HiveBoxes.care);
+    DateTime day(int by, [int minutes = 0]) =>
+        DateTime(now.year, now.month, now.day + by, minutes ~/ 60, minutes % 60);
+    CareTask task(String id, String title, String emoji, int color, String of,
+            int every, CareUnit unit,
+            {CareFrom from = CareFrom.done,
+            int start = 0,
+            List<int> times = const <int>[]}) =>
+        careTask(id,
+                title: title,
+                folderId: of,
+                every: every,
+                unit: unit,
+                from: from)
+            .copyWith(
+                emoji: emoji, color: color, start: day(start), times: times);
+    // Due a few minutes ago, whenever this runs.
+    final int due = (now.hour * 60 + now.minute - 5).clamp(0, 1439);
+    await keep(() async {
+      await folders.put(
+          'health',
+          folder('health', name: 'Health', categories: <String>['Health'])
+              .copyWith(emoji: '🩺', color: 0xFF2E7D32, order: 3));
+      for (final CareTask t in <CareTask>[
+        task('nails', "Cut Bruno's nails", '✂️', 0xFF7A4FC0, 'dog', 3,
+                CareUnit.weeks, start: -66)
+            .withEntry(CareAction.done, 'y',
+                now: day(-45, 1105))
+            .withEntry(CareAction.done, 'x', now: day(-24, 560)),
+        task('fleas', 'Flea treatment', '🐾', 0xFF1769C2, 'dog', 1,
+            CareUnit.months, start: 12),
+        task('worms', 'Deworming', '💊', 0xFF0F766E, 'dog', 3,
+            CareUnit.months, start: 41),
+        task('brush', 'Brush his coat', '🐶', 0xFF6B4A3F, 'dog', 1,
+                CareUnit.weeks)
+            .copyWith(paused: true),
+        task('plants', 'Water the plants', '🌱', 0xFF3D6B35, 'home', 1,
+            CareUnit.weeks),
+        task('pills', 'Blood pressure tablets', '💊', 0xFFC42F45, 'health', 1,
+                CareUnit.days,
+                from: CareFrom.plan, start: -9, times: <int>[due])
+            .copyWith(notes: 'With a glass of water, after eating.')
+            .withEntry(CareAction.done, _slotName(day(-2), due),
+                now: day(-2, due + 3))
+            .withEntry(CareAction.skipped, _slotName(day(-1), due),
+                now: day(-1, due + 1)),
+        task('drops', 'Eye drops', '💧', 0xFF1769C2, 'health', 1,
+            CareUnit.days,
+            from: CareFrom.plan, times: <int>[due]),
+        task('twice', 'Insulin', '💉', 0xFF1769C2, 'health', 1, CareUnit.days,
+                from: CareFrom.plan, start: -9, times: <int>[due])
+            .withEntry(CareAction.done, _slotName(day(0), due),
+                now: day(0, due))
+            .withEntry(CareAction.done, _slotName(day(0), due),
+                now: day(0, due + 4)),
+      ]) {
+        await care.put(t.id, t);
+      }
+    });
+    for (final Brightness b in Brightness.values.reversed) {
+      final String name = b == light ? 'care-' : 'care-dark-';
+      await shoot('${name}today', b, const LookHome());
+      await shoot('${name}folder', b, const FolderPage(id: 'dog'));
+      await shoot('${name}health', b, const FolderPage(id: 'health'));
+      await shoot('${name}late', b, const CarePage(id: 'nails'));
+      await shoot('${name}pills', b, const CarePage(id: 'pills'));
+      await shoot('${name}twice', b, const CarePage(id: 'twice'));
+      await shoot('${name}form', b,
+          CareFormPage(folder: folders.get('dog')));
+      await shoot('${name}list', b, const CareListPage());
+      await shoot('${name}search', b, const SearchPage(),
+          before: () => tester.enterText(find.byType(TextField), 'dr'));
+    }
+    await shoot('care-done', light, const FolderPage(id: 'health'),
+        before: () => keep(() async {
+              await tester.tap(find.text('Done').first);
+              // The sync here has boxes of its own.
+              await care.put(
+                  'drops',
+                  care.get('drops')!.withEntry(
+                      CareAction.done, _slotName(day(0), due), now: now));
+            }));
+    await shoot('care-paused', light, const CarePage(id: 'brush'));
+    await shoot('care-ahead', light, const CarePage(id: 'fleas'));
+    await shoot('care-form-medicine', light,
+        CareFormPage(folder: folders.get('health')),
+        before: () => tester.tap(find.text('💊 Medicine')));
+    Future<void> unfold(String name, String fold, double by) =>
+        shoot(name, light, CareFormPage(folder: folders.get('dog')),
+            before: () async {
+          await tester.tap(find.textContaining('Cut nails'));
+          await tester.pumpAndSettle();
+          await scroll(400);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(fold));
+          await tester.pumpAndSettle();
+          await scroll(by);
+        });
+    await unfold('care-form-start', 'Start and end', 420);
+    await unfold('care-form-reminding', 'Notification', 420);
+    await unfold('care-form-look', 'Folder, look and notes', 420);
+    await shoot('care-form-edit', light, CareFormPage(existing: care.get('pills')));
+    await shoot('care-settings', light, const Scaffold(),
+        before: () async {
+      unawaited(Navigator.of(tester.element(find.byType(Scaffold))).push(
+          MaterialPageRoute<void>(builder: (_) => const NotificationsScreen())));
+      await tester.pumpAndSettle();
+      await scroll(500);
+    });
+    await keep(events.clear);
+    await shoot('care-no-events', light, const LookHome());
+    await keep(care.clear);
 
     // One event, in each kind of picture and with every kind of number.
     for (final (String name, EventModel Function(EventModel) change)

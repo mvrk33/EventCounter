@@ -243,8 +243,8 @@ class EventPage extends ConsumerWidget {
                           children: <Widget>[
                             for (final (String label, String value)
                                 in _details(event))
-                              _Detail(label: label, value: value),
-                            if (folder != null) _FolderDetail(folder: folder),
+                              LookDetail(label: label, value: value),
+                            if (folder != null) FolderDetail(folder: folder),
                           ],
                         ),
                       ),
@@ -263,7 +263,7 @@ class EventPage extends ConsumerWidget {
                             ].join('\n')),
                             if (event.liveNotification ||
                                 (event.reminderDays.isNotEmpty && !isOver))
-                              const _NotificationsOff(),
+                              const NotificationsOff(),
                           ],
                         ),
                       ),
@@ -291,14 +291,14 @@ class EventPage extends ConsumerWidget {
 }
 
 /// Says that the phone keeps the reminders back, if that is so.
-class _NotificationsOff extends ConsumerStatefulWidget {
-  const _NotificationsOff();
+class NotificationsOff extends ConsumerStatefulWidget {
+  const NotificationsOff({super.key});
 
   @override
-  ConsumerState<_NotificationsOff> createState() => _NotificationsOffState();
+  ConsumerState<NotificationsOff> createState() => _NotificationsOffState();
 }
 
-class _NotificationsOffState extends ConsumerState<_NotificationsOff> {
+class _NotificationsOffState extends ConsumerState<NotificationsOff> {
   bool _isOff = false;
 
   /// They can be turned on in the settings of the phone meanwhile.
@@ -438,8 +438,8 @@ class LookSection extends StatelessWidget {
 }
 
 /// A row of the details, or two lines where the text is too large for one.
-class _Detail extends StatelessWidget {
-  const _Detail({required this.label, required this.value});
+class LookDetail extends StatelessWidget {
+  const LookDetail({super.key, required this.label, required this.value});
 
   final String label;
   final String value;
@@ -463,8 +463,8 @@ class _Detail extends StatelessWidget {
 }
 
 /// The folder the event is in, which can be opened from here.
-class _FolderDetail extends StatelessWidget {
-  const _FolderDetail({required this.folder});
+class FolderDetail extends StatelessWidget {
+  const FolderDetail({super.key, required this.folder});
 
   final Folder folder;
 

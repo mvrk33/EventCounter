@@ -10,7 +10,7 @@ The screens read their data from [Riverpod](https://riverpod.dev) providers. The
 
 | Hive box | What is in it |
 | --- | --- |
-| `events_box`, `habits_box`, `folders_box` | Events, habits and folders |
+| `events_box`, `habits_box`, `folders_box`, `care_box` | Events, habits, folders and care tasks |
 | `settings_box` | Settings, including the look and the app lock |
 | `sync_meta_box` | What sync has to remember, such as deletions that still need uploading |
 
@@ -24,9 +24,9 @@ An event or check-in belongs to a calendar day, not to a moment. Always go throu
 
 All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
-- **Kinds:** events, habits and folders go through the same code. What differs between them is in the list `_kinds`.
+- **Kinds:** events, habits, folders and care tasks go through the same code. What differs between them is in the list `_kinds`.
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
-- **Conflicts:** the version changed last wins. Check-ins of a habit are combined from both versions.
+- **Conflicts:** the version changed last wins. Check-ins of a habit and ticks of a care task are combined from both versions.
 - **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
 - **Deletions:** a deleted item leaves a marker in the cloud. Without it, another device would upload the item again. An edit made after the deletion wins.
 - **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.
@@ -55,6 +55,16 @@ The user can choose an accent, a background, true black and stronger text on top
 
 To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1. To see all pages of a look as pictures, run `flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=OUT=<folder>`.
 
+### The app icon
+
+On Android, the icon follows the look and accent unless the user switches that off. `iconFor` in [app_icon.dart](../lib/features/looks/app_icon.dart) chooses one; the drawing and colours are in [app_icon_art.dart](../lib/features/looks/app_icon_art.dart), from which `tool/app_icons.dart` writes the files for Android.
+
+Each icon is an alias of `AppActivity` in the manifest, and exactly one is on. `AppIcons.kt` changes it when the user leaves the app: it turns on the new one before it turns off the old one, and a start of the app, a restart of the phone or an update finishes a change that was interrupted. Three rules:
+
+- Never remove or rename an alias that was released. A phone that shows it would lose the icon until Android tells the app about the update.
+- `.MainActivity` is the alias of Classic, as home screens of older versions point to it.
+- Open the app through `AppActivity`, never through an alias, which may be off. `getLaunchIntentForPackage` does so too, because of the category `INFO` in the manifest.
+
 ## Folders
 
 A folder holds events. What is in one is not stored in the folder but worked out by [folder_index.dart](../lib/features/folders/folder_index.dart): an event is in the folder the user chose for it, or else in the one that collects its category. `EventModel.folderId` therefore has three meanings: an ID is a choice, `EventModel.noFolder` keeps the event out of every folder, and null follows the category. When the user takes out an event that its category put there, save `noFolder`, or it would be back at once.
@@ -63,9 +73,38 @@ All events stay on the main screen, whether they are in a folder or not. The fol
 
 An offer such as "3 birthdays. Put them in a folder?" is one of the insights, at most one at a time, and never comes back once it is refused. Without folders and offers, "New folder" is in the menu for the layout and in the form of an event. A folder that a newer version has changed can be opened but not edited, see `Folder.canEdit`.
 
+## Care tasks
+
+A care task is something to do again and again, such as taking a medicine. It is neither an event nor a habit: older versions would destroy a rhythm they do not know. [care_task.dart](../lib/features/care/models/care_task.dart) holds what is saved, [care_status.dart](../lib/features/care/care_status.dart) works out from it when the task is due.
+
+- **Slots:** each time at which something is due has a name that is the same on every phone, such as `202612280800`. Nothing but these names may be used to say which time was ticked. When a task is due next, and what was missed, is worked out and never saved, as two phones could disagree.
+- **Ticks:** done, skipped and undone are entries in a log, each with its own ID. Two versions of a task are combined by taking the entries of both; the newest 400 are kept. The last entry of a slot counts.
+- **Edits:** `editedAt` is the time of the last change to anything but the log. The title, rhythm and so on come from the version that was edited last, so a later tick on another phone does not undo an edit.
+- **Rhythm:** change it only through `withRhythm`, so that new times do not count as missed.
+- **Newer versions:** a task whose rhythm this version does not understand counts as paused. Keep what cannot be read in `other`, and never guess a time.
+- **Time zones:** times are what the clock says, and days are counted as days, never as 24 hours. All conversions are in `CareZone`.
+
+A task in a folder that was deleted keeps the ID and is shown as being in no folder.
+
+The user only ever reads "reminders". All words for a rhythm and for when something is due come from [care_words.dart](../lib/features/care/care_words.dart), and what the form suggests from [care_suggestions.dart](../lib/features/care/care_suggestions.dart). The pages, `care_page.dart` and those next to it in `looks/pages`, and the row with "Done" are the same for all looks. The main screen lists only what is due or late, three at most; `CareListPage` lists all, also those in no folder.
+
+Tick through `tickCare`: it names the slot the user saw, ignores a second tap within a second, which would tick the time after that one, and offers to undo it. The form shows the next time with `withRhythm` and `careStatus` themselves, so it cannot differ from what is saved.
+
 ## Reminders
 
 [notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. The notification that stays visible shows a date and not a number of days, as nothing updates it while the app is closed.
+
+### Care reminders
+
+These do not use the plugin: medicine must not fall silent if the app is not opened for weeks, and "Done" has to work without starting Flutter. The app works out in advance what to show when, and the Kotlin code delivers it, as with the widgets.
+
+- [care_reminders.dart](../lib/features/care/services/care_reminders.dart) hands over the plan and reads the inbox, which holds what was ticked in notifications. The inbox must be read, saved and confirmed before a new plan is sent.
+- [care_reminder_plan.dart](../lib/features/care/care_reminder_plan.dart) works out the plan, and [care_reminder_sync.dart](../lib/features/care/services/care_reminder_sync.dart) alone does these steps, one round at a time. `careReminderSyncProvider` starts a round at the start of the app, on its return to the front, on a new day and after a change. If a step fails, Android keeps the old plan and the next round begins with the inbox again.
+- `CarePlan.kt` alone owns the files of both and decides what is due. It has no Android code, so `./gradlew :app:testDebugUnitTest` can test it.
+- `CareReceiver.kt` has one alarm, for the next reminder, and sets it again after a restart, an update and changes of time, time zone or the permission for exact alarms. A second, inexact one 15 minutes later only matters if the user takes back that permission, as Android then drops exact alarms without telling the app.
+- `CareNotifications.kt` draws them.
+
+For a task that counts from the day it was done, Kotlin works out the next date itself. [care_reminders.json](../test/features/care/care_reminders.json) has examples that both sides are tested with.
 
 ## Home-screen widgets
 

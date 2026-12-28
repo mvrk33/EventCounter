@@ -4,17 +4,19 @@ import 'dart:typed_data' show Endian;
 
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/main.dart' as app;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'core/fake_devices.dart' show event, habit;
+import 'core/fake_devices.dart' show careTask, event, habit;
 
 /// Writes one event the way another version of the app might.
 class _OtherVersionAdapter extends EventModelAdapter {
@@ -190,8 +192,16 @@ void main() {
   }
 
   Future<void> stop(WidgetTester tester) async {
+    final Iterable<UncontrolledProviderScope> scopes = tester
+        .widgetList<UncontrolledProviderScope>(
+            find.byType(UncontrolledProviderScope))
+        .toList();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+    // What lives as long as the app, such as the care reminders.
+    for (final UncontrolledProviderScope scope in scopes) {
+      scope.container.dispose();
+    }
     bool isClosed = false;
     Hive.close().then((_) => isClosed = true).ignore();
     await pumpUntil(tester, () => isClosed);
@@ -218,6 +228,26 @@ void main() {
     bytes[at] ^= 0xFF;
     file(HiveBoxes.events).writeAsBytesSync(bytes);
   }
+
+  testStart('reads what was ticked in notifications at the start',
+      (WidgetTester tester) async {
+    const MethodChannel channel = MethodChannel('event_counter/app');
+    final List<String> calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (MethodCall call) async {
+      calls.add(call.method);
+      return call.method == 'readCareInbox' ? <String>[] : null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    // Also while the app is locked.
+    await seed(tester, <EventModel>[event('e')], locked: true);
+    await start(tester);
+    await pumpUntil(tester, () => calls.contains('setCarePlan'));
+    expect(calls.indexOf('readCareInbox'),
+        lessThan(calls.indexOf('setCarePlan')));
+    await stop(tester);
+  });
 
   testStart('opens data from other versions', (WidgetTester tester) async {
     final EventModel old =
@@ -325,6 +355,33 @@ void main() {
       await stop(tester);
     });
   }
+
+  testStart('names a damaged file of care tasks, and offers it',
+      (WidgetTester tester) async {
+    await seed(tester, <EventModel>[]);
+    await tester.runAsync(() async {
+      Hive
+        ..init(dir.path)
+        ..registerAdapter<CareTask>(CareTaskAdapter(), override: true);
+      final Box<CareTask> box = await Hive.openBox<CareTask>(HiveBoxes.care);
+      for (int i = 0; i < 3; i++) {
+        await box.put('t$i', careTask('t$i', title: 'Title $i'));
+      }
+      await Hive.close();
+    });
+    final Uint8List bytes = file(HiveBoxes.care).readAsBytesSync();
+    bytes[String.fromCharCodes(bytes).indexOf('Title 1')] ^= 0xFF;
+    file(HiveBoxes.care).writeAsBytesSync(bytes);
+    await start(tester);
+
+    expect(Hive.box<CareTask>(HiveBoxes.care).keys, <String>['t0']);
+    expect(copies().single.readAsBytesSync(), bytes);
+    expect(find.textContaining('The file with your care tasks was damaged'),
+        findsOneWidget);
+    expect(find.textContaining('app lock'), findsNothing);
+    expect(find.text('Save the damaged file'), findsOneWidget);
+    await stop(tester);
+  });
 
   testStart('without storage for a copy, a damaged file is left alone',
       (WidgetTester tester) async {

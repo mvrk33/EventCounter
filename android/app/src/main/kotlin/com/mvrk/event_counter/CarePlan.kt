@@ -1,0 +1,403 @@
+package com.mvrk.event_counter
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.time.DateTimeException
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * The care reminders the app worked out in advance, and which of them were shown. The app decides
+ * what is due when; this only delivers it. The one thing worked out here is what follows "Done" for
+ * a task that counts from the day it was done, see [CareRepeat].
+ *
+ * Times are clock times such as 2026-12-28T08:00, so 8:00 stays 8:00 in another time zone. Only
+ * tasks that repeat after hours have moments, which end with Z.
+ */
+data class CarePlan(
+    val tasks: Map<String, CareTaskInfo> = emptyMap(),
+    val reminders: List<CareReminder> = emptyList(),
+    /** When to ask the user to open the app, because the app has not planned any further. */
+    val end: String? = null,
+    val endShown: Boolean = false,
+) {
+    /** What to show now, and the plan after that. */
+    class Due(val reminders: List<CareReminder>, val isEnd: Boolean, val plan: CarePlan)
+
+    /**
+     * The reminder of each task that counts now: the latest that has begun. Those before it count as
+     * missed, and the app shows them.
+     */
+    fun current(now: Instant, zone: ZoneId): Map<String, CareReminder> = reminders
+        .filter { it.snooze != null || !momentOf(it.at, zone).isAfter(now) }
+        .groupBy { it.task }
+        .mapValues { (_, begun) -> begun.maxBy { momentOf(it.at, zone) } }
+
+    fun due(now: Instant, zone: ZoneId): Due {
+        val show = mutableListOf<CareReminder>()
+        val changed = mutableMapOf<CareReminder, CareReminder>()
+        for (reminder in current(now, zone).values) {
+            val time = nextTime(reminder, zone) ?: continue
+            if (time.isAfter(now)) continue
+            if (Duration.between(time, now) > MAX_DELAY) {
+                changed[reminder] = reminder.passed(now)
+            } else {
+                changed[reminder] =
+                    reminder.copy(shown = reminder.shown + 1, last = now.toEpochMilli(), snooze = null)
+                show += reminder
+            }
+        }
+        val isEnd = !endShown && end != null && !momentOf(end, zone).isAfter(now)
+        val plan = copy(reminders = reminders.map { changed[it] ?: it }, endShown = endShown || isEnd)
+        return Due(show, isEnd, plan)
+    }
+
+    /** What a restart of the phone removed from the screen: shown before, but not ticked. */
+    fun lost(now: Instant, zone: ZoneId): List<CareReminder> = current(now, zone).values.filter {
+        it.shown > 0 && it.snooze == null && Duration.between(momentOf(it.at, zone), now) <= MAX_DELAY
+    }
+
+    /** When to look again. To be asked after [due]. */
+    fun nextTime(now: Instant, zone: ZoneId): Instant? {
+        val times = current(now, zone).values.mapNotNull { nextTime(it, zone) } +
+            reminders.map { momentOf(it.at, zone) } +
+            listOfNotNull(end?.takeIf { !endShown }?.let { momentOf(it, zone) })
+        return times.filter { it.isAfter(now) }.minOrNull()
+    }
+
+    private fun nextTime(reminder: CareReminder, zone: ZoneId): Instant? {
+        reminder.snooze?.let { return Instant.ofEpochMilli(it) }
+        val at = momentOf(reminder.at, zone)
+        val last = Instant.ofEpochMilli(reminder.last)
+        // Shown before its time: the user has travelled west since, and it is not that late here.
+        if (reminder.shown == 0 || last.isBefore(at)) return at
+        return when (tasks[reminder.task]?.again) {
+            "halfHour" -> if (reminder.shown == 1) last + Duration.ofMinutes(30) else null
+            "daily" -> {
+                if (reminder.shown > MAX_DAILY_REPEATS) return null
+                val day = last.atZone(zone).toLocalDate()
+                val time = at.atZone(zone).toLocalTime()
+                day.atTime(time).atZone(zone).toInstant().takeIf { it.isAfter(last) }
+                    ?: day.plusDays(1).atTime(time).atZone(zone).toInstant()
+            }
+            else -> null
+        }
+    }
+
+    /** The plan after "Done" or "Skip". Nothing changes if the app already knew of it. */
+    fun after(tick: CareTick, zone: ZoneId): CarePlan {
+        val ticked = reminders.find { it.task == tick.task && it.slot == tick.slot } ?: return this
+        val repeat = tasks[tick.task]?.repeat
+        if (repeat != null) {
+            val next = repeat.next(tick.task, Instant.ofEpochMilli(tick.at), zone)
+            return copy(reminders = reminders.filter { it.task != tick.task } + listOfNotNull(next))
+        }
+        // Without the earlier ones, or a missed one would come back.
+        val at = momentOf(ticked.at, zone)
+        return copy(
+            reminders = reminders.filter { it.task != tick.task || momentOf(it.at, zone).isAfter(at) }
+        )
+    }
+
+    fun snoozed(task: String, slot: String, until: Instant) = copy(
+        reminders = reminders.map {
+            if (it.task != task || it.slot != slot) it
+            else it.copy(shown = 0, snooze = until.toEpochMilli())
+        }
+    )
+
+    /** This new plan of the app, with what is known from the [old] one about those it had already. */
+    fun replacing(old: CarePlan, now: Instant, zone: ZoneId): CarePlan {
+        val known = old.reminders.associateBy { it.task to it.slot }
+        return copy(
+            reminders = reminders.map {
+                val before = known[it.task to it.slot]
+                val at = momentOf(it.at, zone)
+                if (before != null && momentOf(before.at, zone) == at) {
+                    it.copy(shown = before.shown, last = before.last, snooze = before.snooze)
+                } else if (at.isBefore(now - Duration.ofMinutes(1))) {
+                    // Already late when it was planned, for example a new task or one that was undone.
+                    // The user is in the app and sees it there.
+                    it.passed(now)
+                } else it
+            },
+            endShown = old.endShown && end == old.end,
+        )
+    }
+
+    fun toJson() = JSONObject()
+        .put("tasks", JSONObject().also { all -> tasks.forEach { (id, task) -> all.put(id, task.toJson()) } })
+        .put("reminders", JSONArray().also { all -> reminders.forEach { all.put(it.toJson()) } })
+        .putOpt("end", end)
+        .put("endShown", endShown)
+
+    companion object {
+        /** Older ones are not shown any more, for example when the phone was off for long. */
+        val MAX_DELAY: Duration = Duration.ofHours(12)
+        private const val MAX_DAILY_REPEATS = 7
+
+        /** Leaves out what cannot be read. Throws a [JSONException] if that is everything. */
+        fun parse(json: String): CarePlan {
+            val plan = JSONObject(json)
+            val tasks = plan.getJSONObject("tasks")
+            val list = plan.getJSONArray("reminders")
+            val infos = tasks.keys().asSequence()
+                .mapNotNull { id -> tasks.optJSONObject(id)?.let { id to CareTaskInfo.parse(it) } }
+                .toMap()
+            return CarePlan(
+                tasks = infos,
+                reminders = (0 until list.length())
+                    .mapNotNull { list.optJSONObject(it)?.let(CareReminder::parse) }
+                    .filter { it.task in infos }
+                    .distinctBy { it.task to it.slot },
+                end = plan.optString("end").takeIf(::isTime),
+                endShown = plan.optBoolean("endShown"),
+            )
+        }
+
+        fun momentOf(time: String, zone: ZoneId): Instant =
+            if (time.endsWith("Z")) OffsetDateTime.parse(time).toInstant()
+            else LocalDateTime.parse(time).atZone(zone).toInstant()
+
+        fun isTime(text: String) = try {
+            momentOf(text, ZoneId.of("UTC"))
+            true
+        } catch (_: DateTimeException) {
+            false
+        }
+    }
+}
+
+/** What the notification of a task needs. */
+data class CareTaskInfo(
+    val title: String,
+    val emoji: String,
+    /** Whether the name must not be shown. The app then does not hand it over either. */
+    val hidden: Boolean,
+    /** May be named when the task is hidden. */
+    val folder: String?,
+    /** Whether to remind again if it is not done: off, halfHour (once) or daily. */
+    val again: String,
+    /** Only for tasks that count from the day they were done. */
+    val repeat: CareRepeat?,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("title", title)
+        .put("emoji", emoji)
+        .put("hidden", hidden)
+        .putOpt("folder", folder)
+        .put("again", again)
+        .putOpt("repeat", repeat?.toJson())
+
+    companion object {
+        fun parse(json: JSONObject) = CareTaskInfo(
+            title = json.optString("title"),
+            emoji = json.optString("emoji"),
+            hidden = json.optBoolean("hidden"),
+            folder = json.optString("folder").ifEmpty { null },
+            again = json.optString("again"),
+            repeat = json.optJSONObject("repeat")?.let(CareRepeat::parse),
+        )
+    }
+}
+
+/** The rhythm of a task that counts from the day it was done, or from the moment for hours. */
+data class CareRepeat(
+    val every: Long,
+    val unit: String,
+    /** When to remind, in minutes after midnight. */
+    val minute: Int,
+    /** Whether the task has this time itself. Otherwise it is due some time that day. */
+    val hasTime: Boolean,
+    val until: String?,
+) {
+    /** The app works this out in the same way. test/features/care/care_reminders.json is for both. */
+    fun next(task: String, done: Instant, zone: ZoneId): CareReminder? = try {
+        val day = done.atZone(zone).toLocalDate()
+        val (slot, at) = if (unit == "hours") {
+            val minutes = Math.addExact(done.epochSecond / 60, Math.multiplyExact(every, 60L))
+            "h$minutes" to Instant.ofEpochSecond(minutes * 60).toString()
+        } else {
+            val next = when (unit) {
+                "weeks" -> day.plusWeeks(every)
+                "months" -> day.plusMonths(every)
+                "years" -> day.plusYears(every)
+                else -> day.plusDays(every)
+            }.atTime(minute / 60, minute % 60)
+            // The app has no names for later ones either.
+            if (next.year > 9999) return null
+            next.format(if (hasTime) SLOT else DateTimeFormatter.BASIC_ISO_DATE) to next.toString()
+        }
+        val nextDay = CarePlan.momentOf(at, zone).atZone(zone).toLocalDate()
+        if (until != null && nextDay.isAfter(LocalDate.parse(until))) null
+        else CareReminder(task, slot, at)
+    } catch (_: DateTimeException) {
+        null
+    } catch (_: ArithmeticException) {
+        null
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("every", every)
+        .put("unit", unit)
+        .put("minute", minute)
+        .put("hasTime", hasTime)
+        .putOpt("until", until)
+
+    companion object {
+        private val SLOT = DateTimeFormatter.ofPattern("uuuuMMddHHmm", java.util.Locale.ROOT)
+
+        fun parse(json: JSONObject) = CareRepeat(
+            every = json.optLong("every"),
+            unit = json.optString("unit"),
+            minute = json.optInt("minute"),
+            hasTime = json.optBoolean("hasTime"),
+            until = json.optString("until").ifEmpty { null },
+        ).takeIf { it.every > 0 && it.unit in listOf("hours", "days", "weeks", "months", "years") }
+    }
+}
+
+data class CareReminder(
+    val task: String,
+    /** The name of the time it is due, the same on every phone: 202612280800, 20261228 or h29448000. */
+    val slot: String,
+    val at: String,
+    /** How often it was shown, and when last. */
+    val shown: Int = 0,
+    val last: Long = 0,
+    /** Set by "In 1 hour". */
+    val snooze: Long? = null,
+) {
+    val isWholeDay get() = slot.length == 8 && slot[0] != 'h'
+
+    /** Not shown, as it is too late for that. More than once, so that no half hour follows. */
+    fun passed(now: Instant) =
+        copy(shown = maxOf(shown + 1, 2), last = now.toEpochMilli(), snooze = null)
+
+    fun toJson(): JSONObject {
+        val json = JSONObject().put("task", task).put("slot", slot).put("at", at)
+        if (last > 0) json.put("shown", shown).put("last", last)
+        return json.putOpt("snooze", snooze)
+    }
+
+    companion object {
+        fun parse(json: JSONObject) = CareReminder(
+            task = json.optString("task"),
+            slot = json.optString("slot"),
+            at = json.optString("at"),
+            shown = json.optInt("shown"),
+            last = json.optLong("last"),
+            snooze = json.optLong("snooze").takeIf { it > 0 },
+        ).takeIf { it.task.isNotEmpty() && it.slot.isNotEmpty() && CarePlan.isTime(it.at) }
+    }
+}
+
+/** One press of "Done" or "Skip" that the app has not saved yet. */
+data class CareTick(
+    /** The key in the log of the task: <milliseconds>-<4 random characters>. */
+    val id: String,
+    val task: String,
+    val slot: String,
+    val skipped: Boolean,
+    val at: Long,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("task", task)
+        .put("slot", slot)
+        .put("action", if (skipped) "skip" else "done")
+        .put("at", at)
+
+    companion object {
+        fun parse(line: String): CareTick? = try {
+            val json = JSONObject(line)
+            CareTick(
+                id = json.getString("id"),
+                task = json.getString("task"),
+                slot = json.getString("slot"),
+                skipped = json.getString("action") == "skip",
+                at = json.getLong("at"),
+            )
+        } catch (_: JSONException) {
+            null
+        }
+    }
+}
+
+/**
+ * The only owner of the two files in [folder]: the plan of the app, and the inbox with what was
+ * ticked in notifications. The folder is noBackupFilesDir, as both belong to this phone.
+ */
+class CareFiles(folder: File) {
+    private val planFile = File(folder, "care_plan.json")
+    private val inboxFile = File(folder, "care_inbox.jsonl")
+
+    fun <T> locked(action: CareFiles.() -> T): T = synchronized(lock) { action() }
+
+    /** The plan without what is in the inbox. */
+    fun readPlan(zone: ZoneId): CarePlan = locked {
+        val plan = try {
+            read(planFile)?.let(CarePlan::parse) ?: CarePlan()
+        } catch (_: JSONException) {
+            // Damaged. Only the app can make a new one, so ask the user to open it.
+            CarePlan(end = Instant.EPOCH.toString())
+        }
+        readInbox().fold(plan) { rest, tick -> rest.after(tick, zone) }
+    }
+
+    fun writePlan(plan: CarePlan) = locked {
+        if (plan != CarePlan() || planFile.exists()) write(planFile, plan.toJson().toString())
+    }
+
+    /** Takes over a new [json] from the app. Throws a [JSONException] if it is not a plan. */
+    fun replacePlan(json: String, now: Instant, zone: ZoneId) = locked {
+        writePlan(CarePlan.parse(json).replacing(readPlan(zone), now, zone))
+    }
+
+    fun readInbox(): List<CareTick> = locked {
+        read(inboxFile)?.lines()?.mapNotNull(CareTick::parse) ?: emptyList()
+    }
+
+    /** Returns whether it is new, and not the second press of the same button. */
+    fun add(tick: CareTick): Boolean = locked {
+        val all = readInbox()
+        if (all.any { it.task == tick.task && it.slot == tick.slot }) return@locked false
+        writeInbox(all + tick)
+        true
+    }
+
+    /** Removes the ticks that the app has saved, and no others. */
+    fun confirm(ids: Collection<String>, zone: ZoneId) = locked {
+        // First, or the plan would no longer know that they were done.
+        writePlan(readPlan(zone))
+        writeInbox(readInbox().filter { it.id !in ids })
+    }
+
+    private fun writeInbox(ticks: List<CareTick>) =
+        write(inboxFile, ticks.joinToString("") { "${it.toJson()}\n" })
+
+    private fun read(file: File): String? = if (file.exists()) file.readText() else null
+
+    /** A new file takes the place of the old one, so there is always a complete one. */
+    private fun write(file: File, text: String) {
+        val new = File(file.path + ".new")
+        FileOutputStream(new).use {
+            it.write(text.toByteArray())
+            it.fd.sync()
+        }
+        if (!new.renameTo(file)) throw IOException("Could not replace ${file.name}")
+    }
+
+    companion object {
+        private val lock = Any()
+    }
+}

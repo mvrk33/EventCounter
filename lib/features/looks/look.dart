@@ -91,7 +91,16 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
     surface: style.card,
     onSurface: style.ink,
     onSurfaceVariant: style.dim,
+    // The pickers for a day and a time: without these, they mix colours that
+    // are made from the accent.
+    secondaryContainer: style.soft,
+    onSecondaryContainer: style.ink,
+    tertiaryContainer: style.accent,
+    onTertiaryContainer: style.onAccent,
+    surfaceContainerLowest: style.card,
     surfaceContainerLow: style.card,
+    surfaceContainer: style.card,
+    surfaceContainerHigh: style.card,
     surfaceContainerHighest: style.soft,
     outline: style.dim,
     outlineVariant: style.line,
@@ -185,6 +194,18 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
           style.heading(textStyle: TextStyle(fontSize: 21, color: style.ink)),
       contentTextStyle: style.body(
           textStyle: TextStyle(fontSize: 15, height: 1.45, color: style.ink)),
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: style.card,
+      dialBackgroundColor: style.soft,
+      hourMinuteColor: WidgetStateColor.resolveWith(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
+              ? style.accent
+              : style.soft),
+      hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
+              ? style.onAccent
+              : style.ink),
     ),
     popupMenuTheme: base.popupMenuTheme.copyWith(
       labelTextStyle: WidgetStatePropertyAll<TextStyle>(style.body(

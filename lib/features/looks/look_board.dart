@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../core/hive_boxes.dart';
+import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
@@ -132,6 +133,7 @@ final Provider<LookData> boardDataProvider =
           layout: ref.watch(lookLayoutProvider),
           fiveWeeks: ref.watch(fiveWeeksProvider),
           folders: ref.watch(folderSummariesProvider),
+          care: ref.watch(datedCareProvider),
           // One question at a time.
           offer: ref.watch(folderOffersProvider).firstOrNull,
           birthdaysOver: ref.watch(asksForBirthdaysProvider)

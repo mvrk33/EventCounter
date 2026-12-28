@@ -40,6 +40,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
   late String _emoji;
   late int _color;
   late List<String> _categories;
+  bool _hidesNames = false;
 
   /// What the user picked is not replaced by another kind.
   final Set<String> _touched = <String>{};
@@ -51,7 +52,8 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
   late final String _untouched;
 
   String get _contents =>
-      <Object>[_name.text.trim(), _emoji, _color, _categories].join('\n');
+      <Object>[_name.text.trim(), _emoji, _color, _categories, _hidesNames]
+          .join('\n');
 
   @override
   void initState() {
@@ -61,6 +63,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
       _emoji = folder.emoji;
       _color = folder.color;
       _categories = folder.categories;
+      _hidesNames = folder.hideNames;
     } else {
       _suggest();
     }
@@ -139,7 +142,8 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
             name: name,
             emoji: _emoji,
             color: _color,
-            categories: _categories);
+            categories: _categories,
+            hideNames: _hidesNames);
       } else {
         // Only what was changed: a sync may have brought the rest meanwhile.
         await folders.editFolder(
@@ -148,6 +152,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
           emoji: _emoji == existing.emoji ? null : _emoji,
           color: _color == existing.color ? null : _color,
           categories: _touched.contains('categories') ? _categories : null,
+          hideNames: _hidesNames == existing.hideNames ? null : _hidesNames,
         );
       }
     } catch (e) {
@@ -211,6 +216,18 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
                     LookSection(title: 'Name', child: _nameField()),
                     LookSection(
                         title: 'What goes in by itself', child: _collected()),
+                    LookSection(
+                      title: 'Notifications',
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hide the names of reminders'),
+                        subtitle: Text(
+                            'They then say "A reminder from ${_name.text.trim().isEmpty ? 'the folder' : _name.text.trim()}"'),
+                        value: _hidesNames,
+                        onChanged: (bool on) =>
+                            setState(() => _hidesNames = on),
+                      ),
+                    ),
                     LookSection(
                       title: 'Look',
                       isLast: true,

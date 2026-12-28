@@ -322,7 +322,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 views.setInt(R.id.widget_card, "setBackgroundColor", bgColor)
             }
 
-            val intent = Intent(context, MainActivity::class.java).apply {
+            val intent = Intent(context, AppActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val pendingIntent = PendingIntent.getActivity(

@@ -214,6 +214,7 @@ class _DamageScreenState extends State<_DamageScreen> {
           HiveBoxes.events => 'events',
           HiveBoxes.habits => 'habits',
           HiveBoxes.folders => 'folders',
+          HiveBoxes.care => 'care tasks',
           _ => 'settings',
         },
     }.toList();

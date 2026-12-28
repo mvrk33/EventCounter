@@ -2,10 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../care/models/care_task.dart';
+import '../../care/providers/care_reminders_provider.dart';
+import '../../care/providers/care_provider.dart';
+import '../../care/services/care_reminders.dart';
 import '../../events/providers/events_provider.dart';
 import '../../looks/look_views.dart';
+import '../../looks/pages/care_list_page.dart';
+import '../../looks/pages/care_parts.dart';
 import '../../looks/pages/event_page.dart';
 import '../../looks/pages/look_parts.dart';
+import '../../../shared/utils/date_helpers.dart';
 import '../notification_service.dart';
 
 /// Whether the permission was there when last checked. Not in the screen, which
@@ -110,6 +117,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         : _permissionStatus.isGranted;
     final bool isOff = !isAllowed && !_loadingPermission;
     final TimeOfDay? habitTime = _habitTime;
+    final int reminders = ref.watch(
+        careProvider.select((List<CareTask> tasks) => tasks.length));
+    final bool remindsOfCare = ref.watch(careRemindersOnProvider);
     return LookSettingsPage(
       page: LookPage.reminders,
       title: 'Reminders',
@@ -193,6 +203,42 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                       : (bool on) =>
                           on ? _pickHabitTime() : _setHabitTime(null),
                 ),
+              ),
+            ],
+          ),
+        ),
+        LookSection(
+          title: 'Reminders in folders',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (ref.watch(careRemindersProvider).isSupported) ...<Widget>[
+                LookRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Remind me on this phone',
+                  subtitle: 'Medicine, plants and the like',
+                  isOff: isOff,
+                  trailing: <Widget>[
+                    Switch(
+                      value: remindsOfCare,
+                      onChanged: isAllowed
+                          ? ref.read(careRemindersOnProvider.notifier).set
+                          : null,
+                    ),
+                  ],
+                ),
+                if (isAllowed && remindsOfCare) const ExactHint(),
+              ],
+              LookRow(
+                icon: Icons.checklist_rounded,
+                title: 'All reminders',
+                subtitle: reminders == 0
+                    ? 'None yet'
+                    : DateHelpers.plural(reminders, 'reminder'),
+                sign: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const CareListPage())),
               ),
             ],
           ),

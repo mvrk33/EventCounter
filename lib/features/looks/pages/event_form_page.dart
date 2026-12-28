@@ -583,7 +583,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                       LookSection(title: 'Name', child: _name(event)),
                       LookSection(title: 'When', child: _when(event)),
                       LookSection(title: 'Repeat', child: _repeat(event)),
-                      _Fold(
+                      LookFold(
                         title: 'Reminders',
                         summary: <String>[
                           reminderText(event.reminderDays),
@@ -596,14 +596,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                             setState(() => _showsReminders = !_showsReminders),
                         child: _reminders(event, isSilent: isSilent),
                       ),
-                      _Fold(
+                      LookFold(
                         title: 'Notes and to do list',
                         summary: _notesSummary(event),
                         isOpen: _showsNotes,
                         onTap: () => setState(() => _showsNotes = !_showsNotes),
                         child: _notesAndItems(event),
                       ),
-                      _Fold(
+                      LookFold(
                         title: 'Look and details',
                         summary: _detailsSummary(event),
                         isOpen: _showsDetails,
@@ -804,7 +804,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (isSilent) ...<Widget>[
-          const _Warning('Notifications are off, so nothing will appear.'),
+          const LookWarning('Notifications are off, so nothing will appear.'),
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: _askForPermission,
@@ -1152,8 +1152,8 @@ class LookChoice extends StatelessWidget {
 }
 
 /// A line that says what does not work.
-class _Warning extends StatelessWidget {
-  const _Warning(this.text);
+class LookWarning extends StatelessWidget {
+  const LookWarning(this.text, {super.key});
 
   final String text;
 
@@ -1180,8 +1180,10 @@ class _Warning extends StatelessWidget {
   }
 }
 
-class _Fold extends StatelessWidget {
-  const _Fold({
+/// A part of a form that says what is set in it while it is closed.
+class LookFold extends StatelessWidget {
+  const LookFold({
+    super.key,
     required this.title,
     required this.summary,
     this.warning,
@@ -1231,7 +1233,7 @@ class _Fold extends StatelessWidget {
                             textStyle:
                                 TextStyle(fontSize: 15, color: style.dim))),
                     if (warning case final String warning when !isOpen)
-                      _Warning(warning),
+                      LookWarning(warning),
                   ],
                 ),
                 trailing: Icon(isOpen
