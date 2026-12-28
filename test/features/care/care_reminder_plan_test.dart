@@ -281,7 +281,8 @@ void main() {
     });
     final Map<String, dynamic> locked = shown(isAppLocked: true);
     expect(jsonEncode(locked), isNot(contains('Name of')));
-    expect((locked['a'] as Map<String, dynamic>)['folder'], 'Home');
+    // Nor the name of a folder, which can say as much.
+    expect((locked['a'] as Map<String, dynamic>)['folder'], isNull);
     expect((locked['c'] as Map<String, dynamic>)['folder'], isNull);
   });
 }

@@ -415,6 +415,17 @@ CareTask withRhythm(
   final CareStatus before = careStatus(task.copyWith(paused: false), now,
       zone: zone);
   if (cleaned.from == CareFrom.done) {
+    // What is due some time today has no hour from which to count.
+    if (start == null &&
+        cleaned.unit == CareUnit.hours &&
+        task.unit != CareUnit.hours &&
+        task.handled.isEmpty) {
+      final CareSlot? slot = before.slot;
+      return cleaned.copyWith(
+          start: slot != null && (slot.hasTime || slot.at.isAfter(now))
+              ? slot.at
+              : now);
+    }
     return start != null || task.from == cleaned.from || task.handled.isNotEmpty
         ? cleaned
         // What was next stays next.
@@ -430,6 +441,57 @@ CareTask withRhythm(
   }
   return cleaned.copyWith(
     start: start ?? (hasOtherTimesOnly ? null : today),
-    since: () => now,
+    since: () =>
+        (hasOtherTimesOnly ? _afterReplaced(task, cleaned, now, zone) : null) ??
+        now,
   );
+}
+
+/// If a time was replaced by a later one, but was already ticked for that day,
+/// the moment after the new one: a medicine is not due twice because its time
+/// was moved. Null if there is no such time, or if another one that is still to
+/// be done comes before it.
+DateTime? _afterReplaced(
+    CareTask task, CareTask changed, DateTime now, CareZone zone) {
+  List<int?> timesOf(CareTask task) =>
+      task.times.isEmpty ? const <int?>[null] : task.times;
+  final List<int?> removed = <int?>[
+    for (final int? time in timesOf(task))
+      if (!timesOf(changed).contains(time)) time,
+  ];
+  final List<int?> added = <int?>[
+    for (final int? time in timesOf(changed))
+      if (!timesOf(task).contains(time)) time,
+  ];
+  final DateTime today = zone.dayOf(now);
+  CareSlot? last;
+  final Set<String> replaced = <String>{};
+  for (int i = 0; i < removed.length && i < added.length; i++) {
+    for (final String name in task.handled.keys) {
+      final CareSlot? slot = CareSlot.tryParse(name, zone: zone);
+      if (slot == null ||
+          name.startsWith('h') ||
+          slot._minutes != removed[i] ||
+          slot._day.isBefore(today)) {
+        continue;
+      }
+      final CareSlot moved = CareSlot._of(slot._day, added[i], zone);
+      // One without a time is due from the start of its day.
+      if (added[i] != null && !moved.at.isAfter(now)) continue;
+      replaced.add(moved.name);
+      if (last == null || moved.at.isAfter(last.at)) last = moved;
+    }
+  }
+  if (last == null) return null;
+  final CareSlot end = last;
+  final bool skipsOthers = _Plan(changed.copyWith(since: () => now), zone)
+      .openFrom(today, end._day)
+      .any((CareSlot slot) =>
+          !replaced.contains(slot.name) && slot.at.isBefore(end.at));
+  if (skipsOthers) return null;
+  final int? minutes = end._minutes;
+  return minutes == null
+      ? DateTime(end._day.year, end._day.month, end._day.day + 1)
+      : DateTime(end._day.year, end._day.month, end._day.day, minutes ~/ 60,
+          minutes % 60 + 1);
 }

@@ -42,13 +42,34 @@ data class CarePlan(
         .groupBy { it.task }
         .mapValues { (_, begun) -> begun.maxBy { momentOf(it.at, zone) } }
 
-    fun due(now: Instant, zone: ZoneId): Due {
+    /**
+     * Without what is remembered from later than now: the clock was ahead for a while. What was shown
+     * then would never be shown at its real time.
+     */
+    private fun remembered(now: Instant): CarePlan {
+        val limit = now.toEpochMilli() + 60_000
+        return copy(reminders = reminders.map {
+            val isSnoozeWrong = (it.snooze ?: 0) > limit + SNOOZE.toMillis()
+            if (it.last <= limit && !isSnoozeWrong) it else it.copy(shown = 0, last = 0, snooze = null)
+        })
+    }
+
+    /**
+     * After a long time off, an old one is not shown any more, as others follow. A task that counts
+     * from the last time has only this one: without it, there would be silence from then on.
+     */
+    private fun isTooLate(reminder: CareReminder, time: Instant, now: Instant) =
+        tasks[reminder.task]?.repeat == null && Duration.between(time, now) > MAX_DELAY
+
+    fun due(now: Instant, zone: ZoneId): Due = remembered(now).dueNow(now, zone)
+
+    private fun dueNow(now: Instant, zone: ZoneId): Due {
         val show = mutableListOf<CareReminder>()
         val changed = mutableMapOf<CareReminder, CareReminder>()
         for (reminder in current(now, zone).values) {
             val time = nextTime(reminder, zone) ?: continue
             if (time.isAfter(now)) continue
-            if (Duration.between(time, now) > MAX_DELAY) {
+            if (isTooLate(reminder, time, now)) {
                 changed[reminder] = reminder.passed(now)
             } else {
                 changed[reminder] =
@@ -63,7 +84,7 @@ data class CarePlan(
 
     /** What a restart of the phone removed from the screen: shown before, but not ticked. */
     fun lost(now: Instant, zone: ZoneId): List<CareReminder> = current(now, zone).values.filter {
-        it.shown > 0 && it.snooze == null && Duration.between(momentOf(it.at, zone), now) <= MAX_DELAY
+        it.shown > 0 && it.snooze == null && !isTooLate(it, momentOf(it.at, zone), now)
     }
 
     /** When to look again. To be asked after [due]. */
@@ -117,7 +138,7 @@ data class CarePlan(
 
     /** This new plan of the app, with what is known from the [old] one about those it had already. */
     fun replacing(old: CarePlan, now: Instant, zone: ZoneId): CarePlan {
-        val known = old.reminders.associateBy { it.task to it.slot }
+        val known = old.remembered(now).reminders.associateBy { it.task to it.slot }
         return copy(
             reminders = reminders.map {
                 val before = known[it.task to it.slot]
@@ -126,8 +147,10 @@ data class CarePlan(
                     it.copy(shown = before.shown, last = before.last, snooze = before.snooze)
                 } else if (at.isBefore(now - Duration.ofMinutes(1))) {
                     // Already late when it was planned, for example a new task or one that was undone.
-                    // The user is in the app and sees it there.
-                    it.passed(now)
+                    // The user is in the app and sees it there. The only one of its task still comes
+                    // again, if the user wants that.
+                    if (tasks[it.task]?.repeat == null) it.passed(now)
+                    else it.copy(shown = 1, last = now.toEpochMilli())
                 } else it
             },
             endShown = old.endShown && end == old.end,
@@ -143,6 +166,9 @@ data class CarePlan(
     companion object {
         /** Older ones are not shown any more, for example when the phone was off for long. */
         val MAX_DELAY: Duration = Duration.ofHours(12)
+
+        /** For "In 1 hour". */
+        val SNOOZE: Duration = Duration.ofHours(1)
         private const val MAX_DAILY_REPEATS = 7
 
         /** Leaves out what cannot be read. Throws a [JSONException] if that is everything. */

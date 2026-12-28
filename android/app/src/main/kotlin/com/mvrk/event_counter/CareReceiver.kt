@@ -51,7 +51,7 @@ class CareReceiver : BroadcastReceiver() {
             } else if (action == ACTION_SNOOZE) {
                 files(context).locked {
                     val plan = readPlan(ZoneId.systemDefault())
-                    writePlan(plan.snoozed(task, slot, now + SNOOZE))
+                    writePlan(plan.snoozed(task, slot, now + CarePlan.SNOOZE))
                 }
             }
         }
@@ -71,7 +71,6 @@ class CareReceiver : BroadcastReceiver() {
             "android.intent.action.QUICKBOOT_POWERON",
             "com.htc.intent.action.QUICKBOOT_POWERON",
         )
-        private val SNOOZE = Duration.ofHours(1)
         private val BACKUP_DELAY = Duration.ofMinutes(15)
 
         /** Everything about care runs here, one after the other and in the order it was asked for. */

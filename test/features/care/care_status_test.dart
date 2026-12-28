@@ -537,4 +537,74 @@ void main() {
       expect(careStatus(changed, now).slot!.at, DateTime(2026, 5, 3, 8));
     });
   });
+
+  group('a time that is moved after it was ticked', () {
+    final DateTime now = DateTime(2026, 12, 28, 8, 30);
+    CareTask ticked(List<int> times, String slot, {CareUnit? unit}) => _task(
+            start: DateTime(2026, 12, 21),
+            unit: unit ?? CareUnit.days,
+            times: times)
+        .withEntry(CareAction.done, slot, now: DateTime(2026, 12, 28, 8, 1));
+    String? next(CareTask task, List<int> times) =>
+        careStatus(withRhythm(task, now, times: times), now).slot?.name;
+
+    test('is not due again that day', () {
+      expect(next(ticked(<int>[480], '202612280800'), <int>[540]),
+          '202612290900');
+      expect(next(ticked(<int>[480, 1200], '202612280800'), <int>[525, 1200]),
+          '202612282000');
+      // Some time that day, and then at a time.
+      expect(
+          next(ticked(<int>[], '20261228', unit: CareUnit.weeks), <int>[1200]),
+          '202701042000');
+      // The one of tomorrow, ticked before its time.
+      expect(
+          next(
+              ticked(<int>[480], '202612280800')
+                  .withEntry(CareAction.done, '202612290800', now: now),
+              <int>[540]),
+          '202612300900');
+    });
+
+    test('does not take another one with it', () {
+      // One more, and one that was not ticked.
+      expect(next(ticked(<int>[480], '202612280800'), <int>[480, 540]),
+          '202612280900');
+      expect(next(ticked(<int>[480, 600], '202612280800'), <int>[540, 660]),
+          isNot('202612290900'));
+      final CareTask open = _task(
+          start: DateTime(2026, 12, 21),
+          since: DateTime(2026, 12, 28, 8, 10),
+          times: <int>[600]);
+      expect(next(open, <int>[660]), '202612281100');
+    });
+  });
+
+  test('a rhythm in hours that was never done starts now', () {
+    final DateTime now = DateTime(2026, 12, 28, 15);
+    final CareTask task = withRhythm(
+        _task(every: 3, from: CareFrom.done, start: DateTime(2026, 12, 28)),
+        now,
+        every: 8,
+        unit: CareUnit.hours);
+    expect(careStatus(task, now).slot!.at, now);
+  });
+
+  test('a tick counts although it was undone while a clock was ahead', () {
+    final DateTime now = DateTime(2026, 12, 28, 8);
+    final CareTask undone = _task(
+            start: DateTime(2026, 12, 21), times: <int>[480])
+        .withEntry(CareAction.done, '202612280800',
+            now: now.add(const Duration(days: 2)))
+        .withEntry(CareAction.undone, '202612280800', now: now);
+    expect(undone.handled, isEmpty);
+    final String id = '${now.millisecondsSinceEpoch}-abcd';
+    CareTask tick(CareTask task) => task.withEntry(
+        CareAction.done, '202612280800',
+        now: now.add(const Duration(minutes: 1)), doneAt: now, entryId: id);
+    final CareTask done = tick(undone);
+    expect(done.handled, hasLength(1));
+    // The same tick can come twice.
+    expect(tick(done), same(done));
+  });
 }

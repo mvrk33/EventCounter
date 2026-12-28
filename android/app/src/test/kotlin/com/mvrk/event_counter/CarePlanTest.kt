@@ -146,6 +146,50 @@ class CarePlanTest {
     }
 
     @Test
+    fun `the only one of a task is shown however late, or there would be silence`() {
+        val hours = CarePlan(
+            mapOf("a" to task(again = "halfHour", repeat = CareRepeat(8, "hours", 0, true, null))),
+            listOf(CareReminder("a", "h29998740", "2027-01-14T03:00Z")),
+        )
+        // The battery was empty for a day.
+        val now = Instant.parse("2027-01-15T04:00:00Z")
+        val due = hours.due(now, berlin)
+        assertEquals(1, due.reminders.size)
+        assertEquals(now + Duration.ofMinutes(30), due.plan.nextTime(now, berlin))
+        // It is also back after another restart, a day later.
+        assertEquals(1, due.plan.lost(now + Duration.ofDays(1), berlin).size)
+    }
+
+    @Test
+    fun `the only one of a task that is late when planned still comes again`() {
+        val now = time("2026-12-28T12:00")
+        fun late(again: String) = CarePlan(
+            mapOf("a" to task(again = again, repeat = CareRepeat(8, "hours", 0, true, null))),
+            listOf(CareReminder("a", "h1", "2026-12-28T04:00Z")),
+        ).replacing(CarePlan(), now, berlin)
+        assertEquals(emptyList<String>(), late("halfHour").due(now, berlin).slots())
+        assertEquals(now + Duration.ofMinutes(30), late("halfHour").nextTime(now, berlin))
+        assertNull(late("off").nextTime(now, berlin))
+    }
+
+    @Test
+    fun `what was shown while the clock was ahead comes at its real time`() {
+        val plan = plan("2026-12-28T08:00", "2026-12-29T08:00", "2026-12-30T08:00")
+        val ahead = plan.due(time("2026-12-29T15:00"), berlin)
+        assertEquals(listOf("202612290800"), ahead.slots())
+        val snoozed = ahead.plan.snoozed("a", "202612290800", time("2026-12-29T16:00"))
+        for (shown in listOf(ahead.plan, snoozed)) {
+            // The clock is right again, with and without a new plan of the app.
+            val back = time("2026-12-28T15:01")
+            val opened = plan.replacing(shown, back, berlin)
+            for (later in listOf(shown, opened)) {
+                val same = later.due(back, berlin).plan
+                assertEquals(listOf("202612290800"), same.due(time("2026-12-29T08:00"), berlin).slots())
+            }
+        }
+    }
+
+    @Test
     fun `a restart brings back what was shown and not done`() {
         val plan = plan("2026-12-28T08:00").due(time("2026-12-28T08:00"), berlin).plan
         assertEquals(1, plan.lost(time("2026-12-28T19:00"), berlin).size)

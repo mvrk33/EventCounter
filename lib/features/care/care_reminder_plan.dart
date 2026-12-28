@@ -69,7 +69,8 @@ CareReminderPlan careReminderPlan({
       title: task.title,
       emoji: task.emoji,
       isHidden: isAppLocked || (folder?.hideNames ?? false),
-      folder: folder?.name,
+      // Its name can say too much as well.
+      folder: isAppLocked ? null : folder?.name,
       again: task.again,
       repeat: isFromDone ? _repeatOf(task) : null,
     ));

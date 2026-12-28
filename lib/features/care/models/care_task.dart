@@ -270,14 +270,32 @@ class CareTask {
     DateTime? doneAt,
     String? entryId,
   }) {
-    if (entryId != null && log.containsKey(entryId)) return this;
     final int latest = log.keys.map(CareEntry.timeOf).fold(0, math.max);
+    final String entry =
+        '$slot|${action.letter}|${(doneAt ?? now).millisecondsSinceEpoch}';
+    if (entryId != null) {
+      if (log.containsKey(entryId)) return this;
+      final int own = log.entries
+          .where((MapEntry<String, String> e) => e.value.startsWith('$slot|'))
+          .map((MapEntry<String, String> e) => CareEntry.timeOf(e.key))
+          .fold(0, math.max);
+      // A clock was ahead when this slot was undone, so the tick would count as
+      // the earlier one of both. The same tick gets the same id again.
+      if (own > now.millisecondsSinceEpoch) {
+        final String end = entryId.substring(entryId.lastIndexOf('-'));
+        if (log.entries.any((MapEntry<String, String> e) =>
+            e.key.endsWith(end) && e.value == entry)) {
+          return this;
+        }
+        entryId = '${own + 1}$end';
+      }
+    }
     // Later than the latest one, even if the clock was set back.
     final String id = entryId ??
         '${math.max(now.millisecondsSinceEpoch, latest + 1)}-${_random4()}';
     final Map<String, String> updated = _newest(<String, String>{
       ...log,
-      id: '$slot|${action.letter}|${(doneAt ?? now).millisecondsSinceEpoch}',
+      id: entry,
     });
     return mapEquals(updated, log)
         ? this
