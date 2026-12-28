@@ -1040,12 +1040,13 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         if (collector != null || isIn)
           DropdownMenuItem<(String?,)>(
             value: (null,),
-            child: Text(
-                collector == null ? 'None' : 'By category: ${collector.name}'),
+            child: Text(collector == null
+                ? 'No folder'
+                : 'By category: ${collector.name}'),
           ),
         if (collector != null || !isIn)
           const DropdownMenuItem<(String?,)>(
-              value: (EventModel.noFolder,), child: Text('None')),
+              value: (EventModel.noFolder,), child: Text('No folder')),
         for (final Folder folder in ref.watch(foldersProvider))
           DropdownMenuItem<(String?,)>(
             value: (folder.id,),

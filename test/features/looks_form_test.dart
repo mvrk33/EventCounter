@@ -6,6 +6,7 @@ import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/utils/suggestion_engine.dart';
 import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
@@ -72,11 +73,13 @@ void main() {
     if (!Hive.isAdapterRegistered(1)) {
       Hive.registerAdapter(EventModelAdapter());
       Hive.registerAdapter(HabitModelAdapter());
+      Hive.registerAdapter(FolderAdapter());
     }
     final Box<EventModel> events =
         await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
     final Box<HabitModel> habits =
         await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
+    await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
     final Box<dynamic> meta =
         await Hive.openBox<dynamic>(HiveBoxes.syncMeta, bytes: none);
@@ -728,7 +731,7 @@ void main() {
   testWidgets('a guessed category can be seen without opening anything',
       (WidgetTester tester) async {
     await open(tester, const EventFormPage(), size: tall);
-    const String usual = 'Emoji, colour, category';
+    const String usual = 'Emoji, colour, category, folder';
     expect(find.text(usual), findsOneWidget);
     expect(find.text('Do not guess'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Parents visit');
