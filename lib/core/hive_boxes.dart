@@ -46,8 +46,8 @@ class DamagedBox {
     }
   }
 
-  /// Removes all copies, and the last exports, for when the user has their data
-  /// removed.
+  /// Removes all copies, the last exports and the last shared picture, for when
+  /// the user has their data removed.
   static Future<void> deleteCopies() async {
     for (final Future<Directory> Function() folder
         in <Future<Directory> Function()>[
@@ -58,7 +58,7 @@ class DamagedBox {
         await for (final FileSystemEntity entry in (await folder()).list()) {
           if (entry is! File ||
               !RegExp(r'[/\\](damaged_\w+\.hive|'
-                      r'event_counter_events\.(json|csv))$')
+                      r'event_counter_(events\.(json|csv)|share\.png))$')
                   .hasMatch(entry.path)) {
             continue;
           }

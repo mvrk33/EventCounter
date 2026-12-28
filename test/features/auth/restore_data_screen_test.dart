@@ -70,7 +70,9 @@ void main() {
       await settleApp(tester);
       expect(tester.takeException(), isNull);
       expect(slow.hasCompletedRestoreScreen, isTrue);
-      expect(slow.lastSyncedAt, action == 'Restore backup' ? isNotNull : isNull);
+      // Also after starting fresh: what is added next could otherwise not be
+      // uploaded before the app is opened again.
+      expect(slow.lastSyncedAt, isNotNull);
       await closeApp(tester);
     });
 

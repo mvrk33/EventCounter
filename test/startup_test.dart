@@ -632,10 +632,10 @@ void main() {
     expect(copy.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);
 
-    // Exports are readable, and stay in the temporary folder.
+    // Exports and shared pictures are readable, and stay in the temporary folder.
     final List<File> exports = <File>[
-      for (final String type in <String>['json', 'csv'])
-        File('${dir.path}/event_counter_events.$type')..writeAsStringSync('x'),
+      for (final String name in <String>['events.json', 'events.csv', 'share.png'])
+        File('${dir.path}/event_counter_$name')..writeAsStringSync('x'),
     ];
     await tester.runAsync(DamagedBox.deleteCopies);
     expect(exports.where((File f) => f.existsSync()), isEmpty);

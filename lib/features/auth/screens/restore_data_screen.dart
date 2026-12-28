@@ -144,7 +144,8 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
     if (!await _confirmStartFresh(_sync) || !mounted) return;
     setState(() => _isRestoring = true);
     await _sync.startFresh();
-    _finishFlow();
+    // Nothing older comes down. This lets what is added next be uploaded.
+    _finishAndSync();
   }
 
   @override
@@ -262,7 +263,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
         title: 'This backup cannot be opened',
         text: 'Its key was only in the app you had before, and is gone with '
             'it. What you add from now on is backed up as usual.',
-        children: <Widget>[_mainButton('Continue without it', _finishFlow)],
+        children: <Widget>[_mainButton('Continue without it', _finishAndSync)],
       );
 
   static Widget _mainButton(String label, VoidCallback? onPressed) =>
