@@ -8,6 +8,7 @@ import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
 import 'package:event_counter/features/events/providers/insights_provider.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/habits/providers/habits_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
@@ -95,11 +96,13 @@ void main() {
     if (!Hive.isAdapterRegistered(1)) {
       Hive.registerAdapter(EventModelAdapter());
       Hive.registerAdapter(HabitModelAdapter());
+      Hive.registerAdapter(FolderAdapter());
     }
     final Box<EventModel> events =
         await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
     final Box<HabitModel> habits =
         await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
+    await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);
     final Box<dynamic> meta =

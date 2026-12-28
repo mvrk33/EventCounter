@@ -8,6 +8,7 @@ import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:flutter/services.dart';
@@ -54,9 +55,11 @@ void main() {
   setUpAll(() async {
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());
+    Hive.registerAdapter(FolderAdapter());
     final Uint8List none = Uint8List(0);
     final events = await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
     final habits = await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
+    await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
     settings = await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
     final meta = await Hive.openBox<dynamic>(HiveBoxes.syncMeta, bytes: none);
     useCloud();

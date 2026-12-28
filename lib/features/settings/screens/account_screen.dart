@@ -9,6 +9,7 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
 import '../../events/models/event_model.dart';
+import '../../folders/models/folder.dart';
 import '../../habits/models/habit_model.dart';
 import '../../auth/screens/restore_data_screen.dart';
 import '../../auth/widgets/email_auth_dialog.dart';
@@ -215,6 +216,7 @@ class AccountScreen extends ConsumerWidget {
     final int bytes = 512 *
         (itemsIn<EventModel>(HiveBoxes.events) +
             itemsIn<HabitModel>(HiveBoxes.habits) +
+            itemsIn<Folder>(HiveBoxes.folders) +
             itemsIn<dynamic>(HiveBoxes.settings) +
             itemsIn<dynamic>(HiveBoxes.syncMeta));
     final double kb = bytes / 1024;

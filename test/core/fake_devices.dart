@@ -8,6 +8,7 @@ import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -248,6 +249,10 @@ class Device {
   final Box<dynamic> meta;
   SyncService sync;
 
+  /// False on a device that still has 1.4.3.
+  bool get knowsFolders => _foldersBoxOf(meta) != null;
+  Box<Folder> get folders => _foldersBoxOf(meta)!;
+
   /// Like closing the app and opening it again.
   void restart() =>
       sync = serviceFor(auth, connectivity, events, habits, meta);
@@ -378,6 +383,14 @@ class _OldSync extends Fake implements SyncService {
   Future<void> startFresh() => _sync.startFresh();
 
   @override
+  Future<void> deleteAccount({
+    required bool removeLocalItems,
+    required Future<void> Function() deleteUser,
+  }) =>
+      _sync.deleteAccount(
+          removeLocalItems: removeLocalItems, deleteUser: deleteUser);
+
+  @override
   Future<void> stopIgnoringOlderCloudData() =>
       _sync.stopIgnoringOlderCloudData();
 
@@ -410,6 +423,7 @@ void useFakeDevices() {
   setUpAll(() {
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());
+    Hive.registerAdapter(FolderAdapter());
   });
 
   tearDownAll(Hive.close);
@@ -421,6 +435,11 @@ void useFakeDevices() {
 Future<Box<T>> _openBox<T>(String name) =>
     Hive.openBox<T>(name, bytes: Uint8List(0));
 
+Box<Folder>? _foldersBoxOf(Box<dynamic> meta) {
+  final String name = '${meta.name}_folders';
+  return Hive.isBoxOpen(name) ? Hive.box<Folder>(name) : null;
+}
+
 /// A device that is signed in as 'user-1' and has synced once, or one that has
 /// just been installed if [synced] is false.
 Future<Device> newDevice({bool synced = true, bool isQuick = false}) async {
@@ -431,6 +450,7 @@ Future<Device> newDevice({bool synced = true, bool isQuick = false}) async {
   final Box<HabitModel> habits = await _openBox<HabitModel>('habits$n');
   final Box<dynamic> meta = await _openBox<dynamic>('meta$n');
   await _openBox<dynamic>('meta${n}_settings');
+  await _openBox<Folder>('meta${n}_folders');
   final Device device = Device(auth, connectivity, events, habits, meta,
       serviceFor(auth, connectivity, events, habits, meta, isQuick: isQuick));
   if (synced) await device.sync.synchronize();
@@ -497,6 +517,7 @@ SyncService serviceFor(
     firestore: cloud,
     eventsBox: events,
     habitsBox: habits,
+    foldersBox: _foldersBoxOf(meta),
     syncMetaBox: meta,
     connectivity: connectivity,
   );
@@ -535,6 +556,21 @@ HabitModel habit(String id, {List<DateTime> checkIns = const <DateTime>[]}) {
     createdAt: now,
     updatedAt: now,
   ).withCheckIns(checkIns);
+}
+
+Folder folder(String id,
+    {String name = 'Family', List<String> categories = const <String>[]}) {
+  final DateTime now = DateTime.now();
+  return Folder(
+    id: id,
+    name: name,
+    emoji: '📁',
+    color: 0xFF607D8B,
+    kindName: FolderKind.own.name,
+    categories: categories,
+    createdAt: now,
+    updatedAt: now,
+  );
 }
 
 Future<Map<String, dynamic>> cloudEvent(String id) async =>

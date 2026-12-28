@@ -11,6 +11,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../features/events/models/event_model.dart';
+import '../features/folders/models/folder.dart';
 import '../features/habits/models/habit_model.dart';
 import 'auth_service.dart';
 import 'hive_boxes.dart';
@@ -28,6 +29,9 @@ final Provider<SyncService> syncServiceProvider =
     habitsBox: Hive.isBoxOpen(HiveBoxes.habits)
         ? Hive.box<HabitModel>(HiveBoxes.habits)
         : null,
+    foldersBox: Hive.isBoxOpen(HiveBoxes.folders)
+        ? Hive.box<Folder>(HiveBoxes.folders)
+        : null,
     syncMetaBox: Hive.isBoxOpen(HiveBoxes.syncMeta)
         ? Hive.box<dynamic>(HiveBoxes.syncMeta)
         : null,
@@ -42,6 +46,7 @@ class SyncService {
     required FirebaseFirestore? firestore,
     required Box<EventModel>? eventsBox,
     required Box<HabitModel>? habitsBox,
+    required Box<Folder>? foldersBox,
     required Box<dynamic>? syncMetaBox,
     required Connectivity connectivity,
   })  : _authService = authService,
@@ -49,6 +54,7 @@ class SyncService {
         _firestore = firestore,
         _eventsBox = eventsBox,
         _habitsBox = habitsBox,
+        _foldersBox = foldersBox,
         _syncMetaBox = syncMetaBox,
         _connectivity = connectivity;
 
@@ -57,6 +63,7 @@ class SyncService {
   final FirebaseFirestore? _firestore;
   final Box<EventModel>? _eventsBox;
   final Box<HabitModel>? _habitsBox;
+  final Box<Folder>? _foldersBox;
   final Box<dynamic>? _syncMetaBox;
   final Connectivity _connectivity;
   bool _cloudSyncBlocked = false;
@@ -945,10 +952,14 @@ class SyncService {
       final Map<String, QuerySnapshot<Map<String, dynamic>>> snapshots =
           await _readCollections(_authService.currentUser!.uid);
       int countOf(_ItemKind<Object> kind) =>
-          snapshots[kind.collection]!.docs.where(_isNotDeleted).length;
+          snapshots[kind.collection]!
+              .docs
+              .where((doc) => kind.isUsable(doc) && _isNotDeleted(doc))
+              .length;
       return CloudBackupSummary(
         eventsCount: countOf(_events),
         habitsCount: countOf(_habits),
+        foldersCount: countOf(_folders),
       );
     } catch (error) {
       _disableCloudSyncIfDatabaseMissing(error);
@@ -1052,9 +1063,7 @@ class SyncService {
   Iterable<_CloudChange> _changesOf<T extends Object>(_ItemKind<T> kind) =>
       <String>{
         for (final T item in kind.box!.values)
-          if (!_isUpToDate(
-              _docOf(kind, kind.idOf(item)), kind.updatedAtOf(item)))
-            kind.idOf(item),
+          if (!_isUpToDate(kind, item)) kind.idOf(item),
         ..._localDeletions(kind.deletedName).keys,
       }.map((String id) => _changeOf(kind, id));
 
@@ -1131,6 +1140,12 @@ class SyncService {
         !_isNewer(changedAt, remoteTime);
 
     final bool isMarker = remote?['deleted'] == true;
+    // The cloud has got a part of this version that is missing here, after the
+    // last pull.
+    final bool isShortHere = isSameTime &&
+        local != null &&
+        !kind.hasNewField(local) &&
+        _hasNewField(remote!);
     if (isMarker && (remoteIsNewer || isSameTime)) {
       // Imported while this was running: left to the next pull.
       if (local != null &&
@@ -1140,7 +1155,9 @@ class SyncService {
       saveHere(null);
       return null;
     }
-    final T? remoteItem = remote == null || isMarker || isSameTime
+    final T? remoteItem = remote == null ||
+            isMarker ||
+            (isSameTime && !isShortHere)
         ? null
         : await _itemFromCloud(kind, remote, local: local);
 
@@ -1148,7 +1165,9 @@ class SyncService {
       saveHere(remoteIsNewer ? remoteItem : null);
       return remoteIsNewer ? null : _deletionMarker(id, changedAt);
     }
-    if (remote != null && _versionOf(remote) == _versionFor(changedAt)) {
+    if (remote != null &&
+        !isShortHere &&
+        _isCurrent(_versionOf(remote), kind, local)) {
       return null; // Already there.
     }
     // Newer, but encrypted with a key that this device does not have.
@@ -1266,7 +1285,11 @@ class SyncService {
               restored: 0, decryptionFailures: 0, failed: true);
         }
         restored += pulled.restored;
-        decryptionFailures += pulled.decryptionFailures;
+        // Versions up to 1.4.3 leave folders behind when they change the
+        // encryption. That must not look as if the events were lost.
+        if (!identical(kind, _folders)) {
+          decryptionFailures += pulled.decryptionFailures;
+        }
         needsPush |= pulled.needsPush;
         editedMeanwhile |= pulled.editedMeanwhile;
       }
@@ -1279,7 +1302,7 @@ class SyncService {
       if (needsPush ||
           _kinds.any((_ItemKind<Object> kind) => kind.withType(
               <T extends Object>(_ItemKind<T> kind) =>
-                  _hasOutdatedEncryption(kind, uid)))) {
+                  _isOutdatedInCloud(kind, uid)))) {
         await _enqueuePendingSync();
       }
       if (editedMeanwhile) {
@@ -1333,10 +1356,15 @@ class SyncService {
       final T? local = box.get(id);
       final bool remoteIsNewer =
           local == null || _isNewer(remoteTime, kind.updatedAtOf(local));
+      final bool isSameTime = local != null &&
+          remoteTime?.millisecondsSinceEpoch ==
+              kind.updatedAtOf(local).millisecondsSinceEpoch;
+      // It came here through an older version of the app, which lost a part.
+      final bool isShortHere =
+          isSameTime && !kind.hasNewField(local) && _hasNewField(remote);
       if (!remoteIsNewer &&
-          (!kind.mergesOlder ||
-              remoteTime?.millisecondsSinceEpoch ==
-                  kind.updatedAtOf(local).millisecondsSinceEpoch)) {
+          !isShortHere &&
+          (!kind.mergesOlder || isSameTime)) {
         continue;
       }
       final T? remoteItem = await _itemFromCloud(kind, remote, local: local);
@@ -1386,23 +1414,28 @@ class SyncService {
           !_cloudVersions.containsKey(_docOf(kind, kind.idOf(e)).path));
 
   /// Whether the cloud holds a current item that was not encrypted the way the
-  /// account now requires, as another device had not heard of the change yet.
-  bool _hasOutdatedEncryption<T extends Object>(
-          _ItemKind<T> kind, String uid) =>
+  /// account now requires, as another device had not heard of the change yet, or
+  /// that lacks a part which an older version of the app does not know.
+  bool _isOutdatedInCloud<T extends Object>(_ItemKind<T> kind, String uid) =>
       kind.box!.values.any((T item) {
-        final DocumentReference<Map<String, dynamic>> doc =
-            _docOf(kind, kind.idOf(item), uid: uid);
-        final DateTime updatedAt = kind.updatedAtOf(item);
-        return _cloudVersions[doc.path]?.updatedAt ==
-                updatedAt.millisecondsSinceEpoch &&
-            !_isUpToDate(doc, updatedAt);
+        final _CloudVersion? cloud =
+            _cloudVersions[_docOf(kind, kind.idOf(item), uid: uid).path];
+        return cloud?.updatedAt ==
+                kind.updatedAtOf(item).millisecondsSinceEpoch &&
+            !_isCurrent(cloud!, kind, item);
       });
 
   /// The newer version, with what the other one adds: two devices may each have
   /// checked in a habit on a different day. Returns [local] or [remote] itself
   /// if that one already has everything.
   T _merge<T extends Object>(_ItemKind<T> kind, T local, T remote) {
-    final T newer = _isNewer(kind.updatedAtOf(remote), kind.updatedAtOf(local))
+    final DateTime localTime = kind.updatedAtOf(local);
+    final DateTime remoteTime = kind.updatedAtOf(remote);
+    final T newer = _isNewer(remoteTime, localTime) ||
+            // The same version, but [local] has lost a part of it.
+            (!_isNewer(localTime, remoteTime) &&
+                kind.hasNewField(remote) &&
+                !kind.hasNewField(local))
         ? remote
         : local;
     final T merged =
@@ -1431,11 +1464,19 @@ class SyncService {
   Future<void> syncHabit(HabitModel habit) =>
       _changeItem(_habits, habit.id, habit);
 
+  Future<void> syncFolder(Folder folder) =>
+      _changeItem(_folders, folder.id, folder);
+
   Future<void> deleteEvent(String id) =>
       _changeItem<EventModel>(_events, id, null);
 
   Future<void> deleteHabit(String id) =>
       _changeItem<HabitModel>(_habits, id, null);
+
+  /// Only the folder. What is in it keeps its id, so that nothing has to be
+  /// written to every item, and is then in no folder.
+  Future<void> deleteFolder(String id) =>
+      _changeItem<Folder>(_folders, id, null);
 
   /// A time just after the one of the version that was changed. Random, so that
   /// two devices do not give different versions the same time, and later than the
@@ -1500,6 +1541,9 @@ class SyncService {
           h.withCheckIns(h.checkIns).copyWith(hasDayLog: h.hasDayLog),
       ]);
 
+  Future<int> importFolders(List<Folder> folders) =>
+      _importItems(_folders, folders);
+
   /// Whether [id] can be the name of a Firestore document and a key in local
   /// storage. Others would make every later sync or start of the app fail.
   static bool _isUsableId(String id) =>
@@ -1518,7 +1562,11 @@ class SyncService {
     final Map<String, int> alike = <String, int>{};
     return items.map((T item) {
       String source = kind.idOf(item);
-      if (_isUsableId(source)) return item;
+      if (_isUsableId(source) &&
+          // An event must not take the place of a folder in the cloud.
+          !_prefixes.any((String p) => source.startsWith(p))) {
+        return item;
+      }
       if (source.trim().isEmpty) {
         source = kind.contentOf(item);
         source += '${alike.update(source, (int n) => n + 1, ifAbsent: () => 0)}';
@@ -1552,12 +1600,11 @@ class SyncService {
       } else {
         final int fileTime = kind.updatedAtOf(item).millisecondsSinceEpoch;
         final int localTime = kind.updatedAtOf(local).millisecondsSinceEpoch;
+        final T fromFile = kind.combine(item, local);
         // With the same time but other content, it was edited in the file.
-        final bool useFile =
-            fileTime >= localTime &&
-                kind.contentOf(item) != kind.contentOf(local);
-        final T merged =
-            useFile ? kind.combine(item, local) : kind.combine(local, item);
+        final bool useFile = fileTime >= localTime &&
+            kind.contentOf(fromFile) != kind.contentOf(local);
+        final T merged = useFile ? fromFile : kind.combine(local, item);
         if (identical(merged, local)) continue;
         // An edit or a merge is only just newer than what it is based on, so
         // that it does not win over later edits on other devices.
@@ -1609,7 +1656,7 @@ class SyncService {
       QuerySnapshot<Map<String, dynamic>> snapshot) async {
     final Map<String, DateTime> imported = _localDeletions(kind.importedName);
     if (imported.isEmpty) return;
-    for (final doc in snapshot.docs) {
+    for (final doc in snapshot.docs.where(kind.isUsable)) {
       final Map<String, dynamic> remote = doc.data();
       final DateTime? importedAt = imported[remote['id']];
       final DateTime? deletedAt =
@@ -1672,8 +1719,20 @@ class SyncService {
       'encrypted': true,
       'encVersion': dataKey != null ? 3 : 2,
       if (dataKey != null) 'keyId': _keyRecord!['keyId'],
+      if (json.containsKey(kind.newField)) _fieldsField: 2,
       kind.contentField: encrypted,
     };
+  }
+
+  /// Says, readable for all devices, that a document has the [_ItemKind.newField]
+  /// of its kind. Older versions of the app write neither. They can upload an
+  /// item again without giving it a new time, for example when encryption is
+  /// turned on, and only this shows that a part of it is gone.
+  static const String _fieldsField = 'fields';
+
+  static bool _hasNewField(Map<String, dynamic> data) {
+    final Object? fields = data[_fieldsField];
+    return fields is num && fields >= 2;
   }
 
   /// Null if it cannot be decrypted. [local] is what this device has of it.
@@ -1733,19 +1792,28 @@ class SyncService {
         // 0 for deletion markers, so that they never look like an item.
         encVersion: (data['encVersion'] as num?)?.toInt() ?? 0,
         keyId: data['keyId'] as String?,
+        hasNewField: _hasNewField(data),
       );
 
-  /// How an item changed at [updatedAt] would be uploaded now.
-  _CloudVersion _versionFor(DateTime updatedAt) => (
-        updatedAt: updatedAt.millisecondsSinceEpoch,
-        encVersion: _dataKey != null ? 3 : 2,
-        // An item encrypted with an earlier key must be uploaded again.
-        keyId: _dataKey != null ? _keyRecord!['keyId'] as String? : null,
-      );
+  /// The key that items are encrypted with now, or null without end-to-end
+  /// encryption.
+  String? get _usedKeyId =>
+      _dataKey != null ? _keyRecord!['keyId'] as String? : null;
 
-  bool _isUpToDate(
-          DocumentReference<Map<String, dynamic>> doc, DateTime updatedAt) =>
-      _cloudVersions[doc.path] == _versionFor(updatedAt);
+  /// Whether [cloud] is what this device would upload for [item] now.
+  bool _isCurrent<T extends Object>(
+          _CloudVersion cloud, _ItemKind<T> kind, T item) =>
+      cloud.updatedAt == kind.updatedAtOf(item).millisecondsSinceEpoch &&
+      cloud.encVersion == (_dataKey != null ? 3 : 2) &&
+      // An item encrypted with an earlier key must be uploaded again.
+      cloud.keyId == _usedKeyId &&
+      (cloud.hasNewField || !kind.hasNewField(item));
+
+  bool _isUpToDate<T extends Object>(_ItemKind<T> kind, T item) {
+    final _CloudVersion? cloud =
+        _cloudVersions[_docOf(kind, kind.idOf(item)).path];
+    return cloud != null && _isCurrent(cloud, kind, item);
+  }
 
   Future<Map<String, dynamic>?> _readCloudItem(
           Map<String, dynamic> data, String contentField) async =>
@@ -1880,7 +1948,7 @@ class SyncService {
       {required bool turningOff}) async {
     final Object? cloudKeyId = _mapIn(
         await _readProfile(uid, transaction), _encryptionField)?['keyId'];
-    if (cloudKeyId != _versionFor(DateTime(1970)).keyId &&
+    if (cloudKeyId != _usedKeyId &&
         !(turningOff && cloudKeyId == _keyRecord?['keyId'])) {
       throw StateError('The encryption of the account has changed.');
     }
@@ -1946,6 +2014,7 @@ class SyncService {
   late final List<_ItemKind<Object>> _kinds = <_ItemKind<Object>>[
     _events,
     _habits,
+    _folders,
   ];
 
   /// All collections with items. firestore.rules allows no others.
@@ -1969,9 +2038,18 @@ class SyncService {
       ..remove(EventFields.updatedAt)),
     toJson: (EventModel e) => e.toJson(),
     fromJson: _eventFromJson,
-    combine: (EventModel newer, EventModel older) => newer,
+    combine: _withFolderOf,
     mergesOlder: false,
+    newField: EventFields.folderId,
+    hasNewField: (EventModel e) => e.hasFolderField,
   );
+
+  /// Versions up to 1.4.3 do not know folders. If one of them saved [newer], the
+  /// event stays where it was.
+  static EventModel _withFolderOf(EventModel newer, EventModel older) =>
+      newer.hasFolderField || !older.hasFolderField
+          ? newer
+          : newer.copyWith(folderId: () => older.folderId);
 
   static EventModel _eventWithTime(EventModel e, DateTime at) =>
       e.copyWith(updatedAt: at);
@@ -1998,6 +2076,40 @@ class SyncService {
     combine: (HabitModel newer, HabitModel older) => newer.mergedWith(older),
     mergesOlder: true,
   );
+
+  // Folders are among the events, as the published firestore.rules allow no other
+  // collection, and as old versions delete them there with the account. The id
+  // of the document differs from the one inside, so that versions up to 1.4.3
+  // skip it. For those before 1.3.1, which do not look at that, the content has
+  // another name as well.
+  late final _ItemKind<Folder> _folders = _ItemKind<Folder>(
+    box: _foldersBox,
+    collection: 'events',
+    idPrefix: _prefixes.first,
+    contentField: 'item',
+    deletedName: 'deleted_folders',
+    importedName: 'imported_folders',
+    idOf: (Folder f) => f.id,
+    withId: (Folder f, String id) => f.copyWith(id: id),
+    updatedAtOf: (Folder f) => f.updatedAt,
+    withTime: _folderWithTime,
+    withTimeAsRead: _folderWithTime,
+    contentOf: (Folder f) => jsonEncode(f.toJson()
+      ..remove(FolderFields.id)
+      ..remove(FolderFields.createdAt)
+      ..remove(FolderFields.updatedAt)),
+    toJson: (Folder f) => f.toJson(),
+    fromJson: (Map<String, dynamic> json, _) => Folder.fromMap(json),
+    combine: (Folder newer, Folder older) => newer,
+    mergesOlder: false,
+  );
+
+  static Folder _folderWithTime(Folder f, DateTime at) =>
+      f.copyWith(updatedAt: at);
+
+  /// What document ids of other kinds in the collection of the events start with.
+  /// The second one is kept free for care tasks.
+  static const List<String> _prefixes = <String>['folder~', 'care~'];
 
   /// Of the account [uid], or the one that is signed in.
   DocumentReference<Map<String, dynamic>> _docOf(
@@ -2029,6 +2141,8 @@ class _ItemKind<T extends Object> {
     required this.fromJson,
     required this.combine,
     required this.mergesOlder,
+    this.newField,
+    this.hasNewField = _hasNone,
   });
 
   final Box<T>? box;
@@ -2070,6 +2184,14 @@ class _ItemKind<T extends Object> {
   /// is not even decrypted.
   final bool mergesOlder;
 
+  /// A field of the JSON that older versions of the app lose, if there is one.
+  final String? newField;
+
+  /// Whether an item has the [newField].
+  final bool Function(T) hasNewField;
+
+  static bool _hasNone(Object item) => false;
+
   /// Calls [action] with the type of the items, which is lost in a list of kinds.
   R withType<R>(R Function<S extends Object>(_ItemKind<S> kind) action) =>
       action<T>(this);
@@ -2107,7 +2229,12 @@ class _CloudChange {
 }
 
 /// The state of a cloud document, without its contents.
-typedef _CloudVersion = ({int updatedAt, int encVersion, String? keyId});
+typedef _CloudVersion = ({
+  int updatedAt,
+  int encVersion,
+  String? keyId,
+  bool hasNewField,
+});
 
 /// A decrypted cloud document.
 class _CloudItem {
@@ -2141,16 +2268,19 @@ class CloudBackupSummary {
   const CloudBackupSummary({
     required this.eventsCount,
     required this.habitsCount,
+    this.foldersCount = 0,
     this.failed = false,
   });
 
   final int eventsCount;
   final int habitsCount;
+  final int foldersCount;
 
   /// True when it is unknown whether there is a backup.
   final bool failed;
 
-  bool get hasBackup => eventsCount > 0 || habitsCount > 0;
+  bool get hasBackup =>
+      eventsCount > 0 || habitsCount > 0 || foldersCount > 0;
 }
 
 class RestoreResult {

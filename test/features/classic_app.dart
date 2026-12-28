@@ -5,6 +5,7 @@ import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
@@ -83,6 +84,7 @@ class TestSync extends SyncService {
           firestore: null,
           eventsBox: eventsBox,
           habitsBox: habitsBox,
+          foldersBox: foldersBox,
           syncMetaBox: Hive.box<dynamic>(HiveBoxes.syncMeta),
           connectivity: FakeConnectivity(),
         );
@@ -154,15 +156,18 @@ late TestNotifications notifications;
 
 Box<EventModel> get eventsBox => Hive.box<EventModel>(HiveBoxes.events);
 Box<HabitModel> get habitsBox => Hive.box<HabitModel>(HiveBoxes.habits);
+Box<Folder> get foldersBox => Hive.box<Folder>(HiveBoxes.folders);
 
 /// Call at the start of main(). Each test starts empty and signed out.
 void useClassicApp() {
   setUpAll(() async {
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());
+    Hive.registerAdapter(FolderAdapter());
     final Uint8List none = Uint8List(0);
     await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
     await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
+    await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
     for (final String name in <String>[
       HiveBoxes.settings,
       HiveBoxes.categories,
@@ -175,6 +180,7 @@ void useClassicApp() {
   setUp(() async {
     await eventsBox.clear();
     await habitsBox.clear();
+    await foldersBox.clear();
     await Hive.box<dynamic>(HiveBoxes.settings).clear();
     await Hive.box<dynamic>(HiveBoxes.syncMeta).clear();
     auth = TestAuth();

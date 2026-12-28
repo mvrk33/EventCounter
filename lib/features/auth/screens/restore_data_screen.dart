@@ -290,7 +290,8 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                             summary.failed
                                                 ? 'Check your connection and try again.'
                                                 : '${DateHelpers.plural(summary.eventsCount, 'event')} • '
-                                                    '${DateHelpers.plural(summary.habitsCount, 'habit')}',
+                                                    '${DateHelpers.plural(summary.habitsCount, 'habit')}'
+                                                    '${summary.foldersCount == 0 ? '' : ' • ${DateHelpers.plural(summary.foldersCount, 'folder')}'}',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodyMedium,
