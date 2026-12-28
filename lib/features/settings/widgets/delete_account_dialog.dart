@@ -126,7 +126,8 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
                     : (bool? value) =>
                         setState(() => _removeLocalItems = value ?? false),
                 title: const Text(
-                    'Also remove the events and habits on this phone'),
+                    'Also remove the events, folders, reminders and habits on '
+                    'this phone'),
               ),
               if (_needsPassword) ...<Widget>[
                 const SizedBox(height: 8),
