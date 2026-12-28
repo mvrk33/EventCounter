@@ -7,6 +7,7 @@ import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../folders/folder_index.dart';
 import '../../folders/models/folder.dart';
+import '../../folders/providers/folder_offers_provider.dart';
 import '../../folders/providers/folder_summaries_provider.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../look.dart';
@@ -63,6 +64,8 @@ class _FolderPageState extends ConsumerState<FolderPage> {
 
   Future<void> _delete(Folder folder) async {
     final FoldersNotifier folders = ref.read(foldersProvider.notifier);
+    final RefusedFolderOffers refused =
+        ref.read(refusedFolderOffersProvider.notifier);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     // Those the question is about, whatever a sync brings meanwhile.
     final List<String> events = <String>[
@@ -94,6 +97,8 @@ class _FolderPageState extends ConsumerState<FolderPage> {
         final int count => 'was deleted. Its $count events are still there.',
       };
     }
+    // Whoever has just deleted it does not want to be asked for it again.
+    if (folder.kind != FolderKind.own) await refused.refuse(folder.kind);
     messenger.showSnackBar(
         SnackBar(content: Text('The folder ${folder.name} $kept')));
   }

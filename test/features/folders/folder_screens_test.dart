@@ -13,6 +13,7 @@ import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/folder_parts.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
+import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -558,6 +559,48 @@ void main() {
         }
       });
     }
+  }
+
+  testWidgets('a folder that was deleted is not offered again',
+      (WidgetTester tester) async {
+    for (final String name in <String>['Mum', 'Dad', 'Priya']) {
+      await add(tester, name, 9, category: 'Birthday');
+    }
+    await show(tester, const LookHome());
+    expect(find.text('Put them in a folder?'), findsOneWidget);
+    await tester.tap(find.text('Put them in a folder?'));
+    await settleApp(tester);
+    await tester.tap(find.text('Save folder'));
+    await settleApp(tester);
+    await tester.tap(find.byTooltip('More'));
+    await settleApp(tester);
+    await tester.tap(find.text('Delete'));
+    await settleApp(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete').last);
+    await settleApp(tester);
+    expect(foldersBox.isEmpty, isTrue);
+    expect(eventsBox.length, 3);
+    expect(find.text('Put them in a folder?'), findsNothing);
+    await closeApp(tester);
+  });
+
+  for (final AppLook look in AppLook.values) {
+    testWidgets('the settings stay a tab below another page: ${look.name}',
+        (WidgetTester tester) async {
+      await show(tester, const LookHome(), look: look);
+      await tester.tap(find.text('Settings').last);
+      await settleApp(tester);
+      final double top = tester.getTopLeft(find.text('Guest User')).dy;
+      await tester.tap(find.text('Guest User'));
+      await settleApp(tester);
+      // Draws the settings again.
+      await add(tester, 'Rome', 3);
+      await settleApp(tester);
+      Navigator.of(tester.element(find.byType(AccountScreen))).pop();
+      await settleApp(tester);
+      expect(tester.getTopLeft(find.text('Guest User')).dy, top);
+      await closeApp(tester);
+    });
   }
 
   testWidgets('30 folders and 500 events build only what is seen',

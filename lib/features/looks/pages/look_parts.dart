@@ -112,7 +112,8 @@ class LookSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final LookViews views = ref.watch(lookViewsProvider);
     final LookStyle style = LookStyle.of(context);
-    final bool isTab = !Navigator.of(context).canPop();
+    // Not whether it can be closed: that also counts pages on top of this one.
+    final bool isTab = ModalRoute.of(context)?.isFirst ?? true;
     final Widget? header = views.pageHeader(
       context,
       page,

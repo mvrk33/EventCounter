@@ -10,7 +10,7 @@ Classic has a new design, and events can go into folders.
 - Folders for your events, in every look: Birthdays, Home, Health, Pet, Car or your own, with an emoji and a colour. A folder can collect events by itself, such as everything about pets, and you can add or take out single ones.
 - The app offers a folder when it is worth it, such as for three birthdays. You find "New folder" in the menu for the view and in the form of an event.
 - Folders are part of the backup, of exported files and of the search. Update all your phones, so that every one of them shows your folders.
-- After an update, the app shows once what is new.
+- From the next update on, the app shows once what is new after it is installed.
 
 ### Changed
 - Classic is a small desk counter now: every event is a clock with flip numbers on a shelf, and folders are the drawers of the desk. It uses the same pages as the other looks, so an event opens as a page. Your choice of list, compact list or cards is kept.
