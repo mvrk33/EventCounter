@@ -325,7 +325,7 @@ class LookRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(title,
-            // Larger, "Synchronization" would be broken on a small phone.
+            // Larger, long words would be broken on a small phone.
             textScaler:
                 MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.85),
             style: titleStyle ??
@@ -397,7 +397,12 @@ class LookRow extends StatelessWidget {
       ),
     );
     // One button or switch is named by the words beside it.
-    return trailing.length > 1 ? row : MergeSemantics(child: row);
+    if (trailing.length > 1) return row;
+    return MergeSemantics(
+      child: trailing.isEmpty && onTap != null
+          ? Semantics(button: true, child: row)
+          : row,
+    );
   }
 }
 

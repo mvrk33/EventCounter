@@ -136,7 +136,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     'Google',
                                     () async =>
                                         await auth.signInWithGoogle() != null),
-                            icon: const _GoogleIcon(),
+                            icon: const GoogleIcon(),
                             label: const Text('Continue with Google'),
                           ),
                           const SizedBox(height: 8),
@@ -185,8 +185,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 }
 
-class _GoogleIcon extends StatelessWidget {
-  const _GoogleIcon();
+class GoogleIcon extends StatelessWidget {
+  const GoogleIcon({super.key});
 
   @override
   Widget build(BuildContext context) =>

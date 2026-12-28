@@ -599,7 +599,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'trip');
       await settleApp(tester);
       expect(find.text('1 folder found'), findsOneWidget);
-      expect(find.text('No events found'), findsNothing);
+      expect(find.text('Nothing found'), findsNothing);
       await tapText(tester, 'Trips');
       expect(find.byType(FolderPage), findsOneWidget);
       await closeApp(tester);
@@ -661,15 +661,15 @@ void main() {
       await show(tester, const LookHome(), look: look);
       await tester.tap(find.text('Settings').last);
       await settleApp(tester);
-      final double top = tester.getTopLeft(find.text('Guest User')).dy;
-      await tester.tap(find.text('Guest User'));
+      final double top = tester.getTopLeft(find.text('Not signed in')).dy;
+      await tester.tap(find.text('Not signed in'));
       await settleApp(tester);
       // Draws the settings again.
       await add(tester, 'Rome', 3);
       await settleApp(tester);
       Navigator.of(tester.element(find.byType(AccountScreen))).pop();
       await settleApp(tester);
-      expect(tester.getTopLeft(find.text('Guest User')).dy, top);
+      expect(tester.getTopLeft(find.text('Not signed in')).dy, top);
       await closeApp(tester);
     });
   }

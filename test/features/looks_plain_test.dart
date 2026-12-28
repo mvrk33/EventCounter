@@ -301,7 +301,7 @@ void main() {
     expect(find.text('[3]'), findsOneWidget);
     // They have a tab already.
     expect(find.text('Daily reminders', skipOffstage: false), findsNothing);
-    await tester.fling(find.text('Cloud sync'), const Offset(300, 0), 1200);
+    await tester.fling(find.text('Cloud backup'), const Offset(300, 0), 1200);
     await settleApp(tester);
     expect(find.byType(NotificationsScreen), findsOneWidget);
     expect(isSettingsOpen(tester), isFalse);
@@ -389,8 +389,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Lisbon');
     await settleApp(tester);
     expect(find.byType(Placeholder), findsOneWidget);
-    expect(find.text('No events found'), findsOneWidget);
-    await tapOn(tester, find.text('Clear filters'));
+    expect(find.text('Nothing found'), findsOneWidget);
+    await tapOn(tester, find.text('Clear'));
     await tapOn(tester, find.textContaining('Rome: '));
     expect(find.byType(EventPage), findsOneWidget);
     await closeApp(tester);
@@ -476,7 +476,7 @@ void main() {
     final SemanticsHandle semantics = tester.ensureSemantics();
     bool isBeside() =>
         tester.getTopLeft(find.byType(Switch)).dx >
-        tester.getTopRight(find.text('Biometric Lock')).dx;
+        tester.getTopRight(find.text('App lock')).dx;
     for (final (double scale, bool beside) in <(double, bool)>[
       (1, true),
       (2, false),
@@ -488,7 +488,7 @@ void main() {
       expect(
           tester.getSemantics(find.byType(Switch)),
           isSemantics(
-              label: 'Biometric Lock\nLocks the app. Widgets and notifications '
+              label: 'App lock\nLocks the app. Widgets and notifications '
                   'can still show event names',
               hasToggledState: true,
               hasTapAction: true));

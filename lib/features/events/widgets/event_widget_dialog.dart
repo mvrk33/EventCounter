@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
 import '../../looks/look_views.dart';
+import '../../looks/pages/colour_parts.dart';
+import '../../looks/pages/look_parts.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
 
@@ -39,6 +41,10 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
     _countUnit = 'days';
   }
 
+  static const String _addItYourself =
+      'Now add the Event Counter widget from the widget list of your home '
+      'screen.';
+
   static const Color _textColor = Colors.white;
 
   Future<void> _pinEventWidget() async {
@@ -62,10 +68,10 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
           (await _widgetChannel.invokeMethod<bool>('pinWidget')) ?? false;
 
       message = result
-          ? 'Widget created! Choose where to place it on your home screen.'
-          : 'Widget configured. Add it from your launcher widgets list.';
+          ? 'Choose where to put it on your home screen.'
+          : _addItYourself;
     } catch (e) {
-      message = 'Widget configured. Add it from your launcher.';
+      message = _addItYourself;
     }
     // The dialog may have been closed, or something opened over it, meanwhile.
     if (mounted && (dialog?.isActive ?? false)) {
@@ -92,251 +98,138 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
         DateHelpers.effectiveDate(widget.event), DateTime.now());
 
     return Dialog(
-      backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(20),
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(28),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Widget Preview',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
+      constraints: const BoxConstraints(maxWidth: 420),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text('Home screen widget',
+                        style: Theme.of(context).textTheme.titleLarge),
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // Live preview - styled like a real widget
-              Center(
-                child: Container(
-                  width: 150,
-                  height: 150,
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: SizedBox.square(
+                dimension: 150,
+                // Its box has a fixed size.
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: _transparent
-                        ? scheme.surfaceContainerHighest.withValues(alpha: 0.3)
+                        ? scheme.surfaceContainerHighest
                         : _bgColor,
                     borderRadius: BorderRadius.circular(28),
-                    boxShadow: <BoxShadow>[
-                      if (!_transparent)
-                        BoxShadow(
-                          color: _bgColor.withValues(alpha: 0.3),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                    ],
                   ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        right: -15,
-                        top: -15,
-                        child: Container(
-                          width: 70,
-                          height: 70,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withValues(alpha: 0.1),
-                          ),
-                        ),
-                      ),
-                      // Its box has a fixed size.
-                      Positioned.fill(
-                        child: MediaQuery.withNoTextScaling(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: <Widget>[
-                                if (_showEmoji)
-                                  Text(
-                                    widget.event.emoji,
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                        fontSize: 32, height: 1.2),
-                                  ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    isToday ? '🎉' : '$value',
-                                    style: TextStyle(
-                                      fontSize: 36,
-                                      fontWeight: FontWeight.w900,
-                                      color: previewText,
-                                      height: 1.0,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  isToday
-                                      ? 'Today!'
-                                      : DateHelpers.unitLabel(unit, value),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w700,
-                                    color: previewText,
-                                  ),
-                                ),
-                                if (_showTitle)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      widget.event.title,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        height: 1.2,
-                                        fontWeight: FontWeight.w600,
-                                        color: previewText,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                              ],
+                  child: MediaQuery.withNoTextScaling(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          if (_showEmoji)
+                            Text(
+                              widget.event.emoji,
+                              maxLines: 1,
+                              style: const TextStyle(fontSize: 32, height: 1.2),
+                            ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              isToday ? '🎉' : '$value',
+                              style: TextStyle(
+                                fontSize: 36,
+                                fontWeight: FontWeight.w900,
+                                color: previewText,
+                                height: 1.0,
+                              ),
                             ),
                           ),
-                        ),
+                          Text(
+                            isToday
+                                ? 'Today!'
+                                : DateHelpers.unitLabel(unit, value),
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: previewText,
+                            ),
+                          ),
+                          if (_showTitle)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                widget.event.title,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: previewText,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              _buildConfigSection(
-                context,
-                'OPTIONS',
-                Column(
-                  children: [
-                    _ConfigToggle(
-                      label: 'Show emoji',
-                      value: _showEmoji,
-                      onChanged: (v) => setState(() => _showEmoji = v),
-                    ),
-                    _ConfigToggle(
-                      label: 'Show event name',
-                      value: _showTitle,
-                      onChanged: (v) => setState(() => _showTitle = v),
-                    ),
-                    _ConfigToggle(
-                      label: 'Transparent background',
-                      value: _transparent,
-                      onChanged: (v) => setState(() => _transparent = v),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              _buildConfigSection(
-                context,
-                'COUNT UNIT',
-                Wrap(
-                  spacing: 8,
-                  children: <String>['days', 'months', 'years'].map((String u) {
-                    final bool selected = _countUnit == u;
-                    return ChoiceChip(
-                      label: Text(u[0].toUpperCase() + u.substring(1)),
-                      selected: selected,
-                      onSelected: (_) => setState(() => _countUnit = u),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _pinEventWidget,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(54),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  icon: const Icon(Icons.add_to_home_screen_rounded),
-                  label: const Text(
-                    'Add Widget',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildConfigSection(BuildContext context, String title, Widget child) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 8),
-        child,
-      ],
-    );
-  }
-}
-
-class _ConfigToggle extends StatelessWidget {
-  const _ConfigToggle({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
             ),
-            Switch(
-              value: value,
-              onChanged: onChanged,
+            const SizedBox(height: 16),
+            _toggle('Show emoji', _showEmoji,
+                (bool on) => setState(() => _showEmoji = on)),
+            _toggle('Show event name', _showTitle,
+                (bool on) => setState(() => _showTitle = on)),
+            _toggle('Transparent background', _transparent,
+                (bool on) => setState(() => _transparent = on)),
+            const SizedBox(height: 10),
+            Text('Count in', style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 8),
+            WordChoice<String>(
+              choices: const <(String, String)>[
+                ('days', 'Days'),
+                ('months', 'Months'),
+                ('years', 'Years'),
+              ],
+              chosen: _countUnit,
+              onChanged: (String unit) => setState(() => _countUnit = unit),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _pinEventWidget,
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54)),
+              child: const Text('Add widget', textAlign: TextAlign.center),
             ),
           ],
         ),
       ),
     );
   }
+
+  static Widget _toggle(
+          String label, bool value, ValueChanged<bool> onChanged) =>
+      LookRow(
+        title: label,
+        onTap: () => onChanged(!value),
+        trailing: <Widget>[Switch(value: value, onChanged: onChanged)],
+      );
 }
