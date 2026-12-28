@@ -151,17 +151,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         title: 'Look',
         children: <Widget>[
           const LookPicker(),
-          _SettingsRow(
-            title: 'Light or dark',
-            trailing: _BrightnessChoice(
-              mode: mode,
-              onChanged: (ThemeMode mode) {
-                ref.read(themeModeProvider.notifier).state = mode;
-                Hive.box<dynamic>(HiveBoxes.settings)
-                    .put(_themeModeKey, mode.name);
-              },
+          // A look that is always dark has no choice.
+          if (ref.watch(lookViewsProvider).onlyBrightness == null)
+            _SettingsRow(
+              title: 'Light or dark',
+              trailing: _BrightnessChoice(
+                mode: mode,
+                onChanged: (ThemeMode mode) {
+                  ref.read(themeModeProvider.notifier).state = mode;
+                  Hive.box<dynamic>(HiveBoxes.settings)
+                      .put(_themeModeKey, mode.name);
+                },
+              ),
             ),
-          ),
         ],
       ),
       _SettingsGroup(
