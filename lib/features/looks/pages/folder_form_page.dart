@@ -35,7 +35,8 @@ class FolderFormPage extends ConsumerStatefulWidget {
 class _FolderFormPageState extends ConsumerState<FolderFormPage> {
   final ScrollController _scroll = ScrollController();
   late final TextEditingController _name = TextEditingController();
-  late FolderKind _kind = widget.kind ?? FolderKind.own;
+  late FolderKind _kind =
+      widget.existing?.kind ?? widget.kind ?? FolderKind.own;
   late String _emoji;
   late int _color;
   late List<String> _categories;
@@ -228,7 +229,6 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
                           const Text('Colour'),
                           const SizedBox(height: 6),
                           ColorField(
-                            // The colour of another kind is no own one.
                             color: _color,
                             onPicked: (int color) => setState(() {
                               _touched.add('color');

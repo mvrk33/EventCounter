@@ -299,6 +299,16 @@ void main() {
           before: () => tester.tap(find.byTooltip('View')));
     }
 
+    // Without folders, one is offered.
+    await tester.runAsync(Hive.box<Folder>(HiveBoxes.folders).clear);
+    for (final Brightness b in <Brightness>[light, Brightness.dark]) {
+      final String name = b == light ? 'folders' : 'folders-dark';
+      await shoot('$name-14-offer', b, const LookHome(),
+          before: () => Scrollable.ensureVisible(
+              tester.element(find.text('Put them in a folder?')),
+              alignment: 0.5));
+    }
+
     // A single event far ahead: its count in years, and to the day.
     await tester.runAsync(() async {
       final Box<EventModel> events = Hive.box<EventModel>(HiveBoxes.events);

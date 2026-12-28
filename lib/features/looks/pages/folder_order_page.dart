@@ -33,7 +33,7 @@ class _FolderOrderPageState extends ConsumerState<FolderOrderPage> {
     final LookStyle style = LookStyle.of(context);
     final List<Folder> folders = _moved ?? ref.watch(foldersProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Order of the folders')),
+      appBar: AppBar(title: const Text('Folder order')),
       body: ReorderableListView.builder(
         padding:
             EdgeInsets.only(bottom: 16 + MediaQuery.paddingOf(context).bottom),

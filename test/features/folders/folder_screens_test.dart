@@ -13,7 +13,6 @@ import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/folder_parts.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -413,7 +412,7 @@ void main() {
     await show(tester, const FolderPage(id: 'A'), size: const Size(400, 900));
     await tester.tap(find.byTooltip('More'));
     await settleApp(tester);
-    await tapText(tester, 'Order of the folders');
+    await tapText(tester, 'Change the order');
     expect(find.byType(FolderOrderPage), findsOneWidget);
     final TestGesture drag = await tester.startGesture(
         tester.getCenter(find.byIcon(Icons.drag_handle_rounded).first));

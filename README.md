@@ -25,6 +25,7 @@ The app comes in four looks. Above is Calendar page; these are Scenes, in light 
 ## Features
 
 - **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
+- **Folders** for birthdays, pets, health and more, which events can go into by themselves
 - **Your view** of them: search, filter by category, sort, pin, and choose a list or cards
 - **Habits** with daily check-ins, streaks and a reminder
 - **Home-screen widgets** on Android, in two sizes, that show the next event, a pinned one or one you choose

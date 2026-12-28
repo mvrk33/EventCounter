@@ -155,7 +155,7 @@ class _FolderPageState extends ConsumerState<FolderPage> {
                         if (!isOne)
                           PopupMenuItem<void>(
                             onTap: () => _open(const FolderOrderPage()),
-                            child: const Text('Order of the folders'),
+                            child: const Text('Change the order'),
                           ),
                         PopupMenuItem<void>(
                           onTap: () => _delete(folder),
@@ -323,16 +323,18 @@ class _DeleteDialogState extends State<_DeleteDialog> {
                   RadioListTile<bool>(
                     contentPadding: EdgeInsets.zero,
                     value: false,
-                    title: const Text('Only the folder'),
-                    subtitle: Text(
-                        count == 1 ? 'Its event stays.' : 'Its events stay.'),
+                    title: Text('Only the folder. '
+                        '${count == 1 ? 'Its event stays.' : 'Its events stay.'}'),
                   ),
                   RadioListTile<bool>(
                     contentPadding: EdgeInsets.zero,
                     value: true,
                     title: Text('The folder and its '
                         '${count == 1 ? 'event' : '$count events'}'),
-                    subtitle: const Text('This cannot be undone.'),
+                    // On a low screen, both answers should be seen at once.
+                    subtitle: MediaQuery.sizeOf(context).height < 480
+                        ? null
+                        : const Text('This cannot be undone.'),
                   ),
                 ],
               )),

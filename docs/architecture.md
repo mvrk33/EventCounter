@@ -10,7 +10,7 @@ The screens read their data from [Riverpod](https://riverpod.dev) providers. The
 
 | Hive box | What is in it |
 | --- | --- |
-| `events_box`, `habits_box` | Events and habits |
+| `events_box`, `habits_box`, `folders_box` | Events, habits and folders |
 | `settings_box` | Settings, including the look and the app lock |
 | `sync_meta_box` | What sync has to remember, such as deletions that still need uploading |
 
@@ -24,7 +24,7 @@ An event or check-in belongs to a calendar day, not to a moment. Always go throu
 
 All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
-- **Kinds:** events and habits go through the same code. What differs between them is in the list `_kinds`.
+- **Kinds:** events, habits and folders go through the same code. What differs between them is in the list `_kinds`.
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
 - **Conflicts:** the version changed last wins. Check-ins of a habit are combined from both versions.
 - **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
@@ -52,6 +52,14 @@ A look changes how the app is drawn, not what it can do. All four share the page
 In Classic, the little desk counter, every event is a small clock. [desk_views.dart](../lib/features/looks/views/desk_views.dart) lays out the pages, and [desk_art.dart](../lib/features/looks/views/desk_art.dart) paints the clocks and shelves. The colour an event was given is never changed, only the shade it is painted in.
 
 To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1. To see all pages of a look as pictures, run `flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=OUT=<folder>`.
+
+## Folders
+
+A folder holds events. What is in one is not stored in the folder but worked out by [folder_index.dart](../lib/features/folders/folder_index.dart): an event is in the folder the user chose for it, or else in the one that collects its category. `EventModel.folderId` therefore has three meanings: an ID is a choice, `EventModel.noFolder` keeps the event out of every folder, and null follows the category. When the user takes out an event that its category put there, save `noFolder`, or it would be back at once.
+
+All events stay on the main screen, whether they are in a folder or not. The folders there come from `folderSummariesProvider`; they do not follow the category or order chosen above the events. Each look draws them with `folderRow` and the top of their page with `folderHeader`: in Classic they are the drawers of the desk. The pages themselves, `folder_page.dart` and those next to it, are the same for all looks and use `eventGroups` of the look for the events.
+
+An offer such as "3 birthdays. Put them in a folder?" is one of the insights, at most one at a time, and never comes back once it is refused. Without folders and offers, "New folder" is in the menu for the layout and in the form of an event. A folder that a newer version has changed can be opened but not edited, see `Folder.canEdit`.
 
 ## Reminders
 
