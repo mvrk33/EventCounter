@@ -62,7 +62,11 @@ double starScale(BuildContext context, {double sides = 0}) {
 /// The picture of a [QuietStar] with the number in its sky.
 class StarPicture extends StatelessWidget {
   const StarPicture(this.star,
-      {super.key, this.numberColor, this.radius = 0, this.side = 20});
+      {super.key,
+      this.numberColor,
+      this.radius = 0,
+      this.side = 20,
+      this.moreGround = 0});
 
   final QuietStar star;
 
@@ -73,11 +77,15 @@ class StarPicture extends StatelessWidget {
   /// Left of the number.
   final double side;
 
+  /// Added to the strip of ground, in units of the picture: what hangs from it
+  /// is seen whole where the words stand on the same colour.
+  final double moreGround;
+
   @override
   Widget build(BuildContext context) => ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: SizedBox(
-          height: star.top + star.pictureHeight,
+          height: star.top + star.pictureHeight + moreGround * star.scale,
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
@@ -85,7 +93,7 @@ class StarPicture extends StatelessWidget {
                 child: CustomPaint(
                   painter: ScenePainter(star.art,
                       scale: star.scale,
-                      ground: QuietStar._ground * star.scale),
+                      ground: (QuietStar._ground + moreGround) * star.scale),
                 ),
               ),
               if (star.event case final EventModel event)
@@ -186,6 +194,7 @@ class StarWords extends StatelessWidget {
     this.color,
     this.dim,
     this.isCentred = false,
+    this.maxLines,
     this.padding = const EdgeInsets.fromLTRB(24, 12, 24, 6),
   });
 
@@ -195,6 +204,9 @@ class StarWords extends StatelessWidget {
   final Color? color;
   final Color? dim;
   final bool isCentred;
+
+  /// Of the name.
+  final int? maxLines;
   final EdgeInsets padding;
 
   @override
@@ -213,6 +225,7 @@ class StarWords extends StatelessWidget {
               weight: FontWeight.w700,
               color: color,
               align: isCentred ? TextAlign.center : null,
+              maxLines: maxLines,
             ),
             if (star.text case final String text)
               Text(text,
