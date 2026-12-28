@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/pin_security_service.dart';
 import '../../shared/utils/links.dart';
+import '../care/providers/care_provider.dart';
 import '../events/providers/events_provider.dart';
 import '../habits/providers/habits_provider.dart';
 import '../looks/look_views.dart';
@@ -535,7 +536,8 @@ class _UpdateNoticeState extends ConsumerState<UpdateNotice> {
 
   bool get _hasItems =>
       ref.read(eventsProvider).isNotEmpty ||
-      ref.read(habitsProvider).isNotEmpty;
+      ref.read(habitsProvider).isNotEmpty ||
+      ref.read(careProvider).isNotEmpty;
 
   static Future<bool> _isUsed(UpdateService updates) async {
     try {

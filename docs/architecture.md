@@ -123,7 +123,7 @@ While the app lock is on, the list of events to choose from is not shared with t
 
 ## Updates
 
-[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. If the connection breaks, the next try goes on from what has come. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
+[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. If the connection breaks, the next try goes on from what has come, and a finished file stays until it is installed or put off. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
 
 | Asset | For |
 |---|---|
@@ -143,7 +143,7 @@ cd android
 
 The code in the APK is compressed (`useLegacyPackaging`), which halves the download; Android unpacks it when it installs the app. `splitApk` leaves out the code for other processors and signs the result. Do not use `--split-per-abi`: it changes the version code, and Android would then refuse an APK for all phones as older.
 
-The app reads the latest release from its asset `latest.json`, because GitHub's API answers only 60 questions an hour from one address, which many phones of a mobile network can share. If a release lacks the file, the app asks the API. Add it after publishing:
+The app reads the latest release from its asset `latest.json`, because GitHub's API answers only 60 questions an hour from one address, which many phones of a mobile network can share. If a release lacks the file or it is damaged, the app asks the API. Add it after publishing:
 
 ```bash
 gh api repos/mvrk33/EventCounter/releases/tags/v1.4.3 --jq '{tag_name, draft, prerelease, body, assets: [.assets[] | select(.name | endswith(".apk")) | {browser_download_url, size, digest}]}' > latest.json

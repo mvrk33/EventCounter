@@ -146,17 +146,22 @@ class UpdateService {
   /// found out.
   Future<AppUpdate?> check() async {
     final String installed = (await PackageInfo.fromPlatform()).version;
-    final AppUpdate? latest =
-        readRelease(await _fetchLatest(), installed: installed);
-    return latest != null && isNewer(latest.version, installed) ? latest : null;
+    final AppUpdate latest = await _fetchLatest(installed);
+    return isNewer(latest.version, installed) ? latest : null;
   }
 
-  Future<String> _fetchLatest() async {
+  Future<AppUpdate> _fetchLatest(String installed) async {
+    Future<AppUpdate> from(String url) async =>
+        readRelease(await _fetch(url), installed: installed) ??
+        (throw const FormatException('This is no release'));
     try {
-      return await _fetch(description);
-    } on HttpException catch (e) {
+      return await from(description);
+    } on Exception catch (e) {
+      // The file is missing or damaged. Without a connection, the other address
+      // would not answer either.
+      if (e is! HttpException && e is! FormatException) rethrow;
       debugPrint('No description of the latest release: $e');
-      return _fetch(api);
+      return from(api);
     }
   }
 
@@ -332,13 +337,13 @@ class UpdateService {
 
   /// Removes the file of an update that was installed or given up. Only the
   /// first time, right after the app was started: later it may still be needed.
-  /// A part of one that the user still wants stays, see [download].
+  /// What there is of one that the user still wants stays, see [download].
   Future<void> cleanUp() async {
     if (_hasCleanedUp) return;
     _hasCleanedUp = true;
     try {
       final Directory folder = await _folder();
-      await _clear(folder, keepParts: await _isInstalling);
+      if (!await _isInstalling) await _clear(folder);
     } catch (e) {
       debugPrint('The downloaded update was not removed: $e');
     }
@@ -347,21 +352,18 @@ class UpdateService {
   /// Those that are being written now.
   static final Set<String> _inUse = <String>{};
 
-  /// Removes the files in [folder], except [keep], and the unfinished ones if
-  /// [keepParts].
-  static Future<void> _clear(Directory folder,
-      {File? keep, bool keepParts = false}) async {
+  /// Removes the files in [folder], except [keep].
+  static Future<void> _clear(Directory folder, {File? keep}) async {
     if (!await folder.exists()) return;
     for (final FileSystemEntity file in await folder.list().toList()) {
-      if (file.path == keep?.path || (keepParts && file.path.endsWith('.part'))) {
-        continue;
-      }
+      if (file.path == keep?.path) continue;
       await file.delete(recursive: true).catchError((_) => file);
     }
   }
 
-  /// The beginning of [apk], left from a download that was interrupted. The
-  /// checksum in its name tells that it is the same file.
+  /// The beginning of [apk], left from a download that was interrupted, or all
+  /// of it if the app ended before it was installed. The checksum in its name
+  /// tells that it is the same file.
   static Future<File?> _partOf(UpdateFile apk, Directory folder) async {
     final String? sha256 = apk.sha256;
     if (sha256 == null || !await folder.exists()) return null;
@@ -370,12 +372,11 @@ class UpdateService {
     for (final FileSystemEntity file in await folder.list().toList()) {
       if (file is! File ||
           !file.uri.pathSegments.last.startsWith('$sha256-') ||
-          !file.path.endsWith('.part') ||
           _inUse.contains(file.path)) {
         continue;
       }
       final int size = await file.length();
-      if (size > length && size < apk.size) (longest, length) = (file, size);
+      if (size > length && size <= apk.size) (longest, length) = (file, size);
     }
     return longest;
   }
@@ -398,7 +399,8 @@ class UpdateService {
   /// [onProgress] gets the bytes so far. Stops with an error once [isCancelled].
   ///
   /// If the connection breaks, the part that has come is kept, and the next
-  /// download of the same file goes on from there.
+  /// download of the same file goes on from there. If all of it is there already,
+  /// it is only checked again.
   Future<File> download(
     UpdateFile apk, {
     required void Function(int bytes) onProgress,
@@ -425,8 +427,9 @@ class UpdateService {
       // Without a connection, nothing would ever come: neither an answer nor the
       // next part.
       const Duration patience = Duration(seconds: 30);
-      final FilePart answer =
-          await _open(client, apk.url, start).timeout(patience);
+      final FilePart answer = start == apk.size
+          ? (bytes: const Stream<List<int>>.empty(), from: start)
+          : await _open(client, apk.url, start).timeout(patience);
       if (answer.from != 0 && answer.from != start) {
         throw const _WrongFile('GitHub sent another part');
       }
