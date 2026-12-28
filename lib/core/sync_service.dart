@@ -941,6 +941,84 @@ class SyncService {
         }
       });
 
+  // ── Signing out ───────────────────────────────────────────────────────────
+
+  bool _isSigningOut = false;
+
+  /// Whether something on this phone may be missing in the cloud backup.
+  bool get mayHaveUnsyncedItems =>
+      hasOtherAccountData ||
+      encryptionStatus.pausesSync ||
+      otherAccountMayHaveUnsyncedChanges;
+
+  /// Signs out with [signOut]. Before that, removes all items and the key of the
+  /// encrypted backup from this phone if [removeLocalItems] is set. Otherwise
+  /// only the key goes, and only if nothing can be lost with it.
+  ///
+  /// Returns whether the key is still on this phone.
+  Future<bool> signOut({
+    required bool removeLocalItems,
+    required Future<void> Function() signOut,
+  }) async {
+    final String? uid = _authService.currentUser?.uid;
+    // After a second tap.
+    if (uid == null) return false;
+    try {
+      await _exclusive(() async {
+        if (!removeLocalItems) await _forgetKeyIfSafe();
+        // Until the user is signed out, a sync would bring everything back.
+        _isSigningOut = true;
+        if (removeLocalItems) await _removeEverything(uid);
+      });
+      // Google's own sign-out can take longer. Nothing has to wait for it.
+      await Future.any<void>(<Future<void>>[
+        signOut(),
+        _authService.authStateChanges.firstWhere((Object? u) => u == null),
+      ]);
+    } finally {
+      _isSigningOut = false;
+    }
+    return _syncMetaBox?.get('e2e_key_$uid') != null;
+  }
+
+  Future<void> _removeEverything(String uid) async {
+    // The items can also be from an account that was used before.
+    final Map<String, bool> wasEncrypted = <String, bool>{
+      for (final String account in <String>{uid, _localOwner ?? uid})
+        account: _isEncryptedAccount(account),
+    };
+    await _forgetAccount(uid, removeLocalItems: true);
+    await _syncMetaBox?.delete(_addedMeanwhileName);
+    for (final MapEntry<String, bool> account in wasEncrypted.entries) {
+      await _syncMetaBox?.deleteAll(<String>[
+        'e2e_key_${account.key}',
+        'e2e_locked_${account.key}',
+      ]);
+      // As in [removeOtherAccountData].
+      await _syncMetaBox?.put('e2e_missing_${account.key}', account.value);
+    }
+  }
+
+  /// The items stay here, so the key is only needed for what is in the cloud and
+  /// not on this phone, and if the cloud has lost its copy of the key.
+  Future<void> _forgetKeyIfSafe() async {
+    bool isSafe() =>
+        encryptionStatus == CloudEncryptionStatus.on &&
+        !mayHaveUnsyncedItems &&
+        !ignoresOlderCloudData;
+    if (!_canCloudSync() || !isSafe() || await _isOffline()) return;
+    final String keyName = _keyRecordName;
+    final String lockedName = _lockedFlagName;
+    try {
+      await _refreshEncryption().timeout(const Duration(seconds: 10));
+      if (!isSafe()) return;
+      await _syncMetaBox!.put(lockedName, true);
+      await _syncMetaBox.delete(keyName);
+    } catch (error) {
+      debugPrint('The key stays on this phone: $error');
+    }
+  }
+
   Future<void> _forgetAccount(String uid,
       {required bool removeLocalItems}) async {
     final bool ownsLocalItems = _localOwner == null || _localOwner == uid;
@@ -1924,6 +2002,7 @@ class SyncService {
   bool _canCloudSync() =>
       !_cloudSyncBlocked &&
       !_isDeletingAccount &&
+      !_isSigningOut &&
       _firestore != null &&
       _authService.isSignedIn &&
       !hasOtherAccountData;

@@ -1,7 +1,43 @@
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/settings/widgets/encryption_dialogs.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:event_counter/core/pin_security_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The phone's own prompt.
+class _FakePrompt extends LocalAuthPlatform {
+  bool hasScreenLock = true;
+  bool answer = true;
+  Object? error;
+  final List<String> asked = <String>[];
+
+  @override
+  Future<bool> deviceSupportsBiometrics() async => hasScreenLock;
+
+  @override
+  Future<bool> isDeviceSupported() async => hasScreenLock;
+
+  @override
+  Future<bool> authenticate({
+    required String localizedReason,
+    required Iterable<AuthMessages> authMessages,
+    AuthenticationOptions options = const AuthenticationOptions(),
+  }) async {
+    asked.add(localizedReason);
+    if (error != null) throw error!;
+    return answer;
+  }
+}
+
+class _LockOn extends PinSecurityService {
+  _LockOn() : super(settingsBox: null);
+
+  @override
+  bool get isAppLockEnabled => true;
+}
 
 class _FakeSync extends Fake implements SyncService {
   _FakeSync(this.encryptionStatus);
@@ -25,6 +61,13 @@ class _FakeSync extends Fake implements SyncService {
   @override
   Future<bool> synchronize() async => canSync;
   int disabled = 0;
+  String? changedTo;
+
+  @override
+  Future<bool> changeEncryptionPassphrase(String passphrase) async {
+    changedTo = passphrase;
+    return true;
+  }
 
   @override
   late bool canPutKeyBack = !itemsWereMoved;
@@ -65,9 +108,16 @@ class _FakeSync extends Fake implements SyncService {
 }
 
 void main() {
+  late _FakePrompt prompt;
+
+  setUp(() => LocalAuthPlatform.instance = prompt = _FakePrompt());
+
   Future<void> open(WidgetTester tester,
-      Future<Object?> Function(BuildContext context) show) async {
-    await tester.pumpWidget(MaterialApp(
+      Future<Object?> Function(BuildContext context) show,
+      {List<Override> overrides = const <Override>[]}) async {
+    await tester.pumpWidget(ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
       home: Scaffold(
         body: Builder(
           builder: (BuildContext context) => TextButton(
@@ -76,7 +126,7 @@ void main() {
           ),
         ),
       ),
-    ));
+    )));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
   }
@@ -203,9 +253,83 @@ void main() {
     await tester.tap(find.text('Turn off encryption'));
     await tester.pumpAndSettle();
     expect(sync.disabled, 0);
+    expect(prompt.asked, isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Turn off'));
     await tester.pumpAndSettle();
     expect(sync.disabled, 1);
+    expect(prompt.asked, <String>['Confirm your identity to turn off encryption']);
+  });
+
+  Future<void> tryToTurnOff(WidgetTester tester, _FakeSync sync,
+      {List<Override> overrides = const <Override>[]}) async {
+    await open(tester, (BuildContext c) => showEncryptionDialog(c, sync),
+        overrides: overrides);
+    await tester.tap(find.text('Turn off encryption'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn off'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('it stays on for someone who cannot unlock the phone',
+      (WidgetTester tester) async {
+    final _FakeSync sync = _FakeSync(CloudEncryptionStatus.on);
+    prompt.answer = false;
+    await tryToTurnOff(tester, sync);
+    expect(sync.disabled, 0);
+    prompt.error = StateError('no prompt');
+    await tryToTurnOff(tester, sync);
+    expect(prompt.asked, hasLength(2));
+    expect(sync.disabled, 0);
+    expect(find.textContaining('Nothing was changed'), findsOneWidget);
+  });
+
+  testWidgets('with the app lock on, a failed check locks the app',
+      (WidgetTester tester) async {
+    final _FakeSync sync = _FakeSync(CloudEncryptionStatus.on);
+    late ProviderContainer container;
+    prompt.answer = false;
+    final List<Override> overrides = <Override>[
+      pinSecurityServiceProvider.overrideWithValue(_LockOn()),
+      appLockedProvider.overrideWith((Ref ref) => false),
+    ];
+    await open(tester, (BuildContext c) {
+      container = ProviderScope.containerOf(c, listen: false);
+      return showEncryptionDialog(c, sync);
+    }, overrides: overrides);
+    await tester.tap(find.text('Change passphrase'));
+    await tester.pumpAndSettle();
+    expect(container.read(appLockedProvider), isTrue);
+    expect(container.read(confirmingIdentityProvider), isFalse);
+  });
+
+  testWidgets('a phone without a screen lock has nothing to check',
+      (WidgetTester tester) async {
+    final _FakeSync sync = _FakeSync(CloudEncryptionStatus.on);
+    prompt.hasScreenLock = false;
+    await tryToTurnOff(tester, sync);
+    expect(prompt.asked, isEmpty);
+    expect(sync.disabled, 1);
+  });
+
+  testWidgets('changing the passphrase needs the screen lock',
+      (WidgetTester tester) async {
+    final _FakeSync sync = _FakeSync(CloudEncryptionStatus.on);
+    prompt.answer = false;
+    await open(tester, (BuildContext c) => showEncryptionDialog(c, sync));
+    await tester.tap(find.text('Change passphrase'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+
+    prompt.answer = true;
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change passphrase'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'long enough one');
+    await tester.enterText(find.byType(TextField).last, 'long enough one');
+    await tester.tap(find.widgetWithText(FilledButton, 'Change'));
+    await tester.pumpAndSettle();
+    expect(sync.changedTo, 'long enough one');
   });
 
   testWidgets('a key that went missing can be put back',
@@ -246,6 +370,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(sync.resets, 0);
 
+    await tester.tap(find.text('Forgot passphrase?'));
+    await tester.pumpAndSettle();
+    prompt.answer = false;
+    await tester.tap(find.text('Erase backup'));
+    await tester.pumpAndSettle();
+    expect(sync.resets, 0);
+
+    prompt.answer = true;
     await tester.tap(find.text('Forgot passphrase?'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Erase backup'));

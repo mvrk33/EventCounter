@@ -51,7 +51,7 @@ class UpdateFile {
   /// In bytes.
   final int size;
 
-  /// In hexadecimal digits, if GitHub gives it.
+  /// In hexadecimal digits. A file without one is never installed.
   final String? sha256;
 }
 
@@ -287,8 +287,10 @@ class UpdateService {
           size <= _maxApkBytes) {
         final RegExpMatch? digest = RegExp(r'^sha256:([0-9a-f]{64})$')
             .firstMatch((asset as Map)['digest'].toString());
+        // Without a checksum, the user gets the page of the release instead.
+        if (digest == null) continue;
         apks.putIfAbsent(_kind(link),
-            () => UpdateFile(url: link, size: size, sha256: digest?[1]));
+            () => UpdateFile(url: link, size: size, sha256: digest[1]));
       }
     }
     final String notes = (release['body'] ?? '').toString();
@@ -376,7 +378,7 @@ class UpdateService {
           .bytes
           .map((int b) => b.toRadixString(16).padLeft(2, '0'))
           .join();
-      if (bytes != apk.size || (apk.sha256 != null && apk.sha256 != sha256)) {
+      if (bytes != apk.size || apk.sha256 != sha256) {
         throw const HttpException('The download is not complete');
       }
       await sink.close();

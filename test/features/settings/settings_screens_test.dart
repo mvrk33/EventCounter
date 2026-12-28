@@ -221,6 +221,64 @@ void main() {
     await closeApp(tester);
   });
 
+  group('signing out with items on the phone', () {
+    Future<void> start(WidgetTester tester, {bool isSynced = true}) async {
+      auth
+        ..user = TestUser()
+        ..googleSignOut.complete();
+      await eventsBox.put('e1', event('e1'));
+      await sync.markRestoreScreenCompleted();
+      if (isSynced) {
+        await Hive.box<dynamic>(HiveBoxes.syncMeta)
+            .put('last_synced_at', '2026-12-28T00:00:00Z');
+      }
+      await showScreen(tester, const AccountScreen());
+      await tapText(tester, 'Sign Out');
+      expect(find.textContaining('This phone has 1 item.'), findsOneWidget);
+    }
+
+    testWidgets('can be cancelled', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Cancel');
+      expect((auth.currentUser != null), isTrue);
+      expect(eventsBox.length, 1);
+      await closeApp(tester);
+    });
+
+    testWidgets('keeps them', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Keep them');
+      expect((auth.currentUser != null), isFalse);
+      expect(eventsBox.length, 1);
+      await closeApp(tester);
+    });
+
+    testWidgets('removes them', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Remove them');
+      expect(find.text('Not everything is backed up'), findsNothing);
+      expect((auth.currentUser != null), isFalse);
+      expect(eventsBox.length, 0);
+      await closeApp(tester);
+    });
+
+    testWidgets('warns before removing what is not backed up', (tester) async {
+      await start(tester, isSynced: false);
+      await tapText(tester, 'Remove them');
+      expect(find.text('Not everything is backed up'), findsOneWidget);
+      await tapText(tester, 'Cancel');
+      expect((auth.currentUser != null), isTrue);
+      expect(eventsBox.length, 1);
+
+      await tapText(tester, 'Sign Out');
+      await tapText(tester, 'Remove them');
+      await tapText(tester, 'Remove anyway');
+      expect((auth.currentUser != null), isFalse);
+      expect(eventsBox.length, 0);
+      await closeApp(tester);
+    });
+  });
+
   testWidgets('storage usage counts events', (tester) async {
     await eventsBox.putAll(<String, EventModel>{
       for (int i = 0; i < 100; i++) '$i': event('$i'),

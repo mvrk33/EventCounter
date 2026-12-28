@@ -10,6 +10,8 @@ Count the days to what is coming, the days since what has been, and keep your da
 
 For phones from recent years, take the file with `arm64` in its name. The one without a processor in its name runs on every phone, but is more than twice as large.
 
+To check a file before installing it, compare its signing certificate, for example with `apksigner verify --print-certs`. The SHA-256 is `19371c1fecf436d37b6480f66320d6653f69bffb9ba3d62bc764a955c3f78f80`.
+
 ## Screenshots
 
 | Events | One event | A folder |
