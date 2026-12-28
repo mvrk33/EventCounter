@@ -6,6 +6,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 
 import '../models/event_model.dart';
+import '../providers/filtered_events_provider.dart' show byTitle;
 import '../../../shared/utils/date_helpers.dart';
 
 /// Keys used to communicate between Flutter and the native widget.
@@ -157,8 +158,6 @@ class EventHomeWidgetService {
       {bool countUp = false, bool hideNames = false}) {
     bool countsUp(EventModel event) =>
         countUp && event.mode == EventMode.countup;
-    // Sorted with the past ones, as datedEventsProvider does it: of several on
-    // the same day, sorting may put any first, and the app has to show the same.
     final List<({DateTime day, EventModel event})> days =
         <({DateTime day, EventModel event})>[
       for (final EventModel event in events)
@@ -169,11 +168,18 @@ class EventHomeWidgetService {
           event: event,
         ),
     ]..sort((({DateTime day, EventModel event}) a,
-              ({DateTime day, EventModel event}) b) =>
-          a.day.compareTo(b.day));
-    final ({DateTime day, EventModel event})? latestPast = days
-        .where((({DateTime day, EventModel event}) e) => e.day.isBefore(today))
-        .lastOrNull;
+            ({DateTime day, EventModel event}) b) {
+        // Of several on one day, the app has to show the same one first.
+        final int byDay = a.day.compareTo(b.day);
+        return byDay != 0 ? byDay : byTitle(a.event, b.event);
+      });
+    ({DateTime day, EventModel event})? latestPast;
+    for (final ({DateTime day, EventModel event}) entry in days) {
+      if (entry.day.isBefore(today) &&
+          (latestPast == null || entry.day.isAfter(latestPast.day))) {
+        latestPast = entry;
+      }
+    }
     days.removeWhere(
         (({DateTime day, EventModel event}) e) => e.day.isBefore(today));
     if (days.isEmpty && latestPast != null) days.add(latestPast);
@@ -205,7 +211,9 @@ class EventHomeWidgetService {
           ({DateTime day, EventModel event}) b) {
         final bool aPast = a.day.isBefore(today);
         if (aPast != b.day.isBefore(today)) return aPast ? 1 : -1;
-        return aPast ? b.day.compareTo(a.day) : a.day.compareTo(b.day);
+        final int byDay =
+            aPast ? b.day.compareTo(a.day) : a.day.compareTo(b.day);
+        return byDay != 0 ? byDay : byTitle(a.event, b.event);
       });
     return jsonEncode(<Map<String, dynamic>>[
       for (final (day: _, :event) in sorted.take(_maxListedEvents))
