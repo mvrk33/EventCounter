@@ -45,7 +45,7 @@ The constants for the default key must never change, or existing backups could n
 
 ## Looks
 
-A look changes how the app is drawn, not what it can do. Classic has its own screens. The others share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart).
+A look changes how the app is drawn, not what it can do. Classic has its own screens. The others share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks.
 
 To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1.
 

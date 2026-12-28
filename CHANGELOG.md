@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.1] - 2026-12-28
+
+Calendar page, Scenes and Sticker fun now tell you as much as Classic.
+
+### Added
+- The main screen has a row of insights: busy days, streaks, milestones, what most of your events are about, and when the day of an event you count up from comes again within a week. If one is about a single event or habit, a tap opens it. The screen also says how many events you have and how many are in the next seven days.
+- Below the large count you see the exact time, such as 1 year 2 months 3 days.
+- Habits show your best streak, and the list says how many are done today. If you remove a check-in in the calendar of a habit, you can undo it.
+- An event has a section with its details: exact time, category, duration, travel, mood, when it comes next and when it was created. If its to do list is empty, the app offers tasks that fit the name.
+- The form has duration, mood, travel, a to do list, emojis that fit, and reminders up to a year ahead. Birthdays and other events the app knows get fitting reminders.
+- The search lists all events, by category and in the order you choose.
+- The settings say when your habit and morning reminders come.
+
+### Changed
+- In Classic, the insight about a busy day looks at the next two weeks and gives the date if it is not in the next days, and a milestone opens its event. There is no insight about the category Other any more.
+- In Classic, the suggestions for a name go by whole words first, so "Graduation party" is about education.
+
+### Fixed
+- In the newer looks, a new event no longer repeats because of a part of a word in its name, like the "rent" in "Parents visit".
+- In the newer looks, removing one of two equal items of a to do list keeps the other.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

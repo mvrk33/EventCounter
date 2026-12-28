@@ -22,7 +22,7 @@ The app comes in four looks. Above is Calendar page; these are Scenes, in light 
 
 ## Features
 
-- **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to 30 days ahead
+- **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
 - **Habits** with daily check-ins, streaks and a reminder
 - **Home-screen widgets** on Android, in two sizes, that show the next event, a pinned one or one you choose
 - **Cloud backup and sync**, if you sign in with Google, Apple (on Apple devices) or email
