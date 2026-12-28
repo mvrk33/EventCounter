@@ -122,7 +122,7 @@ class CareNotifications(private val context: Context, private val zone: ZoneId) 
 
     private fun builder(title: String, text: String?) =
         NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -134,7 +134,7 @@ class CareNotifications(private val context: Context, private val zone: ZoneId) 
     /** The names of the actions hold the task, as Android does not tell intents apart by extras. */
     private fun openIntent(task: String?): PendingIntent = PendingIntent.getActivity(
         context, ID,
-        Intent(context, MainActivity::class.java)
+        Intent(context, AppActivity::class.java)
             .setAction("com.mvrk.event_counter.OPEN_CARE:${task.orEmpty()}")
             .putExtra(EXTRA_TASK, task)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),

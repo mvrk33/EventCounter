@@ -55,22 +55,23 @@ Releases are for Android only so far. The iOS project is included and targets iO
 
 ## Icons and screenshots
 
-The app icon and splash screen are made from `assets/branding/app_logo.png`:
+The app icon is a drawing with a set of colours for each look and accent, all in [app_icon_art.dart](../lib/features/looks/app_icon_art.dart). After a change there, write the files for Android, which are vectors, and the two pictures in `assets/branding`:
+
+```bash
+dart run tool/app_icons.dart
+flutter test test/app_logo.dart
+```
+
+The icons and splash screens of the other systems, all in the colours of Classic, are made from those pictures:
 
 ```bash
 dart run flutter_launcher_icons
 dart run flutter_native_splash:create
 ```
 
-Both commands also write copies that the app does not need. Afterwards:
+Both are switched off for Android in `pubspec.yaml`. Leave it so: they would write pictures over the vectors. Look through `git diff` before committing, as the splash command also changes other generated files.
 
-1. Delete every `android12splash.png` (also in the `drawable-night-*` folders) and `ic_launcher_monochrome.png`.
-2. Restore the files that would point to them:
-
-   ```bash
-   git checkout -- android/app/src/main/res/values-v31/styles.xml android/app/src/main/res/values-night-v31/styles.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-   ```
-3. Look through `git diff` before committing. The splash command also changes other generated files, among them those for iOS.
+If you have changed the icon in a debug build, `flutter run` installs the app but cannot start it, as it only knows the icon of Classic. Open the app from the home screen and run `flutter attach`, or go back to Classic with the original colours first.
 
 The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `classic`, `tiles`, `colour`, `night` or `blocks`. `WIDTH=390` gives the size used in the README, and `COLOURS=true` draws the page Look and colours. Emoji only appear on Windows, whose emoji font is used:
 

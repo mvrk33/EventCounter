@@ -27,6 +27,7 @@ class CareReceiver : BroadcastReceiver() {
         val pending = goAsync()
         work.execute {
             try {
+                if (intent.action in RESTARTS) AppIcons.repair(app)
                 handle(app, intent)
             } catch (e: Exception) {
                 // The notification stays, so the user can press the button again.
