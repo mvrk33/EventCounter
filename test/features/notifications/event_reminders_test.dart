@@ -15,6 +15,7 @@ void main() {
 
   List<DateTime> times(EventModel e, int daysBefore, DateTime now) =>
       eventReminders(e, daysBefore, now)
+          .where((EventReminder r) => !r.isExtra)
           .map((EventReminder r) => r.at)
           .toList();
 
@@ -50,7 +51,7 @@ void main() {
         eventReminders(e, 0, DateTime(2026, 1, 5, 10));
     expect(after.first.id, before[1].id);
     expect(after.first.payload, before[1].payload);
-    expect(before.map((EventReminder r) => r.id).toSet().length, 5);
+    expect(before.map((EventReminder r) => r.id).toSet().length, before.length);
   });
 
   test('the alert for today respects the reminder choice', () {

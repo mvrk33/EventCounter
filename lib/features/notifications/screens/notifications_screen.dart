@@ -7,6 +7,11 @@ import '../../../shared/widgets/liquid_glass.dart';
 import '../../events/providers/events_provider.dart';
 import '../notification_service.dart';
 
+/// Whether the permission was there when last checked. Not in the screen, which
+/// is built anew on every visit.
+final StateProvider<bool> _wasGrantedProvider =
+    StateProvider<bool>((Ref ref) => false);
+
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -43,8 +48,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   Future<void> _refreshPermissionStatus() async {
     final PermissionStatus status = await Permission.notification.status;
     if (mounted) {
-      final bool justGranted =
-          status.isGranted && !_permissionStatus.isGranted;
+      final StateController<bool> wasGranted =
+          ref.read(_wasGrantedProvider.notifier);
+      final bool justGranted = status.isGranted && !wasGranted.state;
+      wasGranted.state = status.isGranted;
       setState(() {
         _permissionStatus = status;
         _loadingPermission = false;
@@ -380,7 +387,12 @@ class _NotifRow extends StatelessWidget {
           ),
           if (trailing != null) ...<Widget>[
             const SizedBox(width: 12),
-            trailing!,
+            // Shrinks where large text would leave no room for it.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+              child: FittedBox(fit: BoxFit.scaleDown, child: trailing),
+            ),
           ],
         ],
       ),

@@ -1,0 +1,184 @@
+import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/core/pin_security_service.dart';
+import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/providers/events_provider.dart';
+import 'package:event_counter/features/notifications/notification_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+
+import '../../core/fake_devices.dart' hide event;
+import '../../core/fake_phone.dart';
+
+void main() {
+  final TestWidgetsFlutterBinding binding =
+      TestWidgetsFlutterBinding.ensureInitialized();
+  useFakeDevices();
+  late FakePhone phone;
+  late NotificationService service;
+
+  setUpAll(() => Hive.openBox<dynamic>(HiveBoxes.settings, bytes: Uint8List(0)));
+
+  setUp(() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    phone = FakePhone(binding.defaultBinaryMessenger);
+    service = NotificationService();
+  });
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  EventModel event(String title, int daysFromNow,
+      {String recurrence = 'once',
+      List<int> reminderDays = const <int>[0],
+      String mode = 'countdown',
+      bool live = false}) {
+    final DateTime now = DateTime.now();
+    return EventModel.fromMap(<String, dynamic>{
+      'id': title,
+      'title': title,
+      'emoji': '*',
+      'date': DateTime(now.year, now.month, now.day + daysFromNow),
+      'recurrence': recurrence,
+      'reminderDays': reminderDays,
+      'mode': mode,
+      'liveNotification': live,
+    });
+  }
+
+  test('a refusal is not followed by a second question', () async {
+    phone.areNotificationsAllowed = false;
+    expect(await service.requestPermissions(), isFalse);
+    expect(phone.questions, 1);
+    expect(phone.openedSettings, 0);
+  });
+
+  test('before Android 13 only the settings can allow notifications', () async {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('event_counter/app'),
+        (MethodCall call) async =>
+            call.method == 'canAskForNotifications' ? false : null);
+    expect(await service.requestPermissions(), isTrue);
+    phone.areNotificationsAllowed = false;
+    expect(await service.requestPermissions(openSettings: false), isFalse);
+    expect(phone.openedSettings, 0);
+    expect(await service.requestPermissions(), isFalse);
+    expect(phone.openedSettings, 1);
+    expect(phone.questions, 0);
+  });
+
+  test('reminders of deleted events go, even while notifications are off',
+      () async {
+    await service.syncEventReminders(<EventModel>[event('a', 9), event('b', 9)]);
+    phone.areNotificationsAllowed = false;
+    await service.syncEventReminders(<EventModel>[event('b', 9), event('c', 9)]);
+    expect(phone.titles(phone.scheduled), <String>['* b']);
+  });
+
+  test('one bad event does not stop the reminders of the others', () async {
+    phone.brokenTitle = '* broken';
+    await service.syncEventReminders(<EventModel>[
+      event('huge', 9, reminderDays: <int>[1 << 62, -(1 << 62), 400, -1]),
+      event('broken', 3),
+      event('good', 9),
+    ]);
+    expect(phone.titles(phone.scheduled), <String>['* good']);
+  });
+
+  test('a reminder more than a year ahead is kept', () async {
+    await service.syncEventReminders(<EventModel>[
+      event('trip', 4000, reminderDays: <int>[400, 3660, 3661]),
+    ]);
+    expect(phone.scheduled, hasLength(2));
+  });
+
+  test('more rounds of repeating events only take what others leave', () async {
+    final EventModel weekly = event('weekly', 1, recurrence: 'weekly');
+    await service.syncEventReminders(<EventModel>[weekly]);
+    expect(phone.scheduled.length, 26);
+
+    // As many as there is room for, all later than most of the weekly ones.
+    await service.syncEventReminders(<EventModel>[
+      weekly,
+      for (int i = 0; i < 195; i++) event('$i', 300 + i),
+    ]);
+    expect(
+        <String>{for (final Object? t in phone.titles(phone.scheduled)) '$t'}
+            .length,
+        196);
+  });
+
+  test('repeating events do not fill the list with later rounds', () async {
+    // None of them is due today, which would depend on the time of the test.
+    EventModel weekly(int i) =>
+        event('$i', i, recurrence: 'weekly', reminderDays: <int>[0, 1, 7]);
+    await service.syncEventReminders(<EventModel>[
+      for (int i = 2; i <= 4; i++) weekly(i),
+    ]);
+    // 45 that always come, and what is left of 50.
+    expect(phone.scheduled, hasLength(50));
+
+    await service.syncEventReminders(<EventModel>[
+      for (int i = 2; i <= 5; i++) weekly(i),
+    ]);
+    expect(phone.scheduled, hasLength(60));
+  });
+
+  test('live progress shows what stays true while the app is closed', () async {
+    await service.showLiveEventNotification(<EventModel>[
+      event('trip', 3, live: true),
+      event('job', -400, recurrence: 'yearly', mode: 'countup', live: true),
+    ]);
+    final List<String> texts = <String>[
+      for (final Map<dynamic, dynamic> n in phone.showing.values)
+        n['body'] as String,
+    ];
+    final DateTime now = DateTime.now();
+    expect(texts.first,
+        contains('${DateTime(now.year, now.month, now.day + 3).year}'));
+    expect(texts.first, isNot(contains('to go')));
+    // Counts up from the first date, as in the app.
+    expect(texts.last, startsWith('Since '));
+  });
+
+  testWidgets('allowing notifications in the settings brings them all',
+      (WidgetTester tester) async {
+    phone.areNotificationsAllowed = false;
+    final Device device = await newDevice(synced: false);
+    final Box<EventModel> box = await Hive.openBox<EventModel>(HiveBoxes.events,
+        bytes: Uint8List(0));
+    await box.put('trip', event('trip', 3, live: true));
+    final ProviderContainer container =
+        ProviderContainer(overrides: <Override>[
+      syncServiceProvider.overrideWithValue(device.sync),
+      pinSecurityServiceProvider
+          .overrideWithValue(PinSecurityService(settingsBox: null)),
+    ]);
+    container.read(eventsProvider);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    final int before = phone.scheduled.length;
+
+    phone.areNotificationsAllowed = true;
+    <AppLifecycleState>[
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(binding.handleAppLifecycleStateChanged);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    container.dispose();
+    await tester.pump(const Duration(seconds: 1));
+    debugDefaultTargetPlatformOverride = null;
+    expect(before, 0);
+    expect(phone.titles(phone.scheduled), <String>['* trip']);
+    expect(phone.titles(phone.showing), <String>['* trip']);
+  });
+}

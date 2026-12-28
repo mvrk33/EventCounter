@@ -257,11 +257,14 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             // which is possible for all widgets the app has updated since schedules were added.
             val schedule = data.getString(if (hasPerWidget) perKey(idStr, "schedule") else "w_schedule", null)
             val count = WidgetSchedule.countFor(schedule, countUnit, LocalDate.now())
+            // A list that yields nothing is from an older version and has run out.
+            val isOutdated = count == null && schedule != null && schedule != "[]"
             // Before the app has run, or when there is nothing to count.
             val isEmpty = count == null && (schedule != null || !data.contains("w_title"))
             var isToday = countNum == 0
             count?.let {
-                title = it.title
+                // Without a name while the app is locked.
+                title = it.title.ifEmpty { context.getString(R.string.widget_name_hidden) }
                 emoji = it.emoji
                 countNum = it.number
                 countUnit = it.unit
@@ -277,7 +280,8 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(
                 R.id.widget_count_label,
-                if (isEmpty) context.getString(R.string.widget_no_events)
+                if (isOutdated) context.getString(R.string.widget_open_app)
+                else if (isEmpty) context.getString(R.string.widget_no_events)
                 else if (isToday) context.getString(R.string.widget_today)
                 else "$countUnit $countDir"
             )
@@ -286,8 +290,8 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
             val textColor = try { Color.parseColor(textColorStr) } catch (_: Exception) { Color.WHITE }
             views.setTextColor(R.id.widget_count_number, textColor)
-            views.setTextColor(R.id.widget_count_label,  adjustAlpha(textColor, 0.80f))
-            views.setTextColor(R.id.widget_title,        adjustAlpha(textColor, 0.70f))
+            views.setTextColor(R.id.widget_count_label,  textColor)
+            views.setTextColor(R.id.widget_title,        textColor)
             views.setTextColor(R.id.widget_emoji,        textColor)
 
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
@@ -332,11 +336,6 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
         /** Convenience overload that fetches SharedPreferences internally. */
         fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             updateWidget(context, appWidgetManager, appWidgetId, HomeWidgetPlugin.getData(context))
-        }
-
-        private fun adjustAlpha(color: Int, factor: Float): Int {
-            val alpha = (Color.alpha(color) * factor).toInt().coerceIn(0, 255)
-            return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
         }
     }
 }

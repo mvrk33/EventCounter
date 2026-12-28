@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import android.view.WindowManager
 import com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver
+import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -27,13 +29,52 @@ class MainActivity : FlutterFragmentActivity() {
             "event_counter/app"
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "saveWidgetData" -> {
+                    saveWidgetData(call.arguments())
+                    result.success(null)
+                }
                 "pinWidget" -> result.success(requestPinWidget(this))
                 "scheduledMinuteOfDay" -> result.success(scheduledMinuteOfDay(call.arguments as Int))
+                "canAskForNotifications" ->
+                    result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 "rearmNotifications" -> rearmNotifications { result.success(null) }
                 "moveToBackground" -> result.success(moveTaskToBack(true))
+                "hidePreview" -> {
+                    hidePreview(call.arguments as Boolean)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * Whether the list of recent apps may show what is on the screen. Before Android 13 this is only
+     * possible together with blocking screenshots.
+     */
+    private fun hidePreview(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!hide)
+        } else if (hide) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    /** Stores everything the widgets show in one go. A value that is null is removed. */
+    private fun saveWidgetData(values: Map<String, Any?>?) {
+        val editor = HomeWidgetPlugin.getData(this).edit()
+        values?.forEach { (key, value) ->
+            when (value) {
+                null -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                else -> editor.putString(key, value as String)
+            }
+        }
+        editor.apply()
     }
 
     /**

@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/home_widget_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../core/fake_phone.dart';
 
 EventModel _event(
   String title,
@@ -46,40 +49,45 @@ void main() {
     );
   });
 
-  test('repeats recurring events so the widget can move on by itself', () {
-    final List<String> days = schedule(<EventModel>[
-      _event('yearly', DateTime(2000, 12, 31), EventRecurrence.yearly),
+  test('stores the recurrence, so the widget can move on by itself', () {
+    final List<dynamic> list =
+        jsonDecode(EventHomeWidgetService.buildSchedule(<EventModel>[
       _event('once', DateTime(2027, 6, 1)),
-    ]);
-    expect(days.take(3), <String>[
-      '2026-12-31 yearly',
-      '2027-06-01 once',
-      '2027-12-31 yearly',
+      _event('monthly', DateTime(2020, 1, 31), EventRecurrence.monthly),
+    ], today)) as List<dynamic>;
+    expect(list, <Map<String, String>>[
+      // The first date, or a 31st would be lost after a shorter month.
+      <String, String>{
+        'd': '2020-01-31', 't': 'monthly', 'e': '🎉', 'r': 'monthly', //
+      },
+      <String, String>{
+        'd': '2027-06-01', 't': 'once', 'e': '🎉', 'r': 'once', //
+      },
     ]);
   });
 
-  test('stays small and sorted with many recurring events', () {
+  test('stays small with many events', () {
     final List<String> days = schedule(<EventModel>[
-      for (int i = 0; i < 300; i++)
-        _event('e$i', DateTime(2020, 1, 1 + i), EventRecurrence.weekly),
+      for (int i = 0; i < 600; i++)
+        _event('e$i', DateTime(2028, 12, 31 - i), EventRecurrence.weekly),
     ]);
-    expect(days, hasLength(60));
-    final List<String> dates =
-        days.map((String day) => day.substring(0, 10)).toList();
-    expect(dates, <String>[...dates]..sort());
-    expect(days.first, startsWith('2026-12-27'));
+    // Enough for the coming months, as the app may not be opened for long.
+    expect(days, hasLength(500));
+    expect(days.first, '2027-05-12 e599');
   });
 
   test('counts up from the first date where that was chosen', () {
     List<dynamic> own(DateTime date) =>
-        jsonDecode(EventHomeWidgetService.buildEventSchedule(
-          _event('job', date, EventRecurrence.yearly)
-              .copyWith(mode: EventMode.countup),
+        jsonDecode(EventHomeWidgetService.buildOwnSchedule(
+          <EventModel>[
+            _event('job', date, EventRecurrence.yearly)
+                .copyWith(mode: EventMode.countup),
+          ],
           today,
         )) as List<dynamic>;
     expect(own(DateTime(2020, 5, 1)).single['d'], '2020-05-01');
-    // No later dates, or it would count down from tomorrow on.
-    expect(own(today).single['d'], '2026-12-27');
+    // Not as repeating, or it would count down from tomorrow on.
+    expect(own(today).single['r'], 'once');
 
     // For the next event, only the coming date matters.
     expect(
@@ -88,7 +96,7 @@ void main() {
             .copyWith(mode: EventMode.countup),
         _event('trip', DateTime(2027, 6, 1)),
       ]).first,
-      '2027-01-05 birthday',
+      '1990-01-05 birthday',
     );
   });
 
@@ -104,7 +112,7 @@ void main() {
     )) as List<dynamic>;
     expect(list.map((dynamic e) => e['i']),
         <String>['today', 'weekly', 'recent', 'old']);
-    expect(list[1]['s'], hasLength(12));
+    expect(list[1]['s'], hasLength(1));
     expect(list[1]['c'], 0x2196F3);
   });
 
@@ -117,5 +125,87 @@ void main() {
       <String>['2026-12-01 recent'],
     );
     expect(schedule(<EventModel>[]), isEmpty);
+  });
+
+  group('placed widgets', () {
+    late FakePhone phone;
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      phone = FakePhone(TestWidgetsFlutterBinding.ensureInitialized()
+          .defaultBinaryMessenger);
+      phone.widgetData.addAll(<String, Object?>{
+        'known_widget_ids': '1,2,3,4,5',
+        'w_1_event_mode': 'nearest',
+        'w_2_event_mode': 'pinned',
+        'w_3_event_mode': 'specific',
+        'w_3_event_id': 'deleted',
+        // From before the id was stored.
+        'w_4_event_mode': 'specific',
+        'w_4_title': 'Dentist',
+      });
+    });
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    final DateTime now = DateTime.now();
+    final List<EventModel> events = <EventModel>[
+      _event('job', DateTime(now.year - 2, now.month, now.day - 9),
+              EventRecurrence.yearly)
+          .copyWith(mode: EventMode.countup, isPinned: true),
+      _event('Dentist', DateTime(now.year, now.month, now.day + 90)),
+      _event('Dentist', DateTime(now.year, now.month, now.day + 3))
+          .copyWith(id: 'Dentist 2'),
+    ];
+    List<dynamic> stored(int id) =>
+        jsonDecode(phone.widgetData['w_${id}_schedule']! as String)
+            as List<dynamic>;
+
+    test('get what belongs to them, saved together', () async {
+      await EventHomeWidgetService().pushEvents(events);
+      expect(phone.widgetSaves, 1);
+      expect(stored(1), hasLength(3));
+      // Counts up, as in the app.
+      expect(stored(2).single['r'], 'once');
+      expect(stored(3), isEmpty);
+      // Whichever of the two comes next, and not nothing.
+      expect(stored(4), hasLength(2));
+      expect(phone.widgetData, isNot(contains('w_4_event_id')));
+      expect(phone.widgetData['w_5_title'], 'Dentist');
+    });
+
+    test('get the same where the values can only be saved one by one',
+        () async {
+      await EventHomeWidgetService().pushEvents(events);
+      final Map<String, Object?> together = phone.widgetData;
+      final FakePhone other = FakePhone(TestWidgetsFlutterBinding.instance
+          .defaultBinaryMessenger)
+        ..canSaveTogether = false;
+      other.widgetData['known_widget_ids'] = '1,2,3,4,5';
+      for (final int id in <int>[1, 2, 3, 4]) {
+        other.widgetData['w_${id}_event_mode'] =
+            together['w_${id}_event_mode'];
+      }
+      other.widgetData['w_3_event_id'] = 'deleted';
+      other.widgetData['w_4_title'] = 'Dentist';
+      await EventHomeWidgetService().pushEvents(events);
+      expect(other.widgetData, together);
+    });
+
+    test('only know the name of the current event while the app is locked',
+        () async {
+      await EventHomeWidgetService(hideEventList: () => true)
+          .pushEvents(events);
+      expect(stored(1).map((dynamic e) => e['t']), <String>['Dentist', '', '']);
+      expect(phone.widgetData, isNot(contains('w_events')));
+    });
+
+    test('only know the name of the current pinned event as well', () async {
+      await EventHomeWidgetService(hideEventList: () => true)
+          .pushEvents(<EventModel>[
+        for (final int days in <int>[9, 3])
+          _event('T$days', DateTime(now.year, now.month, now.day + days))
+              .copyWith(isPinned: true),
+      ]);
+      expect(stored(2).map((dynamic e) => e['t']), <String>['T3', '']);
+    });
   });
 }

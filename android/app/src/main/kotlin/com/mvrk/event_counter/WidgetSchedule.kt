@@ -2,11 +2,12 @@ package com.mvrk.event_counter
 
 import org.json.JSONArray
 import org.json.JSONException
+import org.json.JSONObject
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-/** Works out what a widget shows today from the days the app stored for it. */
+/** Works out what a widget shows today from the events the app stored for it. */
 object WidgetSchedule {
 
     data class Count(
@@ -19,46 +20,77 @@ object WidgetSchedule {
     )
 
     /**
-     * [json] is a list of {d: yyyy-MM-dd, t: title, e: emoji}, soonest first. Counts to the first
-     * day that has not passed, or from the last one. Returns null if there is nothing to count.
+     * [json] is a list of {d: first date as yyyy-MM-dd, t: title, e: emoji, r: recurrence}. Counts
+     * to the first day that has not passed, or from the last one. Returns null if there is nothing
+     * to count.
      */
     fun countFor(json: String?, unit: String, today: LocalDate): Count? {
         if (json.isNullOrEmpty()) return null
         try {
-            val entries = JSONArray(json)
-            for (i in 0 until entries.length()) {
-                val entry = entries.getJSONObject(i)
-                val day = LocalDate.parse(entry.getString("d"))
-                if (day.isBefore(today) && i < entries.length() - 1) continue
-
-                val isPast = day.isBefore(today)
-                val (from, to) = if (isPast) day to today else today to day
-                val (number, shownUnit) = count(from, to, unit)
-                return Count(
-                    title = entry.getString("t"),
-                    emoji = entry.getString("e"),
-                    number = number,
-                    unit = if (number == 1) shownUnit.removeSuffix("s") else shownUnit,
-                    direction = if (isPast) "since" else "left",
-                    isToday = day == today,
-                )
+            val list = JSONArray(json)
+            val entries = (0 until list.length()).map(list::getJSONObject)
+            val days = entries.map {
+                nextDay(LocalDate.parse(it.getString("d")), it.optString("r"), today)
             }
+            val index = days.indices.filter { !days[it].isBefore(today) }.minByOrNull { days[it].toEpochDay() }
+                ?: days.indices.maxByOrNull { days[it].toEpochDay() }
+                ?: return null
+            val day = days[index]
+            val isPast = day.isBefore(today)
+            if (isPast && hasRunOut(entries)) return null
+
+            val (from, to) = if (isPast) day to today else today to day
+            val (number, shownUnit) = count(from, to, unit)
+            return Count(
+                title = entries[index].getString("t"),
+                emoji = entries[index].getString("e"),
+                number = number,
+                unit = if (number == 1) shownUnit.removeSuffix("s") else shownUnit,
+                direction = if (isPast) "since" else "left",
+                isToday = day == today,
+            )
         } catch (_: JSONException) {
         } catch (_: DateTimeException) {
         }
         return null
     }
 
+    /** The same as EventModel.occurrenceOnOrAfter in the app. */
+    private fun nextDay(first: LocalDate, recurrence: String, today: LocalDate): LocalDate {
+        if (!first.isBefore(today)) return first
+        // Always from the first date, so that a 31st comes back after a shorter month.
+        fun occurrence(n: Long) = when (recurrence) {
+            "weekly" -> first.plusWeeks(n)
+            "monthly" -> first.plusMonths(n)
+            "yearly" -> first.plusYears(n)
+            else -> first
+        }
+        val periods = when (recurrence) {
+            "weekly" -> ChronoUnit.WEEKS.between(first, today)
+            "monthly" -> calendarMonths(first, today)
+            else -> (today.year - first.year).toLong()
+        }
+        val day = occurrence(periods)
+        return if (day.isBefore(today)) occurrence(periods + 1) else day
+    }
+
+    /**
+     * Versions up to 1.3.0 stored the coming days one by one and without recurrence. An event listed
+     * more than once repeats, so it must not count up after the last of them.
+     */
+    private fun hasRunOut(entries: List<JSONObject>) =
+        entries.none { it.has("r") } && entries.distinctBy { it.getString("t") }.size < entries.size
+
+    private fun calendarMonths(from: LocalDate, to: LocalDate): Long =
+        (to.year - from.year) * 12L + to.monthValue - from.monthValue
+
     /** Falls back to a smaller unit while the count in [unit] is still zero, like the app. */
     private fun count(from: LocalDate, to: LocalDate, unit: String): Pair<Int, String> {
-        if (unit == "years") {
-            val years = ChronoUnit.YEARS.between(from, to).toInt()
-            if (years > 0) return years to "years"
-        }
-        if (unit != "days") {
-            val months = ChronoUnit.MONTHS.between(from, to).toInt()
-            if (months > 0) return months to "months"
-        }
+        // Like the app, and unlike ChronoUnit: from January 31 to February 28 is a month.
+        var months = calendarMonths(from, to)
+        if (from.plusMonths(months).isAfter(to)) months--
+        if (unit == "years" && months >= 12) return (months / 12).toInt() to "years"
+        if (unit != "days" && months > 0) return months.toInt() to "months"
         return ChronoUnit.DAYS.between(from, to).toInt() to "days"
     }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../looks/views/calendar_views.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
 
@@ -22,7 +23,6 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
 
   late bool _transparent;
   late Color _bgColor;
-  late Color _textColor;
   late bool _showEmoji;
   late bool _showTitle;
   late String _countUnit;
@@ -31,14 +31,19 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
   void initState() {
     super.initState();
     _transparent = false;
-    _bgColor = Color(widget.event.color).withValues(alpha: 0.8);
-    _textColor = Colors.white;
+    // Solid, as the wallpaper behind it can have any colour.
+    _bgColor = readableEventColor(widget.event);
     _showEmoji = true;
     _showTitle = true;
     _countUnit = 'days';
   }
 
+  static const Color _textColor = Colors.white;
+
   Future<void> _pinEventWidget() async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final ModalRoute<Object?>? dialog = ModalRoute.of(context);
+    String message;
     try {
       // Write pending widget data so the new widget slot picks up this event
       await EventHomeWidgetService().pushPendingEventWidget(
@@ -55,35 +60,35 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
       final bool result =
           (await _widgetChannel.invokeMethod<bool>('pinWidget')) ?? false;
 
-      if (!mounted) return;
-
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result
-                ? 'Widget created! Choose where to place it on your home screen.'
-                : 'Widget configured. Add it from your launcher widgets list.',
-          ),
-        ),
-      );
+      message = result
+          ? 'Widget created! Choose where to place it on your home screen.'
+          : 'Widget configured. Add it from your launcher widgets list.';
     } catch (e) {
-      if (!mounted) return;
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Widget configured. Add it from your launcher.'),
-        ),
-      );
+      message = 'Widget configured. Add it from your launcher.';
+    }
+    // The dialog may have been closed, or something opened over it, meanwhile.
+    if (mounted && (dialog?.isActive ?? false)) {
+      Navigator.of(context)
+        ..popUntil((Route<dynamic> route) => route == dialog)
+        ..pop();
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final EventCountUnit unit = EventCountUnit.values.byName(_countUnit);
+    // The widget also takes a smaller unit while the count is still zero.
+    final EventCountUnit unit = DateHelpers.eventDisplayUnit(widget.event
+        .copyWith(countUnit: EventCountUnit.values.byName(_countUnit)));
+    final Color previewText = _transparent ? scheme.onSurface : _textColor;
     final int value =
         DateHelpers.eventCountValue(widget.event, unit: unit).abs();
+    // As in EventCounterWidgetProvider.
+    final bool isToday = DateHelpers.sameDay(
+        DateHelpers.effectiveDate(widget.event), DateTime.now());
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -101,13 +106,14 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
             children: <Widget>[
               Row(
                 children: [
-                  Text(
-                    'Widget Preview',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                  Expanded(
+                    child: Text(
+                      'Widget Preview',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
                   ),
-                  const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded),
@@ -148,57 +154,63 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
                           ),
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            if (_showEmoji)
-                              Text(
-                                widget.event.emoji,
-                                style: const TextStyle(fontSize: 36),
-                              ),
-                            Text(
-                              '$value',
-                              style: TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w900,
-                                color: _transparent
-                                    ? scheme.onSurface
-                                    : _textColor,
-                                height: 1.0,
-                              ),
-                            ),
-                            Text(
-                              DateHelpers.unitLabel(unit, value),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: (_transparent
-                                        ? scheme.onSurface
-                                        : _textColor)
-                                    .withValues(alpha: 0.7),
-                              ),
-                            ),
-                            if (_showTitle)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Text(
-                                  widget.event.title,
+                      // Its box has a fixed size.
+                      Positioned.fill(
+                        child: MediaQuery.withNoTextScaling(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: <Widget>[
+                                if (_showEmoji)
+                                  Text(
+                                    widget.event.emoji,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                        fontSize: 32, height: 1.2),
+                                  ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    isToday ? '🎉' : '$value',
+                                    style: TextStyle(
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.w900,
+                                      color: previewText,
+                                      height: 1.0,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  isToday
+                                      ? 'Today!'
+                                      : DateHelpers.unitLabel(unit, value),
                                   style: TextStyle(
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: (_transparent
-                                            ? scheme.onSurface
-                                            : _textColor)
-                                        .withValues(alpha: 0.8),
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w700,
+                                    color: previewText,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
                                 ),
-                              ),
-                          ],
+                                if (_showTitle)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      widget.event.title,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w600,
+                                        color: previewText,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -248,10 +260,10 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
               const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
-                height: 54,
                 child: FilledButton.icon(
                   onPressed: _pinEventWidget,
                   style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(54),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -311,11 +323,12 @@ class _ConfigToggle extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
         child: Row(
           children: [
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
             ),
-            const Spacer(),
             Switch(
               value: value,
               onChanged: onChanged,

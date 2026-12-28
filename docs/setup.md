@@ -60,6 +60,16 @@ dart run flutter_launcher_icons
 dart run flutter_native_splash:create
 ```
 
+Both commands also write copies that the app does not need. Afterwards:
+
+1. Delete every `android12splash.png` (also in the `drawable-night-*` folders) and `ic_launcher_monochrome.png`.
+2. Restore the files that would point to them:
+
+   ```bash
+   git checkout -- android/app/src/main/res/values-v31/styles.xml android/app/src/main/res/values-night-v31/styles.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+   ```
+3. Look through `git diff` before committing. The splash command also changes other generated files, among them those for iOS.
+
 The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `calendar`, `scenes` or `stickers`. Emoji only appear on Windows, whose emoji font is used:
 
 ```bash

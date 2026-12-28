@@ -3,6 +3,7 @@ package com.mvrk.event_counter
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -140,10 +141,24 @@ class WidgetConfigActivity : Activity() {
             putString(
                 key("bg_color"),
                 if (color == null) EventCounterWidgetProvider.DEFAULT_COLOR
-                else String.format("#CC%06X", color and 0xFFFFFF)
+                else String.format("#FF%06X", readable(color) and 0xFFFFFF)
             )
             apply()
         }
+    }
+
+    /** The colour of an event, dark enough for white text. The same as in the app. */
+    private fun readable(color: Int): Int {
+        var red = Color.red(color).toFloat()
+        var green = Color.green(color).toFloat()
+        var blue = Color.blue(color).toFloat()
+        fun rgb() = Color.rgb(red.toInt(), green.toInt(), blue.toInt())
+        while (1.05 / (Color.luminance(rgb()) + 0.05) < 4.5) {
+            red *= 0.92f
+            green *= 0.92f
+            blue *= 0.92f
+        }
+        return rgb()
     }
 
     private fun finishWith(widgetId: Int) {

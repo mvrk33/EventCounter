@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -82,17 +83,20 @@ class NotificationService {
     return status.isGranted;
   }
 
-  Future<bool> requestPermissions() async {
+  /// Android soon stops showing its dialog. Unless [openSettings] is false, the
+  /// settings of the phone are opened then instead.
+  Future<bool> requestPermissions({bool openSettings = true}) async {
     await _ensureInitialized();
 
     if (!_isSupportedPlatform) {
       return true;
     }
 
-    // If permanently denied, user must go to settings.
     final PermissionStatus status = await Permission.notification.status;
-    if (status.isPermanentlyDenied) {
-      await openAppSettings();
+    if (status.isGranted) return true;
+    // If permanently denied, user must go to settings.
+    if (status.isPermanentlyDenied || !await _canAsk()) {
+      if (openSettings) await openAppSettings();
       return false;
     }
 
@@ -103,24 +107,33 @@ class NotificationService {
       return true;
     }
     // Android only tells after asking that it no longer shows its dialog. If the
-    // user has just refused in the dialog, leave it at that.
-    if (defaultTargetPlatform == TargetPlatform.android &&
-        result.isPermanentlyDenied) {
-      if (!hadRationale) await openAppSettings();
+    // user has just refused in the dialog, leave it at that: asking again would
+    // show it a second time, and refusing twice is final.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      if (result.isPermanentlyDenied && !hadRationale && openSettings) {
+        await openAppSettings();
+      }
       return false;
     }
 
     // Also request via the plugin for completeness.
     await _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
-    await _plugin
-        .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin>()
         ?.requestPermissions(alert: true, badge: true, sound: true);
 
     return hasNotificationPermission();
+  }
+
+  /// Before Android 13 there is no dialog, only the settings of the phone.
+  Future<bool> _canAsk() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _appChannel.invokeMethod<bool>('canAskForNotifications') !=
+          false;
+    } on MissingPluginException {
+      return true;
+    }
   }
 
   Future<void> requestPermissionsOnFirstLaunch() async {
@@ -135,7 +148,7 @@ class NotificationService {
     }
 
     await settings.put(_firstLaunchPromptKey, true);
-    await requestPermissions();
+    await requestPermissions(openSettings: false);
   }
 
   // ── Scheduled reminder notifications ───────────────────────────────────────
@@ -154,6 +167,15 @@ class NotificationService {
   static int get _maxScheduledReminders =>
       defaultTargetPlatform == TargetPlatform.iOS ? 50 : 200;
 
+  /// Further rounds of repeating events are only added up to this total. The
+  /// plugin rewrites its whole list for each reminder that is added or
+  /// cancelled, so a long one makes every edit slow.
+  static const int _maxWithExtra = 50;
+
+  /// More than the app offers, as older versions accepted any number of days. An
+  /// imported file can hold nonsense.
+  static const int _maxReminderDays = 3660;
+
   /// Brings the scheduled reminders in line with [events]: adds what is missing
   /// and cancels what is outdated. Works from the events alone, so it also
   /// covers imports, cloud restores and the next round of recurring events.
@@ -166,16 +188,50 @@ class NotificationService {
 
   Future<void> _reminderSync = Future<void>.value();
 
+  /// What the scheduled reminders were last worked out for.
+  ({bool isAllowed, String zone})? _remindersFor;
+  String? _dailyRemindersFor;
+
+  static String get _zone {
+    final DateTime now = DateTime.now();
+    return '${now.timeZoneName} ${now.timeZoneOffset}';
+  }
+
+  /// Call this when the app returns to the front. Returns whether the
+  /// notifications of the events are outdated, because meanwhile notifications
+  /// were allowed or the time zone has changed.
+  Future<bool> checkPhoneSettings() async {
+    if (!_isSupportedPlatform) return false;
+    final String zone = _zone;
+    if (_dailyRemindersFor != null && _dailyRemindersFor != zone) {
+      await scheduleDailyReminders();
+    }
+    final bool isAllowed = await hasNotificationPermission();
+    return _remindersFor != null &&
+        _remindersFor != (isAllowed: isAllowed, zone: zone);
+  }
+
   Future<void> _syncEventReminders(List<EventModel> events) async {
     await _ensureInitialized();
-    if (!_isSupportedPlatform || !await hasNotificationPermission()) return;
+    if (!_isSupportedPlatform) return;
+    final bool isAllowed = await hasNotificationPermission();
+    _remindersFor = (isAllowed: isAllowed, zone: _zone);
 
     final DateTime now = DateTime.now();
-    final List<EventReminder> upcoming = <EventReminder>[
-      for (final EventModel event in events)
-        for (final int day in event.reminderDays.toSet())
-          ...eventReminders(event, day, now.subtract(_deliveryDelay)),
-    ]..sort((EventReminder a, EventReminder b) => a.at.compareTo(b.at));
+    List<EventReminder> all({required bool withExtra}) => <EventReminder>[
+          for (final EventModel event in events)
+            for (final int day in event.reminderDays.toSet())
+              if (day >= 0 && day <= _maxReminderDays)
+                ...eventReminders(event, day, now.subtract(_deliveryDelay),
+                    withExtra: withExtra),
+        ];
+    List<EventReminder> upcoming = all(withExtra: false);
+    // Slow with many events, which leave no room for more anyway.
+    final bool hasRoom = upcoming.length < _maxWithExtra;
+    if (hasRoom) upcoming = all(withExtra: true);
+    upcoming.sort((EventReminder a, EventReminder b) => a.isExtra == b.isExtra
+        ? a.at.compareTo(b.at)
+        : (a.isExtra ? 1 : -1));
     final Map<int, EventReminder> wanted = <int, EventReminder>{
       for (final EventReminder reminder in upcoming) reminder.id: reminder,
     };
@@ -192,6 +248,9 @@ class NotificationService {
         await _plugin.cancel(id: pending.id);
       }
     }
+    // Outdated ones were cancelled all the same, as notifications can be allowed
+    // again without opening the app.
+    if (!isAllowed) return;
     if (scheduled.isNotEmpty && await _rearmScheduled()) {
       // Those that were exact, when that is no longer allowed, get dropped.
       scheduled.retainAll(<int>{
@@ -200,37 +259,47 @@ class NotificationService {
           pending.id,
       });
     }
-    // Only the soonest ones; later ones are added as these pass.
+    // Only the first ones; the others are added as these pass.
     final List<EventReminder> missing = wanted.values
-        .take(_maxScheduledReminders)
+        .take(hasRoom ? _maxWithExtra : _maxScheduledReminders)
         .where((EventReminder reminder) =>
             !scheduled.contains(reminder.id) && reminder.at.isAfter(now))
         .toList();
     if (missing.isEmpty) return;
 
     // iOS drops the oldest beyond 64, which could be the daily ones. Make room
-    // by removing the reminders that are furthest away.
+    // by removing the reminders that matter least.
     final int limit = defaultTargetPlatform == TargetPlatform.iOS ? 55 : 400;
     final int excess = scheduled.length + missing.length - limit;
     if (excess > 0) {
-      final List<int> furthest = wanted.keys
+      final List<int> last = wanted.keys
           .skip(_maxScheduledReminders)
           .where(scheduled.contains)
           .toList();
-      for (final int id in furthest.reversed.take(excess)) {
+      for (final int id in last.reversed.take(excess)) {
         await _plugin.cancel(id: id);
       }
     }
 
     final AndroidScheduleMode mode = await _scheduleMode();
     for (final EventReminder reminder in missing) {
-      await _plugin.zonedSchedule(
+      try {
+        await _scheduleReminder(reminder, mode);
+      } catch (e) {
+        // One that fails must not stop the others.
+        debugPrint('Scheduling a reminder failed: $e');
+      }
+    }
+  }
+
+  Future<void> _scheduleReminder(
+          EventReminder reminder, AndroidScheduleMode mode) =>
+      _plugin.zonedSchedule(
         id: reminder.id,
         title: reminder.title,
         body: reminder.body,
         scheduledDate: tz.TZDateTime.from(reminder.at, tz.UTC),
-        notificationDetails:
-        const NotificationDetails(
+        notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             _kEventChannel,
             'Event Reminders',
@@ -246,8 +315,6 @@ class NotificationService {
         androidScheduleMode: mode,
         payload: reminder.payload,
       );
-    }
-  }
 
   /// Without permission for exact alarms, Android may deliver a notification
   /// this much later. Until then it must not be replaced or cancelled.
@@ -296,7 +363,8 @@ class NotificationService {
     required int minute,
   }) async {
     // Worked out from the device clock and passed on as UTC, which needs no time
-    // zone database. Scheduled again on each launch, so it follows DST changes.
+    // zone database. Scheduled again on each launch, and when the app returns to
+    // the front in another time zone, so it follows DST changes.
     final DateTime now = DateTime.now();
     DateTime at = DateTime(now.year, now.month, now.day, hour, minute);
     if (!at.isAfter(now)) {
@@ -335,6 +403,11 @@ class NotificationService {
   Future<void> scheduleDailyReminders() async {
     await _ensureInitialized();
     if (!_isSupportedPlatform) return;
+    // After a change, what is still to come belongs to the old time zone.
+    final String zone = _zone;
+    final bool hasMoved =
+        _dailyRemindersFor != null && _dailyRemindersFor != zone;
+    _dailyRemindersFor = zone;
     if (!_settings.containsKey(_habitReminderKey)) {
       // Versions before 1.1.1 kept the time only in the plugin's own storage.
       final int? minute = defaultTargetPlatform == TargetPlatform.android
@@ -351,7 +424,8 @@ class NotificationService {
     bool mayStillCome(int id, int minuteOfDay) {
       final DateTime now = DateTime.now();
       final int late = now.hour * 60 + now.minute - minuteOfDay;
-      return pending.contains(id) &&
+      return !hasMoved &&
+          pending.contains(id) &&
           late >= 0 &&
           late < _deliveryDelay.inMinutes;
     }
@@ -506,7 +580,11 @@ class NotificationService {
     for (final EventModel event in allEvents) {
       if (event.liveNotification) {
         wanted.add(_liveProgressId(event.id));
-        await _postLiveProgressNotification(event);
+        try {
+          await _postLiveProgressNotification(event);
+        } catch (e) {
+          debugPrint('Showing live progress failed: $e');
+        }
       } else {
         turnedOff.add(_liveProgressId(event.id));
       }
@@ -532,12 +610,16 @@ class NotificationService {
   Future<void> _postLiveProgressNotification(EventModel event) async {
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
-    final int daysUntil = DateHelpers.daysBetween(today, event.nextOccurrenceDate);
+    final DateTime date = DateHelpers.effectiveDate(event);
+    final int daysUntil = DateHelpers.daysBetween(today, date);
 
     // Compute progress (0–100).
     int progress = 0;
     int maxProgress = 100;
-    String subtitle;
+    // The date and not the number of days: nothing updates this while the app is
+    // closed, and a number would be wrong from the next day on.
+    final String day = DateFormat('EEEE, MMMM d, y').format(date);
+    final String subtitle = daysUntil < 0 ? 'Since $day' : day;
 
     if (daysUntil >= 0) {
       // Countdown: progress fills as the day approaches.
@@ -547,17 +629,8 @@ class NotificationService {
         progress = ((elapsed / totalDays) * 100).round().clamp(0, 100);
       }
 
-      if (daysUntil == 0) {
-        subtitle = 'Today! 🎉';
-        progress = 100;
-      } else if (daysUntil == 1) {
-        subtitle = 'Tomorrow – 1 day to go';
-      } else {
-        subtitle = '$daysUntil ${daysUntil == 1 ? 'day' : 'days'} to go';
-      }
+      if (daysUntil == 0) progress = 100;
     } else {
-      // Count-up: days since the event.
-      subtitle = '${DateHelpers.plural(-daysUntil, 'day')} ago';
       progress = 100; // already passed
     }
 
@@ -624,15 +697,19 @@ class NotificationService {
 }
 
 /// The 9 AM reminders [daysBefore] days ahead of [event] that are still to come.
-/// Repeating events get several, as new ones are only added when the app runs.
+/// Repeating events get several, as new ones are only added when the app runs:
+/// some that have a place among the first of all events, and more that only fill
+/// up what is left, unless [withExtra] is false.
 List<EventReminder> eventReminders(
-    EventModel event, int daysBefore, DateTime now) {
-  final int count = switch (event.recurrence) {
-    EventRecurrence.once => 1,
-    EventRecurrence.weekly => 5,
-    EventRecurrence.monthly => 3,
-    EventRecurrence.yearly => 2,
+    EventModel event, int daysBefore, DateTime now,
+    {bool withExtra = true}) {
+  final (int sure, int most) = switch (event.recurrence) {
+    EventRecurrence.once => (1, 1),
+    EventRecurrence.weekly => (5, 26),
+    EventRecurrence.monthly => (3, 12),
+    EventRecurrence.yearly => (2, 3),
   };
+  final int count = withExtra ? most : sure;
   final List<EventReminder> reminders = <EventReminder>[];
   DateTime from = DateTime(now.year, now.month, now.day + daysBefore);
   // One more than needed, as today's may have passed already.
@@ -650,6 +727,7 @@ List<EventReminder> eventReminders(
             ? '${event.emoji} Today is ${event.title}!'
             : '${event.emoji} ${event.title} is in '
                 '${DateHelpers.plural(daysBefore, 'day')}.',
+        isExtra: reminders.length >= sure,
       ));
     }
     if (event.recurrence == EventRecurrence.once) break;
@@ -664,12 +742,16 @@ class EventReminder {
     required this.at,
     required this.title,
     required this.body,
+    this.isExtra = false,
   });
 
   final int id;
   final DateTime at;
   final String title;
   final String body;
+
+  /// Whether this one is only scheduled if there is room.
+  final bool isExtra;
 
   /// Stored with the scheduled notification to detect when it is outdated.
   String get payload => '${at.toUtc().toIso8601String()}|$title';

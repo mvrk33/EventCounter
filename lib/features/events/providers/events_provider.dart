@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -28,6 +29,9 @@ final StateNotifierProvider<EventsNotifier, List<EventModel>> eventsProvider =
   );
   // Notifications count days too.
   ref.listen<DateTime>(todayProvider, (_, __) => notifier.refreshOutsideViews());
+  final AppLifecycleListener listener = AppLifecycleListener(
+      onResume: () => notifier.checkPhoneSettings().ignore());
+  ref.onDispose(listener.dispose);
   return notifier;
 });
 
@@ -83,6 +87,14 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
   void refreshOutsideViews() {
     _lastSideEffectsHash = 0;
     _scheduleSideEffects(state, const Duration(milliseconds: 250));
+  }
+
+  /// Notifications also depend on the settings of the phone, which can change
+  /// while the app is in the background.
+  Future<void> checkPhoneSettings() async {
+    if (await _notificationService.checkPhoneSettings() && mounted) {
+      refreshOutsideViews();
+    }
   }
 
   void _scheduleSideEffects(List<EventModel> list, Duration delay) {
@@ -168,17 +180,17 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
   Future<void> saveEdits(EventModel before, EventModel after) =>
       updateEvent((_box.get(before.id) ?? before).withEdits(before, after));
 
-  /// Reminders are skipped while notifications are not allowed; call this once
-  /// they are.
-  Future<void> refreshReminders() =>
-      _notificationService.syncEventReminders(state);
+  /// Notifications are skipped while they are not allowed; call this once they
+  /// are.
+  Future<void> refreshReminders() async => refreshOutsideViews();
 
   Future<void> deleteEvent(String id) async {
     await _syncService.deleteEvent(id);
   }
 
   Future<void> toggleChecklistItem(EventModel event, String item) async {
-    final EventModel latest = _box.get(event.id) ?? event;
+    final EventModel? latest = _box.get(event.id);
+    if (latest == null) return;
     final bool done = latest.checklistDone.contains(item);
     await updateEvent(latest.copyWith(checklistDone: <String>[
       for (final String other in latest.checklistDone)
@@ -187,13 +199,20 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     ]));
   }
 
+  /// Does nothing if there is one with the same text, as items are told apart
+  /// by it.
+  Future<void> addChecklistItem(EventModel event, String item) async {
+    final EventModel? latest = _box.get(event.id);
+    if (latest == null || latest.checklist.contains(item)) return;
+    await updateEvent(
+        latest.copyWith(checklist: <String>[...latest.checklist, item]));
+  }
+
   Future<void> togglePinned(EventModel event) async {
-    await _syncService.syncEvent(
-      event.copyWith(
-        isPinned: !event.isPinned,
-        updatedAt: DateTime.now(),
-      ),
-    );
+    // Not [event] itself: a sync may have changed or deleted it meanwhile.
+    final EventModel? latest = _box.get(event.id);
+    if (latest == null) return;
+    await updateEvent(latest.copyWith(isPinned: !event.isPinned));
   }
 
   /// Returns how many events were new or newer than the local copy.
