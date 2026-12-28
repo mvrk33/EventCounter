@@ -819,6 +819,8 @@ class _NavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final bool isLow = MediaQuery.sizeOf(context).height < 480;
+    final EdgeInsets padding = MediaQuery.paddingOf(context);
+    final double cutOut = math.max(padding.left, padding.right);
     return Material(
       color: style.card,
       child: DecoratedBox(
@@ -827,7 +829,8 @@ class _NavBar extends StatelessWidget {
         child: SafeArea(
           top: false,
           // With the space below, the bar is 72 high.
-          minimum: EdgeInsets.only(bottom: isLow ? 0 : 8),
+          // A cut-out at one side does not move the button either.
+          minimum: EdgeInsets.fromLTRB(cutOut, 0, cutOut, isLow ? 0 : 8),
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             child: Center(
@@ -839,10 +842,17 @@ class _NavBar extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      // The longer words get more room, so that all have the
-                      // same size.
-                      _tab(context, LookPage.today, 'Events', 5),
-                      _tab(context, LookPage.habits, 'Habits', 5),
+                      // Two equal halves keep the button in the middle of the
+                      // screen. The longer word of a half gets more room.
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _tab(context, LookPage.today, 'Events', 1),
+                            _tab(context, LookPage.habits, 'Habits', 1),
+                          ],
+                        ),
+                      ),
                       Center(
                         child: IconButton(
                           tooltip: page == LookPage.habits
@@ -857,8 +867,15 @@ class _NavBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      _tab(context, LookPage.reminders, 'Reminders', 7),
-                      _tab(context, LookPage.settings, 'Settings', 6),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _tab(context, LookPage.reminders, 'Reminders', 7),
+                            _tab(context, LookPage.settings, 'Settings', 6),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
