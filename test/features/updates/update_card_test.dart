@@ -316,4 +316,21 @@ void main() {
     expect(find.byType(UpdateDialog), findsNothing);
     await closeApp(tester);
   });
+
+  for (final AppLook look in AppLook.values) {
+    testWidgets('the page does not show through the card: ${look.name}',
+        (WidgetTester tester) async {
+      for (final Brightness brightness in Brightness.values) {
+        await open(tester, look: look, brightness: brightness);
+        final Iterable<BoxDecoration> grounds = tester
+            .widgetList<DecoratedBox>(find.ancestor(
+                of: find.text('Update now'),
+                matching: find.byType(DecoratedBox)))
+            .map((DecoratedBox box) => box.decoration)
+            .whereType<BoxDecoration>();
+        expect(grounds.any((BoxDecoration box) => box.color?.a == 1), isTrue);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
 }
