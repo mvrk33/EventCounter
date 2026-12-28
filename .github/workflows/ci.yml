@@ -54,5 +54,12 @@ jobs:
       - name: Test
         run: flutter test
 
+      # The first command only creates gradlew, which is not in the repository.
+      - name: Test Kotlin
+        run: |
+          flutter build apk --config-only
+          cd android
+          ./gradlew :app:testDebugUnitTest
+
       - name: Build APK
         run: flutter build apk --release --target-platform android-arm,android-arm64

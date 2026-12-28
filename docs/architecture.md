@@ -67,6 +67,17 @@ An offer such as "3 birthdays. Put them in a folder?" is one of the insights, at
 
 [notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. The notification that stays visible shows a date and not a number of days, as nothing updates it while the app is closed.
 
+### Care reminders
+
+These do not use the plugin: medicine must not fall silent if the app is not opened for weeks, and "Done" has to work without starting Flutter. The app works out in advance what to show when, and the Kotlin code delivers it, as with the widgets.
+
+- [care_reminders.dart](../lib/features/care/services/care_reminders.dart) hands over the plan and reads the inbox, which holds what was ticked in notifications. The inbox must be read, saved and confirmed before a new plan is sent.
+- `CarePlan.kt` alone owns the files of both and decides what is due. It has no Android code, so `./gradlew :app:testDebugUnitTest` can test it.
+- `CareReceiver.kt` has one alarm, for the next reminder, and sets it again after a restart, an update and changes of time, time zone or the permission for exact alarms. A second, inexact one 15 minutes later only matters if the user takes back that permission, as Android then drops exact alarms without telling the app.
+- `CareNotifications.kt` draws them.
+
+For a task that counts from the day it was done, Kotlin works out the next date itself. [care_reminders.json](../test/features/care/care_reminders.json) has examples that both sides are tested with.
+
 ## Home-screen widgets
 
 Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time.
