@@ -59,6 +59,12 @@ Widgets exist on Android only. [home_widget_service.dart](../lib/features/events
 
 While the app lock is on, the list of events to choose from is not shared with the home screen, and widgets only know the name of the event they show, not of those that follow.
 
+## Updates
+
+[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and the APK as its asset.
+
+Google Play does not allow apps to update themselves. For a version there, remove `REQUEST_INSTALL_PACKAGES` from the manifest.
+
 ## Damaged files
 
 If a Hive file cannot be read completely, `openHiveBox` in [hive_boxes.dart](../lib/core/hive_boxes.dart) keeps a copy before it opens the rest, and the user is told. Nothing is erased without asking.

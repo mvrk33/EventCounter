@@ -30,6 +30,7 @@ The app comes in four looks. Above is Calendar page; these are Scenes, in light 
 - **App lock** with your fingerprint, face or screen lock
 - **Export and import** as JSON or CSV, and events shared as pictures
 - **Light and dark mode** in every look
+- **Updates** from GitHub, found and installed in the app on Android
 
 ## How your data is handled
 

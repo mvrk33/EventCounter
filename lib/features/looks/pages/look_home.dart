@@ -14,6 +14,7 @@ import '../../habits/providers/habits_provider.dart';
 import '../../habits/widgets/habit_sheet.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
+import '../../updates/update_dialog.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
@@ -28,7 +29,9 @@ class LookHome extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final LookViews? views = ref.watch(lookProvider).views;
-    return views == null ? const HomeScreen() : LookShell(views: views);
+    return UpdateNotice(
+      child: views == null ? const HomeScreen() : LookShell(views: views),
+    );
   }
 }
 

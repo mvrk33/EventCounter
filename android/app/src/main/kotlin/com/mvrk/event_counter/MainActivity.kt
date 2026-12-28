@@ -4,9 +4,13 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -14,6 +18,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONException
+import java.io.File
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDateTime
@@ -39,6 +44,7 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 "rearmNotifications" -> rearmNotifications { result.success(null) }
                 "moveToBackground" -> result.success(moveTaskToBack(true))
+                "installUpdate" -> result.success(installUpdate(File(call.arguments as String)))
                 "hidePreview" -> {
                     hidePreview(call.arguments as Boolean)
                     result.success(null)
@@ -60,6 +66,33 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+    }
+
+    /**
+     * Opens Android's screen for installing a downloaded version of this app. Android itself refuses
+     * one with another signature. Returns a value of InstallStart in update_service.dart.
+     */
+    private fun installUpdate(file: File): String {
+        val update = packageManager.getPackageArchiveInfo(file.path, 0)
+        val installed = packageManager.getPackageInfo(packageName, 0)
+        if (update?.packageName != packageName ||
+            PackageInfoCompat.getLongVersionCode(update) <= PackageInfoCompat.getLongVersionCode(installed)
+        ) {
+            return "refused"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+            return "needsPermission"
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+        startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+        return "started"
     }
 
     /** Stores everything the widgets show in one go. A value that is null is removed. */

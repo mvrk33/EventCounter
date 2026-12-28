@@ -1,0 +1,389 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:event_counter/core/hive_boxes.dart';
+import 'package:event_counter/features/updates/update_dialog.dart';
+import 'package:event_counter/features/updates/update_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../core/fake_devices.dart' show event;
+import '../classic_app.dart';
+
+const String _download =
+    'https://github.com/mvrk33/EventCounter/releases/download';
+
+String _release(String tag, {List<Object>? assets, bool prerelease = false}) =>
+    jsonEncode(<String, dynamic>{
+      'tag_name': tag,
+      'prerelease': prerelease,
+      'body': '### Added\r\n- **Updates** in the app',
+      'assets': assets ??
+          <Object>[
+            <String, dynamic>{
+              'browser_download_url': '$_download/$tag/app.apk',
+              'size': 4,
+            },
+          ],
+    });
+
+/// Finds version 9.0.0, and downloads and installs as the test wants.
+class _FakeUpdates extends UpdateService {
+  _FakeUpdates() : super(fetchLatest: () async => _release('v9.0.0'));
+
+  final Completer<File> file = Completer<File>();
+  InstallStart answer = InstallStart.started;
+  int installs = 0;
+  late bool Function() isCancelled;
+
+  @override
+  Future<File> download(UpdateFile apk,
+      {required void Function(int bytes) onProgress,
+      required bool Function() isCancelled}) {
+    this.isCancelled = isCancelled;
+    onProgress(2);
+    return file.future;
+  }
+
+  @override
+  Future<InstallStart> install(File file) async {
+    installs++;
+    return answer;
+  }
+}
+
+void main() {
+  useClassicApp();
+
+  void install({String version = '1.3.1', String? store}) =>
+      PackageInfo.setMockInitialValues(
+          appName: 'Event Counter',
+          packageName: 'com.mvrk.event_counter',
+          version: version,
+          buildNumber: '7',
+          buildSignature: '',
+          installerStore: store);
+
+  setUp(install);
+
+  test('versions are compared by number', () {
+    expect(UpdateService.isNewer('1.10.0', '1.9.9'), isTrue);
+    expect(UpdateService.isNewer('1.3.1', '1.3.1'), isFalse);
+    expect(UpdateService.isNewer('1.3.0', '1.3.1'), isFalse);
+    expect(UpdateService.isNewer('2.0.0', 'unknown'), isFalse);
+  });
+
+  test('only files of this repository are offered', () {
+    AppUpdate? read(List<Object> assets) =>
+        UpdateService.readRelease(_release('v1.4.0', assets: assets));
+    Map<String, dynamic> asset(String url, {Object size = 4, String? digest}) =>
+        <String, dynamic>{
+          'browser_download_url': url,
+          'size': size,
+          'digest': digest,
+        };
+
+    final AppUpdate update = read(<Object>[
+      asset('https://github.com/other/EventCounter/releases/download/a.apk'),
+      asset('$_download/v1.4.0/notes.txt'),
+      'nonsense',
+      asset('$_download/v1.4.0/app.apk', digest: 'sha256:${'a' * 64}'),
+    ])!;
+    expect(update.version, '1.4.0');
+    expect(update.notes, 'Added\n• Updates in the app');
+    expect(update.apk!.url, '$_download/v1.4.0/app.apk');
+    expect(update.apk!.sha256, 'a' * 64);
+    expect(update.page,
+        'https://github.com/mvrk33/EventCounter/releases/tag/v1.4.0');
+
+    expect(
+        read(<Object>[asset('$_download/v1.4.0/app.apk', size: 1 << 40)])!.apk,
+        isNull);
+    expect(UpdateService.readRelease(_release('v1.4.0', prerelease: true)),
+        isNull);
+    expect(UpdateService.readRelease(_release('nightly')), isNull);
+  });
+
+  group('looking for updates unasked', () {
+    late DateTime now;
+    late int requests;
+    late String tag;
+    UpdateService service() => UpdateService(
+          now: () => now,
+          fetchLatest: () async {
+            requests++;
+            if (tag.isEmpty) throw const SocketException('offline');
+            return _release(tag);
+          },
+        );
+
+    setUp(() {
+      now = DateTime(2027);
+      Hive.box<dynamic>(HiveBoxes.settings).put('update_check', true);
+      requests = 0;
+      tag = 'v1.4.0';
+    });
+
+    test('tells about each version once, and asks once a day', () async {
+      final UpdateService updates = service();
+      final AppUpdate update = (await updates.checkQuietly())!;
+      // Not shown yet, for example because a form was open.
+      expect(await updates.checkQuietly(), isNotNull);
+      await updates.markShown(update);
+      expect(await updates.checkQuietly(), isNull);
+      expect(requests, 2);
+
+      now = now.add(const Duration(hours: 25));
+      expect(await updates.checkQuietly(), isNull);
+      expect(requests, 3);
+      now = now.add(const Duration(hours: 25));
+      tag = 'v1.5.0';
+      expect((await updates.checkQuietly())?.version, '1.5.0');
+    });
+
+    test('is silent without a connection, and tries again', () async {
+      tag = '';
+      expect(await service().checkQuietly(), isNull);
+      tag = 'v1.4.0';
+      expect(await service().checkQuietly(), isNotNull);
+    });
+
+    test('can be turned off, and is off for Google Play', () async {
+      final UpdateService updates = service();
+      await updates.setAutomatic(false);
+      expect(await updates.checkQuietly(), isNull);
+      await updates.setAutomatic(true);
+      install(store: 'com.android.vending');
+      expect(await updates.checkQuietly(), isNull);
+      expect(await updates.isUsed, isFalse);
+      expect(requests, 0);
+    });
+  });
+
+  group('a download', () {
+    late Directory temp;
+    const List<int> contents = <int>[1, 2, 3, 4];
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('updates');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('plugins.flutter.io/path_provider'),
+              (MethodCall call) async => temp.path);
+      addTearDown(() => temp.deleteSync(recursive: true));
+    });
+
+    Future<File> download(List<List<int>> chunks,
+            {String? sha256, bool Function()? isCancelled}) =>
+        UpdateService(
+          open: (_, __) async => Stream<List<int>>.fromIterable(chunks),
+        ).download(
+          UpdateFile(url: '', size: 4, sha256: sha256),
+          onProgress: (_) {},
+          isCancelled: isCancelled ?? () => false,
+        );
+
+    List<FileSystemEntity> left() => temp
+        .listSync(recursive: true)
+        .whereType<File>()
+        .toList(growable: false);
+
+    test('is kept if it is what GitHub describes', () async {
+      final String sha256 = (await Sha256().hash(contents))
+          .bytes
+          .map((int b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+      final File file = await download(<List<int>>[
+        <int>[1, 2],
+        <int>[3, 4]
+      ], sha256: sha256);
+      expect(file.readAsBytesSync(), contents);
+    });
+
+    test('is removed at the next start, but not while it is needed', () async {
+      final File file = await download(<List<int>>[contents]);
+      final UpdateService updates = UpdateService();
+      await updates.cleanUp();
+      expect(file.existsSync(), isFalse);
+      final File next = await download(<List<int>>[contents]);
+      await updates.cleanUp();
+      expect(next.existsSync(), isTrue);
+    });
+
+    test('does not remove the file of the next one when it ends late',
+        () async {
+      final StreamController<List<int>> stalled = StreamController<List<int>>();
+      bool cancelled = false;
+      final Future<File> first = UpdateService(
+        open: (_, __) async => stalled.stream,
+      ).download(
+        const UpdateFile(url: '', size: 4),
+        onProgress: (_) {},
+        isCancelled: () => cancelled,
+      );
+      stalled.add(<int>[1]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      cancelled = true;
+      final Set<String> names = <String>{
+        for (final FileSystemEntity f in left()) f.path,
+      };
+      stalled.add(<int>[2]);
+      await expectLater(first, throwsA(isA<HttpException>()));
+      final File second = await download(<List<int>>[contents]);
+      expect(names, isNot(contains(second.path)));
+      expect(second.existsSync(), isTrue);
+      await stalled.close();
+    });
+
+    test('is removed if it is cut off, changed, too long or cancelled',
+        () async {
+      for (final Future<File> Function() bad in <Future<File> Function()>[
+        () => download(<List<int>>[
+              <int>[1, 2, 3]
+            ]),
+        () => download(<List<int>>[contents], sha256: '0' * 64),
+        () => download(<List<int>>[
+              contents,
+              <int>[5]
+            ]),
+        () => download(<List<int>>[contents], isCancelled: () => true),
+      ]) {
+        await expectLater(bad(), throwsA(isA<HttpException>()));
+        expect(left(), isEmpty);
+      }
+    });
+  });
+
+  group('the question whether to look for updates', () {
+    Future<void> open(WidgetTester tester) => showScreen(
+          tester,
+          ProviderScope(
+            overrides: <Override>[
+              updateServiceProvider.overrideWithValue(_FakeUpdates()),
+            ],
+            child: const UpdateNotice(child: Scaffold(body: Text('home'))),
+          ),
+        );
+
+    testWidgets('waits until the app is in use', (tester) async {
+      await open(tester);
+      await settleApp(tester);
+      expect(find.text('Look for updates?'), findsNothing);
+      expect(find.textContaining('is available'), findsNothing);
+      await closeApp(tester);
+    });
+
+    for (final bool agrees in <bool>[true, false]) {
+      testWidgets('is asked once, and ${agrees ? 'yes' : 'no'} counts',
+          (tester) async {
+        await tester.runAsync(() => eventsBox.put('e', event('e')));
+        await open(tester);
+        await settleApp(tester);
+        expect(find.text('Look for updates?'), findsOneWidget);
+        expect(find.textContaining('is available'), findsNothing);
+        await tester.tap(find.text(agrees ? 'Yes' : 'No, thanks'));
+        await settleApp(tester);
+        expect(find.text('Version 9.0.0 is available'),
+            agrees ? findsOneWidget : findsNothing);
+        await closeApp(tester);
+
+        await open(tester);
+        await settleApp(tester);
+        expect(find.text('Look for updates?'), findsNothing);
+        await closeApp(tester);
+      });
+    }
+  });
+
+  group('the dialog', () {
+    Future<_FakeUpdates> open(WidgetTester tester) async {
+      final _FakeUpdates updates = _FakeUpdates();
+      await updates.setAutomatic(true);
+      await showScreen(
+        tester,
+        ProviderScope(
+          overrides: <Override>[
+            updateServiceProvider.overrideWithValue(updates),
+          ],
+          child: const UpdateNotice(child: Scaffold(body: Text('home'))),
+        ),
+      );
+      await settleApp(tester);
+      expect(find.text('Version 9.0.0 is available'), findsOneWidget);
+      return updates;
+    }
+
+    testWidgets('downloads, asks for permission and installs', (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      updates.answer = InstallStart.needsPermission;
+      await tester.tap(find.text('Update (0 MB)'));
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      updates.file.complete(File('update.apk'));
+      await settleApp(tester);
+      expect(find.textContaining('come back and tap Install'), findsOneWidget);
+
+      updates.answer = InstallStart.started;
+      await tester.tap(find.text('Install'));
+      await settleApp(tester);
+      expect(updates.installs, 2);
+      expect(find.textContaining('come back and tap Install'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('says when the download failed', (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      await tester.tap(find.text('Update (0 MB)'));
+      await tester.pump();
+      updates.file.completeError(const HttpException('no'));
+      await settleApp(tester);
+      expect(find.textContaining('The download failed'), findsOneWidget);
+      expect(find.text('Update (0 MB)'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('loads a file again that is gone, and stays in view',
+        (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      updates.answer = InstallStart.refused;
+      await tester.tap(find.text('Update (0 MB)'));
+      updates.file.complete(File('update.apk'));
+      await settleApp(tester);
+      expect(find.textContaining('cannot be installed'), findsOneWidget);
+      expect(find.text('Update (0 MB)'), findsOneWidget);
+      // Closing the app now would offer it again.
+      expect(Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), isNull);
+      await closeApp(tester);
+    });
+
+    testWidgets('opens only once', (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      final BuildContext context = tester.element(find.text('home'));
+      unawaited(checkForUpdate(context, updates));
+      await settleApp(tester);
+      expect(find.byType(UpdateDialog), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('ends the download when it is closed', (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      await tester.tap(find.text('Update (0 MB)'));
+      await tester.pump();
+      expect(updates.isCancelled(), isFalse);
+      await tester.tap(find.text('Cancel'));
+      await settleApp(tester);
+      expect(updates.isCancelled(), isTrue);
+      expect(updates.installs, 0);
+      // It was told about this version.
+      expect(
+          Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), '9.0.0');
+      await closeApp(tester);
+    });
+  });
+}

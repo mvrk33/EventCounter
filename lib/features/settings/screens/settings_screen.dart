@@ -21,6 +21,8 @@ import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../looks/look.dart';
+import '../../updates/update_dialog.dart';
+import '../../updates/update_service.dart';
 import '../../looks/look_picker.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../widgets/encryption_dialogs.dart';
@@ -68,6 +70,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   /// A second tap would open a second file picker or sheet.
   bool _isMovingData = false;
 
+  bool _isLookingForUpdate = false;
+
+  Future<void> _lookForUpdate() async {
+    setState(() => _isLookingForUpdate = true);
+    try {
+      await checkForUpdate(context, ref.read(updateServiceProvider));
+    } finally {
+      if (mounted) setState(() => _isLookingForUpdate = false);
+    }
+  }
+
   /// A second prompt would fail and lock the app behind the first one.
   bool _isChangingLock = false;
   late final AnimationController _syncRotationController;
@@ -104,6 +117,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       habits: ref.watch(habitsProvider),
     );
     final String? version = ref.watch(_appVersionProvider).valueOrNull;
+    final bool usesGitHub =
+        ref.watch(usesGitHubUpdatesProvider).valueOrNull ?? false;
     final PinSecurityService pinSecurity = ref.read(pinSecurityServiceProvider);
     final scheme = Theme.of(context).colorScheme;
     final user = authState.value;
@@ -534,8 +549,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           subtitle: version == null
                               ? 'Event Counter'
                               : 'Event Counter v$version',
+                          trailing: !usesGitHub
+                              ? null
+                              : OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                  ),
+                                  onPressed: _isLookingForUpdate
+                                      ? null
+                                      : _lookForUpdate,
+                                  child: const Text('Check now'),
+                                ),
                         ),
                         _SettingsDivider(),
+                        if (usesGitHub) ...<Widget>[
+                          _SettingsRow(
+                            icon: Icons.system_update_rounded,
+                            iconColor: const Color(0xFF2E7D32),
+                            title: 'Look for updates',
+                            subtitle: 'Asks GitHub about once a day',
+                            trailing: Transform.scale(
+                              scale: 0.8,
+                              child: Switch(
+                                value: ref
+                                    .read(updateServiceProvider)
+                                    .isAutomatic,
+                                onChanged: (bool on) async {
+                                  await ref
+                                      .read(updateServiceProvider)
+                                      .setAutomatic(on);
+                                  if (mounted) setState(() {});
+                                },
+                              ),
+                            ),
+                          ),
+                          _SettingsDivider(),
+                        ],
                         InkWell(
                           onTap: () => openLink(context, privacyPolicyUrl),
                           child: _SettingsRow(
