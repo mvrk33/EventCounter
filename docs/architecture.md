@@ -41,7 +41,9 @@ Cloud data is always stored encrypted with AES-256-GCM, but there are two very d
 - **By default**, the key is derived from the user's account ID, which is also part of the storage path. This hides the content from a casual look and nothing more. What protects the data is [firestore.rules](../firestore.rules).
 - **With end-to-end encryption**, a random key encrypts the data. The cloud only stores that key locked with the user's passphrase, using PBKDF2 with 600,000 rounds. The passphrase never leaves the phone and cannot be recovered. Item IDs and times of change stay readable.
 
-Turning encryption off leaves a proof in the cloud that only a device with the key can write. If the key is gone without that proof, sync pauses and the user decides. Never upload readable data because something is missing.
+While the key is on a phone, it takes nothing from the cloud that is not encrypted with it, as anyone with the password of the account could have written that. `_isUnprotected` decides. Such an item stays in the cloud and is counted, a phone that has it uploads it again with the key, and otherwise the user is asked. Only a phone that is itself turning encryption on or off still reads the old form, until everything is converted.
+
+Turning encryption off leaves a proof in the cloud that only a device with the key can write. A phone that learns of it keeps its key until it has read what an older version left behind. If the key is gone without that proof, sync pauses and the user decides. Never upload readable data because something is missing.
 
 The constants for the default key must never change, or existing backups could no longer be read.
 

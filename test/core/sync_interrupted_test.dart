@@ -103,7 +103,9 @@ void main() {
     for (final int step in <int>[1, 2]) {
       test('leaves an account alone that signs in meanwhile ($step)', () async {
         final Device d = await encryptedDevice();
-        final Object? key = d.meta.get('e2e_key_user-1');
+        Object? key() =>
+            (d.meta.get('e2e_key_user-1') as Map<dynamic, dynamic>)['key'];
+        final Object? before = key();
         int transactions = 0;
         cloud.onTransaction = () {
           if (++transactions == step) d.auth.uid = 'user-2';
@@ -112,7 +114,7 @@ void main() {
         cloud.onTransaction = null;
 
         expect(d.meta.get('e2e_key_user-2'), isNull);
-        expect(d.meta.get('e2e_key_user-1'), key);
+        expect(key(), before);
         expect((await cloud.doc('users/user-2/profile/user-2').get()).exists,
             isFalse);
         expect(d.sync.hasOtherAccountData, isTrue);
@@ -206,6 +208,14 @@ void main() {
         expect(await a.sync.synchronize(), isFalse);
         expect(a.sync.encryptionStatus, CloudEncryptionStatus.missing);
         expect(await a.sync.enableEncryption(passphrase), isTrue);
+        // Whoever removed the key could have written it, so it comes only from
+        // the phone that has it.
+        expect(a.events.length, 1);
+        expect(a.sync.unprotectedCount, 1);
+        expect(await phone.sync.synchronize(), isFalse);
+        await phone.sync.unlockEncryption(passphrase);
+        expect(await phone.sync.synchronize(), isTrue);
+        expect(await a.sync.synchronize(), isTrue);
         expect(a.events.length, 2);
         expect((await cloudEvent('new'))['encVersion'], 3);
       });

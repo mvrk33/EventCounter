@@ -20,6 +20,7 @@ import '../../habits/widgets/habit_sheet.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
+import '../../settings/widgets/unprotected_items_banner.dart';
 import '../../updates/update_dialog.dart';
 import '../look.dart';
 import '../look_board.dart';
@@ -113,9 +114,20 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   /// Whether the user has closed the notice, until backup stops once more.
   bool _isPauseClosed = false;
 
+  /// How many items are left out, see [SyncService.unprotectedCount].
+  late int _unprotected = ref.read(syncServiceProvider).unprotectedCount;
+  bool _isUnprotectedClosed = false;
+
   /// The box changes several times with every sync, which must not draw the
   /// whole page again.
   void _checkPaused() {
+    final int unprotected = ref.read(syncServiceProvider).unprotectedCount;
+    if (unprotected != _unprotected) {
+      setState(() {
+        _unprotected = unprotected;
+        _isUnprotectedClosed = false;
+      });
+    }
     final bool isPaused =
         SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
     if (isPaused != _isPaused) {
@@ -237,13 +249,18 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           : SyncPausedBanner(
               onClose: () => setState(() => _isPauseClosed = true));
     }
-    return _isSyncing
-        ? LookNotice(
-            icon: Icons.sync_rounded,
-            title: 'Looking for changes from your other devices',
-            onClose: () => setState(() => _isSyncing = false),
-          )
-        : null;
+    if (_isSyncing) {
+      return LookNotice(
+        icon: Icons.sync_rounded,
+        title: 'Looking for changes from your other devices',
+        onClose: () => setState(() => _isSyncing = false),
+      );
+    }
+    return _unprotected == 0 || _isUnprotectedClosed
+        ? null
+        : UnprotectedItemsBanner(
+            count: _unprotected,
+            onClose: () => setState(() => _isUnprotectedClosed = true));
   }
 
   @override
@@ -257,6 +274,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     // Signing in with another account in the settings changes this, but not the
     // box.
     _isPaused = SyncPausedBanner.isPaused(ref.read(syncServiceProvider));
+    _unprotected = ref.read(syncServiceProvider).unprotectedCount;
 
     return PopScope(
       // Back leads to the first tab before it leaves the app.

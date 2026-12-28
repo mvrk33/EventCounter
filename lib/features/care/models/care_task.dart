@@ -299,7 +299,13 @@ class CareTask {
     });
     return mapEquals(updated, log)
         ? this
-        : copyWith(log: updated, updatedAt: now);
+        : copyWith(
+            log: updated,
+            // A tick from a notification can wait for days until the app is
+            // opened. It must not win over a deletion that came after it.
+            updatedAt: entryId != null && doneAt != null && doneAt.isBefore(now)
+                ? doneAt
+                : now);
   }
 
   static String _random4() {

@@ -118,6 +118,31 @@ void main() {
           inCloud(b.folders.get('kind-health')!.toJson()));
     });
 
+    test('of a kind that two phones make keep the names hidden', () async {
+      final Device a = await newDevice();
+      final Device b = await newDevice(synced: false);
+      final String id = FolderKind.health.firstId;
+      await a.sync.syncFolder(folder(id).copyWith(hideNames: true));
+      await settle();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await saveFolder(b, id, name: 'Later');
+      await syncAll(<Device>[b, a]);
+      for (final Device d in <Device>[a, b]) {
+        expect(d.folders.get(id)!.name, 'Later');
+        expect(d.folders.get(id)!.hideNames, isTrue);
+      }
+      await expectQuiet(<Device>[a, b]);
+
+      // But they can be shown again.
+      await b.sync.syncFolder(b.folders
+          .get(id)!
+          .copyWith(hideNames: false, updatedAt: DateTime.now()));
+      await settle();
+      await syncAll(<Device>[a, b]);
+      expect(a.folders.get(id)!.hideNames, isFalse);
+      await expectQuiet(<Device>[a, b]);
+    });
+
     test('are not counted as events, but are a backup', () async {
       final Device a = await newDevice();
       await saveFolder(a, 'f1');
@@ -422,11 +447,13 @@ void main() {
       }
       await saveFolder(a, 'f1', name: 'Friends');
       expect(await old.sync.disableEncryption(), isTrue);
-      // Only [a] can still read its last version. Without it, the one before
-      // has to do.
+      // [b] has not seen the last version, but still has the key for it.
       await syncAll(<Device>[b]);
+      expect(b.folders.get('f1')!.name, 'Friends');
+      expect(b.meta.keys.where((dynamic k) => '$k'.startsWith('e2e_old_key')),
+          isEmpty);
       final Device c = await newDevice();
-      expect(c.folders.get('f1')?.name, 'Family');
+      expect(c.folders.get('f1')?.name, 'Friends');
       await expectQuiet(<Device>[b, c, old]);
 
       await syncAll(<Device>[a, b, c]);
@@ -500,7 +527,6 @@ void main() {
       () async {
     final Device a = await newDevice();
     await putInto(a, 'e1', 'f1');
-    final Map<String, dynamic> complete = await cloudEvent('e1');
     final Device old = await oldDevice();
     await old.sync.clearCloudBackup();
     await old.sync.synchronize();
@@ -510,6 +536,10 @@ void main() {
     final Device b = await newDevice();
     expect(await b.sync.enableEncryption(passphrase), isTrue);
     expect(b.events.get('e1')!.hasFolderField, isFalse);
+    await a.sync.unlockEncryption(passphrase);
+    await a.sync.synchronize();
+    final Map<String, dynamic> complete = await cloudEvent('e1');
+    expect((complete['encVersion'], complete['fields']), (3, 2));
     // Has to be uploaded again, as it is not encrypted. Meanwhile, another
     // phone brings the folder back.
     await cloud.doc('users/user-1/events/e1').set(short);
