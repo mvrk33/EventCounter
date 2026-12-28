@@ -200,7 +200,9 @@ void main() {
 
     testWidgets('are worked out again when something changes by the clock',
         (WidgetTester tester) async {
-      final CareTask task = careTask('t', unit: CareUnit.hours);
+      // It began long before it was done, also shortly after midnight.
+      final CareTask task = careTask('t', unit: CareUnit.hours)
+          .copyWith(start: DateTime.now().subtract(const Duration(days: 3)));
       await tester.runAsync(() => careBox.put(
           't',
           task.withEntry(CareAction.done, 'h1',

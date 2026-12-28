@@ -229,8 +229,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         isOff: isOff,
         trailing: <Widget>[
           if (more != null) more,
+          // The row says its title already, unless it has two things to tap.
           Semantics(
-            label: title,
+            label: more == null ? null : title,
             child: Switch(value: value, onChanged: onChanged),
           ),
         ],

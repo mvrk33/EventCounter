@@ -79,6 +79,10 @@ class _AtEdge extends StatelessWidget {
       : Transform.translate(offset: Offset(-space, 0), child: child);
 }
 
+/// Before something opens over a form: the keyboard would come back after it, and
+/// cover the button that saves.
+void hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
 /// An emoji, typed or chosen from those that fit and some for anything.
 class EmojiField extends StatefulWidget {
   const EmojiField({
@@ -207,6 +211,7 @@ class _ColorFieldState extends State<ColorField> {
   late final Set<int> _own = <int>{widget.color};
 
   Future<void> _pick() async {
+    hideKeyboard();
     final Color picked = await showColorPickerDialog(
       context,
       Color(widget.color),

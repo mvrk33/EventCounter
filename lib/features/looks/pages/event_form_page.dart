@@ -361,6 +361,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     final DateTime first = DateTime(1900);
     final DateTime last = DateTime(2100);
     final DateTime date = _draft.date;
+    hideKeyboard();
     final DateTime? picked = await showDatePicker(
       context: context,
       firstDate: date.isBefore(first) ? date : first,
@@ -408,6 +409,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   Future<void> _pickDuration() async {
     final Duration? duration = _draft.duration;
+    hideKeyboard();
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       helpText: 'Select duration',

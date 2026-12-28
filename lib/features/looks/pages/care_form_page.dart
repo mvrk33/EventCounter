@@ -229,6 +229,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
 
   Future<void> _pickTime([int? old]) async {
     final int usual = old ?? (_times.isEmpty ? 8 * 60 : 20 * 60);
+    hideKeyboard();
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       // The clock needs more room than a small phone has when it is turned.
@@ -263,6 +264,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
     final DateTime? day = await _pickDay(shown);
     if (day == null || !mounted) return;
     if (_unit != CareUnit.hours) return _change('start', () => _start = day);
+    hideKeyboard();
     final TimeOfDay? time = await showTimePicker(
       context: context,
       initialEntryMode: MediaQuery.sizeOf(context).height < 400

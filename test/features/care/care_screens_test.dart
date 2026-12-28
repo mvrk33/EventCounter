@@ -873,6 +873,18 @@ void main() {
     });
   });
 
+  testWidgets('the keyboard does not cover the button after a time was chosen',
+      (WidgetTester tester) async {
+    await show(tester, const CareFormPage());
+    await tester.enterText(find.byType(TextField).first, 'Pills');
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tapText(tester, 'Choose a time');
+    await tapText(tester, 'OK');
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('Pills'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('a folder still offers an event', (WidgetTester tester) async {
     await addFolder(tester, 'Trips');
     await show(tester, const FolderPage(id: 'Trips'));
