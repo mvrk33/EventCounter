@@ -113,8 +113,7 @@ class ColourViews extends QuietViews {
             StarWords(star,
                 color: Colors.white,
                 dim: Colors.white,
-                // One long name would make the band of all others high.
-                maxLines: star.hasDots ? 2 : null,
+                maxLines: star.maxLines,
                 padding: const EdgeInsets.fromLTRB(
                     QuietViews.side, 8, QuietViews.side, 14)),
           ],

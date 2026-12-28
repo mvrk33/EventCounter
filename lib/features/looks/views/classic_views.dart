@@ -108,6 +108,7 @@ class ClassicViews extends QuietViews {
           _CentredCount(star, color: _numberColor(context)),
           StarWords(star,
               isCentred: true,
+              maxLines: star.maxLines,
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 6)),
         ],
       );

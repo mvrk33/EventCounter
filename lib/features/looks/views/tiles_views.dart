@@ -103,6 +103,7 @@ class TilesViews extends QuietViews {
                 StarWords(star,
                     color: Colors.white,
                     dim: Colors.white,
+                    maxLines: star.maxLines,
                     padding: const EdgeInsets.fromLTRB(20, 11, 20, 13)),
               ],
             ),

@@ -768,7 +768,7 @@ class _Cards extends StatelessWidget {
         itemCount: (count / columns).ceil(),
         itemBuilder: (BuildContext context, int row) => Padding(
           padding: const EdgeInsets.only(bottom: _gap),
-          child: IntrinsicHeight(
+          child: EvenHeight(
             child: Row(
               spacing: _gap,
               crossAxisAlignment: CrossAxisAlignment.stretch,

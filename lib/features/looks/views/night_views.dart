@@ -94,7 +94,8 @@ class NightViews extends QuietViews {
                 ? null
                 : _light(lookColour(context, star.event!.color)),
           ),
-          StarWords(star, dim: LookStyle.of(context).ink),
+          StarWords(star,
+              dim: LookStyle.of(context).ink, maxLines: star.maxLines),
         ],
       );
 

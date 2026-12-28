@@ -90,7 +90,7 @@ void main() {
       expect(number.left, greaterThan(picture.left + 16));
       expect(number.right, lessThan(picture.center.dx), reason: '$days');
       expect(number.height, greaterThan(24), reason: '$days');
-      expect(tester.getSize(find.text('since')).width, lessThan(76));
+      expect(tester.getSize(find.text('days').last).width, lessThan(76));
       expect(tester.takeException(), isNull);
       await closeApp(tester);
     }
