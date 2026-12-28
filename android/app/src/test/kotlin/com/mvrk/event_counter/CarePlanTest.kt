@@ -140,9 +140,44 @@ class CarePlanTest {
         assertEquals(listOf("202612280800"), plan.due(time("2026-12-28T19:00"), berlin).slots())
         assertEquals(listOf("202612280800"), plan.due(time("2026-12-28T19:59"), berlin).slots())
         // Nor does "again" bring back one that was too old.
-        val old = plan("2026-12-28T08:00", again = "halfHour").due(time("2026-12-28T20:01"), berlin)
+        val now = time("2026-12-28T20:01")
+        val old = plan("2026-12-28T08:00", "2026-12-29T08:00", again = "halfHour").due(now, berlin)
         assertEquals(emptyList<String>(), old.slots())
-        assertNull(old.plan.nextTime(time("2026-12-28T20:01"), berlin))
+        assertEquals(time("2026-12-29T08:00"), old.plan.nextTime(now, berlin))
+    }
+
+    @Test
+    fun `one that is not followed soon is shown however late`() {
+        // Every month, and the phone was off for a night.
+        val monthly = plan("2026-12-01T20:30", "2027-01-01T20:30")
+        val on = time("2026-12-02T09:35")
+        val due = monthly.due(on, berlin)
+        assertEquals(listOf("202612012030"), due.slots())
+        assertEquals(emptyList<String>(), due.plan.due(on, berlin).slots())
+        assertEquals(1, due.plan.lost(time("2026-12-05T09:00"), berlin).size)
+        // The last of a course.
+        assertEquals(1, plan("2026-12-28T08:00").due(time("2026-12-30T08:00"), berlin).reminders.size)
+    }
+
+    @Test
+    fun `asks to open the app if something was done or planned while the clock was ahead`() {
+        val repeat = CareRepeat(3, "days", 540, true, null)
+        val plan = CarePlan(mapOf("a" to task(repeat = repeat)), listOf(reminder("2026-12-28T09:00")))
+        val now = time("2026-12-28T10:00")
+        val ahead = time("2027-12-28T09:05")
+        val planned = CarePlan(mapOf("a" to task()), listOf(reminder("2027-12-29T08:00")))
+            .replacing(CarePlan(), ahead, berlin)
+        for (wrong in listOf(plan.after(tick("202612280900", ahead), berlin), planned)) {
+            assertFalse(wrong.due(ahead, berlin).isEnd)
+            val due = CarePlan.parse(wrong.toJson().toString()).due(now, berlin)
+            assertTrue(due.isEnd)
+            assertFalse(due.plan.due(now, berlin).isEnd)
+            // The new plan of the app has its own end.
+            assertFalse(plan.replacing(due.plan, now, berlin).due(now, berlin).isEnd)
+        }
+        // A clock that was corrected by some hours is nothing special.
+        val right = plan.after(tick("202612280900", now + Duration.ofHours(9)), berlin)
+        assertFalse(right.due(now, berlin).isEnd)
     }
 
     @Test
@@ -191,7 +226,7 @@ class CarePlanTest {
 
     @Test
     fun `a restart brings back what was shown and not done`() {
-        val plan = plan("2026-12-28T08:00").due(time("2026-12-28T08:00"), berlin).plan
+        val plan = plan("2026-12-28T08:00", "2026-12-29T08:00").due(time("2026-12-28T08:00"), berlin).plan
         assertEquals(1, plan.lost(time("2026-12-28T19:00"), berlin).size)
         assertEquals(0, plan.lost(time("2026-12-28T21:00"), berlin).size)
         val snoozed = plan.snoozed("a", "202612280800", time("2026-12-28T10:00"))

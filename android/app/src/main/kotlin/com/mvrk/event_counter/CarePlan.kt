@@ -29,6 +29,8 @@ data class CarePlan(
     /** When to ask the user to open the app, because the app has not planned any further. */
     val end: String? = null,
     val endShown: Boolean = false,
+    /** The latest moment known when this was planned or something in it was ticked. */
+    val made: Long = 0,
 ) {
     /** What to show now, and the plan after that. */
     class Due(val reminders: List<CareReminder>, val isEnd: Boolean, val plan: CarePlan)
@@ -48,18 +50,26 @@ data class CarePlan(
      */
     private fun remembered(now: Instant): CarePlan {
         val limit = now.toEpochMilli() + 60_000
-        return copy(reminders = reminders.map {
+        val plan = copy(reminders = reminders.map {
             val isSnoozeWrong = (it.snooze ?: 0) > limit + SNOOZE.toMillis()
             if (it.last <= limit && !isSnoozeWrong) it else it.copy(shown = 0, last = 0, snooze = null)
         })
+        // What was planned or ticked then leaves out the time from now until then, and only the app
+        // knows what belongs there. So ask the user to open it. The app allows a day as well.
+        return if (made <= now.toEpochMilli() + Duration.ofDays(1).toMillis()) plan
+        else plan.copy(end = now.toString(), endShown = false, made = now.toEpochMilli())
     }
 
     /**
-     * After a long time off, an old one is not shown any more, as others follow. A task that counts
-     * from the last time has only this one: without it, there would be silence from then on.
+     * After a long time off, an old one is not shown any more if another one follows soon, as with a
+     * medicine for every morning. Otherwise it is, however late: a monthly one would be silent for a
+     * month, and a task that counts from the last time has no other.
      */
-    private fun isTooLate(reminder: CareReminder, time: Instant, now: Instant) =
-        tasks[reminder.task]?.repeat == null && Duration.between(time, now) > MAX_DELAY
+    private fun isTooLate(reminder: CareReminder, time: Instant, now: Instant, zone: ZoneId) =
+        Duration.between(time, now) > MAX_DELAY && reminders.any {
+            it.task == reminder.task &&
+                momentOf(it.at, zone).let { at -> at.isAfter(now) && !at.isAfter(now + MAX_DELAY) }
+        }
 
     fun due(now: Instant, zone: ZoneId): Due = remembered(now).dueNow(now, zone)
 
@@ -69,7 +79,7 @@ data class CarePlan(
         for (reminder in current(now, zone).values) {
             val time = nextTime(reminder, zone) ?: continue
             if (time.isAfter(now)) continue
-            if (isTooLate(reminder, time, now)) {
+            if (isTooLate(reminder, time, now, zone)) {
                 changed[reminder] = reminder.passed(now)
             } else {
                 changed[reminder] =
@@ -84,7 +94,7 @@ data class CarePlan(
 
     /** What a restart of the phone removed from the screen: shown before, but not ticked. */
     fun lost(now: Instant, zone: ZoneId): List<CareReminder> = current(now, zone).values.filter {
-        it.shown > 0 && it.snooze == null && !isTooLate(it, momentOf(it.at, zone), now)
+        it.shown > 0 && it.snooze == null && !isTooLate(it, momentOf(it.at, zone), now, zone)
     }
 
     /** When to look again. To be asked after [due]. */
@@ -120,7 +130,10 @@ data class CarePlan(
         val repeat = tasks[tick.task]?.repeat
         if (repeat != null) {
             val next = repeat.next(tick.task, Instant.ofEpochMilli(tick.at), zone)
-            return copy(reminders = reminders.filter { it.task != tick.task } + listOfNotNull(next))
+            return copy(
+                reminders = reminders.filter { it.task != tick.task } + listOfNotNull(next),
+                made = maxOf(made, tick.at),
+            )
         }
         // Without the earlier ones, or a missed one would come back.
         val at = momentOf(ticked.at, zone)
@@ -154,6 +167,7 @@ data class CarePlan(
                 } else it
             },
             endShown = old.endShown && end == old.end,
+            made = if (tasks.isEmpty()) 0 else now.toEpochMilli(),
         )
     }
 
@@ -162,9 +176,10 @@ data class CarePlan(
         .put("reminders", JSONArray().also { all -> reminders.forEach { all.put(it.toJson()) } })
         .putOpt("end", end)
         .put("endShown", endShown)
+        .put("made", made)
 
     companion object {
-        /** Older ones are not shown any more, for example when the phone was off for long. */
+        /** Older ones are not shown any more if another one follows within this time. */
         val MAX_DELAY: Duration = Duration.ofHours(12)
 
         /** For "In 1 hour". */
@@ -187,6 +202,7 @@ data class CarePlan(
                     .distinctBy { it.task to it.slot },
                 end = plan.optString("end").takeIf(::isTime),
                 endShown = plan.optBoolean("endShown"),
+                made = plan.optLong("made"),
             )
         }
 
