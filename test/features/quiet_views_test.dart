@@ -12,6 +12,7 @@ import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/quiet_views.dart';
+import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -191,7 +192,11 @@ void main() {
           (WidgetTester tester) async {
         await show(tester, look, events: <EventModel>[]);
         expect(find.text('What are you looking forward to?'), findsOneWidget);
-        expect(find.byType(StarPicture), findsOneWidget);
+        expect(
+            find.byWidgetPredicate((Widget w) =>
+                w is CustomPaint &&
+                (w.painter is ScenePainter || w.painter is AroundPainter)),
+            findsOneWidget);
         expect(find.text('Add an event'), findsOneWidget);
         expect(find.byType(EventMenuButton), findsNothing);
         expect(find.byType(CategoryLine), findsNothing);
