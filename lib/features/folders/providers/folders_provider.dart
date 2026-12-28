@@ -118,9 +118,9 @@ class FoldersNotifier extends StateNotifier<List<Folder>> {
   }
 
   /// Changes what is given and keeps the rest, which a sync may have changed
-  /// since the folder was shown. Does nothing if the folder is gone, or needs a
-  /// newer version of the app, see [Folder.canEdit].
-  Future<void> editFolder(
+  /// since the folder was shown. Returns false, and does nothing, if the folder is
+  /// gone or needs a newer version of the app, see [Folder.canEdit].
+  Future<bool> editFolder(
     String id, {
     String? name,
     String? emoji,
@@ -129,7 +129,7 @@ class FoldersNotifier extends StateNotifier<List<Folder>> {
     bool? hideNames,
   }) async {
     final Folder? latest = _box.get(id);
-    if (latest == null || !latest.canEdit) return;
+    if (latest == null || !latest.canEdit) return false;
     await _syncService.syncFolder(latest.copyWith(
       name: name?.trim(),
       emoji: emoji,
@@ -138,7 +138,11 @@ class FoldersNotifier extends StateNotifier<List<Folder>> {
       hideNames: hideNames,
       updatedAt: DateTime.now(),
     ));
+    return true;
   }
+
+  /// Whether the folder is still there. The list can be a moment behind.
+  bool has(String id) => _box.containsKey(id);
 
   /// Puts the folders in the order of [ids]. Those that are not in it, because a
   /// sync has just brought them, follow at the end.

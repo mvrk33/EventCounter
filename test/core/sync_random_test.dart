@@ -300,7 +300,11 @@ class _Run {
       await change(care.editTask(id,
           title: title,
           folderId: 'folder ${random.nextInt(3)}',
-          every: 1 + random.nextInt(3)));
+          every: 1 + random.nextInt(3),
+          from: CareFrom.values[random.nextInt(2)],
+          start: random.nextBool()
+              ? null
+              : DateTime(2026, 1, 1 + random.nextInt(4))));
       return 'edit $id';
     }
     careTitles[id] = null;

@@ -51,13 +51,9 @@ class SettingsScreen extends ConsumerStatefulWidget {
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends ConsumerState<SettingsScreen>
-    with SingleTickerProviderStateMixin {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final ExportService _exportService;
   late final ShareFilesCallback _shareFiles;
-  int _developerTapCount = 0;
-  Timer? _developerTapReset;
-  bool _isSyncingNow = false;
 
   /// A second tap would open a second file picker or sheet.
   bool _isMovingData = false;
@@ -75,9 +71,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   /// A second prompt would fail and lock the app behind the first one.
   bool _isChangingLock = false;
-  late final AnimationController _syncRotationController;
 
-  static const String _githubUrl = 'https://github.com/mvrk33';
+  static const String _developerUrl = 'https://github.com/mvrk33';
+  static const String _sourceUrl = '$_developerUrl/EventCounter';
 
   @override
   void initState() {
@@ -86,17 +82,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     _shareFiles = widget.shareFiles ??
         (List<XFile> files) =>
             SharePlus.instance.share(ShareParams(files: files));
-    _syncRotationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    );
-  }
-
-  @override
-  void dispose() {
-    _developerTapReset?.cancel();
-    _syncRotationController.dispose();
-    super.dispose();
   }
 
   @override
@@ -119,27 +104,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final List<Widget> groups = <Widget>[
       _ProfileCard(user: user),
       _SettingsGroup(
-        title: 'Cloud sync',
+        title: 'Cloud backup',
         children: <Widget>[
-          _SettingsRow(
-            icon: Icons.sync_rounded,
-            turns: _syncRotationController,
-            title: 'Cloud Synchronization',
-            subtitle: syncService.lastSyncedAt != null
-                ? 'Last: ${_formatDate(syncService.lastSyncedAt!)}'
-                : 'Keep your data backed up and in sync',
-            trailing: LookRowButton(
-              label: _isSyncingNow ? 'Syncing...' : 'Sync Now',
-              onPressed: isSignedIn && !_isSyncingNow
-                  ? () => _runSyncNow(syncService)
-                  : null,
-            ),
-          ),
+          SyncRow(sync: syncService, isSignedIn: isSignedIn),
         ],
       ),
       const LookColoursRow(),
       _SettingsGroup(
-        title: 'Data management',
+        title: 'Your data',
         children: <Widget>[
           _SettingsRow(
             icon: Icons.download_rounded,
@@ -214,7 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.fingerprint_rounded,
-            title: 'Biometric Lock',
+            title: 'App lock',
             subtitle: 'Locks the app. Widgets and notifications '
                 'can still show event names',
             trailing: Switch(
@@ -262,18 +234,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
           _SettingsRow(
             icon: Icons.code_rounded,
-            title: 'Open Source',
+            title: 'Source code',
             subtitle: 'View on GitHub',
             sign: const Icon(Icons.arrow_outward_rounded, size: 18),
-            onTap: _openGithub,
+            onTap: () => openLink(context, _sourceUrl),
           ),
           _SettingsRow(
-            icon: Icons.auto_awesome_rounded,
+            icon: Icons.person_outline_rounded,
             title: 'Developer',
             subtitle: 'Venkata Rajesh Murala',
-            sign: const Icon(Icons.favorite_rounded, size: 18),
-            onTap: _handleDeveloperTap,
-            onLongPress: _openGithub,
+            sign: const Icon(Icons.arrow_outward_rounded, size: 18),
+            onTap: () => openLink(context, _developerUrl),
           ),
         ],
       ),
@@ -281,7 +252,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     return LookSettingsPage(
       page: LookPage.settings,
       title: 'Settings',
-      subtitle: 'Preferences & account management',
+      subtitle: 'Account, backup and safety',
       children: groups,
     );
   }
@@ -356,28 +327,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  Future<void> _runSyncNow(SyncService syncService) async {
-    if (_isSyncingNow) {
-      return;
-    }
-
-    setState(() {
-      _isSyncingNow = true;
-    });
-    _syncRotationController.repeat();
-
-    try {
-      await syncNow(context, syncService);
-    } finally {
-      if (mounted) {
-        _syncRotationController.stop();
-        setState(() {
-          _isSyncingNow = false;
-        });
-      }
-    }
-  }
-
   String _describeBackup(int events, int habits, int folders, int care) {
     final List<String> parts = <String>[
       DateHelpers.plural(events, 'event'),
@@ -386,112 +335,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       if (care > 0) DateHelpers.plural(care, 'reminder'),
     ];
     return '${parts.take(parts.length - 1).join(', ')} and ${parts.last}';
-  }
-
-  String _formatDate(DateTime dt) {
-    final d = dt.toLocal();
-    return '${d.month}/${d.day} ${d.hour}:${d.minute.toString().padLeft(2, '0')}';
-  }
-
-  Future<void> _openGithub() => openLink(context, _githubUrl);
-
-  void _handleDeveloperTap() {
-    _developerTapReset?.cancel();
-    _developerTapReset = Timer(const Duration(seconds: 5), () {
-      _developerTapCount = 0;
-    });
-    _developerTapCount += 1;
-
-    if (_developerTapCount == 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text('✨ You are 3 taps away from the matrix...')),
-      );
-      return;
-    }
-
-    if (_developerTapCount >= 7) {
-      _developerTapCount = 0;
-      _developerTapReset?.cancel();
-      _showDeveloperSpecial();
-    }
-  }
-
-  void _showDeveloperSpecial() {
-    final scheme = Theme.of(context).colorScheme;
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Row(
-          children: [
-            Icon(Icons.terminal_rounded, color: scheme.primary),
-            const SizedBox(width: 12),
-            const Text('Dev Protocol 101'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Welcome, Architect.',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            _devInfoRow(Icons.fingerprint, 'Environment', 'Production-Gold'),
-            _devInfoRow(Icons.code, 'Engine', 'Flutter 3.22.0'),
-            _devInfoRow(Icons.storage, 'Local DB', 'Hive v2.0.1'),
-            const SizedBox(height: 16),
-            Text(
-              '“The best way to predict the future is to invent it.”',
-              style: TextStyle(
-                fontStyle: FontStyle.italic,
-                color: scheme.onSurface.withValues(alpha: 0.6),
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Back to Reality'),
-          ),
-          FilledButton.tonal(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content:
-                        Text('Haptic feedback calibration initialized...')),
-              );
-              HapticFeedback.heavyImpact();
-            },
-            child: const Text('Initiate Pulse'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _devInfoRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 14, color: Colors.grey),
-          const SizedBox(width: 8),
-          Text('$label:',
-              style:
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-          const SizedBox(width: 4),
-          Text(value,
-              style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
-        ],
-      ),
-    );
   }
 
   Future<void> _setAppLock(bool enabled) async {
@@ -520,7 +363,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
                 content: Text(
-                    'Your device does not support biometric/PIN authentication.')),
+                    'Set up a screen lock in the settings of your phone first.')),
           );
         }
         return;
@@ -565,7 +408,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content:
-                Text(enabled ? 'App lock enabled.' : 'App lock disabled.')),
+                Text(enabled ? 'App lock is on.' : 'App lock is off.')),
       );
     }
   }
@@ -633,27 +476,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           SnackBar(content: Text('Saved backup: $filename')),
         );
       }
-    } on PlatformException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Save failed: ${e.message ?? e.code}')),
-        );
-      }
-    } on FileSystemException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Save failed (storage access): ${e.message}. Please pick another location.',
-            ),
-          ),
-        );
-      }
     } catch (e) {
+      debugPrint('Saving the backup failed: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Save failed: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not save the file. Try again, or choose '
+                'another place.')));
       }
     }
   }
@@ -667,29 +495,6 @@ class _ProfileCard extends StatelessWidget {
 
   final User? user;
 
-  Widget _avatar(BuildContext context, double radius) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final User? user = this.user;
-    final String name = user?.displayName ?? '';
-    final String photo = user?.photoURL ?? '';
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: scheme.primaryContainer,
-      backgroundImage: photo.isEmpty ? null : NetworkImage(photo),
-      child: photo.isNotEmpty
-          ? null
-          : Text(
-              name.isEmpty ? '👤' : name.characters.first.toUpperCase(),
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(
-                fontSize: radius * 0.8,
-                fontWeight: FontWeight.bold,
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
@@ -697,14 +502,14 @@ class _ProfileCard extends StatelessWidget {
     return LookSection(
       child: LookRow(
         leading: user == null
-            ? Icon(Icons.person_outline_rounded, size: 32, color: style.dim)
-            : _avatar(context, 20),
-        title: user?.displayName ?? 'Guest User',
+            ? Icon(Icons.person_outline_rounded, size: 22, color: style.dim)
+            : AccountPicture(user, radius: 20),
+        title: user?.displayName ?? user?.email ?? 'Not signed in',
         titleStyle: style.heading(
             textStyle: TextStyle(fontSize: 18, height: 1.2, color: style.ink)),
         subtitle: user == null
-            ? 'Local only — tap to sign in'
-            : user.email ?? 'Signed in',
+            ? 'Everything is only on this phone. Tap to sign in'
+            : user.displayName == null ? 'Signed in' : user.email ?? 'Signed in',
         sign: Icon(Icons.chevron_right_rounded, size: 24, color: style.ink),
         onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const AccountScreen())),
@@ -738,23 +543,19 @@ class _SettingsGroup extends StatelessWidget {
   }
 }
 
-/// A [LookRow] with one button or switch, and an icon that can turn.
+/// A [LookRow] with one button or switch.
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     this.icon,
-    this.turns,
     required this.title,
     this.subtitle,
     this.trailing,
     this.sign,
     this.onTap,
-    this.onLongPress,
   });
 
   final IconData? icon;
 
-  /// Turns [icon] while something goes on.
-  final Animation<double>? turns;
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -762,24 +563,16 @@ class _SettingsRow extends StatelessWidget {
   /// Says what a tap on the row does.
   final Icon? sign;
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    final Animation<double>? turns = this.turns;
     return LookRow(
       icon: icon,
-      leading: turns == null
-          ? null
-          : RotationTransition(
-              turns: turns, child: Icon(icon, size: 22, color: style.dim)),
       title: title,
       subtitle: subtitle,
       trailing: <Widget>[if (trailing case final Widget trailing) trailing],
       sign: sign,
       onTap: onTap,
-      onLongPress: onLongPress,
     );
   }
 }

@@ -65,13 +65,12 @@ Future<void> _start() async {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       container.read(appIconSyncProvider);
       try {
-        // Stays alive with the container. Before the question below, which the
-        // user may leave open.
+        // Stays alive with the container.
         container.read(careReminderSyncProvider);
-        // Event notifications are handled by the events provider.
+        // Event notifications are handled by the events provider. Whether they are
+        // allowed is asked when the first one is wanted, in the forms.
         final NotificationService notifications =
             container.read(notificationServiceProvider);
-        await notifications.requestPermissionsOnFirstLaunch();
         await notifications.scheduleDailyReminders();
       } catch (e) {
         debugPrint('Post-frame notification setup failed: $e');

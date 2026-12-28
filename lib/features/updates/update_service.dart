@@ -51,7 +51,7 @@ class UpdateFile {
   /// In bytes.
   final int size;
 
-  /// In hexadecimal digits, if GitHub gives it.
+  /// In hexadecimal digits. A file without one is never installed.
   final String? sha256;
 }
 
@@ -70,6 +70,9 @@ enum InstallStart {
 final Provider<UpdateService> updateServiceProvider =
     Provider<UpdateService>((Ref ref) => UpdateService());
 
+/// What a server sends of a file.
+typedef FilePart = ({Stream<List<int>> bytes, int from});
+
 /// Whether this installation gets its updates from GitHub.
 final FutureProvider<bool> usesGitHubUpdatesProvider =
     FutureProvider<bool>((Ref ref) => ref.watch(updateServiceProvider).isUsed);
@@ -79,14 +82,17 @@ final FutureProvider<bool> usesGitHubUpdatesProvider =
 class UpdateService {
   UpdateService({
     Future<String> Function(String url)? fetch,
-    Future<Stream<List<int>>> Function(HttpClient client, String url)? open,
+    Future<FilePart> Function(HttpClient client, String url, int from)? open,
     DateTime Function()? now,
   })  : _fetch = fetch ?? _fetchText,
-        _open = open ?? _openUrl,
+        _open = open ?? _openPart,
         _now = now ?? DateTime.now;
 
   final Future<String> Function(String url) _fetch;
-  final Future<Stream<List<int>>> Function(HttpClient client, String url) _open;
+  /// Asks for the file at a URL without the first bytes. The answer can begin
+  /// earlier all the same.
+  final Future<FilePart> Function(HttpClient client, String url, int from)
+      _open;
   final DateTime Function() _now;
 
   static const String _repository = 'mvrk33/EventCounter';
@@ -287,8 +293,10 @@ class UpdateService {
           size <= _maxApkBytes) {
         final RegExpMatch? digest = RegExp(r'^sha256:([0-9a-f]{64})$')
             .firstMatch((asset as Map)['digest'].toString());
+        // Without a checksum, the user gets the page of the release instead.
+        if (digest == null) continue;
         apks.putIfAbsent(_kind(link),
-            () => UpdateFile(url: link, size: size, sha256: digest?[1]));
+            () => UpdateFile(url: link, size: size, sha256: digest[1]));
       }
     }
     final String notes = (release['body'] ?? '').toString();
@@ -324,45 +332,117 @@ class UpdateService {
 
   /// Removes the file of an update that was installed or given up. Only the
   /// first time, right after the app was started: later it may still be needed.
+  /// A part of one that the user still wants stays, see [download].
   Future<void> cleanUp() async {
     if (_hasCleanedUp) return;
     _hasCleanedUp = true;
     try {
       final Directory folder = await _folder();
-      if (await folder.exists()) await folder.delete(recursive: true);
+      await _clear(folder, keepParts: await _isInstalling);
     } catch (e) {
       debugPrint('The downloaded update was not removed: $e');
     }
   }
 
+  /// Those that are being written now.
+  static final Set<String> _inUse = <String>{};
+
+  /// Removes the files in [folder], except [keep], and the unfinished ones if
+  /// [keepParts].
+  static Future<void> _clear(Directory folder,
+      {File? keep, bool keepParts = false}) async {
+    if (!await folder.exists()) return;
+    for (final FileSystemEntity file in await folder.list().toList()) {
+      if (file.path == keep?.path || (keepParts && file.path.endsWith('.part'))) {
+        continue;
+      }
+      await file.delete(recursive: true).catchError((_) => file);
+    }
+  }
+
+  /// The beginning of [apk], left from a download that was interrupted. The
+  /// checksum in its name tells that it is the same file.
+  static Future<File?> _partOf(UpdateFile apk, Directory folder) async {
+    final String? sha256 = apk.sha256;
+    if (sha256 == null || !await folder.exists()) return null;
+    File? longest;
+    int length = 0;
+    for (final FileSystemEntity file in await folder.list().toList()) {
+      if (file is! File ||
+          !file.uri.pathSegments.last.startsWith('$sha256-') ||
+          !file.path.endsWith('.part') ||
+          _inUse.contains(file.path)) {
+        continue;
+      }
+      final int size = await file.length();
+      if (size > length && size < apk.size) (longest, length) = (file, size);
+    }
+    return longest;
+  }
+
+  /// How many downloads want the screen to stay on: with it off, Android soon
+  /// cuts off the app.
+  static int _awake = 0;
+
+  static Future<void> _keepScreenOn(bool on) async {
+    _awake += on ? 1 : -1;
+    if (_awake != (on ? 1 : 0)) return;
+    try {
+      await _appChannel.invokeMethod<void>('keepScreenOn', on);
+    } catch (e) {
+      debugPrint('keepScreenOn failed: $e');
+    }
+  }
+
   /// Downloads [apk] and returns the file, whose contents have been checked.
   /// [onProgress] gets the bytes so far. Stops with an error once [isCancelled].
+  ///
+  /// If the connection breaks, the part that has come is kept, and the next
+  /// download of the same file goes on from there.
   Future<File> download(
     UpdateFile apk, {
     required void Function(int bytes) onProgress,
     required bool Function() isCancelled,
   }) async {
     final Directory folder = await _folder();
+    final File? part = await _partOf(apk, folder);
     // Left from an earlier update.
-    if (await folder.exists()) await folder.delete(recursive: true);
+    await _clear(folder, keep: part);
     await folder.create(recursive: true);
     // A name of its own: a cancelled download that ends late removes its file.
-    final File file =
-        File('${folder.path}/${DateTime.now().microsecondsSinceEpoch}.apk');
+    final File file = part ??
+        File('${folder.path}/${apk.sha256 ?? ''}-'
+            '${DateTime.now().microsecondsSinceEpoch}.part');
+    _inUse.add(file.path);
     final HttpClient client = HttpClient()
       ..userAgent = _userAgent
       ..connectionTimeout = const Duration(seconds: 15);
-    final IOSink sink = file.openWrite();
+    IOSink? sink;
+    int bytes = 0;
+    await _keepScreenOn(true);
     try {
-      final HashSink hash = Sha256().toSync().newHashSink();
-      int bytes = 0;
+      final int start = part == null ? 0 : await part.length();
       // Without a connection, nothing would ever come: neither an answer nor the
       // next part.
       const Duration patience = Duration(seconds: 30);
-      final Stream<List<int>> chunks =
-          (await _open(client, apk.url).timeout(patience)).timeout(patience);
-      await for (final List<int> chunk in chunks) {
-        if (isCancelled()) throw const HttpException('Cancelled');
+      final FilePart answer =
+          await _open(client, apk.url, start).timeout(patience);
+      if (answer.from != 0 && answer.from != start) {
+        throw const _WrongFile('GitHub sent another part');
+      }
+      final HashSink hash = Sha256().toSync().newHashSink();
+      if (answer.from > 0) {
+        await for (final List<int> chunk in file.openRead(0, start)) {
+          if (isCancelled()) throw const _WrongFile('Cancelled');
+          hash.add(chunk);
+        }
+        bytes = start;
+        onProgress(bytes);
+      }
+      sink = file.openWrite(
+          mode: answer.from > 0 ? FileMode.append : FileMode.write);
+      await for (final List<int> chunk in answer.bytes.timeout(patience)) {
+        if (isCancelled()) throw const _WrongFile('Cancelled');
         bytes += chunk.length;
         if (bytes > apk.size) break;
         sink.add(chunk);
@@ -376,21 +456,56 @@ class UpdateService {
           .bytes
           .map((int b) => b.toRadixString(16).padLeft(2, '0'))
           .join();
-      if (bytes != apk.size || (apk.sha256 != null && apk.sha256 != sha256)) {
+      if (bytes < apk.size) {
         throw const HttpException('The download is not complete');
       }
+      if (bytes > apk.size || apk.sha256 != sha256) {
+        throw const _WrongFile('This is not the file GitHub describes');
+      }
       await sink.close();
-      return file;
-    } catch (_) {
-      await sink.close().catchError((_) {});
-      await file.delete().catchError((_) => file);
+      return await file.rename(file.path.replaceFirst(RegExp(r'part$'), 'apk'));
+    } catch (e) {
+      await sink?.close().catchError((_) {});
+      // Without a checksum, nothing tells what it is a part of. And if the
+      // storage is full, it must not stay so.
+      final bool isInterrupted = apk.sha256 != null &&
+          (bytes > 0 || part != null) &&
+          !isCancelled() &&
+          e is! _WrongFile &&
+          (e is TimeoutException || e is IOException) &&
+          e is! FileSystemException;
+      if (!isInterrupted) await file.delete().catchError((_) => file);
       rethrow;
     } finally {
+      _inUse.remove(file.path);
       client.close(force: true);
+      await _keepScreenOn(false);
     }
   }
 
-  static Future<Stream<List<int>>> _openUrl(
+  static Future<FilePart> _openPart(
+      HttpClient client, String url, int from) async {
+    final HttpClientRequest request = await client.getUrl(Uri.parse(url));
+    if (from > 0) {
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=$from-');
+    }
+    final HttpClientResponse response = await request.close();
+    switch (response.statusCode) {
+      case HttpStatus.ok:
+        return (bytes: response, from: 0);
+      case HttpStatus.partialContent:
+        final String range =
+            response.headers.value(HttpHeaders.contentRangeHeader) ?? '';
+        final String? begin = RegExp(r'^bytes (\d+)-').firstMatch(range)?[1];
+        return (bytes: response, from: int.tryParse(begin ?? '') ?? -1);
+      case HttpStatus.requestedRangeNotSatisfiable:
+        throw const _WrongFile('GitHub has no such part');
+      case final int status:
+        throw HttpException('GitHub answered $status');
+    }
+  }
+
+  static Future<HttpClientResponse> _openUrl(
       HttpClient client, String url) async {
     final HttpClientResponse response =
         await (await client.getUrl(Uri.parse(url))).close();
@@ -449,4 +564,9 @@ class UpdateService {
     }
     return utf8.decode(bytes.takeBytes());
   }
+}
+
+/// A download that cannot go on from what has come so far.
+class _WrongFile extends HttpException {
+  const _WrongFile(super.message);
 }

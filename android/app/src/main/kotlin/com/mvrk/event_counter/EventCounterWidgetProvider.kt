@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
@@ -106,6 +107,31 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
         editor.apply()
     }
 
+    /** On a new phone, the widgets have other numbers. Android calls [onUpdate] after this. */
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        super.onRestored(context, oldWidgetIds, newWidgetIds)
+        val data = HomeWidgetPlugin.getData(context)
+        val editor = data.edit()
+        val moves = oldWidgetIds.zip(newWidgetIds)
+        WidgetMove.changes(data.all, moves, System.currentTimeMillis()).forEach { (key, value) ->
+            when (value) {
+                null -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is String -> editor.putString(key, value)
+            }
+        }
+        editor.apply()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        // Or the home screen may ask to set them up again.
+        val done = Bundle().apply {
+            putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true)
+        }
+        val manager = AppWidgetManager.getInstance(context)
+        newWidgetIds.forEach { manager.updateAppWidgetOptions(it, done) }
+    }
+
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -117,7 +143,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val KNOWN_IDS_KEY     = "known_widget_ids"
+        private const val KNOWN_IDS_KEY     = WidgetMove.KNOWN_IDS
         private const val ACTION_NEW_DAY     = "com.mvrk.event_counter.WIDGET_NEW_DAY"
         private const val PENDING_EVENT_ID   = "pending_w_event_id"
         private const val PENDING_SCHEDULE   = "pending_w_schedule"

@@ -181,17 +181,23 @@ class HabitModel {
   /// The streak as of [today]. The stored [currentStreak] is only right on the
   /// day it was saved: a streak ends when a whole day passes without check-in.
   int currentStreakOn(DateTime today) {
-    final Set<DateTime> days = checkIns.map(CalendarDay.of).toSet();
-    DateTime day = CalendarDay.of(today);
+    final Set<int> days = checkIns.map(_dayNumber).toSet();
+    int day = _dayNumber(today);
     // Today can still be checked in, so yesterday keeps the streak alive.
-    if (!days.contains(day)) day = DateTime(day.year, day.month, day.day - 1);
+    if (!days.contains(day)) day--;
     int streak = 0;
     while (days.contains(day)) {
       streak++;
-      day = DateTime(day.year, day.month, day.day - 1);
+      day--;
     }
     return streak;
   }
+
+  /// Days since 1970. Local dates are slow to make, and this is worked out for
+  /// years of check-ins whenever an event or a habit changes.
+  static int _dayNumber(DateTime day) =>
+      DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
 
   Map<String, dynamic> toMap() {
     return <String, dynamic>{

@@ -503,7 +503,7 @@ void main() {
     await events().put('trip', full);
     await open(tester, EventFormPage(existing: full), size: tall);
     await tap(tester, find.text('Look and details'));
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     await tap(tester, find.text('Low energy'));
     await tester.enterText(field('Add an item'), 'Tent');
     await events().put(
@@ -612,11 +612,11 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('the to do list can be filled in the form',
+  testWidgets('the checklist can be filled in the form',
       (WidgetTester tester) async {
     await open(tester, const EventFormPage(), size: tall);
     await tester.enterText(find.byType(TextField).first, 'Zork');
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     final Finder add = field('Add an item');
     for (final String item in <String>['One', 'Two', 'One']) {
       await tester.enterText(add, item);
@@ -631,7 +631,7 @@ void main() {
   testWidgets('an item that is only typed is not lost by closing',
       (WidgetTester tester) async {
     await open(tester, EventFormPage(existing: trip), size: tall);
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     await tester.enterText(field('Add an item'), 'Tent');
     await tap(tester, find.byTooltip('Close'));
     expect(find.text('Discard your changes?'), findsOneWidget);
@@ -683,7 +683,7 @@ void main() {
       (WidgetTester tester) async {
     await events().put('trip', full);
     await open(tester, EventFormPage(existing: full), size: tall);
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     await tap(tester, find.byTooltip('Remove Hotel').first);
     final EventModel saved = await save(tester);
     expect(saved.checklist, <String>['Hotel', 'Photos', 'Done']);
@@ -695,7 +695,7 @@ void main() {
       (WidgetTester tester) async {
     await events().put('trip', full);
     await open(tester, EventFormPage(existing: full), size: tall);
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     await tap(tester, find.byTooltip('Remove Done'));
     await tester.enterText(field('Add an item'), 'Done');
     await tap(tester, find.byTooltip('Add'));
@@ -710,7 +710,7 @@ void main() {
     final EventModel twice = full.copyWith(checklistDone: <String>['Hotel']);
     await events().put('trip', twice);
     await open(tester, EventFormPage(existing: twice), size: tall);
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     await tap(tester, find.byTooltip('Remove Hotel').first);
     expect((await save(tester)).checklistDone, <String>['Hotel']);
     await close(tester);
@@ -923,6 +923,26 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a date from the name goes when it is not clear any more',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    final Finder name = find.byType(TextField).first;
+    DateTime inDays(int days) => DateTime(now.year, now.month, now.day + days);
+    await tester.enterText(name, 'Party tomorrow');
+    await wait(tester);
+    expect(shownDate(inDays(1)), findsOneWidget);
+    await tester.enterText(name, 'Party tomorrow or Friday');
+    await wait(tester);
+    expect(shownDate(inDays(7)), findsOneWidget);
+    await tester.enterText(name, 'Party the day after tomorrow');
+    await wait(tester);
+    expect(shownDate(inDays(2)), findsOneWidget);
+    await tap(tester, find.text('Use "Party" as the name'));
+    final EventModel saved = await save(tester);
+    expect((saved.title, saved.date), ('Party', inDays(2)));
+    await close(tester);
+  });
+
   testWidgets('date words stay in the name of an event with another date',
       (WidgetTester tester) async {
     await open(tester, EventFormPage(existing: trip), size: tall);
@@ -966,7 +986,7 @@ void main() {
     await tester.enterText(name, 'Trip in 3 days');
     await wait(tester);
     expect(find.text('Do not guess'), findsNothing);
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     expect(find.byIcon(Icons.playlist_add_rounded), findsNothing);
     final EventModel saved = await save(tester);
     expect(saved.title, 'Trip in 3 days');
@@ -1146,7 +1166,7 @@ void main() {
   testWidgets('items can be ticked in the form', (WidgetTester tester) async {
     await open(tester, const EventFormPage(), size: tall);
     await tester.enterText(find.byType(TextField).first, 'Zork');
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     for (final String item in <String>['One', 'Two']) {
       await tester.enterText(field('Add an item'), item);
       await tap(tester, find.byTooltip('Add'));
@@ -1161,7 +1181,7 @@ void main() {
     expect(saved.checklistDone, <String>['One']);
 
     await open(tester, EventFormPage(existing: saved), size: tall);
-    await tap(tester, find.text('Notes and to do list'));
+    await tap(tester, find.text('Notes and checklist'));
     await tap(tester, find.text('One'));
     await tap(tester, find.text('Two'));
     await tap(tester, find.text('Save'));
@@ -1326,7 +1346,7 @@ void main() {
         expect(find.text('Do not guess', skipOffstage: false), findsOneWidget);
         for (final String fold in <String>[
           'Reminders',
-          'Notes and to do list',
+          'Notes and checklist',
           'Look and details',
         ]) {
           await scrollTo(find.text(fold));

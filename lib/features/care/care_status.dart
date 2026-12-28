@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import 'models/care_task.dart';
@@ -62,12 +64,14 @@ class CareSlot {
   factory CareSlot._of(DateTime day, int? minutes, CareZone zone) {
     final String name =
         '${'${day.year}'.padLeft(4, '0')}${_two(day.month)}${_two(day.day)}';
+    final DateTime at = zone.at(day, minutes ?? 0);
     return CareSlot._(
       minutes == null
           ? name
           : '$name${_two(minutes ~/ 60)}${_two(minutes % 60)}',
-      zone.at(day, minutes ?? 0),
-      zone.at(day, minutes ?? careDayReminder),
+      at,
+      // Not worked out twice, as that is slow.
+      minutes == null ? zone.at(day, careDayReminder) : at,
       day,
       minutes,
     );
@@ -266,6 +270,11 @@ typedef _Open = ({CareSlot? open, CareSlot? next});
 
 _Open _openFromDone(CareTask task, DateTime now, CareZone zone) {
   final Map<String, CareEntry> handled = task.handled;
+  // The user has said when it is next, whatever was done until then.
+  final int? chosenAt = task.chosenAt;
+  if (chosenAt != null) {
+    handled.removeWhere((_, CareEntry entry) => entry.time < chosenAt);
+  }
   // Ticked while the clock of a phone was wrong, this would hide the task for
   // years.
   final DateTime tooLate = now.add(const Duration(days: 1));
@@ -279,9 +288,10 @@ _Open _openFromDone(CareTask task, DateTime now, CareZone zone) {
   final CareSlot first = task.unit == CareUnit.hours
       ? CareSlot._hours(_minutesOf(task.start), zone)
       : CareSlot._of(_utcDay(task.start)!, task.times.firstOrNull, zone);
-  // The user can move the next time by choosing another start.
+  // Before version 1.6.1, a start after the last time was the next time.
   final bool startsLater = last == null ||
-      (!handled.containsKey(first.name) &&
+      (chosenAt == null &&
+          !handled.containsKey(first.name) &&
           (task.unit == CareUnit.hours
               ? task.start.isAfter(last)
               : first._day.isAfter(zone.dayOf(last))));
@@ -295,13 +305,15 @@ class _Plan {
   _Plan(this.task, this.zone)
       : _times = task.times.isEmpty ? const <int?>[null] : task.times,
         _start = _utcDay(task.start)!,
-        _handled = task.handled.keys.toSet();
+        _handled = task.handled.keys.toSet(),
+        _without = task.without;
 
   final CareTask task;
   final CareZone zone;
   final List<int?> _times;
   final DateTime _start;
   final Set<String> _handled;
+  final Set<String> _without;
 
   // Always counted from the first day. Going month by month, a 31st would
   // become a 28th in February and stay one.
@@ -345,22 +357,34 @@ class _Plan {
 
   bool _isHandled(int number) => _handled.contains(_slot(number).name);
 
+  bool _counts(int number) =>
+      _without.isEmpty || !_without.contains(_slot(number).name);
+
+  /// The number of the time after that with this [number].
+  int _after(int number) {
+    do {
+      number++;
+    } while (!_counts(number));
+    return number;
+  }
+
   _Open open(DateTime now) {
     int number = _numberOn(zone.dayOf(now)) + _times.length - 1;
-    while (number >= _first && _slot(number).at.isAfter(now)) {
+    while (number >= _first &&
+        (_slot(number).at.isAfter(now) || !_counts(number))) {
       number--;
     }
     if (number < _first) {
-      number = _first;
-    } else if (!_isHandled(number) && !_isHandled(number + 1)) {
-      return (open: _slot(number), next: _slot(number + 1));
+      number = _after(_first - 1);
+    } else if (!_isHandled(number) && !_isHandled(_after(number))) {
+      return (open: _slot(number), next: _slot(_after(number)));
     } else {
-      number++;
+      number = _after(number);
     }
     while (_isHandled(number)) {
-      number++;
+      number = _after(number);
     }
-    return (open: _slot(number), next: _slot(number + 1));
+    return (open: _slot(number), next: _slot(_after(number)));
   }
 
   Iterable<CareSlot> openFrom(DateTime day, DateTime lastDay) sync* {
@@ -369,16 +393,33 @@ class _Plan {
     for (CareSlot slot = _slot(number);
         !slot._day.isAfter(lastDay);
         slot = _slot(++number)) {
-      if (!_handled.contains(slot.name)) yield slot;
+      if (!_handled.contains(slot.name) && !_without.contains(slot.name)) {
+        yield slot;
+      }
     }
   }
+}
+
+/// [task], which is new, from tomorrow on if the time of its first day is over
+/// already. Only for one that counts from the last time: for the calendar there
+/// is [CareTask.since].
+CareTask withFirstTimeAhead(CareTask task, DateTime now,
+    {CareZone zone = const CareZone()}) {
+  if (task.from != CareFrom.done ||
+      task.unit == CareUnit.hours ||
+      task.times.isEmpty ||
+      careStatus(task, now, zone: zone).slot?.at.isAfter(now) != false) {
+    return task;
+  }
+  return task.copyWith(start: DateTime(now.year, now.month, now.day + 1));
 }
 
 /// [task] with another rhythm. What was due before does not become missed by it,
 /// and what is already overdue stays so if only the [times] are others.
 ///
 /// Without a [start], one that follows the calendar begins today. If it counts
-/// from the last time, it goes on from there.
+/// from the last time, it goes on from there. With one, that is the next time,
+/// also if it was ticked already.
 CareTask withRhythm(
   CareTask task,
   DateTime now, {
@@ -411,13 +452,26 @@ CareTask withRhythm(
           ? _minutesOf(start) == _minutesOf(task.start)
           : _utcDay(start) == _utcDay(task.start));
   final bool hasOtherTimesOnly = isSameRhythm && isSameStart;
-  if (hasOtherTimesOnly && listEquals(cleaned.times, task.times)) return task;
   final CareStatus before = careStatus(task.copyWith(paused: false), now,
       zone: zone);
+  // It can have been ticked since it began, and is to begin then once more.
+  final bool isNextAlready = start == null ||
+      cleaned.from != CareFrom.done ||
+      (cleaned.unit == CareUnit.hours
+          ? before.slot?.at == zone.momentOf(_minutesOf(start) * 60000)
+          : before.slot?._day == _utcDay(start));
+  if (hasOtherTimesOnly &&
+      isNextAlready &&
+      listEquals(cleaned.times, task.times)) {
+    return task;
+  }
   if (cleaned.from == CareFrom.done) {
+    if (start != null) {
+      return cleaned.copyWith(
+          chosenAt: () => _afterTicks(task, now), without: const <String>{});
+    }
     // What is due some time today has no hour from which to count.
-    if (start == null &&
-        cleaned.unit == CareUnit.hours &&
+    if (cleaned.unit == CareUnit.hours &&
         task.unit != CareUnit.hours &&
         task.handled.isEmpty) {
       final CareSlot? slot = before.slot;
@@ -426,25 +480,49 @@ CareTask withRhythm(
               ? slot.at
               : now);
     }
-    return start != null || task.from == cleaned.from || task.handled.isNotEmpty
+    return task.from == cleaned.from || task.handled.isNotEmpty
         ? cleaned
         // What was next stays next.
         : cleaned.copyWith(start: before.slot?.at ?? now);
   }
   final DateTime today = DateTime(now.year, now.month, now.day);
   if (hasOtherTimesOnly && before.isOpen) {
-    final DateTime day = before.slot!._day;
+    final CareSlot open = before.slot!;
+    final DateTime day = open._day;
     final DateTime opened = DateTime(day.year, day.month, day.day);
     final DateTime? since = task.since;
-    return cleaned.copyWith(
+    final CareTask kept = cleaned.copyWith(
         since: () => since != null && since.isAfter(opened) ? since : opened);
+    // If its time was replaced, it is late since the new one.
+    if (!cleaned.times.contains(open._minutes)) return kept;
+    // Those that were added after it and are over already never were to be done.
+    return kept.copyWith(without: <String>{
+      ...task.without,
+      for (final CareSlot slot
+          in _Plan(kept, zone).openFrom(day, zone.dayOf(now)))
+        if (slot.at.isAfter(open.at) && !slot.at.isAfter(now)) slot.name,
+    });
   }
   return cleaned.copyWith(
     start: start ?? (hasOtherTimesOnly ? null : today),
     since: () =>
         (hasOtherTimesOnly ? _afterReplaced(task, cleaned, now, zone) : null) ??
         now,
+    chosenAt: () => null,
+    without: const <String>{},
   );
+}
+
+/// [now], but later than all ticks so far. One of a phone whose clock is days
+/// ahead does not count, or the next ones would be earlier.
+int _afterTicks(CareTask task, DateTime now) {
+  final int tooLate =
+      now.add(const Duration(days: 1)).millisecondsSinceEpoch;
+  return task.log.keys
+      .map(CareEntry.timeOf)
+      .where((int time) => time < tooLate)
+      .fold(now.millisecondsSinceEpoch,
+          (int latest, int time) => math.max(latest, time + 1));
 }
 
 /// If a time was replaced by a later one, but was already ticked for that day,

@@ -6,7 +6,7 @@ For anyone changing the code. The details are in comments next to the code; this
 
 The phone holds the data, and the cloud holds a copy. Every change is saved in [Hive](https://pub.dev/packages/hive) first and shown right away. Uploading comes after that and may fail or wait without the user noticing. Without an account, nothing is uploaded.
 
-The screens read their data from [Riverpod](https://riverpod.dev) providers. The two main ones are in `events_provider.dart` and `habits_provider.dart`.
+The screens read their data from [Riverpod](https://riverpod.dev) providers. Events, habits, folders and care tasks each have one: `events_provider.dart`, `habits_provider.dart`, `folders_provider.dart` and `care_provider.dart`.
 
 | Hive box | What is in it |
 | --- | --- |
@@ -32,6 +32,7 @@ All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 - **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.
 - **Imports:** items from a backup file keep the time in the file, so a newer edit on another device wins. Importing an item that was deleted brings it back.
 - **Changing accounts:** if the phone holds items of another account, nothing is synced until the user decides what happens to them.
+- **Signing out:** always through `askAndSignOut`. The user keeps or removes the items on the phone. The key of end-to-end encryption goes too, unless something could be lost with it.
 - **Older versions:** other phones of the same account may never be updated. `test/legacy` has the sync of an earlier release, and the random tests let it take part. Its files must stay as they were released.
 
 ## Encryption
@@ -41,7 +42,9 @@ Cloud data is always stored encrypted with AES-256-GCM, but there are two very d
 - **By default**, the key is derived from the user's account ID, which is also part of the storage path. This hides the content from a casual look and nothing more. What protects the data is [firestore.rules](../firestore.rules).
 - **With end-to-end encryption**, a random key encrypts the data. The cloud only stores that key locked with the user's passphrase, using PBKDF2 with 600,000 rounds. The passphrase never leaves the phone and cannot be recovered. Item IDs and times of change stay readable.
 
-Turning encryption off leaves a proof in the cloud that only a device with the key can write. If the key is gone without that proof, sync pauses and the user decides. Never upload readable data because something is missing.
+While the key is on a phone, it takes nothing from the cloud that is not encrypted with it, as anyone with the password of the account could have written that. `_isUnprotected` decides. Such an item stays in the cloud and is counted, a phone that has it uploads it again with the key, and otherwise the user is asked. Only a phone that is itself turning encryption on or off still reads the old form, until everything is converted.
+
+Turning encryption off leaves a proof in the cloud that only a device with the key can write. A phone that learns of it keeps its key until it has read what an older version left behind. If the key is gone without that proof, sync pauses and the user decides. Never upload readable data because something is missing.
 
 The constants for the default key must never change, or existing backups could no longer be read.
 
@@ -92,7 +95,9 @@ Tick through `tickCare`: it names the slot the user saw, ignores a second tap wi
 
 ## Reminders
 
-[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. The notification that stays visible shows a date and not a number of days, as nothing updates it while the app is closed.
+[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. All notifications of events show a date and not a number of days, as nothing updates them while the app is closed. The one that stays visible is gone after a restart of the phone until the app is opened.
+
+`EventReminders.kt` takes the place of the plugin's receiver for restarts and updates. Before the plugin sets its alarms again, it corrects the list the plugin keeps: times follow the clock to another time zone, what is about a day that has passed is dropped, and alarms are exact only if that is allowed. It reads the payload, which begins with the day of the event or is `daily`; keep both sides the same. The correction itself, `ScheduledList`, has no Android code and is tested.
 
 ### Care reminders
 
@@ -104,22 +109,26 @@ These do not use the plugin: medicine must not fall silent if the app is not ope
 - `CareReceiver.kt` has one alarm, for the next reminder, and sets it again after a restart, an update and changes of time, time zone or the permission for exact alarms. A second, inexact one 15 minutes later only matters if the user takes back that permission, as Android then drops exact alarms without telling the app.
 - `CareNotifications.kt` draws them.
 
+A reminder that is more than 12 hours late is left out only if another one of the same task follows within 12 hours. If something was planned or ticked while the clock was more than a day ahead, only the app can put it right, so Android asks the user to open it.
+
 For a task that counts from the day it was done, Kotlin works out the next date itself. [care_reminders.json](../test/features/care/care_reminders.json) has examples that both sides are tested with.
 
 ## Home-screen widgets
 
-Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time.
+Widgets exist on Android only. [home_widget_service.dart](../lib/features/events/services/home_widget_service.dart) saves the coming events with their first date and repetition, and the Kotlin code in `android/app/src/main/kotlin` works out the next one and counts to it, by the same rules as the app. This keeps the number right even if the app is not opened for a long time. [widget_counts.json](../test/features/events/widget_counts.json) has examples that both sides are tested with.
+
+Each widget keeps its settings under its number. On a new phone Android gives it another one, and `WidgetMove.kt` moves the settings there.
 
 While the app lock is on, the list of events to choose from is not shared with the home screen, and widgets only know the name of the event they show, not of those that follow.
 
 ## Updates
 
-[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
+[update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. If the connection breaks, the next try goes on from what has come. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
 
 | Asset | For |
 |---|---|
-| `event-counter-1.4.3.apk` | all phones, about 67 MB |
-| `event-counter-arm64-1.4.3.apk` | phones from recent years, about 27 MB |
+| `event-counter-1.4.3.apk` | all phones, about 32 MB |
+| `event-counter-arm64-1.4.3.apk` | phones from recent years, about 14 MB |
 | `event-counter-arm32-1.4.3.apk` | older phones |
 | `event-counter-x86_64-1.4.3.apk` | emulators and some Chromebooks |
 | `latest.json` | the app, see below |
@@ -132,7 +141,7 @@ cd android
 ./gradlew :app:splitApk -Papk=../build/app/outputs/flutter-apk/app-release.apk -Pout=<folder> -Prelease=1.4.3
 ```
 
-`splitApk` leaves out the code for other processors and signs the result. Do not use `--split-per-abi`: it changes the version code, and Android would then refuse an APK for all phones as older.
+The code in the APK is compressed (`useLegacyPackaging`), which halves the download; Android unpacks it when it installs the app. `splitApk` leaves out the code for other processors and signs the result. Do not use `--split-per-abi`: it changes the version code, and Android would then refuse an APK for all phones as older.
 
 The app reads the latest release from its asset `latest.json`, because GitHub's API answers only 60 questions an hour from one address, which many phones of a mobile network can share. If a release lacks the file, the app asks the API. Add it after publishing:
 

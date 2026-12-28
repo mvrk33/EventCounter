@@ -15,7 +15,6 @@ import android.util.Log
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
-import com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -110,7 +109,13 @@ class AppActivity : FlutterFragmentActivity() {
                 "scheduledMinuteOfDay" -> result.success(scheduledMinuteOfDay(call.arguments as Int))
                 "canAskForNotifications" ->
                     result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-                "rearmNotifications" -> rearmNotifications { result.success(null) }
+                "rearmNotifications" ->
+                    EventReminders.refresh(applicationContext) { result.success(null) }
+                "timeZone" -> result.success(ZoneId.systemDefault().id)
+                "keepScreenOn" -> {
+                    keepScreenOn(call.arguments as Boolean)
+                    result.success(null)
+                }
                 "moveToBackground" -> result.success(moveTaskToBack(true))
                 "installUpdate" -> result.success(installUpdate(File(call.arguments as String)))
                 "hidePreview" -> {
@@ -225,24 +230,15 @@ class AppActivity : FlutterFragmentActivity() {
         editor.apply()
     }
 
-    /**
-     * Sets the alarms of all scheduled notifications again, as the plugin does after an update.
-     * In the background, because there can be hundreds.
-     */
-    private fun rearmNotifications(done: () -> Unit) = thread {
-        try {
-            ScheduledNotificationBootReceiver()
-                .onReceive(applicationContext, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        } catch (e: RuntimeException) {
-            Log.w("EventCounter", "Setting the alarms again failed", e)
-        }
-        runOnUiThread(done)
-    }
+    /** While an update is downloaded: with the screen off, Android soon stops the app. */
+    private fun keepScreenOn(on: Boolean) =
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
     /** The local time of day of a daily notification, from flutter_local_notifications' storage. */
     private fun scheduledMinuteOfDay(id: Int): Int? = try {
-        val stored = getSharedPreferences("scheduled_notifications", MODE_PRIVATE)
-            .getString("scheduled_notifications", null)
+        val stored = getSharedPreferences(EventReminders.LIST, MODE_PRIVATE)
+            .getString(EventReminders.LIST, null)
         val all = JSONArray(stored ?: "[]")
         (0 until all.length()).map(all::getJSONObject).firstOrNull { it.optInt("id") == id }?.let {
             val time = if (it.has("scheduledDateTime")) {

@@ -27,6 +27,9 @@ class FakePhone {
   final Map<int, Map<dynamic, dynamic>> showing =
       <int, Map<dynamic, dynamic>>{};
 
+  /// What the phone calls its time zone. Null as on iOS or before 1.6.1.
+  String? timeZone = 'Asia/Kolkata';
+
   /// A title that cannot be scheduled.
   String? brokenTitle;
 
@@ -61,6 +64,7 @@ class FakePhone {
           for (final Map<dynamic, dynamic> n in showing.values)
             <String, Object?>{
               'id': n['id'],
+              'title': n['title'],
               'channelId': n['platformSpecifics']['channelId'],
             },
         ];
@@ -106,6 +110,7 @@ class FakePhone {
   }
 
   Future<Object?> _app(MethodCall call) async {
+    if (call.method == 'timeZone') return timeZone;
     if (call.method != 'saveWidgetData') return null;
     if (!canSaveTogether) throw MissingPluginException();
     _save(call.arguments as Map<dynamic, dynamic>);

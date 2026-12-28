@@ -57,6 +57,14 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Compressed, which makes the download about half as large. Android unpacks
+            // them when it installs the app, so that takes some more storage.
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = enableCodeShrinking

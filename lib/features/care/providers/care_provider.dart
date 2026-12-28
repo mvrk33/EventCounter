@@ -91,7 +91,7 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
     CareAgain? again,
   }) async {
     final DateTime now = _now();
-    final CareTask task = withRhythm(
+    final CareTask made = withRhythm(
       CareTask(
         id: _uuid.v4(),
         folderId: folderId,
@@ -116,20 +116,22 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
       now,
       times: times,
     );
+    final CareTask task =
+        start == null ? withFirstTimeAhead(made, now) : made;
     await _syncService.syncCare(task);
     return task;
   }
 
   /// Saves [change] of the latest version, as a sync may have changed the task
-  /// since it was shown. Does nothing if it is gone or needs a newer version of
-  /// the app, see [CareTask.canEdit].
-  Future<void> _edit(
+  /// since it was shown. Returns false, and does nothing, if it is gone or needs a
+  /// newer version of the app, see [CareTask.canEdit].
+  Future<bool> _edit(
       String id, CareTask Function(CareTask latest, DateTime now) change) async {
     final CareTask? latest = _box.get(id);
-    if (latest == null || !latest.canEdit) return;
+    if (latest == null || !latest.canEdit) return false;
     final DateTime now = _now();
     final CareTask changed = change(latest, now);
-    if (identical(changed, latest)) return;
+    if (identical(changed, latest)) return true;
     // Later than the edit before it, even if the clock was set back.
     final DateTime after =
         latest.editedAt.add(const Duration(milliseconds: 1));
@@ -137,12 +139,16 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
       editedAt: now.isAfter(after) ? now : after,
       updatedAt: now.isAfter(after) ? now : after,
     ));
+    return true;
   }
+
+  /// Whether the task is still there. The list can be a moment behind.
+  bool has(String id) => _box.containsKey(id);
 
   /// Changes what is given and keeps the rest. For what happens to the times
   /// that are due, see [withRhythm]. [until] is a function, as it can also be
-  /// set to null.
-  Future<void> editTask(
+  /// set to null. Returns false if the task cannot be edited any more.
+  Future<bool> editTask(
     String id, {
     String? title,
     String? emoji,
@@ -234,18 +240,6 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
           ? latest
           : latest.copyWith(paused: paused, since: paused ? null : () => now));
 
-  /// Puts tasks into the folder with the id [folderId], or into none if that is
-  /// empty.
-  Future<void> moveTasks(Iterable<String> ids, String folderId) =>
-      Future.wait(<Future<void>>[
-        for (final String id in ids.toSet())
-          _edit(
-              id,
-              (CareTask latest, _) => latest.folderId == folderId
-                  ? latest
-                  : latest.copyWith(folderId: folderId)),
-      ]);
-
   Future<void> deleteTask(String id) => _syncService.deleteCare(id);
 
   /// Returns how many tasks were new or newer than the local copy.
@@ -301,19 +295,6 @@ final Provider<List<DatedCare>> datedCareProvider =
       return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
     });
   return <DatedCare>[for (final (_, DatedCare item) in numbered) item];
-});
-
-/// What is overdue, due now, or due later today, the earliest first.
-final Provider<List<DatedCare>> careDueProvider =
-    Provider<List<DatedCare>>((Ref ref) {
-  final DateTime today = ref.watch(todayProvider);
-  final DateTime tomorrow = DateTime(today.year, today.month, today.day + 1);
-  return <DatedCare>[
-    for (final DatedCare item in ref.watch(datedCareProvider))
-      if (item.status.slot case final CareSlot slot
-          when slot.at.isBefore(tomorrow))
-        item,
-  ];
 });
 
 /// The tasks in the folder with this id, in the order of [datedCareProvider].

@@ -1,18 +1,20 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../care/models/care_task.dart';
 import '../../care/providers/care_reminders_provider.dart';
 import '../../care/providers/care_provider.dart';
 import '../../care/services/care_reminders.dart';
 import '../../events/providers/events_provider.dart';
 import '../../looks/look_views.dart';
+import '../../looks/pages/care_form_page.dart';
 import '../../looks/pages/care_list_page.dart';
+import '../../looks/pages/care_page.dart';
 import '../../looks/pages/care_parts.dart';
 import '../../looks/pages/event_page.dart';
 import '../../looks/pages/look_parts.dart';
-import '../../../shared/utils/date_helpers.dart';
 import '../notification_service.dart';
 
 /// Whether the permission was there when last checked. Not in the screen, which
@@ -117,154 +119,190 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         : _permissionStatus.isGranted;
     final bool isOff = !isAllowed && !_loadingPermission;
     final TimeOfDay? habitTime = _habitTime;
-    final int reminders = ref.watch(
-        careProvider.select((List<CareTask> tasks) => tasks.length));
+    final List<DatedCare> care = ref.watch(datedCareProvider);
     final bool remindsOfCare = ref.watch(careRemindersOnProvider);
     return LookSettingsPage(
       page: LookPage.reminders,
       title: 'Reminders',
-      subtitle: 'Manage your reminders & permissions.',
+      subtitle: 'What comes again and again',
       isOff: isOff,
       children: <Widget>[
-        LookSection(
-          title: 'Notification permission',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              LookRow(
-                leading: Icon(
-                    isOff
-                        ? Icons.notifications_off_outlined
-                        : Icons.notifications_rounded,
-                    size: 24,
-                    color: style.ink),
-                title: isAllowed
-                    ? 'Notifications are enabled'
-                    : _permissionStatus.isPermanentlyDenied
-                        ? 'Permanently denied – open Settings to enable'
-                        : 'Allow Event Counter to send reminders',
-                titleStyle: style.body(
-                    textStyle:
-                        TextStyle(fontSize: 16, height: 1.3, color: style.ink)),
-                sign: isAllowed
-                    ? Icon(Icons.check_circle_rounded,
-                        size: 26, color: style.done)
-                    : null,
-              ),
-              if (isOff) ...<Widget>[
-                const SizedBox(height: 8),
+        if (isOff)
+          LookSection(
+            title: 'Notifications are off',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  _permissionStatus.isPermanentlyDenied
+                      ? 'Nothing will appear. Allow them in the settings of '
+                          'your phone.'
+                      : 'Nothing will appear until you allow them.',
+                  style: style.body(
+                      textStyle: TextStyle(
+                          fontSize: 16, height: 1.3, color: style.ink)),
+                ),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _allow,
                   child: Text(_permissionStatus.isPermanentlyDenied
-                      ? 'Settings'
-                      : 'Allow'),
-                ),
-              ],
-            ],
-          ),
-        ),
-        LookSection(
-          title: 'Live event alerts',
-          child: LookRow(
-            icon: Icons.wb_sunny_rounded,
-            title: 'Daily morning reminder',
-            subtitle: 'Every day at 8 AM',
-            isOff: isOff,
-            trailing: <Widget>[
-              Switch(
-                value:
-                    ref.read(notificationServiceProvider).isMorningReminderOn,
-                onChanged: isAllowed ? _setMorning : null,
-              ),
-            ],
-          ),
-        ),
-        LookSection(
-          title: 'Habit reminders',
-          child: LookRow(
-            icon: Icons.alarm_rounded,
-            title: 'Daily habit reminder',
-            subtitle: habitTime == null
-                ? 'Off'
-                : 'Every day at ${habitTime.format(context)}',
-            isOff: isOff,
-            trailing: <Widget>[
-              if (habitTime != null && isAllowed)
-                TextButton(
-                  onPressed: _pickHabitTime,
-                  child: const Text('Change'),
-                ),
-              Semantics(
-                label: 'Daily habit reminder',
-                child: Switch(
-                  value: habitTime != null,
-                  onChanged: !isAllowed
-                      ? null
-                      : (bool on) =>
-                          on ? _pickHabitTime() : _setHabitTime(null),
-                ),
-              ),
-            ],
-          ),
-        ),
-        LookSection(
-          title: 'Reminders in folders',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (ref.watch(careRemindersProvider).isSupported) ...<Widget>[
-                LookRow(
-                  icon: Icons.notifications_active_outlined,
-                  title: 'Remind me on this phone',
-                  subtitle: 'Medicine, plants and the like',
-                  isOff: isOff,
-                  trailing: <Widget>[
-                    Switch(
-                      value: remindsOfCare,
-                      onChanged: isAllowed
-                          ? ref.read(careRemindersOnProvider.notifier).set
-                          : null,
-                    ),
-                  ],
-                ),
-                if (isAllowed && remindsOfCare) const ExactHint(),
-              ],
-              LookRow(
-                icon: Icons.checklist_rounded,
-                title: 'All reminders',
-                subtitle: reminders == 0
-                    ? 'None yet'
-                    : DateHelpers.plural(reminders, 'reminder'),
-                sign: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const CareListPage())),
-              ),
-            ],
-          ),
-        ),
-        LookWidth(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: <Widget>[
-                Icon(Icons.info_outline_rounded, size: 22, color: style.dim),
-                Expanded(
-                  child: Text(
-                    'Event reminders are also configured individually when you '
-                    'create or edit an event.',
-                    style: style.body(
-                        textStyle: TextStyle(
-                            fontSize: 15, height: 1.35, color: style.dim)),
-                  ),
+                      ? 'Open settings'
+                      : 'Allow notifications'),
                 ),
               ],
             ),
           ),
+        _CareOverview(care),
+        LookSection(
+          title: 'When to tell you',
+          isLast: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (ref.watch(careRemindersProvider).isSupported) ...<Widget>[
+                _switchRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Reminders in folders',
+                  subtitle: 'On this phone, at their times',
+                  isOff: isOff,
+                  value: remindsOfCare,
+                  onChanged: isAllowed
+                      ? ref.read(careRemindersOnProvider.notifier).set
+                      : null,
+                ),
+                if (isAllowed && remindsOfCare) const ExactHint(),
+              ],
+              _switchRow(
+                icon: Icons.alarm_rounded,
+                title: 'Habits',
+                subtitle: habitTime == null
+                    ? 'Once a day, at a time you choose'
+                    : 'Every day at ${habitTime.format(context)}',
+                isOff: isOff,
+                value: habitTime != null,
+                onChanged: !isAllowed
+                    ? null
+                    : (bool on) => on ? _pickHabitTime() : _setHabitTime(null),
+                more: habitTime != null && isAllowed
+                    ? TextButton(
+                        onPressed: _pickHabitTime,
+                        child: const Text('Change'),
+                      )
+                    : null,
+              ),
+              _switchRow(
+                icon: Icons.wb_sunny_outlined,
+                title: 'Every morning at 8',
+                subtitle: 'To look at what is coming up',
+                isOff: isOff,
+                value:
+                    ref.read(notificationServiceProvider).isMorningReminderOn,
+                onChanged: isAllowed ? _setMorning : null,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'When to be reminded of an event is chosen in the event itself.',
+                style: style.body(
+                    textStyle: TextStyle(
+                        fontSize: 15, height: 1.35, color: style.dim)),
+              ),
+            ],
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _switchRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isOff,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+    Widget? more,
+  }) =>
+      LookRow(
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        isOff: isOff,
+        trailing: <Widget>[
+          if (more != null) more,
+          Semantics(
+            label: title,
+            child: Switch(value: value, onChanged: onChanged),
+          ),
+        ],
+      );
+}
+
+/// The reminders themselves: the first few of them, and the way to all.
+class _CareOverview extends StatelessWidget {
+  const _CareOverview(this.all);
+
+  /// Those that are due come first.
+  final List<DatedCare> all;
+
+  static const int _shown = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    void open(Widget page) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
+    final int due = all.where((DatedCare c) => c.status.isOpen).length;
+    // All that are due, however many.
+    final int shown = math.min(all.length, math.max(_shown, due));
+    return LookWidth(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (all.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                child: Text(
+                  'For medicine, plants, a dog\'s nails and the like: the app '
+                  'tells you when it is time, and remembers when you did it.',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+            for (final DatedCare item in all.take(shown))
+              CareRow(
+                item,
+                key: ValueKey<String>(item.task.id),
+                showsFolder: true,
+                onOpen: () => open(CarePage(id: item.task.id)),
+              ),
+            if (all.length > shown)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: TextButton(
+                    onPressed: () => open(const CareListPage()),
+                    child: Text('All ${all.length} reminders'),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              child: all.isEmpty
+                  ? FilledButton.icon(
+                      onPressed: () => open(const CareFormPage()),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Add a reminder'),
+                    )
+                  : OutlinedButton.icon(
+                      onPressed: () => open(const CareFormPage()),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Add a reminder'),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

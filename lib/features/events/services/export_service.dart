@@ -514,6 +514,13 @@ class ExportService {
       ]) {
         convert(column, (String? cell) => int.tryParse(cell ?? ''));
       }
+      // Without a word for yes or no, the cell counts as missing. Taking it for
+      // "no" would silence reminders and show names that were hidden.
+      void convertBool(String column) {
+        final bool? value = _parseBool(item[column] as String?);
+        value == null ? item.remove(column) : item[column] = value;
+      }
+
       // What a program that cannot store emojis leaves of them.
       convert('emoji',
           (String? cell) => RegExp(r'^\?+$').hasMatch(cell ?? '') ? null : cell);
@@ -524,7 +531,7 @@ class ExportService {
         continue;
       }
       if (item['type'] == _folderRow) {
-        convert('hideNames', (String? cell) => _parseBool(cell ?? ''));
+        convertBool('hideNames');
         convert('categories', _parseChecklist);
         convert('other', _parseMap);
         folders.add(<String, dynamic>{
@@ -538,9 +545,7 @@ class ExportService {
         continue;
       }
       if (item['type'] == _careRow) {
-        for (final String column in <String>['remind', 'paused']) {
-          convert(column, (String? cell) => _parseBool(cell ?? ''));
-        }
+        <String>['remind', 'paused'].forEach(convertBool);
         // A cell that was spoiled stays as it is, and the task is left out.
         for (final String column in <String>['times', 'log']) {
           if (item.containsKey(column)) item[column] = _parseJson(item[column]);
@@ -554,13 +559,8 @@ class ExportService {
         });
         continue;
       }
-      for (final String column in <String>[
-        'isPinned',
-        'liveNotification',
-        'requiresTravel',
-      ]) {
-        convert(column, (String? cell) => _parseBool(cell ?? ''));
-      }
+      <String>['isPinned', 'liveNotification', 'requiresTravel']
+          .forEach(convertBool);
       convert('reminderDays', (String? cell) => _parseReminderDays(cell ?? ''));
       convert('checklist', _parseChecklist);
       convert('checklistDone', _parseChecklist);
@@ -806,9 +806,25 @@ class ExportService {
     }
   }
 
-  bool _parseBool(String value) {
-    final String normalized = value.trim().toLowerCase();
-    return normalized == 'true' || normalized == '1' || normalized == 'yes';
+  // What spreadsheet programs make of true and false in other languages. In
+  // capitals, as those of Turkish and Greek have no single small form.
+  static const Set<String> _yes = <String>{
+    'TRUE', '1', 'YES', //
+    'WAHR', 'VRAI', 'VERDADERO', 'VERO', 'VERDADEIRO', 'WAAR', 'SANT', 'SAND',
+    'SANN', 'TOSI', 'PRAWDA', 'PRAVDA', 'IGAZ', 'ADEVĂRAT', 'DOĞRU', 'ΑΛΗΘΕΣ',
+    'ΑΛΗΘΗΣ', 'ИСТИНА', 'ІСТИНА', 'ISTINA',
+  };
+  static const Set<String> _no = <String>{
+    'FALSE', '0', 'NO', //
+    'FALSCH', 'FAUX', 'FALSO', 'ONWAAR', 'FALSKT', 'FALSK', 'USANN', 'EPÄTOSI',
+    'FAŁSZ', 'NEPRAVDA', 'HAMIS', 'FALS', 'YANLIŞ', 'ΨΕΥΔΕΣ', 'ΨΕΥΔΗΣ', 'ЛОЖЬ',
+    'ХИБНІСТЬ', 'LAŽ',
+  };
+
+  /// Null if it is neither.
+  bool? _parseBool(String? cell) {
+    final String word = (cell ?? '').trim().toUpperCase();
+    return _yes.contains(word) ? true : (_no.contains(word) ? false : null);
   }
 
   List<int> _parseReminderDays(String raw) {

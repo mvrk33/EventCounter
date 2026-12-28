@@ -45,9 +45,9 @@ void main() {
           tester, EventWidgetDialog(event: inDays(20, color: colour.$2)));
       // The colour that is really behind the text.
       final Color card = tester
-          .widgetList<Container>(find.ancestor(
-              of: find.text('20'), matching: find.byType(Container)))
-          .map((Container c) => c.decoration)
+          .widgetList<DecoratedBox>(find.ancestor(
+              of: find.text('20'), matching: find.byType(DecoratedBox)))
+          .map((DecoratedBox c) => c.decoration)
           .whereType<BoxDecoration>()
           .first
           .color!;
@@ -99,7 +99,7 @@ void main() {
       );
       await tapText(tester, 'page');
       await tapText(tester, 'dialog');
-      await tester.tap(find.text('Add Widget'));
+      await tester.tap(find.text('Add widget'));
       await tester.pump();
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pump();

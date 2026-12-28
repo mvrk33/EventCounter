@@ -74,6 +74,7 @@ class _CarePageState extends ConsumerState<CarePage> {
             all.where((Folder f) => f.id == task.folderId).firstOrNull));
     final List<CareEntry> history = task.handled.values.toList()
       ..sort((CareEntry a, CareEntry b) => CareEntry.compareIds(b.id, a.id));
+    final Map<String, List<DateTime>> ticks = task.ticks;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: barStyleOn(color),
@@ -122,6 +123,7 @@ class _CarePageState extends ConsumerState<CarePage> {
                           key: ValueKey<String>(entry.slot),
                           task: task,
                           entry: entry,
+                          ticks: ticks[entry.slot] ?? const <DateTime>[],
                           clock: clock,
                         ),
                       if (history.length > _shown)
@@ -323,8 +325,7 @@ class _Top extends StatelessWidget {
   /// Something that was ticked twice today, most likely on two phones. With a
   /// medicine, one has to know that before the next time.
   static String? _twiceToday(CareTask task, DateTime now, CareClock clock) {
-    for (final String slot in task.handled.keys) {
-      final List<DateTime> ticks = task.ticksOf(slot);
+    for (final List<DateTime> ticks in task.ticks.values) {
       if (ticks.length > 1 && DateHelpers.sameDay(ticks.last, now)) {
         return ticksText(ticks, now, clock);
       }
@@ -355,11 +356,15 @@ class _Past extends StatelessWidget {
     super.key,
     required this.task,
     required this.entry,
+    required this.ticks,
     required this.clock,
   });
 
   final CareTask task;
   final CareEntry entry;
+
+  /// When it was done, more than once if two phones ticked it.
+  final List<DateTime> ticks;
   final CareClock clock;
 
   /// "for 8:00", if it was to be done at another time than it was.
@@ -378,7 +383,6 @@ class _Past extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final DateTime now = DateTime.now();
-    final List<DateTime> ticks = task.ticksOf(entry.slot);
     final String when = asSentence(careMoment(entry.doneAt, now, clock));
     return Row(
       children: <Widget>[

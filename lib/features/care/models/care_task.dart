@@ -110,6 +110,11 @@ class CareFields {
   static const String updatedAt = 'updatedAt';
   static const String needs = 'needs';
 
+  // Since 1.6.1, and kept in [CareTask.other]: there version 1.6.0 and its
+  // files keep them as well.
+  static const String chosenAt = 'chosenAt';
+  static const String without = 'without';
+
   /// Without one of these, nobody can say when a task is due.
   static const List<String> _rhythm = <String>[
     every, unit, from, start, times, until, log, //
@@ -196,7 +201,8 @@ class CareTask {
   final int needs;
 
   /// What this version cannot read. It is kept and written back, so that nothing
-  /// from a newer version gets lost.
+  /// from a newer version gets lost. Also what version 1.6.0 cannot read, see
+  /// [chosenAt] and [without].
   final Map<String, dynamic> other;
 
   /// Raise this when older versions would do harm by editing a task.
@@ -206,6 +212,26 @@ class CareTask {
 
   /// About four months at three a day.
   static const int maxLog = 400;
+
+  /// When the user chose [start] as the next time, in milliseconds since 1970.
+  /// What was ticked until then no longer decides when the task is due. Null if
+  /// they never did, or if version 1.6.0 has changed [start] since. Only used if
+  /// the rhythm counts from the last time.
+  int? get chosenAt {
+    final dynamic saved = other[CareFields.chosenAt];
+    if (saved is! String) return null;
+    final List<String> parts = saved.split('|');
+    return parts.length == 2 && parts[1] == _startText(unit, start)
+        ? CareEntry._moment(parts[0])
+        : null;
+  }
+
+  /// The names of slots that never count: their time was over already when it
+  /// was added to a task that was still open.
+  Set<String> get without => switch (other[CareFields.without]) {
+        final List<dynamic> names => names.whereType<String>().toSet(),
+        _ => const <String>{},
+      };
 
   CareUnit? get unit => CareUnit.values.asNameMap()[unitName];
 
@@ -250,13 +276,16 @@ class CareTask {
 
   /// When [slot] was done. More than one if two phones ticked it, which the user
   /// should know of a medicine.
-  List<DateTime> ticksOf(String slot) {
-    final List<DateTime> ticks = <DateTime>[];
+  List<DateTime> ticksOf(String slot) => ticks[slot] ?? const <DateTime>[];
+
+  /// What [ticksOf] says of every slot in the [log]. Reads the whole log, so ask
+  /// for it once when it is about many slots.
+  Map<String, List<DateTime>> get ticks {
+    final Map<String, List<DateTime>> ticks = <String, List<DateTime>>{};
     for (final CareEntry entry in entries) {
-      if (entry.slot != slot || entry.action == null) continue;
-      entry.action == CareAction.done
-          ? ticks.add(entry.doneAt)
-          : ticks.clear();
+      if (entry.action == null) continue;
+      final List<DateTime> own = ticks[entry.slot] ??= <DateTime>[];
+      entry.action == CareAction.done ? own.add(entry.doneAt) : own.clear();
     }
     return ticks;
   }
@@ -299,7 +328,13 @@ class CareTask {
     });
     return mapEquals(updated, log)
         ? this
-        : copyWith(log: updated, updatedAt: now);
+        : copyWith(
+            log: updated,
+            // A tick from a notification can wait for days until the app is
+            // opened. It must not win over a deletion that came after it.
+            updatedAt: entryId != null && doneAt != null && doneAt.isBefore(now)
+                ? doneAt
+                : now);
   }
 
   static String _random4() {
@@ -369,6 +404,8 @@ class CareTask {
     Map<String, String>? log,
     DateTime? editedAt,
     DateTime? updatedAt,
+    int? Function()? chosenAt,
+    Set<String>? without,
   }) {
     return CareTask(
       id: id ?? this.id,
@@ -392,9 +429,32 @@ class CareTask {
       editedAt: editedAt ?? this.editedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       needs: needs,
-      other: other,
+      other: chosenAt == null && without == null
+          ? other
+          : _otherWith(
+              switch (chosenAt == null ? this.chosenAt : chosenAt()) {
+                null => null,
+                final int time =>
+                  '$time|${_startText(unit ?? this.unit, start ?? this.start)}',
+              },
+              without ?? this.without),
     );
   }
+
+  Map<String, dynamic> _otherWith(String? chosenAt, Set<String> without) =>
+      <String, dynamic>{
+        for (final MapEntry<String, dynamic> field in other.entries)
+          if (field.key != CareFields.chosenAt &&
+              field.key != CareFields.without)
+            field.key: field.value,
+        if (chosenAt != null) CareFields.chosenAt: chosenAt,
+        if (without.isNotEmpty) CareFields.without: without.toList(),
+      };
+
+  static String _startText(CareUnit? unit, DateTime start) =>
+      unit == CareUnit.hours
+          ? start.toUtc().toIso8601String()
+          : _day(start);
 
   static String _day(DateTime day) =>
       CalendarDay.of(day).toIso8601String().substring(0, 10);
@@ -410,9 +470,7 @@ class CareTask {
       CareFields.every: every,
       CareFields.unit: unitName,
       CareFields.from: fromName,
-      CareFields.start: unit == CareUnit.hours
-          ? start.toUtc().toIso8601String()
-          : _day(start),
+      CareFields.start: _startText(unit, start),
       // Without a time zone, as it is what the clock says.
       CareFields.since: since == null
           ? null

@@ -211,6 +211,24 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('Back does not get past the lock', (tester) async {
+    await openSettings(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    await tester.pump();
+    prompt.asked.last.complete(false);
+    await tester.pump();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(AppLockScreen), findsOneWidget);
+    expect(find.text('Could not unlock. Try again.'), findsOneWidget);
+    // Nothing behind it can be seen or reached.
+    expect(find.text('Your data'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await finish(tester);
+  });
+
   testWidgets('the preview is hidden while the lock is on', (tester) async {
     final PinSecurityService security = await openSettings(tester);
     expect(hidden, isNotEmpty);

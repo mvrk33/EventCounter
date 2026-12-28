@@ -4,11 +4,14 @@ import 'package:event_counter/features/events/providers/filtered_events_provider
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
+import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/fake_devices.dart' show habit;
 import 'classic_app.dart';
 
 void main() {
@@ -48,9 +51,9 @@ void main() {
   }
 
   List<String> titles(WidgetTester tester) => <String>[
-        for (final ListTile tile
-            in tester.widgetList<ListTile>(find.byType(ListTile)))
-          (tile.title! as Text).data!,
+        for (final QuietName name
+            in tester.widgetList<QuietName>(find.byType(QuietName)))
+          name.name,
       ];
 
   List<String> chips(WidgetTester tester) => <String>[
@@ -124,9 +127,9 @@ void main() {
   testWidgets('all filters can be cleared at once if nothing is found',
       (WidgetTester tester) async {
     await show(tester);
-    expect(find.text('No events found'), findsOneWidget);
-    // There is nothing to clear without events.
-    expect(find.text('Clear filters'), findsNothing);
+    expect(find.text('No events yet'), findsOneWidget);
+    // There is nothing to clear yet.
+    expect(find.text('Clear'), findsNothing);
     await add(tester, 'Rome', 3, category: 'Travel');
     await add(tester, 'Exam', 5);
     await settleApp(tester);
@@ -139,12 +142,35 @@ void main() {
     await settleApp(tester);
     expect(titles(tester), isEmpty);
 
-    await tester.tap(find.text('Clear filters'));
+    await tester.tap(find.text('Clear'));
     await settleApp(tester);
     expect(titles(tester), <String>['Rome', 'Exam']);
     expect(find.textContaining('found'), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty);
+  });
+
+  testWidgets('finds habits by their name, and opens them',
+      (WidgetTester tester) async {
+    await add(tester, 'Walking boots', 3);
+    await tester.runAsync(() async {
+      await habitsBox.put('w', habit('w').copyWith(title: 'Morning walk'));
+      await habitsBox.put('r', habit('r').copyWith(title: 'Read'));
+    });
+    await show(tester);
+    // All habits have a tab of their own.
+    expect(titles(tester), <String>['Walking boots']);
+    await tester.enterText(find.byType(TextField), 'WALK');
+    await settleApp(tester);
+    expect(find.text('1 habit and 1 event found'), findsOneWidget);
+    expect(titles(tester), <String>['Morning walk', 'Walking boots']);
+    await tester.enterText(find.byType(TextField), 'read');
+    await settleApp(tester);
+    expect(find.text('1 habit found'), findsOneWidget);
+    expect(find.text('Start today'), findsOneWidget);
+    await tester.tap(find.text('Read'));
+    await settleApp(tester);
+    expect(find.byType(HabitPage), findsOneWidget);
   });
 
   testWidgets('can be sorted', (WidgetTester tester) async {
@@ -243,7 +269,7 @@ void main() {
         await tester.enterText(find.byType(TextField), 'nothing like this');
         await settleApp(tester);
         expect(
-            find.text('No events found', skipOffstage: false), findsOneWidget);
+            find.text('Nothing found', skipOffstage: false), findsOneWidget);
         check();
       });
     }

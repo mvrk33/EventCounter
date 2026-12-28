@@ -2,6 +2,8 @@
 //   --dart-define=LOOK=classic --dart-define=OUT=C:/some/folder
 // Only the colours the user can choose: --dart-define=COLOURS=true
 // Only the reminders in folders: --dart-define=ONLY=care
+// Only account, lock, restore, settings and search: --dart-define=ONLY=own-
+// Another height, as for a phone held sideways: --dart-define=HEIGHT=390
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -10,7 +12,11 @@ import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
+import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
+import 'package:event_counter/features/auth/screens/login_screen.dart';
+import 'package:event_counter/features/auth/screens/restore_data_screen.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
@@ -31,15 +37,52 @@ import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+// ignore: depend_on_referenced_packages
+import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/fake_devices.dart';
+import 'features/classic_app.dart' show TestAuth, TestSync, TestUser;
+
+void _nothing() {}
+
+/// Nobody confirms who they are.
+class _NoPrompt extends LocalAuthPlatform {
+  @override
+  Future<bool> deviceSupportsBiometrics() async => true;
+
+  @override
+  Future<bool> isDeviceSupported() async => true;
+
+  @override
+  Future<bool> authenticate({
+    required String localizedReason,
+    required Iterable<AuthMessages> authMessages,
+    AuthenticationOptions options = const AuthenticationOptions(),
+  }) async =>
+      false;
+}
+
+/// Has a backup that cannot be read.
+class _CloudWith extends TestSync {
+  _CloudWith(super.auth, this.summary);
+
+  final CloudBackupSummary summary;
+
+  @override
+  Future<CloudBackupSummary> getCloudBackupSummary() async => summary;
+
+  @override
+  Future<RestoreResult> restoreAll() async =>
+      const RestoreResult(restored: 0, decryptionFailures: 9);
+}
 
 String _slotName(DateTime day, int minutes) =>
     '${day.year}${'${day.month}'.padLeft(2, '0')}${'${day.day}'.padLeft(2, '0')}'
@@ -49,6 +92,7 @@ void main() {
   const String out = String.fromEnvironment('OUT');
   // Only those with this in their name.
   const int width = int.fromEnvironment('WIDTH', defaultValue: 412);
+  const int height = int.fromEnvironment('HEIGHT', defaultValue: 892);
   const String only = String.fromEnvironment('ONLY');
   // In percent.
   const int textSize = int.fromEnvironment('TEXT', defaultValue: 100);
@@ -166,12 +210,13 @@ void main() {
       sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
     });
 
-    tester.view.physicalSize = const Size(width * 2, 1784);
+    tester.view.physicalSize = const Size(width * 2, height * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
     Future<void> shoot(String name, Brightness brightness, Widget page,
-        {Future<void> Function()? before}) async {
+        {Future<void> Function()? before,
+        List<Override> overrides = const <Override>[]}) async {
       if (!name.contains(only)) return;
       final GlobalKey key = GlobalKey();
       await tester.pumpWidget(ProviderScope(
@@ -179,6 +224,7 @@ void main() {
         overrides: <Override>[
           authServiceProvider.overrideWithValue(auth),
           syncServiceProvider.overrideWithValue(sync),
+          ...overrides,
         ],
         child: RepaintBoundary(
           key: key,
@@ -446,6 +492,68 @@ void main() {
     await unfold('care-form-reminding', 'Notification', 420);
     await unfold('care-form-look', 'Folder, look and notes', 420);
     await shoot('care-form-edit', light, CareFormPage(existing: care.get('pills')));
+    await shoot('welcome', light, const LoginScreen());
+    await shoot('dark-welcome', Brightness.dark, const LoginScreen());
+    await shoot('habit-sheet', light, const LookHome(), before: () async {
+      await tester.tap(find.text('Habits').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add a habit'));
+    });
+    // The pages for the account and the lock.
+    LocalAuthPlatform.instance = _NoPrompt();
+    final TestAuth guest = TestAuth();
+    final TestAuth owner = TestAuth()..user = TestUser();
+    List<Override> as(TestAuth auth, [CloudBackupSummary? summary]) =>
+        <Override>[
+          authServiceProvider.overrideWithValue(auth),
+          syncServiceProvider.overrideWithValue(summary == null
+              ? TestSync(auth)
+              : _CloudWith(auth, summary)),
+        ];
+    const CloudBackupSummary full = CloudBackupSummary(
+        eventsCount: 41, habitsCount: 6, foldersCount: 4, careCount: 12);
+    const CloudBackupSummary none =
+        CloudBackupSummary(eventsCount: 0, habitsCount: 0);
+    await keep(() => TestSync(owner).synchronize());
+    for (final Brightness b in Brightness.values.reversed) {
+      final String name = b == light ? 'own-' : 'own-dark-';
+      // On top of another one, as they are no tabs.
+      Future<void> open(String as, List<Override> overrides, Widget page) =>
+          shoot('$name$as', b, const Scaffold(), overrides: overrides,
+              before: () async {
+            unawaited(Navigator.of(tester.element(find.byType(Scaffold)))
+                .push(MaterialPageRoute<void>(builder: (_) => page)));
+            await tester.pumpAndSettle();
+          });
+      await shoot('${name}lock', b, const AppLockScreen(onUnlocked: _nothing));
+      await open('account', as(owner), const AccountScreen());
+      await open('account-guest', as(guest), const AccountScreen());
+      await shoot('${name}settings', b, const LookHome(),
+          overrides: as(owner),
+          before: () => tester.tap(find.text('Settings').last));
+      await shoot('${name}settings-end', b, const LookHome(),
+          overrides: as(owner), before: () async {
+        await tester.tap(find.text('Settings').last);
+        await tester.pumpAndSettle();
+        await scroll(1500);
+      });
+      await shoot('${name}restore', b, const RestoreDataScreen(),
+          overrides: as(owner, full));
+      await shoot('${name}restore-none', b, const RestoreDataScreen(),
+          overrides: as(owner, none));
+      await shoot('${name}restore-unreadable', b, const RestoreDataScreen(),
+          overrides: as(owner, full),
+          before: () => tester.tap(find.text('Restore backup')));
+      await shoot('${name}widget', b, const LookHome(), before: () async {
+        unawaited(showDialog<void>(
+            context: tester.element(find.byType(LookHome)),
+            builder: (_) => EventWidgetDialog(event: events.get('e2')!)));
+      });
+      await shoot('${name}search', b, const SearchPage(),
+          before: () => tester.enterText(find.byType(TextField), 'r'));
+      await shoot('${name}search-nothing', b, const SearchPage(),
+          before: () => tester.enterText(find.byType(TextField), 'zz'));
+    }
     await shoot('care-settings', light, const Scaffold(),
         before: () async {
       unawaited(Navigator.of(tester.element(find.byType(Scaffold))).push(

@@ -129,21 +129,82 @@ class SyncService {
         .collection('users').doc(uid).collection('profile').doc(uid);
   }
 
-  /// The unlocked key on this device: {keyId, key, pending}. It is `pending`
-  /// until the cloud is known to hold the matching wrapped key.
+  /// The unlocked key on this device: {keyId, key, pending, converting}. It is
+  /// `pending` until the cloud is known to hold the matching wrapped key. For
+  /// `converting`, see [_isUnprotected].
   Map<String, dynamic>? get _keyRecord =>
       (_syncMetaBox?.get(_keyRecordName) as Map?)?.cast<String, dynamic>();
 
+  /// The key from before encryption was turned off on another device, kept until
+  /// this one has read what an older version of the app left encrypted with it.
+  Map<String, dynamic>? get _oldKeyRecord =>
+      (_syncMetaBox?.get('e2e_old_key_${_authService.currentUser?.uid}')
+              as Map?)
+          ?.cast<String, dynamic>();
+
+  Future<void> _forgetOldKey() async {
+    if (_oldKeyRecord == null) return;
+    await _syncMetaBox!.delete('e2e_old_key_${_authService.currentUser!.uid}');
+  }
+
   /// For the account [uid], or the one that is signed in.
   Future<void> _saveKeyRecord(String keyId, List<int> key,
-      {required bool pending, String? uid}) async {
+      {required bool pending, bool converting = false, String? uid}) async {
     await _syncMetaBox!.put(uid == null ? _keyRecordName : 'e2e_key_$uid',
         <String, dynamic>{
       'keyId': keyId,
       'key': base64Encode(key),
       'pending': pending,
+      if (converting) 'converting': true,
     });
   }
+
+  /// Whether [data] could have been written by somebody who has the password of
+  /// the account but not the passphrase, although this account is encrypted. Such
+  /// an item must neither add nor replace anything here, or it would then even be
+  /// encrypted with the real key. It stays in the cloud and is counted.
+  ///
+  /// Devices that have the item upload it again with the key. An older version of
+  /// the app that turns encryption on leaves behind what it does not know. If no
+  /// device has that any more, nothing in it tells it from a forged one, also not
+  /// its time. So the user decides, see [takeUnprotectedItems].
+  ///
+  /// While this device itself turns encryption on or off, items are still in the
+  /// form from before. That is `converting`, until all of them are done.
+  bool _isUnprotected(Map<String, dynamic> data) =>
+      _dataKey != null &&
+      _keyRecord!['converting'] != true &&
+      data['deleted'] != true &&
+      (data['encrypted'] != true || _encVersionOf(data) == 2);
+
+  static int _encVersionOf(Map<String, dynamic> data) =>
+      (data['encVersion'] as num?)?.toInt() ?? 1;
+
+  String get _unprotectedName =>
+      'e2e_unprotected_${_authService.currentUser?.uid}';
+
+  /// How many items in the cloud are left out, as they are not encrypted with the
+  /// key although the account is. As of the last pull.
+  int get unprotectedCount => encryptionStatus == CloudEncryptionStatus.on
+      ? (_syncMetaBox?.get(_unprotectedName) as int?) ?? 0
+      : 0;
+
+  Future<void> _saveUnprotectedCount(int count) async {
+    if (count == ((_syncMetaBox?.get(_unprotectedName) as int?) ?? 0)) return;
+    await (count == 0
+        ? _syncMetaBox?.delete(_unprotectedName)
+        : _syncMetaBox?.put(_unprotectedName, count));
+  }
+
+  /// Takes the items of [unprotectedCount] after all and encrypts them. Only for
+  /// when the user says that they are theirs.
+  Future<bool> takeUnprotectedItems() => _exclusive(() async {
+        final Map<String, dynamic>? record = _keyRecord;
+        if (record == null || _dataKey == null) return false;
+        await _syncMetaBox!.put(_keyRecordName,
+            <String, dynamic>{...record, 'converting': true});
+        return _synchronize();
+      });
 
   List<int>? get _dataKey {
     final Map<String, dynamic>? record = _keyRecord;
@@ -190,7 +251,10 @@ class SyncService {
               ? off != null && await _provesOff(off, record)
               // Without the key the proof cannot be checked.
               : (!wasPaused && !_itemsWereEncrypted) || off != null);
-      if (turnedOff && hasKey) await _syncMetaBox!.delete(keyRecordName);
+      if (turnedOff && hasKey) {
+        await _syncMetaBox!.put('e2e_old_key_$uid', record);
+        await _syncMetaBox.delete(keyRecordName);
+      }
       await _syncMetaBox?.put(missingFlagName, !turnedOff);
       await _syncMetaBox?.put(lockedFlagName, false);
       return null;
@@ -326,9 +390,9 @@ class SyncService {
       final String keyId = _pinSecurityService.newRandomId();
       final List<int> key = _pinSecurityService.newRandomKey();
       // Saved first, so a write that lands after a timeout cannot lock us out.
-      await _saveKeyRecord(keyId, key, pending: true);
+      await _saveKeyRecord(keyId, key, pending: true, converting: true);
       await _uploadWrappedKey(keyId, key, passphrase);
-      await _saveKeyRecord(keyId, key, pending: false);
+      await _saveKeyRecord(keyId, key, pending: false, converting: true);
       // A full sync, so that ignored cloud items get encrypted as well.
       return await _synchronize();
     } catch (error) {
@@ -437,8 +501,9 @@ class SyncService {
     }
     final String keyId = _keyRecord!['keyId'] as String;
     try {
-      // A pending key is not used for encrypting.
-      await _saveKeyRecord(keyId, key, pending: true);
+      // A pending key is not used for encrypting. If this fails, part of the
+      // items are without it, and have to be encrypted again.
+      await _saveKeyRecord(keyId, key, pending: true, converting: true);
       if (await _pushAll(turningOff: true)) {
         await _removeEncryptionConfig(uid, keyId: keyId, key: key);
         await Future.wait(<Future<void>>[
@@ -446,13 +511,16 @@ class SyncService {
           _syncMetaBox.put(_missingFlagName, false),
           _setLocalItems(uid),
         ]);
+        // Without encryption, what was left out counts like all the others.
+        if (pulled.unprotected > 0) await _synchronize();
         return true;
       }
     } catch (error) {
       debugPrint('Disabling encryption failed: $error');
     }
     // Another account may have signed in while this was failing.
-    await _saveKeyRecord(keyId, key, pending: false, uid: uid);
+    await _saveKeyRecord(keyId, key,
+        pending: false, converting: true, uid: uid);
     await _enqueuePendingSync();
     return false;
   }
@@ -588,7 +656,9 @@ class SyncService {
         _cloudTime(remote) ?? DateTime(1970);
     if (updatedAt.isAfter(freshStartAt)) return false;
 
-    if (rewriteAll || (_dataKey != null && remote['encVersion'] != 3)) {
+    if (rewriteAll ||
+        (_dataKey != null && remote['encVersion'] != 3) ||
+        (_oldKeyRecord != null && _isLeftBehind(kind, remote))) {
       final T? item = await _itemFromCloud(kind, remote);
       if (item != null) {
         _ignoredToRewrite
@@ -701,7 +771,9 @@ class SyncService {
         // without its passphrase.
         await _syncMetaBox?.deleteAll(<String>[
           'e2e_key_$owner',
+          'e2e_old_key_$owner',
           'e2e_locked_$owner',
+          'e2e_unprotected_$owner',
         ]);
         // If its key is not in the cloud when it is used again, sync pauses
         // instead of going on without encryption.
@@ -712,22 +784,24 @@ class SyncService {
   Future<void> adoptOtherAccountData() => _exclusive(() async {
         if (!hasOtherAccountData) return;
         final bool moved = itemsWereMoved || _isEncryptedAccount(_localOwner!);
-        await _bringFolders();
+        await _bringItems(_kinds);
         await _takeOver(moved: moved);
         await _enqueuePendingSync();
       });
 
-  /// The first folder of a kind has the same id in every account. So one that
-  /// comes into an account counts as imported now, or a folder that was deleted
-  /// there earlier would take it away.
-  Future<void> _bringFolders() async {
+  /// Items that come into an account count as imported now. Otherwise those that
+  /// were in it before and were deleted there would vanish again. The first folder
+  /// of a kind even has the same id in every account.
+  Future<void> _bringItems(List<_ItemKind<Object>> kinds) async {
     final DateTime now = DateTime.now();
-    final Iterable<String> ids = _folders.box!.keys.cast<String>();
-    if (ids.isEmpty) return;
-    await _saveLocalDeletions(_folders.importedName, <String, DateTime>{
-      ..._localDeletions(_folders.importedName),
-      for (final String id in ids) id: now,
-    });
+    for (final _ItemKind<Object> kind in kinds) {
+      final Iterable<String> ids = kind.box!.keys.cast<String>();
+      if (ids.isEmpty) continue;
+      await _saveLocalDeletions(kind.importedName, <String, DateTime>{
+        ..._localDeletions(kind.importedName),
+        for (final String id in ids) id: now,
+      });
+    }
   }
 
   /// As far as this device knows.
@@ -941,14 +1015,94 @@ class SyncService {
         }
       });
 
+  // ── Signing out ───────────────────────────────────────────────────────────
+
+  bool _isSigningOut = false;
+
+  /// Whether something on this phone may be missing in the cloud backup.
+  bool get mayHaveUnsyncedItems =>
+      hasOtherAccountData ||
+      encryptionStatus.pausesSync ||
+      otherAccountMayHaveUnsyncedChanges;
+
+  /// Signs out with [signOut]. Before that, removes all items and the key of the
+  /// encrypted backup from this phone if [removeLocalItems] is set. Otherwise
+  /// only the key goes, and only if nothing can be lost with it.
+  ///
+  /// Returns whether the key is still on this phone.
+  Future<bool> signOut({
+    required bool removeLocalItems,
+    required Future<void> Function() signOut,
+  }) async {
+    final String? uid = _authService.currentUser?.uid;
+    // After a second tap.
+    if (uid == null) return false;
+    try {
+      await _exclusive(() async {
+        if (!removeLocalItems) await _forgetKeyIfSafe();
+        // Until the user is signed out, a sync would bring everything back.
+        _isSigningOut = true;
+        if (removeLocalItems) await _removeEverything(uid);
+      });
+      // Google's own sign-out can take longer. Nothing has to wait for it.
+      await Future.any<void>(<Future<void>>[
+        signOut(),
+        _authService.authStateChanges.firstWhere((Object? u) => u == null),
+      ]);
+    } finally {
+      _isSigningOut = false;
+    }
+    return _syncMetaBox?.get('e2e_key_$uid') != null;
+  }
+
+  Future<void> _removeEverything(String uid) async {
+    // The items can also be from an account that was used before.
+    final Map<String, bool> wasEncrypted = <String, bool>{
+      for (final String account in <String>{uid, _localOwner ?? uid})
+        account: _isEncryptedAccount(account),
+    };
+    await _forgetAccount(uid, removeLocalItems: true);
+    await _syncMetaBox?.delete(_addedMeanwhileName);
+    for (final MapEntry<String, bool> account in wasEncrypted.entries) {
+      await _syncMetaBox?.deleteAll(<String>[
+        'e2e_key_${account.key}',
+        'e2e_locked_${account.key}',
+      ]);
+      // As in [removeOtherAccountData].
+      await _syncMetaBox?.put('e2e_missing_${account.key}', account.value);
+    }
+  }
+
+  /// The items stay here, so the key is only needed for what is in the cloud and
+  /// not on this phone, and if the cloud has lost its copy of the key.
+  Future<void> _forgetKeyIfSafe() async {
+    bool isSafe() =>
+        encryptionStatus == CloudEncryptionStatus.on &&
+        !mayHaveUnsyncedItems &&
+        !ignoresOlderCloudData;
+    if (!_canCloudSync() || !isSafe() || await _isOffline()) return;
+    final String keyName = _keyRecordName;
+    final String lockedName = _lockedFlagName;
+    try {
+      await _refreshEncryption().timeout(const Duration(seconds: 10));
+      if (!isSafe()) return;
+      await _syncMetaBox!.put(lockedName, true);
+      await _syncMetaBox.delete(keyName);
+    } catch (error) {
+      debugPrint('The key stays on this phone: $error');
+    }
+  }
+
   Future<void> _forgetAccount(String uid,
       {required bool removeLocalItems}) async {
     final bool ownsLocalItems = _localOwner == null || _localOwner == uid;
     final bool moved = itemsWereMoved || _isEncryptedAccount(uid);
     await _syncMetaBox?.deleteAll(<String>[
       'e2e_key_$uid',
+      'e2e_old_key_$uid',
       'e2e_locked_$uid',
       'e2e_missing_$uid',
+      'e2e_unprotected_$uid',
       'fresh_start_$uid',
       '$_restoreDonePrefix$uid',
       for (final _ItemKind<Object> kind in _kinds) '${kind.deletedName}_$uid',
@@ -1067,6 +1221,15 @@ class SyncService {
       }
       _ignoredToRewrite.clear();
       _cloudVersions.clear();
+      // Not the key of an account that has just signed in.
+      _requireSignedInAs(uid);
+      // The pull before this has seen everything, and it is encrypted now.
+      final Map<String, dynamic>? record = _keyRecord;
+      if (_dataKey != null && record!['converting'] == true) {
+        await _syncMetaBox!.put(_keyRecordName,
+            <String, dynamic>{...record}..remove('converting'));
+      }
+      if (!turningOff) await _forgetOldKey();
 
       // Something may have changed, or failed to upload, during this push.
       if (_syncRequests == requestsBefore) await _clearPendingSync();
@@ -1167,7 +1330,8 @@ class SyncService {
     final bool isShortHere = isSameTime &&
         local != null &&
         !kind.hasNewField(local) &&
-        _hasNewField(remote!);
+        _hasNewField(remote!) &&
+        !_isUnprotected(remote);
     if (isMarker && (remoteIsNewer || isSameTime)) {
       // Imported while this was running: left to the next pull.
       if (local != null &&
@@ -1177,8 +1341,12 @@ class SyncService {
       saveHere(null);
       return null;
     }
+    final bool isUnprotected = remote != null && _isUnprotected(remote);
+    // Left as it is. A deletion here waits until it is known what that is.
+    if (isUnprotected && remoteIsNewer) return null;
     final T? remoteItem = remote == null ||
             isMarker ||
+            isUnprotected ||
             (isSameTime && !isShortHere)
         ? null
         : await _itemFromCloud(kind, remote, local: local);
@@ -1257,7 +1425,9 @@ class SyncService {
       _ignoredToRewrite.clear();
       _cloudVersions.clear();
       // Made as a guest.
-      if (_localOwner == null) await _bringFolders();
+      if (_localOwner == null) {
+        await _bringItems(<_ItemKind<Object>>[_folders]);
+      }
 
       await _refreshEncryption();
       final CloudEncryptionStatus encryption = encryptionStatus;
@@ -1302,6 +1472,7 @@ class SyncService {
 
       int restored = 0;
       int decryptionFailures = 0;
+      int unprotected = 0;
       bool needsPush = false;
       bool editedMeanwhile = false;
       for (final _ItemKind<Object> kind in _kinds) {
@@ -1319,8 +1490,16 @@ class SyncService {
         if (!kind.isSkippedByOld) {
           decryptionFailures += pulled.decryptionFailures;
         }
+        unprotected += pulled.unprotected;
         needsPush |= pulled.needsPush;
         editedMeanwhile |= pulled.editedMeanwhile;
+      }
+
+      await _saveUnprotectedCount(unprotected);
+      if (_oldKeyRecord != null) {
+        // The push can still need it.
+        needsPush |= _ignoredToRewrite.isNotEmpty;
+        if (!needsPush && !editedMeanwhile) await _forgetOldKey();
       }
 
       // After clearing the backup here, that waits until something changes.
@@ -1343,7 +1522,9 @@ class SyncService {
       _lastPull = (uid: uid, at: DateTime.now());
       await _setLastSyncedNow();
       return RestoreResult(
-          restored: restored, decryptionFailures: decryptionFailures);
+          restored: restored,
+          decryptionFailures: decryptionFailures,
+          unprotected: unprotected);
     } catch (error) {
       debugPrint('Restore all failed: $error');
       _disableCloudSyncIfDatabaseMissing(error);
@@ -1366,6 +1547,7 @@ class SyncService {
     final Map<String, T?> before = <String, T?>{};
     int restored = 0;
     int decryptionFailures = 0;
+    int unprotected = 0;
     bool needsPush = false;
     for (final doc in snapshot.docs.where(kind.isUsable)) {
       final Map<String, dynamic> remote = doc.data();
@@ -1377,6 +1559,17 @@ class SyncService {
       // version that another device sent late.
       needsPush |= here != null &&
           _isNewer(kind.updatedAtOf(here), remoteTime ?? DateTime(1970));
+      if (_isUnprotected(remote)) {
+        // The push replaces it with what is here, unless that is older.
+        final bool isIgnored = here == null &&
+            (_isNewer(deletions[id], remoteTime ?? DateTime(1970)) ||
+                (freshStartAt != null && !_isNewer(remoteTime, freshStartAt)));
+        if (!isIgnored &&
+            (here == null || _isNewer(remoteTime, kind.updatedAtOf(here)))) {
+          unprotected++;
+        }
+        continue;
+      }
       if (await _applyDeletion(kind, remote, deletions)) continue;
       if (await _ignoreOlderItem(kind, doc.reference, remote, freshStartAt,
           rewriteAll: rewriteIgnored)) {
@@ -1434,6 +1627,7 @@ class SyncService {
     return (
       restored: restored,
       decryptionFailures: decryptionFailures,
+      unprotected: unprotected,
       needsPush: needsPush,
       editedMeanwhile: editedMeanwhile,
     );
@@ -1655,12 +1849,13 @@ class SyncService {
         if (identical(merged, local)) continue;
         // An edit or a merge is only just newer than what it is based on, so
         // that it does not win over later edits on other devices.
+        final DateTime time = _justAfter(DateTime.fromMillisecondsSinceEpoch(
+            math.max(fileTime, localTime)));
         toSave[id] = identical(merged, item) && fileTime > localTime
             ? item
-            : kind.withTimeAsRead(
-                merged,
-                _justAfter(DateTime.fromMillisecondsSinceEpoch(
-                    math.max(fileTime, localTime))));
+            : useFile && fileTime == localTime && kind.withEditTime != null
+                ? kind.withEditTime!(merged, time)
+                : kind.withTimeAsRead(merged, time);
       }
     }
     if (toSave.isEmpty) return 0;
@@ -1782,7 +1977,8 @@ class SyncService {
     return fields is num && fields >= 2;
   }
 
-  /// Null if it cannot be decrypted. [local] is what this device has of it.
+  /// Null if it cannot be decrypted. [local] is what this device has of it. Never
+  /// call it for one that [_isUnprotected].
   Future<T?> _itemFromCloud<T extends Object>(
       _ItemKind<T> kind, Map<String, dynamic> data,
       {T? local}) async {
@@ -1894,7 +2090,7 @@ class SyncService {
     final dynamic rawPayload = data[contentField];
     if (rawPayload is! Map) return null;
     final Map<String, dynamic> payload = rawPayload.cast<String, dynamic>();
-    final int encVersion = (data['encVersion'] as num?)?.toInt() ?? 1;
+    final int encVersion = _encVersionOf(data);
 
     if (encVersion == 1) {
       return _pinSecurityService.decryptJson(payload);
@@ -1909,7 +2105,10 @@ class SyncService {
       );
     } else {
       // Also while encryption is being turned off, which makes the key pending.
-      final String? key = _keyRecord?['key'] as String?;
+      final Map<String, dynamic>? old = _oldKeyRecord;
+      final Map<String, dynamic>? record =
+          old != null && old['keyId'] == data['keyId'] ? old : _keyRecord;
+      final String? key = record?['key'] as String?;
       if (key == null) return null;
       clear =
           await _pinSecurityService.decryptWithKey(payload, base64Decode(key));
@@ -1924,6 +2123,7 @@ class SyncService {
   bool _canCloudSync() =>
       !_cloudSyncBlocked &&
       !_isDeletingAccount &&
+      !_isSigningOut &&
       _firestore != null &&
       _authService.isSignedIn &&
       !hasOtherAccountData;
@@ -2166,9 +2366,20 @@ class SyncService {
       ..remove(FolderFields.updatedAt)),
     toJson: (Folder f) => f.toJson(),
     fromJson: (Map<String, dynamic> json, _) => Folder.fromMap(json),
-    combine: (Folder newer, Folder older) => newer,
+    combine: _withPrivacyOf,
     mergesOlder: false,
   );
+
+  /// Two phones can each have made the first folder of a kind, which are then one.
+  /// If one of them hides the names, the other must not bring them back onto the
+  /// lock screen. In a later version of the same folder, the user chose that.
+  static Folder _withPrivacyOf(Folder newer, Folder older) =>
+      older.hideNames &&
+              !newer.hideNames &&
+              older.createdAt.millisecondsSinceEpoch !=
+                  newer.createdAt.millisecondsSinceEpoch
+          ? newer.copyWith(hideNames: true)
+          : newer;
 
   static Folder _folderWithTime(Folder f, DateTime at) =>
       f.copyWith(updatedAt: at);
@@ -2186,6 +2397,8 @@ class SyncService {
     updatedAtOf: (CareTask t) => t.updatedAt,
     withTime: _careWithTime,
     withTimeAsRead: _careWithTime,
+    withEditTime: (CareTask t, DateTime at) =>
+        t.copyWith(editedAt: at, updatedAt: at),
     // Without the log, which is merged.
     contentOf: (CareTask t) => jsonEncode(t.toJson()
       ..remove(CareFields.id)
@@ -2229,6 +2442,7 @@ class _ItemKind<T extends Object> {
     required this.updatedAtOf,
     required this.withTime,
     required this.withTimeAsRead,
+    this.withEditTime,
     required this.contentOf,
     required this.toJson,
     required this.fromJson,
@@ -2268,6 +2482,10 @@ class _ItemKind<T extends Object> {
   /// app that it was read from.
   final T Function(T, DateTime) withTimeAsRead;
 
+  /// Like [withTimeAsRead], for a version that was edited at that time, if a kind
+  /// keeps the time of edits apart from that of other changes.
+  final T Function(T, DateTime)? withEditTime;
+
   /// Tells whether a file has another version, apart from what is merged.
   final String Function(T) contentOf;
   final Map<String, dynamic> Function(T) toJson;
@@ -2306,6 +2524,9 @@ class _ItemKind<T extends Object> {
 typedef _PulledKind = ({
   int restored,
   int decryptionFailures,
+
+  /// How many were left out, see [SyncService.unprotectedCount].
+  int unprotected,
 
   /// Whether this device has something that the cloud lacks.
   bool needsPush,
@@ -2385,12 +2606,16 @@ class RestoreResult {
   const RestoreResult({
     required this.restored,
     required this.decryptionFailures,
+    this.unprotected = 0,
     this.failed = false,
     this.locked = false,
   });
 
   final int restored;
   final int decryptionFailures;
+
+  /// How many were left out, see [SyncService.unprotectedCount].
+  final int unprotected;
 
   /// True when the cloud could not be read at all.
   final bool failed;

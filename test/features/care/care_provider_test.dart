@@ -84,7 +84,7 @@ void main() {
       care.done(id, slot: '202605032000'),
       care.done(id, slot: '202605040800'),
       care.editTask(id, title: 'New'),
-      care.moveTasks(<String>[id], 'f1'),
+      care.editTask(id, folderId: 'f1'),
     ]);
     final CareTask task = careBox.get(id)!;
     expect(task.handled.length, 2);
@@ -105,6 +105,33 @@ void main() {
     expect(careBox.get(id)!.until, isNull);
   });
 
+  test('a new one counted from the last time is not late at once', () async {
+    Future<DateTime> first({DateTime? start}) async =>
+        careStatus(
+                await care.createTask(
+                    title: 'Nails',
+                    emoji: 'x',
+                    color: 1,
+                    every: 3,
+                    unit: CareUnit.weeks,
+                    from: CareFrom.done,
+                    start: start,
+                    times: <int>[480]),
+                now)
+            .slot!
+            .at;
+    expect(await first(), DateTime(2026, 5, 4, 8));
+    // Whoever chooses today means it.
+    expect(await first(start: DateTime(2026, 5, 3)), DateTime(2026, 5, 3, 8));
+  });
+
+  test('an edit says whether there was something to edit', () async {
+    final String id = (await create()).id;
+    expect(await care.editTask(id, title: 'New'), isTrue);
+    expect(await care.editTask(id, title: 'New'), isTrue);
+    expect(await care.editTask('gone', title: 'New'), isFalse);
+  });
+
   test('what was due during a pause does not count as missed', () async {
     final String id = (await create()).id;
     await care.setPaused(id, true);
@@ -121,7 +148,7 @@ void main() {
     await careBox.put('n', newer);
     await care.editTask('n', title: 'New');
     await care.setPaused('n', true);
-    await care.moveTasks(<String>['n'], 'f');
+    await care.editTask('n', folderId: 'f');
     expect(careBox.get('n'), same(newer));
     await care.deleteTask('n');
     expect(careBox.isEmpty, isTrue);
@@ -156,7 +183,6 @@ void main() {
       final ProviderContainer c = container();
       expect(ids(c.read(datedCareProvider)),
           <String>['late', 'today', 'later', 'paused']);
-      expect(ids(c.read(careDueProvider)), <String>['late', 'today']);
       expect(ids(c.read(careOfFolderProvider('f1'))),
           <String>['today', 'later', 'paused']);
       expect(ids(c.read(careOfFolderProvider(null))), <String>['late']);
@@ -165,7 +191,10 @@ void main() {
       await tester
           .runAsync(() => c.read(careProvider.notifier).done('today'));
       await tester.pump(const Duration(milliseconds: 1));
-      expect(ids(c.read(careDueProvider)), <String>['late']);
+      // Next on tomorrow, but still before what comes later.
+      expect(ids(c.read(datedCareProvider)),
+          <String>['late', 'today', 'later', 'paused']);
+      expect(c.read(datedCareProvider)[1].status.isOpen, isFalse);
       c.dispose();
     });
 
@@ -178,7 +207,7 @@ void main() {
               now: DateTime.now(),
               doneAt: DateTime.now().subtract(const Duration(minutes: 50)))));
       final ProviderContainer c = container();
-      c.listen(careDueProvider, (_, __) {});
+      c.listen(datedCareProvider, (_, __) {});
       final List<DatedCare> before = c.read(datedCareProvider);
       final CareStatus status = before.single.status;
       expect(status.state, CareState.upcoming);

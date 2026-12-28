@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/sync_service.dart';
+import '../../auth/confirm_screen_lock.dart';
 
 const int _minPassphraseLength = 12;
 
@@ -154,8 +155,8 @@ Future<void> _showSetPassphraseDialog(
           ? 'Your devices that are already unlocked stay unlocked. If someone '
               'else knows the old passphrase, turn encryption off and on again '
               'instead: that also replaces the key.'
-          : 'Your events and habits will be encrypted before they leave this '
-              'device. Nobody can recover a forgotten passphrase, so keep it '
+          : 'Your events, folders, reminders and habits will be encrypted '
+              'before they leave this device. Nobody can recover a forgotten passphrase, so keep it '
               'somewhere safe. Update the app on your other devices first. They '
               'stop syncing until you enter the passphrase there.',
       actionLabel: isChange ? 'Change' : 'Turn on',
@@ -221,6 +222,11 @@ Future<void> _showManageDialog(BuildContext context, SyncService sync) async {
   );
   if (!context.mounted) return;
   if (choice == 'change') {
+    if (!await confirmScreenLock(
+            context, 'Confirm your identity to change the passphrase') ||
+        !context.mounted) {
+      return;
+    }
     await _showSetPassphraseDialog(context, sync, isChange: true);
   } else if (choice == 'off') {
     await _turnOff(context, sync);
@@ -249,7 +255,11 @@ Future<void> _turnOff(BuildContext context, SyncService sync) async {
       ],
     ),
   );
-  if (confirmed != true) return;
+  if (confirmed != true || !context.mounted) return;
+  if (!await confirmScreenLock(
+      context, 'Confirm your identity to turn off encryption')) {
+    return;
+  }
   messenger
       .showSnackBar(const SnackBar(content: Text('Turning off encryption…')));
   final bool disabled = await sync.disableEncryption();
@@ -286,7 +296,11 @@ Future<bool> _confirmReset(BuildContext context, SyncService sync) async {
       ],
     ),
   );
-  if (confirmed != true) return false;
+  if (confirmed != true || !context.mounted) return false;
+  if (!await confirmScreenLock(
+      context, 'Confirm your identity to erase the backup')) {
+    return false;
+  }
   await sync.resetEncryption();
   final bool reset = sync.encryptionStatus != CloudEncryptionStatus.locked;
   if (!reset) {

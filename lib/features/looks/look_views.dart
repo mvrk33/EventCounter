@@ -248,14 +248,6 @@ EventModel? aheadOf(EventModel event, DateTime today) {
       : event.copyWith(mode: EventMode.countdown);
 }
 
-/// What the small line of a row can say after the date: the category, and the
-/// exact count where the number is rounded to months or years.
-List<String> eventExtras(EventModel event) => <String>[
-      if (event.category != 'Other') event.category,
-      if (event.countUnit != EventCountUnit.days)
-        if (EventCount.exactly(event) case final String exact) exact,
-    ];
-
 /// How the main screen shows the events below the large one.
 enum LookLayout {
   list('List', Icons.view_agenda_outlined),
@@ -281,7 +273,6 @@ class LookData {
     required this.habits,
     this.insights = const <Insight>[],
     this.eventCount = 0,
-    this.thisWeek = 0,
     this.pinned = const <EventModel>[],
     this.sorted,
     this.sort = EventSort.nearest,
@@ -370,17 +361,6 @@ class LookData {
 
   /// All events, past ones included.
   final int eventCount;
-
-  /// Those from today until this day next week.
-  final int thisWeek;
-
-  /// "12 events · 3 this week", or null without events.
-  String? get eventSummary => eventCount == 0
-      ? null
-      : <String>[
-          DateHelpers.plural(eventCount, 'event'),
-          if (thisWeek > 0) '$thisWeek this week',
-        ].join(' · ');
 
   int get onStreak =>
       habits.where((HabitModel h) => h.currentStreakOn(today) > 0).length;
@@ -489,7 +469,6 @@ LookData lookDataOf(
     due: <DatedCare>[...care.where((DatedCare c) => c.status.isOpen)],
     hasCare: care.isNotEmpty,
     eventCount: all.length,
-    thisWeek: countThisWeek(all, today),
   );
 }
 
@@ -518,6 +497,21 @@ String? bestStreakText(HabitModel habit, DateTime today) =>
         : habit.longestStreak > habit.currentStreakOn(today)
             ? 'best ${habit.longestStreak}'
             : 'your best';
+
+/// "3 days in a row, best 12".
+String habitStreakText(HabitModel habit, DateTime today) {
+  final int streak = habit.currentStreakOn(today);
+  final String? best = bestStreakText(habit, today);
+  return <String>[
+    if (streak > 0)
+      '${DateHelpers.plural(streak, 'day')} in a row'
+    else if (habit.checkIns.isEmpty)
+      'Start today'
+    else
+      'Start again today',
+    if (best != null) best,
+  ].join(', ');
+}
 
 /// The [stored] colour of an event, folder or habit as it is drawn with the
 /// accent of the user. Every look has to go through this one.
@@ -683,7 +677,7 @@ abstract class LookViews {
           VoidCallback onTap) =>
       null;
 
-  /// Above "No events found".
+  /// Above "Nothing found".
   Widget? emptyPicture(BuildContext context) => null;
 
   /// Name, large number and date, on the page of an event. [onBack] and

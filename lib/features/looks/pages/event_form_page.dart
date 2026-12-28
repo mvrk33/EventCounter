@@ -60,7 +60,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   late final TextEditingController _notes =
       TextEditingController(text: widget.existing?.notes);
 
-  /// An item of the to do list that is typed but not yet added.
+  /// An item of the checklist that is typed but not yet added.
   final TextEditingController _item = TextEditingController();
 
   /// The event as it would be saved, apart from the texts.
@@ -211,7 +211,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       if (s?.suggestedDate case final DateTime date) {
         _draft = _draft.copyWith(date: DateHelpers.normalizeDay(date));
         _datedName = s!.cleanedTitle ?? '';
-      } else if (!_isAboutDatedName(title)) {
+      } else if (SuggestionEngine.mentionsDate(title) ||
+          !_isAboutDatedName(title)) {
+        // "Trip Friday" may have become "Trip Friday or Saturday".
         _draft = _draft.copyWith(date: _start.date);
         _datedName = null;
       }
@@ -597,7 +599,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                         child: _reminders(event, isSilent: isSilent),
                       ),
                       LookFold(
-                        title: 'Notes and to do list',
+                        title: 'Notes and checklist',
                         summary: _notesSummary(event),
                         isOpen: _showsNotes,
                         onTap: () => setState(() => _showsNotes = !_showsNotes),
@@ -834,7 +836,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Keep in my notifications'),
-          subtitle: const Text('Shows the date and progress all the time'),
+          subtitle: const Text('Date and progress, until the phone restarts'),
           value: event.liveNotification,
           onChanged: (bool on) =>
               _change('live', _draft.copyWith(liveNotification: on)),
@@ -861,7 +863,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           decoration: const InputDecoration(labelText: 'Notes'),
         ),
         const SizedBox(height: 14),
-        const Text('To do list'),
+        const Text('Checklist'),
         for (final (int i, String item) in event.checklist.indexed)
           Row(children: <Widget>[
             Expanded(
