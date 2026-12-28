@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
 import 'package:event_counter/features/auth/screens/login_screen.dart';
 import 'package:event_counter/features/auth/screens/restore_data_screen.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
@@ -214,6 +215,7 @@ void main() {
     'open form of a reminder': () => CareFormPage(
         existing: Hive.box<CareTask>(HiveBoxes.care).get('nails')),
     'habit sheet': () => const Material(child: HabitSheet()),
+    'lock': () => const AppLockScreen(onUnlocked: _nothing),
     'login': LoginScreen.new,
     'restore': RestoreDataScreen.new,
     'account': AccountScreen.new,
@@ -376,6 +378,8 @@ class _OnTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const LookHome();
 }
+
+void _nothing() {}
 
 String _flutterRoot() =>
     Platform.environment['FLUTTER_ROOT'] ??

@@ -592,7 +592,7 @@ void main() {
     expect(find.text('Start without'), findsNothing);
 
     prompt.answer = true;
-    await tester.tap(find.text('Unlock App'));
+    await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
     expect(find.text('Start without').hitTestable(), findsOneWidget);
     expect(copies(), isEmpty);

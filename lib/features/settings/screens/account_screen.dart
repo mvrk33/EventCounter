@@ -8,12 +8,13 @@ import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
-import '../../care/models/care_task.dart';
-import '../../events/models/event_model.dart';
-import '../../folders/models/folder.dart';
-import '../../habits/models/habit_model.dart';
+import '../../auth/screens/login_screen.dart';
 import '../../auth/screens/restore_data_screen.dart';
 import '../../auth/widgets/email_auth_dialog.dart';
+import '../../looks/look_views.dart';
+import '../../looks/pages/event_page.dart';
+import '../../looks/pages/look_parts.dart';
+import '../last_synced.dart';
 import '../widgets/delete_account_dialog.dart';
 import '../widgets/encryption_dialogs.dart';
 import '../widgets/sync_paused_banner.dart';
@@ -52,180 +53,135 @@ class AccountScreen extends ConsumerWidget {
     final AsyncValue<User?> authState = ref.watch(authStateChangesProvider);
     final sync = ref.read(syncServiceProvider);
     final user = authState.value;
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final bool supportsAppleSignIn =
-        !kIsWeb &&
+    return LookSettingsPage(
+      page: LookPage.settings,
+      title: 'Account',
+      subtitle: user == null ? 'Not signed in' : 'Your cloud backup',
+      children: user == null
+          ? _signIn(context, auth)
+          : <Widget>[
+              LookSection(child: _Who(user)),
+              LookSection(
+                title: 'Backup',
+                child: ValueListenableBuilder<Box<dynamic>>(
+                  valueListenable:
+                      Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
+                  builder: (_, __, ___) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      SyncRow(sync: sync),
+                      // Undoes "Start fresh".
+                      if (sync.ignoresOlderCloudData)
+                        _ActionRow(
+                          icon: Icons.cloud_download_outlined,
+                          title: 'Restore older cloud data',
+                          subtitle: 'What was there before you started fresh',
+                          onTap: () => _restoreOlder(context, sync),
+                        ),
+                      _ActionRow(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Clear cloud backup',
+                        subtitle: 'Your phone keeps everything',
+                        onTap: () => _confirmClearCloudBackup(context, sync),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              LookSection(
+                title: 'Leaving',
+                isLast: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _ActionRow(
+                      icon: Icons.logout_rounded,
+                      title: 'Sign out',
+                      onTap: () async {
+                        // Read up front: signing out closes this screen.
+                        final StateController<bool> guestMode =
+                            ref.read(guestModeProvider.notifier);
+                        await auth.signOut();
+                        guestMode.state = false;
+                      },
+                    ),
+                    _ActionRow(
+                      icon: Icons.delete_outline_rounded,
+                      title: 'Delete account',
+                      subtitle: 'With its cloud backup, for good',
+                      isDangerous: true,
+                      onTap: () => showDeleteAccountDialog(context, auth, sync),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+    );
+  }
+
+  /// The same ways as on the first page.
+  List<Widget> _signIn(BuildContext context, AuthService auth) {
+    final bool offersApple = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.macOS);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Account'),
-        centerTitle: false,
-      ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-            16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
-        children: <Widget>[
-          // ── Profile Section ────────────────────────────────────────────────
-          if (user != null)
-            _ProfileCard(
-              user: user,
-              scheme: scheme,
-              isDark: isDark,
-            )
-          else
-            _GuestCard(scheme: scheme, isDark: isDark),
-          const SizedBox(height: 28),
-
-          // ── Cloud Storage Info ─────────────────────────────────────────────
-          _SectionLabel(label: 'CLOUD STORAGE', scheme: scheme),
-          const SizedBox(height: 12),
-          ValueListenableBuilder<Box<dynamic>>(
-            valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
-            builder: (_, __, ___) => _InfoCard(
-              icon: Icons.history_rounded,
-              label: 'Last Synced',
-              value: sync.lastSyncedAt?.toLocal().toString().split('.').first ?? 'Never',
-              scheme: scheme,
-              isDark: isDark,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _InfoCard(
-            icon: Icons.data_usage_rounded,
-            label: 'Storage Usage',
-            value: _estimateStorage(),
-            scheme: scheme,
-            isDark: isDark,
-          ),
-          const SizedBox(height: 28),
-
-          // ── Actions Section ────────────────────────────────────────────────
-          if (user != null) ...[
-            _SectionLabel(label: 'ACTIONS', scheme: scheme),
-            const SizedBox(height: 12),
-            _SyncButton(
-              scheme: scheme,
-              isDark: isDark,
-              sync: sync,
-            ),
-            _RestoreOlderDataButton(
-              sync: sync,
-              scheme: scheme,
-              isDark: isDark,
+    return <Widget>[
+      LookSection(
+        title: 'Back up what is on this phone',
+        isLast: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text('Everything is only on this phone now. Sign in to keep '
+                'a copy in the cloud, and to see it on your other devices.'),
+            const SizedBox(height: 16),
+            _SignInButton(
+              icon: const GoogleIcon(),
+              label: 'Continue with Google',
+              onPressed: () =>
+                  _signInAndSync(context: context, auth: auth, useGoogle: true),
             ),
             const SizedBox(height: 8),
-            _ActionButton(
-              icon: Icons.cloud_off_outlined,
-              label: 'Clear Cloud Backup',
-              onTap: () => _confirmClearCloudBackup(context, sync),
-              scheme: scheme,
-              isDark: isDark,
-            ),
-            const SizedBox(height: 8),
-            _ActionButton(
-              icon: Icons.logout_rounded,
-              label: 'Sign Out',
-              onTap: () async {
-                // Read up front: signing out closes this screen.
-                final StateController<bool> guestMode =
-                    ref.read(guestModeProvider.notifier);
-                await auth.signOut();
-                guestMode.state = false;
-              },
-              scheme: scheme,
-              isDark: isDark,
-              isDestructive: false,
-            ),
-            const SizedBox(height: 28),
-          ] else ...[
-            // ── Sign In Options ─────────────────────────────────────────────
-            _SectionLabel(label: 'GET STARTED', scheme: scheme),
-            const SizedBox(height: 12),
-            _PrimaryActionButton(
-              icon: Icons.g_mobiledata_rounded,
-              label: 'Sign in with Google',
-              onTap: () => _signInAndSync(
-                context: context,
-                auth: auth,
-                useGoogle: true,
-              ),
-              scheme: scheme,
-              isDark: isDark,
-            ),
-            const SizedBox(height: 8),
-            if (supportsAppleSignIn) ...[
-              _ActionButton(
-                icon: Icons.apple_rounded,
-                label: 'Sign in with Apple',
-                onTap: () => _signInAndSync(
-                  context: context,
-                  auth: auth,
-                  useGoogle: false,
-                ),
-                scheme: scheme,
-                isDark: isDark,
+            if (offersApple) ...<Widget>[
+              _SignInButton(
+                icon: const Icon(Icons.apple_rounded, size: 22),
+                label: 'Continue with Apple',
+                onPressed: () => _signInAndSync(
+                    context: context, auth: auth, useGoogle: false),
               ),
               const SizedBox(height: 8),
             ],
-            _ActionButton(
-              icon: Icons.email_outlined,
-              label: 'Sign in with Email',
-              onTap: () =>
+            _SignInButton(
+              icon: const Icon(Icons.email_outlined, size: 20),
+              label: 'Continue with email',
+              onPressed: () =>
                   _emailAuthAndSync(context, auth, EmailAuthMode.signIn),
-              scheme: scheme,
-              isDark: isDark,
             ),
-            const SizedBox(height: 8),
-            _ActionButton(
-              icon: Icons.person_add_alt_1_rounded,
-              label: 'Create Account',
-              onTap: () => _emailAuthAndSync(
-                  context, auth, EmailAuthMode.createAccount),
-              scheme: scheme,
-              isDark: isDark,
-            ),
-            const SizedBox(height: 28),
-          ],
-
-          // ── Danger Zone ─────────────────────────────────────────────────────
-          if (user != null) ...[
-            _SectionLabel(label: 'DANGER ZONE', scheme: scheme),
-            const SizedBox(height: 12),
-            _ActionButton(
-              icon: Icons.delete_outline_rounded,
-              label: 'Delete Account Permanently',
-              onTap: () => showDeleteAccountDialog(context, auth, sync),
-              scheme: scheme,
-              isDark: isDark,
-              isDestructive: true,
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () =>
+                  _emailAuthAndSync(context, auth, EmailAuthMode.createAccount),
+              child: const Text('Create an account with email'),
             ),
           ],
-          const SizedBox(height: 20),
-        ],
+        ),
       ),
-    );
-
+    ];
   }
 
-  String _estimateStorage() {
-    // Each box only opens with the type it holds.
-    int itemsIn<T>(String name) =>
-        Hive.isBoxOpen(name) ? Hive.box<T>(name).length : 0;
-    final int bytes = 512 *
-        (itemsIn<EventModel>(HiveBoxes.events) +
-            itemsIn<HabitModel>(HiveBoxes.habits) +
-            itemsIn<Folder>(HiveBoxes.folders) +
-            itemsIn<CareTask>(HiveBoxes.care) +
-            itemsIn<dynamic>(HiveBoxes.settings) +
-            itemsIn<dynamic>(HiveBoxes.syncMeta));
-    final double kb = bytes / 1024;
-    if (kb < 1024) {
-      return '${kb.toStringAsFixed(1)} KB';
-    }
-    return '${(kb / 1024).toStringAsFixed(2)} MB';
+  Future<void> _restoreOlder(BuildContext context, SyncService sync) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await sync.stopIgnoringOlderCloudData();
+    if (!context.mounted) return;
+    final bool? synced = await syncOrAsk(context, sync);
+    if (synced == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(synced
+            ? 'Older cloud data restored.'
+            : 'Could not reach the cloud. The data will return at the next '
+                'sync.'),
+      ),
+    );
   }
 
   Future<void> _signInAndSync({
@@ -242,7 +198,7 @@ class AccountScreen extends ConsumerWidget {
       if (userCredential == null) {
         if (context.mounted) {
           messenger.showSnackBar(
-            const SnackBar(content: Text('Sign-in cancelled.')),
+            const SnackBar(content: Text('Sign-in did not finish.')),
           );
         }
         return;
@@ -254,9 +210,12 @@ class AccountScreen extends ConsumerWidget {
         );
       }
     } catch (e) {
+      debugPrint('Signing in failed: $e');
       if (context.mounted) {
         messenger.showSnackBar(
-          SnackBar(content: Text('Sign-in failed: $e')),
+          const SnackBar(
+              content: Text('Sign-in did not work. Check your connection and '
+                  'try again.')),
         );
       }
     }
@@ -282,9 +241,9 @@ class AccountScreen extends ConsumerWidget {
         return AlertDialog(
           title: const Text('Clear cloud backup?'),
           content: const Text(
-            'This erases the events and habits in the cloud. Your account and '
-            'the items on your devices stay.\n\nWhile you are signed in, the '
-            'next full sync backs them up again.',
+            'This erases everything in the cloud. Your account stays, and so '
+            'does everything on your devices.\n\nWhile you are signed in, the '
+            'next full sync backs it up again.',
           ),
           actions: <Widget>[
             TextButton(
@@ -293,7 +252,7 @@ class AccountScreen extends ConsumerWidget {
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Clear cloud data'),
+              child: const Text('Clear backup'),
             ),
           ],
         );
@@ -319,296 +278,6 @@ class AccountScreen extends ConsumerWidget {
   }
 }
 
-// ── Helper Widgets ─────────────────────────────────────────────────────────
-
-/// Profile card for authenticated users
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
-    required this.user,
-    required this.scheme,
-    required this.isDark,
-  });
-
-  final User user;
-  final ColorScheme scheme;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark
-            ? scheme.surface.withValues(alpha: 0.6)
-            : Colors.white.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark
-              ? scheme.primary.withValues(alpha: 0.15)
-              : scheme.primary.withValues(alpha: 0.1),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: isDark ? 0.1 : 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        backgroundBlendMode: BlendMode.overlay,
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: scheme.primary,
-                width: 2,
-              ),
-            ),
-            child: CircleAvatar(
-              radius: 40,
-              backgroundColor: scheme.primaryContainer,
-              backgroundImage: user.photoURL == null || user.photoURL!.isEmpty
-                  ? null
-                  : NetworkImage(user.photoURL!),
-              child: user.photoURL == null || user.photoURL!.isEmpty
-                  ? Icon(Icons.person, size: 40, color: scheme.primary)
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 16),
-          // User info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.displayName ?? 'Account User',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  user.email ?? 'No email',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (user.emailVerified) const SizedBox(height: 8),
-                if (user.emailVerified) Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_circle, size: 14, color: scheme.primary),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Verified',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Guest mode card for unauthenticated users
-class _GuestCard extends StatelessWidget {
-  const _GuestCard({
-    required this.scheme,
-    required this.isDark,
-  });
-
-  final ColorScheme scheme;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark
-            ? scheme.surface.withValues(alpha: 0.5)
-            : Colors.white.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark
-              ? scheme.surfaceContainerHighest.withValues(alpha: 0.2)
-              : scheme.outline.withValues(alpha: 0.12),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.secondary.withValues(alpha: isDark ? 0.08 : 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(Icons.person_outline, size: 28, color: scheme.primary),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Guest Mode',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Sign in to sync your data across devices',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Section label for grouping content
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({
-    required this.label,
-    required this.scheme,
-  });
-
-  final String label;
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: scheme.onSurfaceVariant,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.0,
-        ),
-      ),
-    );
-  }
-}
-
-/// Information card showing storage and sync info
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.scheme,
-    required this.isDark,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final ColorScheme scheme;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark
-            ? scheme.surface.withValues(alpha: 0.45)
-            : Colors.white.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark
-              ? scheme.outline.withValues(alpha: 0.15)
-              : scheme.outline.withValues(alpha: 0.1),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: isDark ? 0.05 : 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 20, color: scheme.primary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Ignores further taps until the action of the first one is done.
 mixin _OneAtATime<T extends StatefulWidget> on State<T> {
   bool _isBusy = false;
@@ -624,357 +293,192 @@ mixin _OneAtATime<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Primary action button (usually for important actions)
-class _PrimaryActionButton extends StatefulWidget {
-  const _PrimaryActionButton({
+/// Whose account it is.
+class _Who extends StatelessWidget {
+  const _Who(this.user);
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    final String name = user.displayName ?? '';
+    final String email = user.email ?? '';
+    return LookRow(
+      leading: AccountPicture(user, radius: 22),
+      title: name.isNotEmpty
+          ? name
+          : email.isNotEmpty
+              ? email
+              : 'Signed in',
+      titleStyle: style.heading(
+          textStyle: TextStyle(fontSize: 18, height: 1.2, color: style.ink)),
+      subtitle: name.isEmpty || email.isEmpty ? null : email,
+    );
+  }
+}
+
+/// The photo of the account, or the first letter of the name.
+class AccountPicture extends StatelessWidget {
+  const AccountPicture(this.user, {super.key, required this.radius});
+
+  final User user;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final String name = user.displayName ?? '';
+    final String photo = user.photoURL ?? '';
+    return ExcludeSemantics(
+      child: CircleAvatar(
+        radius: radius,
+        backgroundColor: scheme.primaryContainer,
+        backgroundImage: photo.isEmpty ? null : NetworkImage(photo),
+        child: photo.isNotEmpty
+            ? null
+            : name.isEmpty
+                ? Icon(Icons.person_outline_rounded,
+                    size: radius * 1.1, color: scheme.onPrimaryContainer)
+                : Text(
+                    name.characters.first.toUpperCase(),
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      fontSize: radius * 0.8,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+      ),
+    );
+  }
+}
+
+class _SignInButton extends StatefulWidget {
+  const _SignInButton({
     required this.icon,
     required this.label,
+    required this.onPressed,
+  });
+
+  final Widget icon;
+  final String label;
+  final Future<void> Function() onPressed;
+
+  @override
+  State<_SignInButton> createState() => _SignInButtonState();
+}
+
+class _SignInButtonState extends State<_SignInButton> with _OneAtATime {
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        onPressed: () => _run(widget.onPressed),
+        icon: widget.icon,
+        label: Text(widget.label, textAlign: TextAlign.center),
+      );
+}
+
+/// Something to do with the account.
+class _ActionRow extends StatefulWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.isDangerous = false,
     required this.onTap,
-    required this.scheme,
-    required this.isDark,
   });
 
   final IconData icon;
-  final String label;
+  final String title;
+  final String? subtitle;
+  final bool isDangerous;
   final Future<void> Function() onTap;
-  final ColorScheme scheme;
-  final bool isDark;
 
   @override
-  State<_PrimaryActionButton> createState() => _PrimaryActionButtonState();
+  State<_ActionRow> createState() => _ActionRowState();
 }
 
-class _PrimaryActionButtonState extends State<_PrimaryActionButton>
-    with _OneAtATime {
-  bool _isPressed = false;
-
+class _ActionRowState extends State<_ActionRow> with _OneAtATime {
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        _run(widget.onTap);
-      },
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: widget.scheme.primary,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: _isPressed
-              ? [
-                  BoxShadow(
-                    color: widget.scheme.primary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: widget.scheme.primary.withValues(alpha: 0.15),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-        ),
-        child: Row(
-          children: [
-            Icon(widget.icon, size: 22, color: widget.scheme.onPrimary),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                widget.label,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: widget.scheme.onPrimary,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.2,
-                ),
-              ),
-            ),
-            Icon(Icons.arrow_forward_rounded, size: 20, color: widget.scheme.onPrimary),
-          ],
-        ),
-      ),
+    final LookStyle style = LookStyle.of(context);
+    final Color? red = widget.isDangerous
+        ? readableOn(style.box == null ? style.card : style.ground,
+            Theme.of(context).colorScheme.error,
+            contrast: 4.5)
+        : null;
+    return LookRow(
+      leading: Icon(widget.icon, size: 22, color: red ?? style.dim),
+      title: widget.title,
+      titleStyle: red == null
+          ? null
+          : style.body(
+              textStyle: TextStyle(
+                  fontSize: 16,
+                  height: 1.3,
+                  fontWeight: FontWeight.w500,
+                  color: red)),
+      subtitle: widget.subtitle,
+      sign: const Icon(Icons.chevron_right_rounded, size: 22),
+      onTap: () => _run(widget.onTap),
     );
   }
 }
 
-/// Secondary action button
-class _ActionButton extends StatefulWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.scheme,
-    required this.isDark,
-    this.isDestructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final Future<void> Function() onTap;
-  final ColorScheme scheme;
-  final bool isDark;
-  final bool isDestructive;
-
-  @override
-  State<_ActionButton> createState() => _ActionButtonState();
-}
-
-class _ActionButtonState extends State<_ActionButton> with _OneAtATime {
-  bool _isPressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color fgColor = widget.isDestructive
-        ? widget.scheme.error
-        : widget.scheme.onSurface;
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        _run(widget.onTap);
-      },
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: widget.isDark
-              ? widget.scheme.surface.withValues(alpha: 0.5)
-              : Colors.white.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: widget.isDestructive
-                ? widget.scheme.error.withValues(alpha: 0.2)
-                : widget.scheme.primary.withValues(alpha: 0.15),
-            width: 1.5,
-          ),
-          boxShadow: _isPressed
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 4,
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: (widget.isDestructive ? widget.scheme.error : widget.scheme.primary)
-                        .withValues(alpha: widget.isDark ? 0.04 : 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Row(
-          children: [
-            Icon(widget.icon, size: 22, color: fgColor),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                widget.label,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: fgColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.arrow_forward_rounded, size: 20, color: fgColor.withValues(alpha: 0.5)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Undoes "Start fresh". Only visible while older cloud data is being ignored.
-class _RestoreOlderDataButton extends StatefulWidget {
-  const _RestoreOlderDataButton({
-    required this.sync,
-    required this.scheme,
-    required this.isDark,
-  });
+/// When it was synced last, and a button to do it now.
+class SyncRow extends StatefulWidget {
+  const SyncRow({super.key, required this.sync, this.isSignedIn = true});
 
   final SyncService sync;
-  final ColorScheme scheme;
-  final bool isDark;
+  final bool isSignedIn;
 
   @override
-  State<_RestoreOlderDataButton> createState() =>
-      _RestoreOlderDataButtonState();
+  State<SyncRow> createState() => _SyncRowState();
 }
 
-class _RestoreOlderDataButtonState extends State<_RestoreOlderDataButton> {
-  Future<void> _restore() async {
-    final SyncService sync = widget.sync;
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    await sync.stopIgnoringOlderCloudData();
-    if (!mounted) return;
-    final bool? synced = await syncOrAsk(context, sync);
-    if (synced == null) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(synced
-            ? 'Older cloud data restored.'
-            : 'Could not reach the cloud. The data will return at the next sync.'),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<Box<dynamic>>(
-      valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
-      builder: (_, __, ___) => !widget.sync.ignoresOlderCloudData
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: _ActionButton(
-                icon: Icons.cloud_download_outlined,
-                label: 'Restore older cloud data',
-                onTap: _restore,
-                scheme: widget.scheme,
-                isDark: widget.isDark,
-              ),
-            ),
-    );
-  }
-}
-
-/// Sync button with progress bar and animated sync logo
-class _SyncButton extends StatefulWidget {
-  const _SyncButton({
-    required this.scheme,
-    required this.isDark,
-    required this.sync,
-  });
-
-  final ColorScheme scheme;
-  final bool isDark;
-  final SyncService sync;
-
-  @override
-  State<_SyncButton> createState() => _SyncButtonState();
-}
-
-class _SyncButtonState extends State<_SyncButton> with SingleTickerProviderStateMixin {
-  late AnimationController _rotationController;
+class _SyncRowState extends State<SyncRow> with SingleTickerProviderStateMixin {
+  late final AnimationController _turns = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
   bool _isSyncing = false;
 
   @override
-  void initState() {
-    super.initState();
-    _rotationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    );
-  }
-
-  @override
   void dispose() {
-    _rotationController.dispose();
+    _turns.dispose();
     super.dispose();
   }
 
-  Future<void> _startSync() async {
+  Future<void> _start() async {
     if (_isSyncing) return;
-
     setState(() => _isSyncing = true);
-    _rotationController.repeat();
-
+    _turns.repeat();
     try {
       await syncNow(context, widget.sync);
     } finally {
       if (mounted) {
-        _rotationController.stop();
+        _turns.stop();
         setState(() => _isSyncing = false);
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: _isSyncing ? null : _startSync,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: widget.isDark
-              ? widget.scheme.surface.withValues(alpha: 0.5)
-              : Colors.white.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: _isSyncing
-                ? widget.scheme.primary
-                : widget.scheme.primary.withValues(alpha: 0.15),
-            width: 1.5,
+  Widget build(BuildContext context) => LookRow(
+        leading: RotationTransition(
+          turns: _turns,
+          child: Icon(Icons.sync_rounded,
+              size: 22, color: LookStyle.of(context).dim),
+        ),
+        title: 'Sync',
+        subtitle: widget.isSignedIn
+            ? lastSyncedText(context, widget.sync.lastSyncedAt)
+            : 'Sign in to back up what is on this phone',
+        trailing: <Widget>[
+          LookRowButton(
+            label: _isSyncing ? 'Syncing…' : 'Sync now',
+            onPressed: widget.isSignedIn && !_isSyncing ? _start : null,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: widget.scheme.primary
-                  .withValues(alpha: widget.isDark ? 0.04 : 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                // Animated sync icon
-                RotationTransition(
-                  turns: _rotationController,
-                  child: Icon(
-                    Icons.sync_rounded,
-                    size: 22,
-                    color: _isSyncing
-                        ? widget.scheme.primary
-                        : widget.scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    _isSyncing ? 'Syncing...' : 'Force Cloud Sync',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: _isSyncing
-                              ? widget.scheme.primary
-                              : widget.scheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ),
-                const Spacer(),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 20,
-                  color: widget.scheme.onSurface
-                      .withValues(alpha: _isSyncing ? 0.3 : 0.5),
-                ),
-              ],
-            ),
-            // Progress bar
-            if (_isSyncing) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  minHeight: 4,
-                  backgroundColor:
-                      widget.scheme.primary.withValues(alpha: 0.1),
-                  color: widget.scheme.primary,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+        ],
+      );
 }

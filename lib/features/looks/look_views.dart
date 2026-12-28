@@ -519,6 +519,21 @@ String? bestStreakText(HabitModel habit, DateTime today) =>
             ? 'best ${habit.longestStreak}'
             : 'your best';
 
+/// "3 days in a row, best 12".
+String habitStreakText(HabitModel habit, DateTime today) {
+  final int streak = habit.currentStreakOn(today);
+  final String? best = bestStreakText(habit, today);
+  return <String>[
+    if (streak > 0)
+      '${DateHelpers.plural(streak, 'day')} in a row'
+    else if (habit.checkIns.isEmpty)
+      'Start today'
+    else
+      'Start again today',
+    if (best != null) best,
+  ].join(', ');
+}
+
 /// The [stored] colour of an event, folder or habit as it is drawn with the
 /// accent of the user. Every look has to go through this one.
 Color lookColour(BuildContext context, int stored) =>
@@ -683,7 +698,7 @@ abstract class LookViews {
           VoidCallback onTap) =>
       null;
 
-  /// Above "No events found".
+  /// Above "Nothing found".
   Widget? emptyPicture(BuildContext context) => null;
 
   /// Name, large number and date, on the page of an event. [onBack] and

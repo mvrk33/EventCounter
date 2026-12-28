@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
+import '../../settings/widgets/sync_paused_banner.dart';
 import '../look_views.dart';
 import '../pages/care_parts.dart';
 import '../pages/event_tools.dart';
@@ -151,6 +151,8 @@ abstract class QuietViews extends LookViews {
             : null,
       ),
       _box(large, padding: isEdgeToEdge ? EdgeInsets.zero : sides),
+      // Nobody should overlook this one.
+      if (notice is SyncPausedBanner) _box(notice, padding: sides),
       if (data.due.isNotEmpty)
         _box(DueToday(due: data.due, actions: actions),
             padding: sides + const EdgeInsets.only(top: 6)),
@@ -176,9 +178,9 @@ abstract class QuietViews extends LookViews {
           padding: const EdgeInsets.only(top: 6),
         ),
       // One of them at a time. Both have their own space at the sides.
-      if (notice != null)
-        _box(notice, padding: sides)
-      else if (offer != null)
+      if (notice != null) ...<Widget>[
+        if (notice is! SyncPausedBanner) _box(notice, padding: sides),
+      ] else if (offer != null)
         _box(
           LookNotice(
             emoji: offer.emoji,
@@ -1001,23 +1003,13 @@ class _HabitRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final bool isDone = habit.isCheckedOn(today);
-    final int streak = habit.currentStreakOn(today);
-    final String? best = bestStreakText(habit, today);
     final bool tight = isTight(context);
     final Widget words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         QuietName(habit.title, size: 17),
         Text(
-            <String>[
-              if (streak > 0)
-                '${DateHelpers.plural(streak, 'day')} in a row'
-              else if (habit.checkIns.isEmpty)
-                'Start today'
-              else
-                'Start again today',
-              if (best != null) best,
-            ].join(', '),
+            habitStreakText(habit, today),
             style: quietText(context, 14, height: 1.35, color: style.dim)),
       ],
     );

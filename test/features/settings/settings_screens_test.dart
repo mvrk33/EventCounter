@@ -5,7 +5,6 @@ import 'package:event_counter/app/app.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
-import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/export_service.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
@@ -117,14 +116,14 @@ void main() {
     sync = _SyncWithBackup(auth);
     await addItemOfAnotherAccount();
     await showScreen(tester, const AccountScreen());
-    await tapText(tester, 'Force Cloud Sync');
+    await tapText(tester, 'Sync now');
     expect(find.text('Items from another account'), findsOneWidget);
     await tapText(tester, 'Not now');
     expect(find.byType(SnackBar), findsNothing);
     expect(sync.lastSyncedAt, isNull);
 
     // The backup can still be put off after deciding about the items.
-    await tapText(tester, 'Force Cloud Sync');
+    await tapText(tester, 'Sync now');
     await tapText(tester, 'Add to this account');
     expect(sync.hasOtherAccountData, isFalse);
     await tapText(tester, 'Not now');
@@ -156,7 +155,7 @@ void main() {
     auth.user = TestUser();
     sync = _LockedSync(auth, losesKey: true);
     await showScreen(tester, const AccountScreen());
-    await tapText(tester, 'Force Cloud Sync');
+    await tapText(tester, 'Sync now');
     await unlock(tester);
     expect(find.text('The key of your backup is gone'), findsOneWidget);
     await tapText(tester, 'Decide later');
@@ -182,22 +181,22 @@ void main() {
       auth.user = TestUser();
       sync.canSync = works;
       await showScreen(tester, const AccountScreen());
-      expect(find.text('Never'), findsOneWidget);
-      await tapText(tester, 'Force Cloud Sync');
+      expect(find.text('Not synced yet'), findsOneWidget);
+      await tapText(tester, 'Sync now');
       expect(
           find.text(works
               ? 'Everything is synced.'
               : 'Sync failed. Check your connection and try again.'),
           findsOneWidget);
-      expect(find.text('Never'), works ? findsNothing : findsOneWidget);
+      expect(find.text('Not synced yet'), works ? findsNothing : findsOneWidget);
       await closeApp(tester);
     });
   }
 
   testWidgets('a second tap does not sign in twice', (tester) async {
     await showScreen(tester, const AccountScreen());
-    await tapText(tester, 'Sign in with Google');
-    await tapText(tester, 'Sign in with Google');
+    await tapText(tester, 'Continue with Google');
+    await tapText(tester, 'Continue with Google');
     expect(auth.googleSignIns, 1);
     await closeApp(tester);
   });
@@ -213,20 +212,11 @@ void main() {
     await showApp(tester, const EventCounterApp());
     await tapText(tester, 'Settings');
     await tapText(tester, 'Alexandria');
-    await tapText(tester, 'Sign Out');
+    await tapText(tester, 'Sign out');
     expect(find.byType(AccountScreen), findsNothing);
     auth.googleSignOut.complete();
     await settleApp(tester);
     expect(tester.takeException(), isNull);
-    await closeApp(tester);
-  });
-
-  testWidgets('storage usage counts events', (tester) async {
-    await eventsBox.putAll(<String, EventModel>{
-      for (int i = 0; i < 100; i++) '$i': event('$i'),
-    });
-    await showScreen(tester, const AccountScreen());
-    expect(find.text('50.0 KB'), findsOneWidget);
     await closeApp(tester);
   });
 
