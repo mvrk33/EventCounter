@@ -14,6 +14,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../legacy/v143/event_model.dart' as v143;
+import '../legacy/v143/habit_model.dart' as v143;
+import '../legacy/v143/sync_service.dart' as v143;
+
 class _FakeUser extends Fake implements User {
   _FakeUser(this.uid);
 
@@ -254,6 +258,134 @@ class Device {
   Box<dynamic> get settings => Hive.box<dynamic>('${meta.name}_settings');
 }
 
+/// An installation that was never updated and still runs the code of 1.4.3.
+/// Shows what it holds as the present types, so tests use it like any other.
+class _OldDevice extends Device {
+  _OldDevice(FakeAuth auth, FakeConnectivity connectivity, this._oldEvents,
+      this._oldHabits, Box<dynamic> meta, {required bool isQuick})
+      : super(
+          auth,
+          connectivity,
+          _OldBox<EventModel, v143.EventModel>(_oldEvents,
+              (v143.EventModel e) => EventModel.fromJson(e.toJson())),
+          _OldBox<HabitModel, v143.HabitModel>(_oldHabits,
+              (v143.HabitModel h) => HabitModel.fromJson(h.toJson())),
+          meta,
+          _oldServiceFor(auth, connectivity, _oldEvents, _oldHabits, meta,
+              isQuick: isQuick),
+        );
+
+  final Box<v143.EventModel> _oldEvents;
+  final Box<v143.HabitModel> _oldHabits;
+
+  @override
+  void restart() => sync = _oldServiceFor(
+      auth, connectivity, _oldEvents, _oldHabits, meta,
+      isQuick: pin.isQuick);
+}
+
+/// A box of an old device, to look into. Only its sync service changes it.
+class _OldBox<T extends Object, Old extends Object> extends Fake
+    implements Box<T> {
+  _OldBox(this._box, this._convert);
+
+  final Box<Old> _box;
+  final T Function(Old) _convert;
+
+  /// The same object as long as nothing has changed, as in a real box.
+  final Expando<T> _converted = Expando<T>();
+
+  T _show(Old item) => _converted[item] ??= _convert(item);
+
+  @override
+  Iterable<dynamic> get keys => _box.keys;
+
+  @override
+  Iterable<T> get values => _box.values.map(_show);
+
+  @override
+  bool get isEmpty => _box.isEmpty;
+
+  @override
+  bool containsKey(dynamic key) => _box.containsKey(key);
+
+  @override
+  T? get(dynamic key, {T? defaultValue}) {
+    final Old? item = _box.get(key);
+    return item == null ? defaultValue : _show(item);
+  }
+
+  @override
+  Stream<BoxEvent> watch({dynamic key}) => _box.watch(key: key);
+}
+
+/// The sync service of 1.4.3. An item that is given to it loses what that
+/// version does not know, as on a real phone.
+class _OldSync extends Fake implements SyncService {
+  _OldSync(this._sync);
+
+  final v143.SyncService _sync;
+
+  static v143.EventModel _oldEvent(EventModel e) =>
+      v143.EventModel.fromJson(e.toJson());
+
+  @override
+  bool get isUploadingItems => _sync.isUploadingItems;
+
+  @override
+  CloudEncryptionStatus get encryptionStatus =>
+      CloudEncryptionStatus.values.byName(_sync.encryptionStatus.name);
+
+  @override
+  Future<void> syncEvent(EventModel event) => _sync.syncEvent(_oldEvent(event));
+
+  @override
+  Future<void> syncHabit(HabitModel habit) =>
+      _sync.syncHabit(v143.HabitModel.fromJson(habit.toJson()));
+
+  @override
+  Future<void> deleteEvent(String id) => _sync.deleteEvent(id);
+
+  @override
+  Future<void> deleteHabit(String id) => _sync.deleteHabit(id);
+
+  @override
+  Future<int> importEvents(List<EventModel> events) =>
+      _sync.importEvents(events.map(_oldEvent).toList());
+
+  @override
+  Future<bool> synchronize() => _sync.synchronize();
+
+  @override
+  Future<void> refreshIfStale() => _sync.refreshIfStale();
+
+  @override
+  Future<bool> enableEncryption(String passphrase) =>
+      _sync.enableEncryption(passphrase);
+
+  @override
+  Future<bool> disableEncryption() => _sync.disableEncryption();
+
+  @override
+  Future<UnlockResult> unlockEncryption(String passphrase) async =>
+      UnlockResult.values
+          .byName((await _sync.unlockEncryption(passphrase)).name);
+
+  @override
+  Future<bool> clearCloudBackup() => _sync.clearCloudBackup();
+
+  @override
+  Future<void> startFresh() => _sync.startFresh();
+
+  @override
+  Future<void> stopIgnoringOlderCloudData() =>
+      _sync.stopIgnoringOlderCloudData();
+
+  @override
+  Future<void> markRestoreScreenCompleted() =>
+      _sync.markRestoreScreenCompleted();
+}
+
 const String passphrase = 'correct horse battery';
 
 /// The cloud shared by all devices of a test.
@@ -305,6 +437,52 @@ Future<Device> newDevice({bool synced = true, bool isQuick = false}) async {
   return device;
 }
 
+/// Like [newDevice], but one that still has version 1.4.3.
+Future<Device> oldDevice({bool synced = true, bool isQuick = false}) async {
+  final int n = _boxCount++;
+  final Box<v143.EventModel> events =
+      await _openBox<v143.EventModel>('events$n');
+  final Box<v143.HabitModel> habits =
+      await _openBox<v143.HabitModel>('habits$n');
+  final Box<dynamic> meta = await _openBox<dynamic>('meta$n');
+  await _openBox<dynamic>('meta${n}_settings');
+  final Device device = _OldDevice(
+      FakeAuth(), FakeConnectivity(), events, habits, meta,
+      isQuick: isQuick);
+  if (synced) await device.sync.synchronize();
+  return device;
+}
+
+SyncService _oldServiceFor(
+  FakeAuth auth,
+  FakeConnectivity connectivity,
+  Box<v143.EventModel> events,
+  Box<v143.HabitModel> habits,
+  Box<dynamic> meta, {
+  required bool isQuick,
+}) {
+  final SyncService service = _OldSync(v143.SyncService(
+    authService: auth,
+    pinSecurityService: _newPin(meta, isQuick: isQuick),
+    firestore: cloud,
+    eventsBox: events,
+    habitsBox: habits,
+    syncMetaBox: meta,
+    connectivity: connectivity,
+  ));
+  _services.add(service);
+  return service;
+}
+
+TestPin _newPin(Box<dynamic> meta, {bool? isQuick}) {
+  final String settings = '${meta.name}_settings';
+  return _pins[meta.name] = TestPin(
+    settingsBox:
+        Hive.isBoxOpen(settings) ? Hive.box<dynamic>(settings) : null,
+    isQuick: isQuick ?? _pins[meta.name]?.isQuick ?? false,
+  );
+}
+
 SyncService serviceFor(
   FakeAuth auth,
   FakeConnectivity connectivity,
@@ -313,15 +491,9 @@ SyncService serviceFor(
   Box<dynamic> meta, {
   bool? isQuick,
 }) {
-  final String settings = '${meta.name}_settings';
-  final TestPin pin = _pins[meta.name] = TestPin(
-    settingsBox:
-        Hive.isBoxOpen(settings) ? Hive.box<dynamic>(settings) : null,
-    isQuick: isQuick ?? _pins[meta.name]?.isQuick ?? false,
-  );
   final SyncService service = SyncService(
     authService: auth,
-    pinSecurityService: pin,
+    pinSecurityService: _newPin(meta, isQuick: isQuick),
     firestore: cloud,
     eventsBox: events,
     habitsBox: habits,
