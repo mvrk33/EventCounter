@@ -8,8 +8,8 @@ import 'events_provider.dart';
 enum EventSort {
   nearest('Nearest'),
   farthest('Farthest'),
-  recentlyUpdated('Recently Updated'),
-  titleAz('Title A–Z');
+  recentlyUpdated('Recently updated'),
+  titleAz('Name A–Z');
 
   const EventSort(this.label);
   final String label;

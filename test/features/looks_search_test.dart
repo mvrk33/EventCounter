@@ -194,9 +194,9 @@ void main() {
     expect(titles(tester), nearest);
     expect(await by('Farthest'),
         <String>['Attic', 'bath', 'Cinema', 'Past', 'Long ago']);
-    expect(await by('Recently Updated'),
+    expect(await by('Recently updated'),
         <String>['Cinema', 'Long ago', 'Attic', 'Past', 'bath']);
-    expect(await by('Title A–Z'),
+    expect(await by('Name A–Z'),
         <String>['Attic', 'bath', 'Cinema', 'Long ago', 'Past']);
     expect(await by('Nearest'), nearest);
   });

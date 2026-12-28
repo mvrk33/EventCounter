@@ -245,6 +245,10 @@ void main() {
           });
       // The large one is not repeated if there is no other.
       expect(dataOf(<EventModel>[made('next', 1)]).groups, isEmpty);
+      expect(groupsOf(dataOf(<EventModel>[yearly('wedding', 20)])),
+          <String, List<String>>{
+            'Days since': <String>['wedding'],
+          });
     });
 
     test('begin with the nearest event, as the large one does', () {
@@ -396,6 +400,7 @@ void main() {
           dataOf(events, insights: <Insight>[next, busy], category: 'Travel');
       expect(travel.next?.id, 'rome');
       expect(groupsOf(travel), <String, List<String>>{
+        'Next 7 days': <String>['rome'],
         'Days since': <String>['oslo'],
       });
       expect(travel.insights, isEmpty);
@@ -419,10 +424,10 @@ void main() {
         'Farthest': <String>['Attic', 'wedding', 'beach', 'cinema'],
       });
       expect(by(EventSort.recentlyUpdated), <String, List<String>>{
-        'Recently Updated': <String>['wedding', 'Attic', 'cinema', 'beach'],
+        'Recently updated': <String>['wedding', 'Attic', 'cinema', 'beach'],
       });
       expect(by(EventSort.titleAz), <String, List<String>>{
-        'Title A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
+        'Name A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
       });
       expect(by(EventSort.nearest).keys,
           <String>['Pinned', 'Next 7 days', 'Later', 'Days since']);
@@ -516,11 +521,11 @@ void main() {
       'List'
     ]);
     await tapOn(
-        tester, find.widgetWithText(CheckedPopupMenuItem<void>, 'Title A–Z'));
-    expect(find.text('Title A–Z (5)'), findsOneWidget);
+        tester, find.widgetWithText(CheckedPopupMenuItem<void>, 'Name A–Z'));
+    expect(find.text('Name A–Z (5)'), findsOneWidget);
     expect(isMarked(), isTrue);
     // The mark is not only for the eye.
-    expect(find.bySemanticsLabel('Title A–Z'), findsOneWidget);
+    expect(find.bySemanticsLabel('Name A–Z'), findsOneWidget);
 
     await tapOn(tester, find.byTooltip('Order and view'));
     await tapOn(
@@ -528,11 +533,11 @@ void main() {
     expect(container.read(boardDataProvider).layout, LookLayout.cards);
 
     await tapOn(tester, category('Travel'));
-    expect(find.text('Title A–Z (1)'), findsOneWidget);
+    expect(find.text('Name A–Z (1)'), findsOneWidget);
     expect(tester.getSemantics(category('Travel')),
         isSemantics(label: 'Travel', isButton: true, isSelected: true));
     await tapOn(tester, category('All'));
-    expect(find.text('Title A–Z (5)'), findsOneWidget);
+    expect(find.text('Name A–Z (5)'), findsOneWidget);
 
     // Each look has its own layout, which is kept.
     for (final AppLook look in <AppLook>[AppLook.tiles]) {

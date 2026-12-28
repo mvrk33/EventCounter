@@ -325,7 +325,7 @@ class LookData {
   final bool hasCare;
 
   /// The events below the large one, which is the first of them: without it, the
-  /// list would seem to begin with the wrong one. Unless it is the only one ahead.
+  /// list would seem to begin with the wrong one. Unless there is no other event.
   late final List<EventGroup> groups = _groups();
 
   List<EventGroup> _groups() {
@@ -334,7 +334,9 @@ class LookData {
         if (sorted.isNotEmpty) (title: sort.label, events: sorted),
       ];
     }
-    final EventModel? first = ahead.length > 1 ? next : null;
+    final bool isOnly = <EventModel>[...this.pinned, ...coming, ...past]
+        .every((EventModel e) => e.id == next?.id);
+    final EventModel? first = isOnly ? null : next;
     // One that counts up as well is among the pinned with its days since, and
     // counts down with those ahead, like the others.
     final bool isPinned = first != null &&

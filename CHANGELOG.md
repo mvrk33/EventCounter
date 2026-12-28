@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.6.3] - 2026-12-29
+
+The whole app was reviewed again, this time the way you use it. Dates and order are now the same everywhere.
+
+### Changed
+- Swiping the large event goes from date to date. Before, it went to the pinned events first, however far away.
+- "This week" is now called "Next 7 days", which is what it shows.
+- Events on the same day are listed by name, in the app and in the widgets.
+- The nearest event is in the list whenever there are other events, also if those are all over.
+- A shared picture also says the date, so it is still right the next day.
+- Long names in the large card take two lines at most. The page of the event shows the whole name.
+
+### Fixed
+- A reminder that repeats "until it is done" does so. Before, it stopped after seven days.
+- A reminder whose last day is over no longer keeps reminding you, and its notification names the day instead of saying "today" for days.
+- The daily habit reminder stops when you have no habits.
+- The widget shows the same nearest event as the app, long numbers stay on one line, and it says if its event was deleted.
+- An event deleted without a connection no longer comes back after a flight to the east.
+- Importing a table that was saved by Excel no longer leaves out the last row, and the messages after an import say what happened.
+- After "Start fresh", new items are backed up right away.
+- "Remove them" when you sign out also deletes the last export and shared picture.
+- A downloaded update is not loaded again if the app closes before it is installed, and people who only use reminders are asked about updates too.
+- Changing "Dentist tomorrow" to a name with another date no longer keeps tomorrow.
+- "Save" without a name always shows what is missing, also on small screens and with large text, and the keyboard no longer covers the button after choosing a day.
+- Tapping the same notification again no longer opens the same page twice.
+- Search and the list of events for a folder show the dates they are sorted by.
+- An event that is over no longer says when it will remind you.
+
 ## [1.6.2] - 2026-12-29
 
 ### Fixed
