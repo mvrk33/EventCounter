@@ -14,6 +14,9 @@ import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/folder_form_page.dart';
+import 'package:event_counter/features/looks/pages/folder_order_page.dart';
+import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
@@ -107,7 +110,8 @@ void main() {
         await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
     final Box<HabitModel> habits =
         await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
-    await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
+    final Box<Folder> folders =
+        await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
     await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);
     final Box<dynamic> meta =
@@ -116,6 +120,15 @@ void main() {
       for (final EventModel event in <EventModel>[trip, old, wedding])
         event.id: event,
     });
+    for (final Folder f in <Folder>[
+      folder('full',
+          name: 'Everything about the summer with the family',
+          categories: <String>['Anniversary', 'Something of my own']),
+      folder('empty', name: 'Veterinarian'),
+      folder('x', name: 'X'),
+    ]) {
+      await folders.put(f.id, f.copyWith(order: folders.length));
+    }
     await habits.put('open', habit('open').copyWith(title: 'Walk'));
     await habits.put(
       'h',
@@ -141,6 +154,14 @@ void main() {
     'form': EventFormPage.new,
     'habit page': () => const HabitPage(id: 'h'),
     'search': SearchPage.new,
+    'folder': () => const FolderPage(id: 'full'),
+    'empty folder': () => const FolderPage(id: 'empty'),
+    'new folder': () => const FolderFormPage(kind: FolderKind.birthdays),
+    'edited folder': () =>
+        FolderFormPage(existing: Hive.box<Folder>(HiveBoxes.folders).get('x')),
+    'order of folders': FolderOrderPage.new,
+    'events of a folder': () => const _FromMenu('Add or remove events'),
+    'deleting a folder': () => const _FromMenu('Delete'),
     'habit sheet': () => const Material(child: HabitSheet()),
     'login': LoginScreen.new,
     'restore': RestoreDataScreen.new,
@@ -213,6 +234,14 @@ void main() {
                   .last);
               await tester.pump(const Duration(seconds: 1));
             }
+            if (find.byType(_FromMenu).evaluate().isNotEmpty) {
+              final String entry =
+                  tester.widget<_FromMenu>(find.byType(_FromMenu)).label;
+              await tester.tap(find.byTooltip('More'));
+              await tester.pump(const Duration(seconds: 1));
+              await tester.tap(find.text(entry).last);
+              await tester.pump(const Duration(seconds: 1));
+            }
             // Texts that appeared meanwhile may have needed another font.
             await tester.runAsync(GoogleFonts.pendingFonts);
             await tester.pump();
@@ -241,6 +270,16 @@ void main() {
 class _NotificationsOff extends NotificationService {
   @override
   Future<bool> hasNotificationPermission() async => false;
+}
+
+/// The page of a folder, with what [label] in its menu opens.
+class _FromMenu extends StatelessWidget {
+  const _FromMenu(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => const FolderPage(id: 'full');
 }
 
 class _OnTab extends StatelessWidget {
