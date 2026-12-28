@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.LocalDate
@@ -44,6 +45,19 @@ class WidgetScheduleTest {
         val birthday = entry("1990-12-30", "birthday", "yearly")
         assertEquals("birthday", shown(trip, birthday, entry("2026-12-27", "over"))?.title)
         assertEquals("now", shown(trip, birthday, entry("2026-12-28", "now"))?.title)
+    }
+
+    @Test
+    fun `a number fits next to each other, however small the widget`() {
+        // Roboto Bold: a digit is 0.58 as wide as the text is high.
+        fun width(digits: Int, size: Float, scale: Float) = digits * 0.58f * size * scale
+        for (width in listOf(57, 80, 110, 172)) for (scale in listOf(1f, 1.3f)) for (digits in 1..5) {
+            val size = WidgetSchedule.numberSize(digits, if (width >= 140) 54f else 38f, width, scale)
+            assertTrue("$digits in $width at $scale", width(digits, size, scale) <= width - 24)
+        }
+        // As before where there is room.
+        assertEquals(38f, WidgetSchedule.numberSize(2, 38f, 80, 1f))
+        assertEquals(54f, WidgetSchedule.numberSize(3, 54f, 172, 1f))
     }
 
     @Test

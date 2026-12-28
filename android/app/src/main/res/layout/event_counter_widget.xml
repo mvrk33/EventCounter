@@ -39,6 +39,7 @@
                 android:textStyle="bold"
                 android:textColor="#FFFFFFFF"
                 android:gravity="center"
+                android:maxLines="1"
                 android:includeFontPadding="false" />
 
             <!-- Unit + direction label -->

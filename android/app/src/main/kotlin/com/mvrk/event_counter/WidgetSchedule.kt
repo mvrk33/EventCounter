@@ -55,6 +55,16 @@ object WidgetSchedule {
         return null
     }
 
+    /**
+     * The size in sp in which a number of [digits] fits next to each other in a widget that is [width] dp
+     * wide, at most [usual]. The smallest widget has room for two in the usual size only.
+     */
+    fun numberSize(digits: Int, usual: Float, width: Int, fontScale: Float): Float {
+        // The padding of 12 dp on both sides; a bold digit is 0.58 as wide as the text is high.
+        val fitting = (width - 24) / (digits * 0.6f) / fontScale
+        return fitting.coerceIn(minOf(8f, usual), usual)
+    }
+
     /** The same as EventModel.occurrenceOnOrAfter in the app. */
     private fun nextDay(first: LocalDate, recurrence: String, today: LocalDate): LocalDate {
         if (!first.isBefore(today)) return first

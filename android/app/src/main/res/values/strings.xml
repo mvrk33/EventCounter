@@ -11,6 +11,8 @@
     <string name="widget_locked">To choose one event, open it in the app and tap Widget. Your events are not listed here because the app is locked.</string>
     <string name="widget_today">Today!</string>
     <string name="widget_no_events">No events</string>
+    <string name="widget_event_gone">Event deleted</string>
+    <string name="widget_none_pinned">Nothing pinned</string>
     <string name="widget_open_app">Open the app</string>
     <string name="widget_name_hidden">Next event</string>
     <string name="care_channel">Reminders in folders</string>
