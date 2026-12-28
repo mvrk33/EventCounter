@@ -327,8 +327,16 @@ void main() {
             final Finder scrollables = find.byType(Scrollable);
             final int pages = screen.key.contains('reminder') ? 12 : 4;
             for (int i = 0; i < pages && scrollables.evaluate().isNotEmpty; i++) {
-              await tester.dragFrom(Offset(size.width / 2, size.height * 0.6),
-                  const Offset(0, -300));
+              if (screen.key == 'open form of a reminder') {
+                // Its fields would take the drag.
+                final ScrollPosition position = tester
+                    .state<ScrollableState>(scrollables.first)
+                    .position;
+                position.jumpTo(position.pixels + size.height / 3);
+              } else {
+                await tester.dragFrom(Offset(size.width / 2, size.height * 0.6),
+                    const Offset(0, -300));
+              }
               await tester.pump(const Duration(milliseconds: 400));
               checkText();
             }

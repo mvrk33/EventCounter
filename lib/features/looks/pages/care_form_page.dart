@@ -7,9 +7,9 @@ import '../../care/care_status.dart';
 import '../../care/care_suggestions.dart';
 import '../../care/care_words.dart';
 import '../../care/models/care_task.dart';
-import '../../care/providers/care_phone_stub.dart';
+import '../../care/providers/care_reminders_provider.dart';
 import '../../care/providers/care_provider.dart';
-import '../../care/services/care_reminders.dart' show careRemindersProvider;
+import '../../care/services/care_reminders.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
@@ -793,7 +793,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       return 'Notifications are off';
     }
     if (!ref.watch(careRemindersOnProvider)) return 'Off on this phone';
-    return ref.watch(careExactProvider).valueOrNull == false
+    return ref.watch(careExactAlarmsProvider).valueOrNull == false
         ? 'Can come an hour late'
         : null;
   }

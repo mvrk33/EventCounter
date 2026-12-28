@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../care/models/care_task.dart';
-import '../../care/providers/care_phone_stub.dart';
+import '../../care/providers/care_reminders_provider.dart';
 import '../../care/providers/care_provider.dart';
-import '../../care/services/care_reminders.dart' show careRemindersProvider;
+import '../../care/services/care_reminders.dart';
 import '../../events/providers/events_provider.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/care_list_page.dart';
@@ -222,7 +222,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                     Switch(
                       value: remindsOfCare,
                       onChanged: isAllowed
-                          ? (bool on) => setCareRemindersOn(ref, on)
+                          ? ref.read(careRemindersOnProvider.notifier).set
                           : null,
                     ),
                   ],

@@ -50,6 +50,8 @@ void main() {
   // Only those with this in their name.
   const int width = int.fromEnvironment('WIDTH', defaultValue: 412);
   const String only = String.fromEnvironment('ONLY');
+  // In percent.
+  const int textSize = int.fromEnvironment('TEXT', defaultValue: 100);
   final AppLook look = AppLook.values
       .byName(const String.fromEnvironment('LOOK', defaultValue: 'classic'));
 
@@ -189,6 +191,7 @@ void main() {
             builder: (BuildContext context, Widget? child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                   alwaysUse24HourFormat: true,
+                  textScaler: const TextScaler.linear(textSize / 100),
                   padding: const EdgeInsets.only(top: 34, bottom: 14)),
               child: DefaultTextStyle.merge(
                 style: const TextStyle(

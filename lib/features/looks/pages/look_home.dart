@@ -8,7 +8,7 @@ import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../care/models/care_task.dart';
-import '../../care/providers/care_phone_stub.dart';
+import '../../care/providers/care_reminders_provider.dart';
 import '../../care/providers/care_provider.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
@@ -61,10 +61,16 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void initState() {
     super.initState();
     _syncMeta.addListener(_checkPaused);
+    // Also the tap that started the app.
+    ref.listenManual<String?>(openedCareTaskProvider, (_, String? id) {
+      if (id == null) return;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _openTapped())
+        ..ensureVisualUpdate();
+    }, fireImmediately: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _forgetUnusedCategory(ref.read(lookCategoryProvider));
-      _openTapped(ref.read(openedCareTaskProvider));
       _firstSync();
     });
   }
@@ -159,9 +165,10 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void showAllCare() => _open<void>(const CareListPage());
 
   /// Opens the reminder whose notification was tapped, unless it is gone.
-  void _openTapped(String? id) {
+  void _openTapped() {
+    if (!mounted) return;
+    final String? id = ref.read(openedCareTaskProvider.notifier).take();
     if (id == null) return;
-    ref.read(openedCareTaskProvider.notifier).state = null;
     if (ref.read(careProvider).any((CareTask task) => task.id == id)) {
       _open<void>(CarePage(id: id));
     }
@@ -243,7 +250,6 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   Widget build(BuildContext context) {
     ref.listen(lookCategoryProvider,
         (_, String? category) => _forgetUnusedCategory(category));
-    ref.listen(openedCareTaskProvider, (_, String? id) => _openTapped(id));
     final LookViews views = widget.views;
     final LookPage page = _page;
     final LookData data = ref.watch(boardDataProvider);

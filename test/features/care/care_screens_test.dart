@@ -1,7 +1,7 @@
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/care/care_status.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
-import 'package:event_counter/features/care/providers/care_phone_stub.dart';
+import 'package:event_counter/features/care/providers/care_reminders_provider.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/providers/folder_summaries_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
@@ -678,19 +678,39 @@ void main() {
       await add(tester, made('Nails', 0));
       await show(tester, const LookHome());
       final ProviderContainer container = containerOf(tester, LookShell);
-      container.read(openedCareTaskProvider.notifier).state = 'gone';
+      container.read(openedCareTaskProvider.notifier).open('gone');
       await settleApp(tester);
       expect(find.byType(CarePage), findsNothing);
       expect(container.read(openedCareTaskProvider), isNull);
-      container.read(openedCareTaskProvider.notifier).state = 'Nails';
+      container.read(openedCareTaskProvider.notifier).open('Nails');
       await settleApp(tester);
       expect(find.byType(CarePage), findsOneWidget);
       expect(container.read(openedCareTaskProvider), isNull);
       // The same one once more, later.
       Navigator.of(tester.element(find.byType(CarePage))).pop();
       await settleApp(tester);
-      container.read(openedCareTaskProvider.notifier).state = 'Nails';
+      container.read(openedCareTaskProvider.notifier).open('Nails');
       await settleApp(tester);
+      expect(find.byType(CarePage), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('a tap that started the app opens the reminder',
+        (WidgetTester tester) async {
+      await add(tester, made('Nails', 0));
+      await show(
+          tester,
+          Consumer(
+            builder: (BuildContext context, WidgetRef ref, _) => TextButton(
+              onPressed: () {
+                ref.read(openedCareTaskProvider.notifier).open('Nails');
+                Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+                    builder: (_) => const LookHome()));
+              },
+              child: const Text('Start'),
+            ),
+          ));
+      await tapText(tester, 'Start');
       expect(find.byType(CarePage), findsOneWidget);
       await closeApp(tester);
     });

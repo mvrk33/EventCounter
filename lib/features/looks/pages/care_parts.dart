@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../care/care_status.dart';
 import '../../care/care_words.dart';
 import '../../care/models/care_task.dart';
-import '../../care/providers/care_phone_stub.dart';
+import '../../care/providers/care_reminders_provider.dart';
 import '../../care/providers/care_provider.dart';
+import '../../care/services/care_reminders.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../look_views.dart';
@@ -221,7 +222,7 @@ class ExactHint extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(careExactProvider).valueOrNull ?? true) {
+    if (ref.watch(careExactAlarmsProvider).valueOrNull ?? true) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -233,7 +234,7 @@ class ExactHint extends ConsumerWidget {
           const Text('Reminders can come an hour late, because Android does '
               'not allow this app exact times yet.'),
           OutlinedButton(
-            onPressed: () => openExactSettings(ref),
+            onPressed: () => ref.read(careRemindersProvider).openExactSettings(),
             child: const Text('Allow exact times', textAlign: TextAlign.center),
           ),
         ],
