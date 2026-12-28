@@ -60,7 +60,8 @@ void main() {
       final Device a = await withPending();
       a.pin.whileEncrypting('last', () async {
         await edit(a, 'e1', 'Second');
-        await habitsOf(a).checkInToday(a.habits.get('h1')!);
+        await habitsOf(a)
+            .toggleDay(a.habits.get('h1')!, DateTime.now());
       });
       expect(await a.sync.synchronize(), isTrue);
       await settle();
@@ -178,7 +179,8 @@ void main() {
 
     test('a check-in does not remove one of another device', () async {
       final (Device a, _) = await checkedInOnB();
-      await habitsOf(a).checkInToday(a.habits.get('h1')!);
+      await habitsOf(a)
+          .toggleDay(a.habits.get('h1')!, DateTime.now());
       await settle();
       final Device c = await device();
       for (final Device d in <Device>[a, c]) {
@@ -190,7 +192,8 @@ void main() {
       test('combining check-ins does not undo a ${deletes ? 'deletion' : 'new name'}',
           () async {
         final (Device a, Device b) = await checkedInOnB(uploaded: false);
-        await habitsOf(a).checkInToday(a.habits.get('h1')!);
+        await habitsOf(a)
+            .toggleDay(a.habits.get('h1')!, DateTime.now());
         await settle();
         a.connectivity.online = false;
         await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -216,7 +219,8 @@ void main() {
     test('are combined while encryption is turned off', () async {
       final (Device a, Device b) = await checkedInOnB(uploaded: false);
       await a.sync.enableEncryption(passphrase);
-      await habitsOf(a).checkInToday(a.habits.get('h1')!);
+      await habitsOf(a)
+          .toggleDay(a.habits.get('h1')!, DateTime.now());
       await settle();
       b.connectivity.online = true;
       await b.sync.unlockEncryption(passphrase);

@@ -14,28 +14,6 @@ class AppTheme {
   static const double _radiusLg = 28.0;
   static const double _radiusXl = 36.0;
 
-  // ── Shadow helpers ─────────────────────────────────────────────────────────
-  static List<BoxShadow> cardShadow(Color seed, {bool dark = false}) => [
-    BoxShadow(
-      color: seed.withValues(alpha: dark ? 0.18 : 0.08),
-      blurRadius: 20,
-      offset: const Offset(0, 6),
-    ),
-    BoxShadow(
-      color: Colors.black.withValues(alpha: dark ? 0.28 : 0.05),
-      blurRadius: 6,
-      offset: const Offset(0, 2),
-    ),
-  ];
-
-  static List<BoxShadow> elevatedShadow({bool dark = false}) => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: dark ? 0.38 : 0.10),
-      blurRadius: 32,
-      offset: const Offset(0, 12),
-    ),
-  ];
-
   static TextTheme _buildTextTheme(Color onSurface) {
     return TextTheme(
       displayLarge:   GoogleFonts.plusJakartaSans(fontSize: 57, fontWeight: FontWeight.w300, color: onSurface),
