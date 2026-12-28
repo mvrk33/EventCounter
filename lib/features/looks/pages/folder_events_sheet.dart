@@ -7,6 +7,7 @@ import '../../folders/folder_index.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../look_views.dart';
+import 'look_parts.dart';
 
 /// All events with a tick for those in the folder. Every tap is saved at once.
 Future<void> showFolderEvents(BuildContext context, String folderId) =>
@@ -58,8 +59,14 @@ class _FolderEventsState extends ConsumerState<_FolderEvents> {
         all.where((Folder f) => f.id == widget.folderId).firstOrNull?.name ??
         ''));
     final String query = _query.trim().toLowerCase();
+    final DateTime today = ref.watch(todayProvider);
+    final List<DatedEvent> dated = ref.watch(datedEventsProvider);
     final List<EventModel> found = <EventModel>[
-      for (final DatedEvent item in ref.watch(datedEventsProvider))
+      // What is over comes last.
+      for (final DatedEvent item in <DatedEvent>[
+        ...dated.where((DatedEvent e) => !e.next.isBefore(today)),
+        ...dated.reversed.where((DatedEvent e) => e.next.isBefore(today)),
+      ])
         if (item.event.title.toLowerCase().contains(query)) item.event,
     ];
     final List<EventModel> events = <EventModel>[
@@ -67,7 +74,8 @@ class _FolderEventsState extends ConsumerState<_FolderEvents> {
       ...found.where((EventModel e) => !_atFirst.contains(e.id)),
     ];
     final double side = style.sideSpace ?? 20;
-    return Padding(
+    return LookTiles(
+        child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: FractionallySizedBox(
         heightFactor: 0.94,
@@ -151,6 +159,6 @@ class _FolderEventsState extends ConsumerState<_FolderEvents> {
           ],
         ),
       ),
-    );
+    ));
   }
 }

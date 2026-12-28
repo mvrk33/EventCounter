@@ -209,7 +209,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
                       LookSection(title: 'What is it for?', child: _kinds()),
                     LookSection(title: 'Name', child: _nameField()),
                     LookSection(
-                        title: 'Goes in by itself', child: _collected()),
+                        title: 'What goes in by itself', child: _collected()),
                     LookSection(
                       title: 'Look',
                       isLast: true,
@@ -316,12 +316,14 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
     };
     final List<String> shown =
         _showsAllCategories ? all : all.where(usual.contains).toList();
-    final Map<Folder, List<String>> taken = <Folder, List<String>>{};
-    for (final String category in shown) {
-      if (_owner(index, category) case final Folder owner) {
-        (taken[owner] ??= <String>[]).add(category);
-      }
-    }
+    final List<String> free = <String>[
+      for (final String category in shown)
+        if (_owner(index, category) == null) category,
+    ];
+    final List<(String, Folder)> taken = <(String, Folder)>[
+      for (final String category in shown)
+        if (_owner(index, category) case final Folder owner) (category, owner),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -331,31 +333,32 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
           spacing: 8,
           runSpacing: 8,
           children: <Widget>[
-            for (final String category in shown)
-              if (_owner(index, category) != null)
-                LookChoice(label: category, selected: false, onTap: null)
-              else
-                LookChoice(
-                  label: category,
-                  selected: _categories.contains(category),
-                  onTap: () => _toggleCategory(category),
-                ),
+            for (final String category in free)
+              LookChoice(
+                label: category,
+                selected: _categories.contains(category),
+                onTap: () => _toggleCategory(category),
+              ),
+            for (final (String category, _) in taken)
+              LookChoice(label: category, selected: false, onTap: null),
             if (shown.length < all.length)
-              TextButton(
-                onPressed: () => setState(() => _showsAllCategories = true),
-                child: const Text('All categories'),
+              LookChoice(
+                label: 'More',
+                selected: false,
+                onTap: () => setState(() => _showsAllCategories = true),
               ),
           ],
         ),
-        for (final MapEntry<Folder, List<String>> other in taken.entries)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '${categoryEvents(other.value)} go into the folder '
-              '${other.key.name} already.',
-              style: TextStyle(color: LookStyle.of(context).dim),
-            ),
+        if (taken.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            'Already in another folder: ${joined(<String>[
+                  for (final (String category, Folder owner) in taken)
+                    '$category (${owner.name})',
+                ])}.',
+            style: TextStyle(color: LookStyle.of(context).dim),
           ),
+        ],
       ],
     );
   }
@@ -384,7 +387,8 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
         : events.where((EventModel e) => e.folderId == _kind.firstId).toList();
     return <String>[
       if (categories.isEmpty)
-        'Choose a category, and its events are in here without being put in.'
+        'Choose a category, and all its events are in this folder, new '
+            'ones too.'
       else
         '${categoryEvents(categories)} go in by themselves, new ones too. '
             '${collected.isEmpty ? 'There are none yet.' : 'Now: '

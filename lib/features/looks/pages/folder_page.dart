@@ -316,7 +316,8 @@ class _DeleteDialogState extends State<_DeleteDialog> {
           : RadioGroup<bool>(
               groupValue: _withEvents,
               onChanged: (bool? value) => setState(() => _withEvents = value!),
-              child: Column(
+              child: LookTiles(
+                  child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   RadioListTile<bool>(
@@ -334,7 +335,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
                     subtitle: const Text('This cannot be undone.'),
                   ),
                 ],
-              ),
+              )),
             ),
       actions: <Widget>[
         TextButton(

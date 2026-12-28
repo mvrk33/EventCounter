@@ -64,6 +64,30 @@ class StatusBarStrip extends StatelessWidget {
       );
 }
 
+/// Gives the list tiles below it the texts of the look. Only for what the look
+/// itself has not styled in its theme.
+class LookTiles extends StatelessWidget {
+  const LookTiles({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    return ListTileTheme.merge(
+      titleTextStyle: style.body(
+          textStyle: TextStyle(
+              fontSize: 16,
+              height: 1.3,
+              fontWeight: FontWeight.w500,
+              color: style.ink)),
+      subtitleTextStyle: style.body(
+          textStyle: TextStyle(fontSize: 14, height: 1.3, color: style.dim)),
+      child: child,
+    );
+  }
+}
+
 /// The settings or the reminders in the style of the look, as a tab or as a
 /// page of its own.
 class LookSettingsPage extends ConsumerWidget {
