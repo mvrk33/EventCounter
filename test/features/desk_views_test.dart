@@ -584,6 +584,23 @@ void main() {
       expect(weeks.color, ClockColors.of(read.color, Brightness.light).body);
     });
 
+    testWidgets('five weeks end today, below the right weekday',
+        (WidgetTester tester) async {
+      await show(tester,
+          (BuildContext c) => views.habits(c, board(fiveWeeks: true), actions));
+      final List<String> shown = tester
+          .widgetList<Text>(find.descendant(
+              of: find.byType(HabitWeeks).first, matching: find.byType(Text)))
+          .map((Text text) => text.data!)
+          .toList();
+      expect(shown, hasLength(7 + 35));
+      for (int column = 0; column < 7; column++) {
+        expect(DateFormat('EEEE').format(ago(6 - column)),
+            startsWith(shown[column]));
+        expect(shown[35 + column], '${ago(6 - column).day}');
+      }
+    });
+
     testWidgets('asks for a first one', (WidgetTester tester) async {
       await show(
           tester,

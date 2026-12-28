@@ -1070,6 +1070,51 @@ void main() {
     await close(tester);
   });
 
+  testWidgets(
+      'a picked colour stays with another name, a cancelled one does not',
+      (WidgetTester tester) async {
+    Future<int> colourOf({required bool isPicked}) async {
+      await open(tester, const EventFormPage(), size: tall);
+      await tap(tester, find.text('Look and details'));
+      await tap(tester, find.text('Other colour'));
+      if (isPicked) {
+        await tap(
+            tester,
+            find.byWidgetPredicate((Widget w) =>
+                w is ColorIndicator &&
+                w.color.toARGB32() == Colors.indigo.toARGB32()));
+      }
+      await tap(tester, find.text(isPicked ? 'OK' : 'Cancel'));
+      await tester.enterText(find.byType(TextField).first, 'Dentist');
+      await wait(tester);
+      final EventModel saved = await save(tester);
+      await events().delete(saved.id);
+      expect(saved.category, 'Health');
+      return saved.color;
+    }
+
+    expect(await colourOf(isPicked: true), Colors.indigo.shade500.toARGB32());
+    final int guessed = await colourOf(isPicked: false);
+    expect(eventColors, contains(guessed));
+    expect(guessed, isNot(eventColors[7]));
+    await close(tester);
+  });
+
+  testWidgets('going back to the old name takes the offer away',
+      (WidgetTester tester) async {
+    await open(tester, EventFormPage(existing: trip), size: tall);
+    final Finder name = find.byType(TextField).first;
+    // "Trip" itself fits a category too.
+    final Finder birthday = find.widgetWithText(LookChoice, 'Birthday');
+    await tester.enterText(name, "Mum's birthday");
+    await wait(tester);
+    expect(birthday, findsOneWidget);
+    await tester.enterText(name, trip.title);
+    await wait(tester);
+    expect(birthday, findsNothing);
+    await close(tester);
+  });
+
   testWidgets('duration, mood and travel that fit the name are offered',
       (WidgetTester tester) async {
     await open(tester, const EventFormPage(), size: tall);

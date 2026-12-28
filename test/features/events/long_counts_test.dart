@@ -4,6 +4,7 @@ import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -90,4 +91,62 @@ void main() {
       });
     }
   }
+
+  for (final (String name, Widget page) in <(String, Widget)>[
+    for (final LookLayout layout in LookLayout.values)
+      (layout.name, const LookHome()),
+    ('search', const SearchPage()),
+  ]) {
+    testWidgets('$name fits with large text on Android 14', (tester) async {
+      await Hive.box<dynamic>(HiveBoxes.settings)
+          .put('look_layout_classic', name);
+      await eventsBox.putAll(<String, EventModel>{
+        'born': born(EventCountUnit.days),
+        'later': event('later', title: 'A long summer trip to Copenhagen'),
+      });
+      await showScreen(
+        tester,
+        Builder(
+          builder: (BuildContext context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const _AndroidText()),
+            child: page,
+          ),
+        ),
+        size: const Size(360, 740),
+      );
+      await scrollThrough(tester);
+      await closeApp(tester);
+    });
+  }
+}
+
+/// Android 14 and later at the largest text size: big text grows less.
+class _AndroidText extends TextScaler {
+  const _AndroidText();
+
+  static const List<(double, double)> _sizes = <(double, double)>[
+    (8, 16),
+    (10, 20),
+    (12, 24),
+    (14, 26),
+    (18, 30),
+    (20, 34),
+    (24, 36),
+    (30, 38),
+    (100, 100),
+  ];
+
+  @override
+  double scale(double fontSize) {
+    if (fontSize <= 8) return fontSize * 2;
+    if (fontSize >= 100) return fontSize;
+    final int i = _sizes.indexWhere(((double, double) s) => fontSize <= s.$1);
+    final (double fromA, double toA) = _sizes[i - 1];
+    final (double fromB, double toB) = _sizes[i];
+    return toA + (toB - toA) * (fontSize - fromA) / (fromB - fromA);
+  }
+
+  @override
+  double get textScaleFactor => 2;
 }
