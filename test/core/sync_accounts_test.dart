@@ -55,11 +55,22 @@ void main() {
       final Device d = await newDevice();
       await d.sync.syncEvent(event('e1'));
       await settle();
-      expect(d.sync.otherAccountHasUnsyncedChanges, isFalse);
+      expect(d.sync.otherAccountMayHaveUnsyncedChanges, isFalse);
       await d.sync.clearCloudBackup();
-      expect(d.sync.otherAccountHasUnsyncedChanges, isTrue);
+      expect(d.sync.otherAccountMayHaveUnsyncedChanges, isTrue);
       await d.sync.synchronize();
-      expect(d.sync.otherAccountHasUnsyncedChanges, isFalse);
+      expect(d.sync.otherAccountMayHaveUnsyncedChanges, isFalse);
+    });
+
+    test('take their encryption key along when removed', () async {
+      final Device d = await newDevice();
+      await d.sync.syncEvent(event('private'));
+      await d.sync.enableEncryption(passphrase);
+      d.auth.uid = 'user-2';
+      await d.sync.removeOtherAccountData();
+      d.auth.uid = 'user-1';
+      expect(await d.sync.synchronize(), isFalse);
+      expect(d.sync.encryptionStatus, CloudEncryptionStatus.locked);
     });
 
     test('can be added to the new account', () async {
@@ -72,6 +83,7 @@ void main() {
     test('are recognised in data from before 1.1.1', () async {
       final Device d = await switchedDevice();
       await d.meta.delete('local_owner_uid');
+      await d.settings.clear();
       expect(d.sync.hasOtherAccountData, isFalse);
       await d.meta.put('restore_screen_completed_user-1', true);
       expect(d.sync.hasOtherAccountData, isTrue);
@@ -147,6 +159,35 @@ void main() {
       expect(d.sync.encryptionStatus, CloudEncryptionStatus.on);
       expect((await cloudEvent('e1'))['encVersion'], 3);
     });
+  });
+
+  test('a deleted account gets nothing from devices still signed in', () async {
+    for (final bool encrypted in <bool>[false, true]) {
+      useCloud();
+      final Device a = await newDevice();
+      final Device b = await newDevice();
+      await a.sync.syncEvent(event('e1'));
+      await settle();
+      if (encrypted) {
+        await a.sync.enableEncryption(passphrase);
+        await b.sync.unlockEncryption(passphrase);
+      }
+      await b.sync.synchronize();
+      await a.sync.deleteAccount(
+        removeLocalItems: false,
+        deleteUser: () async {
+          FakeAuth.deleted.add('user-1');
+          a.auth.uid = null;
+        },
+      );
+
+      await b.sync.syncEvent(event('new'));
+      await b.sync.deleteEvent('e1');
+      await settle();
+      expect(await b.sync.synchronize(), isFalse);
+      expect(await cloudIds('user-1', 'events'), isEmpty);
+      expect(b.events.keys, <String>['new']);
+    }
   });
 
   test('clearing the backup keeps deletion markers', () async {
@@ -315,13 +356,13 @@ void main() {
 
   test('an item another device uploaded readable is encrypted', () async {
     final Device a = await newDevice();
-    final Device b = await newDevice();
     await a.sync.markRestoreScreenCompleted();
-    await a.sync.enableEncryption(passphrase);
-    // The other device has not heard of it yet.
-    await b.sync.syncEvent(event('e1'));
+    await a.sync.syncEvent(event('e1'));
     await settle();
-    expect((await cloudEvent('e1'))['encVersion'], 2);
+    final Map<String, dynamic> readable = await cloudEvent('e1');
+    await a.sync.enableEncryption(passphrase);
+    // An older app version does not check whether encryption was turned on.
+    await cloud.doc('users/user-1/events/e1').set(readable);
 
     await a.sync.restoreAll();
     expect(a.meta.get('pending_sync'), isTrue);

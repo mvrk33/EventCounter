@@ -24,17 +24,24 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
   bool _decryptionFailed = false;
   late Future<CloudBackupSummary> _backupSummaryFuture;
 
+  // Read up front: this screen can be gone by the time a restore finishes.
+  late final AuthService _auth;
+  late final SyncService _sync;
+  late final String? _uid;
+
   @override
   void initState() {
     super.initState();
+    _auth = ref.read(authServiceProvider);
+    _sync = ref.read(syncServiceProvider);
+    _uid = _auth.currentUser?.uid;
     _start();
   }
 
   void _start() {
-    final SyncService sync = ref.read(syncServiceProvider);
-    _askAboutOtherAccount = sync.hasOtherAccountData;
+    _askAboutOtherAccount = _sync.hasOtherAccountData;
     if (_askAboutOtherAccount) return;
-    if (sync.hasCompletedRestoreScreen) {
+    if (_sync.hasCompletedRestoreScreen) {
       // Signed in again: nothing to ask, just sync and continue.
       _skip = true;
       _backupSummaryFuture = Future<CloudBackupSummary>.value(
@@ -42,26 +49,27 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _finishAndSync());
       return;
     }
-    _backupSummaryFuture = sync.getCloudBackupSummary();
+    _backupSummaryFuture = _sync.getCloudBackupSummary();
   }
 
+  /// After leaving this screen, someone else may have signed in.
+  bool get _isSameUser => _auth.currentUser?.uid == _uid;
+
   void _finishFlow() {
-    if (!mounted) return;
     // Mark restore screen as completed for this user (industry standard: show only once)
-    ref.read(syncServiceProvider).markRestoreScreenCompleted();
+    if (_isSameUser) _sync.markRestoreScreenCompleted();
     _leave();
   }
 
   /// Finishes and uploads what is on this device.
   void _finishAndSync() {
-    unawaited(ref.read(syncServiceProvider).synchronize());
+    if (_isSameUser) unawaited(_sync.synchronize());
     _finishFlow();
   }
 
   void _retrySummary() {
     setState(() {
-      _backupSummaryFuture =
-          ref.read(syncServiceProvider).getCloudBackupSummary();
+      _backupSummaryFuture = _sync.getCloudBackupSummary();
     });
   }
 
@@ -107,9 +115,8 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = ref.read(authServiceProvider);
-    final sync = ref.read(syncServiceProvider);
-    final user = auth.currentUser;
+    final sync = _sync;
+    final user = _auth.currentUser;
 
     if (_askAboutOtherAccount) {
       return Scaffold(
@@ -323,7 +330,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                                       await sync.restoreAll();
                                                   if (result.locked) {
                                                     if (!context.mounted ||
-                                                        !await showUnlockDialog(
+                                                        !await resolveEncryptionPause(
                                                             context, sync)) {
                                                       return;
                                                     }

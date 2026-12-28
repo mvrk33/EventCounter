@@ -236,6 +236,12 @@ class AuthService {
     }
   }
 
+  /// Throws if the account no longer exists, or if that cannot be found out. The
+  /// phone itself only notices up to an hour later.
+  Future<void> checkAccountExists() async {
+    await _requireAuth().currentUser!.getIdToken(true);
+  }
+
   Set<String> get _providers => <String>{
         for (final UserInfo info in currentUser?.providerData ?? <UserInfo>[])
           info.providerId,
@@ -271,12 +277,30 @@ class AuthService {
   /// Deletes only the sign-in itself; SyncService.deleteAccount also erases the
   /// data and must be used instead.
   Future<void> deleteUser() async {
-    await _requireAuth().currentUser!.delete();
+    final User user = _requireAuth().currentUser!;
+    try {
+      await user.delete();
+    } on FirebaseAuthException {
+      // The answer may have been lost although it worked.
+      if (!await _isGone(user)) rethrow;
+    }
     try {
       await signOut();
     } catch (e) {
       // The account is gone, and Firebase has already signed out.
       debugPrint('Sign-out after deletion failed: $e');
+    }
+  }
+
+  /// Whether the server says that [user] no longer exists.
+  Future<bool> _isGone(User user) async {
+    try {
+      await user.getIdToken(true);
+      return false;
+    } on FirebaseAuthException catch (e) {
+      return e.code == 'user-not-found';
+    } catch (_) {
+      return false;
     }
   }
 

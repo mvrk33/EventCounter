@@ -82,7 +82,8 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
         'user-mismatch' => 'That is a different account. Choose the one you '
             'are signed in with.',
         'network-request-failed' =>
-          'No connection. Your account was not deleted.',
+          'The connection was lost, so your account may or may not be '
+              'deleted. Check your connection and try again.',
         _ => 'Your account was not deleted: ${e.message ?? e.code}',
       };
     } catch (e) {

@@ -8,10 +8,38 @@ import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
+import '../../events/models/event_model.dart';
+import '../../habits/models/habit_model.dart';
 import '../../auth/screens/restore_data_screen.dart';
 import '../../auth/widgets/email_auth_dialog.dart';
 import '../widgets/delete_account_dialog.dart';
 import '../widgets/encryption_dialogs.dart';
+import '../widgets/sync_paused_banner.dart';
+
+/// Syncs, and asks for what is needed if something pauses it. Null if the user
+/// did not want to go on.
+Future<bool?> syncOrAsk(BuildContext context, SyncService sync) async {
+  if (!await resolveOtherAccount(context, sync)) return null;
+  while (true) {
+    if (await sync.synchronize()) return true;
+    if (!context.mounted || !sync.encryptionStatus.pausesSync) return false;
+    if (!await resolveEncryptionPause(context, sync)) return null;
+  }
+}
+
+/// Syncs and says how it went.
+Future<void> syncNow(BuildContext context, SyncService sync) async {
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  final bool? synced = await syncOrAsk(context, sync);
+  if (synced == null) return;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(synced
+          ? 'Everything is synced.'
+          : 'Sync failed. Check your connection and try again.'),
+    ),
+  );
+}
 
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
@@ -52,12 +80,15 @@ class AccountScreen extends ConsumerWidget {
           // ── Cloud Storage Info ─────────────────────────────────────────────
           _SectionLabel(label: 'CLOUD STORAGE', scheme: scheme),
           const SizedBox(height: 12),
-          _InfoCard(
-            icon: Icons.history_rounded,
-            label: 'Last Synced',
-            value: sync.lastSyncedAt?.toLocal().toString().split('.').first ?? 'Never',
-            scheme: scheme,
-            isDark: isDark,
+          ValueListenableBuilder<Box<dynamic>>(
+            valueListenable: Hive.box<dynamic>(HiveBoxes.syncMeta).listenable(),
+            builder: (_, __, ___) => _InfoCard(
+              icon: Icons.history_rounded,
+              label: 'Last Synced',
+              value: sync.lastSyncedAt?.toLocal().toString().split('.').first ?? 'Never',
+              scheme: scheme,
+              isDark: isDark,
+            ),
           ),
           const SizedBox(height: 8),
           _InfoCard(
@@ -96,8 +127,11 @@ class AccountScreen extends ConsumerWidget {
               icon: Icons.logout_rounded,
               label: 'Sign Out',
               onTap: () async {
+                // Read up front: signing out closes this screen.
+                final StateController<bool> guestMode =
+                    ref.read(guestModeProvider.notifier);
                 await auth.signOut();
-                ref.read(guestModeProvider.notifier).state = false;
+                guestMode.state = false;
               },
               scheme: scheme,
               isDark: isDark,
@@ -175,24 +209,14 @@ class AccountScreen extends ConsumerWidget {
   }
 
   String _estimateStorage() {
-    int bytes = 0;
-    const List<String> knownBoxes = <String>[
-      HiveBoxes.events,
-      HiveBoxes.habits,
-      HiveBoxes.settings,
-      HiveBoxes.categories,
-      HiveBoxes.syncMeta,
-    ];
-    for (final String boxName in knownBoxes) {
-      if (!Hive.isBoxOpen(boxName)) {
-        continue;
-      }
-      try {
-        bytes += Hive.box<dynamic>(boxName).length * 512;
-      } catch (_) {
-        // ignore
-      }
-    }
+    // Each box only opens with the type it holds.
+    int itemsIn<T>(String name) =>
+        Hive.isBoxOpen(name) ? Hive.box<T>(name).length : 0;
+    final int bytes = 512 *
+        (itemsIn<EventModel>(HiveBoxes.events) +
+            itemsIn<HabitModel>(HiveBoxes.habits) +
+            itemsIn<dynamic>(HiveBoxes.settings) +
+            itemsIn<dynamic>(HiveBoxes.syncMeta));
     final double kb = bytes / 1024;
     if (kb < 1024) {
       return '${kb.toStringAsFixed(1)} KB';
@@ -376,8 +400,8 @@ class _ProfileCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 8),
-                Container(
+                if (user.emailVerified) const SizedBox(height: 8),
+                if (user.emailVerified) Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: scheme.primary.withValues(alpha: 0.1),
@@ -581,6 +605,21 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
+/// Ignores further taps until the action of the first one is done.
+mixin _OneAtATime<T extends StatefulWidget> on State<T> {
+  bool _isBusy = false;
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      await action();
+    } finally {
+      _isBusy = false;
+    }
+  }
+}
+
 /// Primary action button (usually for important actions)
 class _PrimaryActionButton extends StatefulWidget {
   const _PrimaryActionButton({
@@ -593,7 +632,7 @@ class _PrimaryActionButton extends StatefulWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final Future<void> Function() onTap;
   final ColorScheme scheme;
   final bool isDark;
 
@@ -601,7 +640,8 @@ class _PrimaryActionButton extends StatefulWidget {
   State<_PrimaryActionButton> createState() => _PrimaryActionButtonState();
 }
 
-class _PrimaryActionButtonState extends State<_PrimaryActionButton> {
+class _PrimaryActionButtonState extends State<_PrimaryActionButton>
+    with _OneAtATime {
   bool _isPressed = false;
 
   @override
@@ -610,7 +650,7 @@ class _PrimaryActionButtonState extends State<_PrimaryActionButton> {
       onTapDown: (_) => setState(() => _isPressed = true),
       onTapUp: (_) {
         setState(() => _isPressed = false);
-        widget.onTap();
+        _run(widget.onTap);
       },
       onTapCancel: () => setState(() => _isPressed = false),
       child: AnimatedContainer(
@@ -670,7 +710,7 @@ class _ActionButton extends StatefulWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final Future<void> Function() onTap;
   final ColorScheme scheme;
   final bool isDark;
   final bool isDestructive;
@@ -679,7 +719,7 @@ class _ActionButton extends StatefulWidget {
   State<_ActionButton> createState() => _ActionButtonState();
 }
 
-class _ActionButtonState extends State<_ActionButton> {
+class _ActionButtonState extends State<_ActionButton> with _OneAtATime {
   bool _isPressed = false;
 
   @override
@@ -692,7 +732,7 @@ class _ActionButtonState extends State<_ActionButton> {
       onTapDown: (_) => setState(() => _isPressed = true),
       onTapUp: (_) {
         setState(() => _isPressed = false);
-        widget.onTap();
+        _run(widget.onTap);
       },
       onTapCancel: () => setState(() => _isPressed = false),
       child: AnimatedContainer(
@@ -769,13 +809,9 @@ class _RestoreOlderDataButtonState extends State<_RestoreOlderDataButton> {
     final SyncService sync = widget.sync;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     await sync.stopIgnoringOlderCloudData();
-    bool synced = await sync.synchronize();
-    if (!synced &&
-        mounted &&
-        sync.encryptionStatus == CloudEncryptionStatus.locked) {
-      if (!await showUnlockDialog(context, sync)) return;
-      synced = await sync.synchronize();
-    }
+    if (!mounted) return;
+    final bool? synced = await syncOrAsk(context, sync);
+    if (synced == null) return;
     messenger.showSnackBar(
       SnackBar(
         content: Text(synced
@@ -847,8 +883,7 @@ class _SyncButtonState extends State<_SyncButton> with SingleTickerProviderState
     _rotationController.repeat();
 
     try {
-      // Sync without messenger to disable snackbar notifications
-      await widget.sync.synchronize();
+      await syncNow(context, widget.sync);
     } finally {
       if (mounted) {
         _rotationController.stop();

@@ -3,6 +3,8 @@ import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -41,6 +43,15 @@ final Provider<PinSecurityService> pinSecurityServiceProvider =
   );
 });
 
+/// True when the app lock screen should be shown.
+final StateProvider<bool> appLockedProvider = StateProvider<bool>(
+    (Ref ref) => ref.read(pinSecurityServiceProvider).isAppLockEnabled);
+
+/// True while the settings ask for a fingerprint or PIN. That prompt covers the
+/// app, which must not bring up the lock screen with a second one.
+final StateProvider<bool> confirmingIdentityProvider =
+    StateProvider<bool>((Ref ref) => false);
+
 class PinSecurityService {
   PinSecurityService({required Box<dynamic>? settingsBox})
       : _settingsBox = settingsBox;
@@ -50,6 +61,7 @@ class PinSecurityService {
 
   static const String _keyKey = 'security_key_b64_v1';
   static const String _appLockKey = 'security_app_lock_enabled_v1';
+  static const String _localItemsKey = 'sync_local_items_v1';
 
   // Encryption is always on — these getters kept for backward compat with
   // export_service.dart and sync_service.dart which check them.
@@ -64,6 +76,30 @@ class PinSecurityService {
   Future<void> setAppLockEnabled(bool enabled) async {
     if (_settingsBox == null) return;
     await _settingsBox.put(_appLockKey, enabled);
+    await applyPreviewProtection();
+  }
+
+  /// Keeps events out of the preview in Android's list of recent apps while the
+  /// app lock is on. iOS already shows the lock screen there.
+  Future<void> applyPreviewProtection() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await const MethodChannel('event_counter/app')
+          .invokeMethod<void>('hidePreview', isAppLockEnabled);
+    } catch (e) {
+      debugPrint('Hiding the preview failed: $e');
+    }
+  }
+
+  /// Whose items are on this device, as {uid, encrypted, moved}. Kept here
+  /// because Android backs up the settings, but not what sync remembers: that
+  /// holds the key of end-to-end encryption.
+  Map<String, dynamic>? get localItemsRecord =>
+      (_settingsBox?.get(_localItemsKey) as Map?)?.cast<String, dynamic>();
+
+  Future<void> saveLocalItemsRecord(Map<String, dynamic>? record) async {
+    if (mapEquals(record, localItemsRecord)) return;
+    await _settingsBox?.put(_localItemsKey, record);
   }
 
   Future<void> ensureEncryptionKey() async {
@@ -197,6 +233,10 @@ class PinSecurityService {
 
   static const int _wrapIterations = 600000;
 
+  /// More would keep the phone busy for minutes, and only comes from damaged or
+  /// forged settings.
+  static const int _maxWrapIterations = 5000000;
+
   List<int> newRandomKey() => _randomBytes(32);
 
   String newRandomId() => base64Encode(_randomBytes(16));
@@ -215,15 +255,20 @@ class PinSecurityService {
     };
   }
 
-  /// Reverses [wrapKey]. Returns null if [passphrase] is wrong.
+  /// Reverses [wrapKey]. Returns null if [passphrase] is wrong, and throws if
+  /// [wrapped] is damaged.
   Future<List<int>?> unwrapKey(
       Map<String, dynamic> wrapped, String passphrase) async {
     final dynamic payload = wrapped['wrappedKey'];
     if (payload is! Map) return null;
+    final int iterations = (wrapped['iterations'] as num).toInt();
+    if (iterations < 1 || iterations > _maxWrapIterations) {
+      throw const FormatException('Damaged encryption settings');
+    }
     final List<int> wrappingKey = await _deriveInBackground(
       passphrase,
       wrapped['salt'].toString(),
-      (wrapped['iterations'] as num).toInt(),
+      iterations,
     );
     final String? clear =
         await decryptWithKey(payload.cast<String, dynamic>(), wrappingKey);

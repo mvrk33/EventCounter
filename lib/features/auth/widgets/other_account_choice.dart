@@ -36,9 +36,9 @@ class _OtherAccountChoiceState extends State<OtherAccountChoice> {
       builder: (BuildContext dialogContext) => AlertDialog(
         title: const Text('Remove from this phone?'),
         content: Text(
-          'This removes ${DateHelpers.plural(sync.localItemCount, 'item')} '
+          'This removes ${DateHelpers.plural(sync.otherAccountItemCount, 'item')} '
           'from this phone. '
-          '${sync.otherAccountHasUnsyncedChanges ? 'Some of them are not in the other account\'s cloud backup and would be lost.' : 'You can only get them back by signing in to the other account.'}',
+          '${sync.otherAccountMayHaveUnsyncedChanges ? 'Some of them may not be in the other account\'s cloud backup and would then be lost.' : 'You can only get them back by signing in to the other account.'}',
         ),
         actions: <Widget>[
           TextButton(
@@ -72,7 +72,7 @@ class _OtherAccountChoiceState extends State<OtherAccountChoice> {
                 style: text.headlineSmall, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Text(
-              'This phone still has ${DateHelpers.plural(sync.localItemCount, 'item')} '
+              'This phone still has ${DateHelpers.plural(sync.otherAccountItemCount, 'item')} '
               'from an account you used before. Nothing is synced until you '
               'choose what happens to them.',
               textAlign: TextAlign.center,
@@ -84,8 +84,8 @@ class _OtherAccountChoiceState extends State<OtherAccountChoice> {
             ),
             const SizedBox(height: 6),
             Text(
-              sync.otherAccountHasUnsyncedChanges
-                  ? 'Some of them are not in the other account\'s cloud backup.'
+              sync.otherAccountMayHaveUnsyncedChanges
+                  ? 'Some of them may not be in the other account\'s cloud backup.'
                   : 'They were backed up to the other account.',
               style: text.bodySmall,
               textAlign: TextAlign.center,
@@ -99,6 +99,12 @@ class _OtherAccountChoiceState extends State<OtherAccountChoice> {
             TextButton(
               onPressed: _busy ? null : widget.onLater,
               child: const Text('Not now'),
+            ),
+            Text(
+              'Items you add until then also go to the other account if you '
+              'sign in there again.',
+              style: text.bodySmall,
+              textAlign: TextAlign.center,
             ),
           ],
         ),

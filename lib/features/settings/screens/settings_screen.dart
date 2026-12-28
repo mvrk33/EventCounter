@@ -24,6 +24,7 @@ import '../../looks/look.dart';
 import '../../looks/look_picker.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../widgets/encryption_dialogs.dart';
+import '../widgets/sync_paused_banner.dart';
 import 'account_screen.dart';
 
 typedef ShareFilesCallback = Future<void> Function(List<XFile> files);
@@ -63,6 +64,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   int _developerTapCount = 0;
   Timer? _developerTapReset;
   bool _isSyncingNow = false;
+
+  /// A second tap would open a second file picker or sheet.
+  bool _isMovingData = false;
+
+  /// A second prompt would fail and lock the app behind the first one.
+  bool _isChangingLock = false;
   late final AnimationController _syncRotationController;
 
   static const String _githubUrl = 'https://github.com/mvrk33';
@@ -211,7 +218,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                           user!.photoURL!.isEmpty
                                       ? Text(
                                           user?.displayName?.isNotEmpty == true
-                                              ? user!.displayName![0]
+                                              ? user!
+                                                  .displayName!.characters.first
                                                   .toUpperCase()
                                               : '👤',
                                           style: TextStyle(
@@ -405,15 +413,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             ),
                             onPressed: backup.isEmpty
                                 ? null
-                                : () async {
-                                    final file =
-                                        await _exportService.exportJson(
-                                      backup,
-                                      security: pinSecurity,
-                                    );
-                                    if (!context.mounted) return;
-                                    _showExportOptions(context, file);
-                                  },
+                                : () => _export(() => _exportService
+                                    .exportJson(backup, security: pinSecurity)),
                             child: const Text('Export'),
                           ),
                         ),
@@ -431,12 +432,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             ),
                             onPressed: backup.isEmpty
                                 ? null
-                                : () async {
-                                    final file =
-                                        await _exportService.exportCsv(backup);
-                                    if (!context.mounted) return;
-                                    _showExportOptions(context, file);
-                                  },
+                                : () => _export(
+                                    () => _exportService.exportCsv(backup)),
                             child: const Text('Export'),
                           ),
                         ),
@@ -452,56 +449,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
-                            onPressed: () async {
-                              // Read up front: this screen can be gone by the time
-                              // the picker or the import finishes.
-                              final ScaffoldMessengerState messenger =
-                                  ScaffoldMessenger.of(context);
-                              final EventsNotifier eventsNotifier =
-                                  ref.read(eventsProvider.notifier);
-                              final HabitsNotifier habitsNotifier =
-                                  ref.read(habitsProvider.notifier);
-                              try {
-                                final imported =
-                                    await _exportService.importFromPicker(
-                                  security: pinSecurity,
-                                );
-                                final String leftOut = imported.unreadable == 0
-                                    ? ''
-                                    : ' ${DateHelpers.plural(imported.unreadable, 'item')} left out '
-                                        'because a date could not be read. If you edited the '
-                                        'file, keep dates like 2026-12-31.';
-                                if (imported.isEmpty && leftOut.isNotEmpty) {
-                                  messenger.showSnackBar(SnackBar(
-                                      content:
-                                          Text('Nothing imported.$leftOut')));
-                                  return;
-                                }
-                                if (imported.isEmpty) {
-                                  messenger.showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'No backup selected or unsupported format.')),
-                                  );
-                                  return;
-                                }
-                                final int events = await eventsNotifier
-                                    .importEvents(imported.events);
-                                final int habits = await habitsNotifier
-                                    .importHabits(imported.habits);
-                                unawaited(syncService.synchronize());
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                        '${events + habits == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits)}.'}$leftOut'),
-                                  ),
-                                );
-                              } on FormatException catch (e) {
-                                messenger.showSnackBar(
-                                  SnackBar(content: Text(e.message)),
-                                );
-                              }
-                            },
+                            onPressed: () => _import(syncService, pinSecurity),
                             child: const Text('Import'),
                           ),
                         ),
@@ -526,6 +474,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                     'On. Only you can read your cloud backup',
                                   CloudEncryptionStatus.locked =>
                                     'Enter your passphrase to sync',
+                                  CloudEncryptionStatus.missing =>
+                                    'Removed from your account. Sync is paused',
                                 },
                           trailing: !isSignedIn
                               ? null
@@ -537,8 +487,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                             BorderRadius.circular(12)),
                                   ),
                                   onPressed: () async {
-                                    await showEncryptionDialog(
-                                        context, syncService);
+                                    if (await resolveOtherAccount(
+                                            context, syncService) &&
+                                        context.mounted) {
+                                      await showEncryptionDialog(
+                                          context, syncService);
+                                    }
                                     if (mounted) setState(() {});
                                   },
                                   child: Text(
@@ -546,6 +500,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                     CloudEncryptionStatus.off => 'Turn on',
                                     CloudEncryptionStatus.on => 'Manage',
                                     CloudEncryptionStatus.locked => 'Unlock',
+                                    CloudEncryptionStatus.missing => 'Decide',
                                   }),
                                 ),
                         ),
@@ -554,7 +509,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           icon: Icons.fingerprint_rounded,
                           iconColor: const Color(0xFF1565C0),
                           title: 'Biometric Lock',
-                          subtitle: 'Protect access to your logs',
+                          subtitle: 'Locks the app. Widgets and notifications '
+                              'can still show event names',
                           trailing: Transform.scale(
                             scale: 0.8,
                             child: Switch(
@@ -634,6 +590,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
+  Future<void> _export(Future<File> Function() write) async {
+    if (_isMovingData) return;
+    _isMovingData = true;
+    try {
+      final File file = await write();
+      if (mounted) _showExportOptions(context, file);
+    } catch (e) {
+      _showExportFailed(e);
+    } finally {
+      _isMovingData = false;
+    }
+  }
+
+  void _showExportFailed(Object error) {
+    debugPrint('Export failed: $error');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Could not export. Check that the phone has free '
+            'storage and try again.')));
+  }
+
+  Future<void> _import(
+      SyncService syncService, PinSecurityService pinSecurity) async {
+    if (_isMovingData) return;
+    _isMovingData = true;
+    // Read up front: this screen can be gone by the time the picker or the
+    // import finishes.
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final EventsNotifier eventsNotifier = ref.read(eventsProvider.notifier);
+    final HabitsNotifier habitsNotifier = ref.read(habitsProvider.notifier);
+    try {
+      final BackupData imported =
+          await _exportService.importFromPicker(security: pinSecurity);
+      final String leftOut = imported.unreadable == 0
+          ? ''
+          : ' ${DateHelpers.plural(imported.unreadable, 'item')} left out '
+              'because they could not be read. If you edited the '
+              'file, keep dates like 2026-12-31.';
+      if (imported.isEmpty) {
+        messenger.showSnackBar(SnackBar(
+            content: Text(leftOut.isNotEmpty
+                ? 'Nothing imported.$leftOut'
+                : 'No backup selected or unsupported format.')));
+        return;
+      }
+      final int events = await eventsNotifier.importEvents(imported.events);
+      final int habits = await habitsNotifier.importHabits(imported.habits);
+      unawaited(syncService.synchronize());
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+              '${events + habits == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits)}.'}$leftOut'),
+        ),
+      );
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      debugPrint('Import failed: $e');
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Could not import this file. Please try again.')));
+    } finally {
+      _isMovingData = false;
+    }
+  }
+
   Future<void> _runSyncNow(SyncService syncService) async {
     if (_isSyncingNow) {
       return;
@@ -645,21 +666,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     _syncRotationController.repeat();
 
     try {
-      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      bool synced = await syncService.synchronize();
-      if (!synced &&
-          mounted &&
-          syncService.encryptionStatus == CloudEncryptionStatus.locked) {
-        if (!await showUnlockDialog(context, syncService)) return;
-        synced = await syncService.synchronize();
-      }
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(synced
-              ? 'Everything is synced.'
-              : 'Sync failed. Check your connection and try again.'),
-        ),
-      );
+      await syncNow(context, syncService);
     } finally {
       if (mounted) {
         _syncRotationController.stop();
@@ -850,13 +857,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<void> _setAppLock(bool enabled) async {
+    if (_isChangingLock) return;
+    _isChangingLock = true;
+    try {
+      await _confirmAppLock(enabled);
+    } finally {
+      _isChangingLock = false;
+    }
+  }
+
+  Future<void> _confirmAppLock(bool enabled) async {
     final PinSecurityService pinSecurity = ref.read(pinSecurityServiceProvider);
+    // Read up front: this screen can be gone by the time the user has answered.
+    final EventsNotifier events = ref.read(eventsProvider.notifier);
     final LocalAuthentication localAuth = LocalAuthentication();
 
-    if (enabled) {
-      // Verify device supports auth before enabling.
-      final bool canAuth = await localAuth.canCheckBiometrics ||
-          await localAuth.isDeviceSupported();
+    // Without a screen lock there is nothing to confirm with. The app lock must
+    // still be possible to turn off then, or it would lock its owner out.
+    final bool canAuth = (enabled && await localAuth.canCheckBiometrics) ||
+        await localAuth.isDeviceSupported();
+    if (enabled || canAuth) {
       if (!canAuth) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -867,10 +887,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         }
         return;
       }
-      // Confirm identity once before enabling.
+      // Also for turning it off: the phone may be in someone else's hands.
+      final StateController<bool> confirming =
+          ref.read(confirmingIdentityProvider.notifier);
+      final StateController<bool> locked = ref.read(appLockedProvider.notifier);
+      bool confirmed = false;
+      confirming.state = true;
       try {
-        final bool confirmed = await localAuth.authenticate(
-          localizedReason: 'Confirm your identity to enable app lock',
+        confirmed = await localAuth.authenticate(
+          localizedReason: enabled
+              ? 'Confirm your identity to enable app lock'
+              : 'Confirm your identity to turn off app lock',
           persistAcrossBackgrounding: true,
         );
         if (!confirmed) return;
@@ -885,12 +912,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           );
         }
         return;
+      } finally {
+        confirming.state = false;
+        // Locking was held back meanwhile, so the app may have been left.
+        if (!enabled && !confirmed) locked.state = true;
       }
     }
 
     await pinSecurity.setAppLockEnabled(enabled);
     // The widget's list of events is only for an app without a lock.
-    ref.read(eventsProvider.notifier).refreshOutsideViews();
+    events.refreshOutsideViews();
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
@@ -926,7 +957,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 subtitle: const Text('Send via email, messaging, etc.'),
                 onTap: () async {
                   Navigator.of(ctx).pop();
-                  await _shareFiles(<XFile>[XFile(file.path)]);
+                  try {
+                    await _shareFiles(<XFile>[XFile(file.path)]);
+                  } catch (e) {
+                    _showExportFailed(e);
+                  }
                 },
               ),
               ListTile(
@@ -936,15 +971,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 onTap: () async {
                   Navigator.of(ctx).pop();
                   await _saveToDevice(file);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Copy file path'),
-                subtitle: const Text('Copy to clipboard'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _copyToClipboard(file.path);
                 },
               ),
             ],
@@ -994,15 +1020,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  void _copyToClipboard(String text) {
-    Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('File path copied to clipboard'),
-        duration: Duration(seconds: 2),
-      ),
-    );
-  }
 }
 
 // ── Helper widgets ──────────────────────────────────────────────────────────

@@ -15,8 +15,92 @@ Future<void> showEncryptionDialog(
       await _showManageDialog(context, sync);
       break;
     case CloudEncryptionStatus.locked:
-      if (await showUnlockDialog(context, sync)) await sync.synchronize();
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+      if (await showUnlockDialog(context, sync)) {
+        await syncAgain(messenger, sync);
+      }
       break;
+    case CloudEncryptionStatus.missing:
+      await _showMissingDialog(context, sync);
+      break;
+  }
+}
+
+/// Asks for what is needed to sync again while encryption pauses it. Returns
+/// whether that is possible now.
+Future<bool> resolveEncryptionPause(
+    BuildContext context, SyncService sync) async {
+  if (sync.encryptionStatus == CloudEncryptionStatus.missing) {
+    await _showMissingDialog(context, sync);
+    return !sync.encryptionStatus.pausesSync;
+  }
+  return showUnlockDialog(context, sync);
+}
+
+/// Syncs after a pause, and says if that did not work.
+Future<void> syncAgain(
+    ScaffoldMessengerState messenger, SyncService sync) async {
+  // Another pause is shown where this one was.
+  if (await sync.synchronize() || sync.encryptionStatus.pausesSync) return;
+  messenger.showSnackBar(const SnackBar(
+      content: Text('Could not sync. Check your connection.')));
+}
+
+/// Never goes on by itself: whoever removed the key from the cloud could
+/// otherwise have the backup uploaded in a readable form.
+Future<void> _showMissingDialog(BuildContext context, SyncService sync) async {
+  final bool wereMoved = sync.itemsWereMoved;
+  final bool canTurnOn = wereMoved || sync.canPutKeyBack;
+  final String? choice = await showDialog<String>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: Text(wereMoved
+          ? 'Encrypt these items here too?'
+          : canTurnOn
+              ? 'Your backup is no longer encrypted'
+              : 'The key of your backup is gone'),
+      content: SingleChildScrollView(
+        child: Text(
+          wereMoved
+              ? 'The items on this phone were end-to-end encrypted in the account '
+                  'you used before. This account is not encrypted. Nothing is '
+                  'uploaded until you decide.'
+              : canTurnOn
+                  ? 'The encryption key is gone from your account. This happens '
+                      'if you turned encryption off or erased the backup on '
+                      'another device. Nothing is uploaded until you decide.\n\n'
+                      'If that was not you, turn encryption on again and change '
+                      'the password of your account.'
+                  : 'Your backup is encrypted, but its key is gone from your '
+                      'account. If another device still opens it, turn '
+                      'encryption on again there first, and change the password '
+                      'of your account if you did not do this.\n\n'
+                      'If you go on without, this phone cannot read the older '
+                      'items.',
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Decide later'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop('off'),
+          child: const Text('Go on without'),
+        ),
+        if (canTurnOn)
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop('on'),
+            child: Text(wereMoved ? 'Turn on encryption' : 'Turn on again'),
+          ),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  if (choice == 'on') {
+    await _showSetPassphraseDialog(context, sync, isChange: false);
+  } else if (choice == 'off') {
+    await _turnOff(context, sync);
   }
 }
 
@@ -35,15 +119,23 @@ Future<bool> showUnlockDialog(BuildContext context, SyncService sync) async {
         return switch (await sync.unlockEncryption(passphrase)) {
           UnlockResult.success => null,
           UnlockResult.wrongPassphrase => 'That passphrase is not correct.',
+          // Without a key there is nothing to unlock.
           UnlockResult.unavailable =>
-            'Could not reach the cloud. Please try again.',
+            sync.encryptionStatus == CloudEncryptionStatus.missing
+                ? null
+                : 'Could not reach the cloud. Please try again.',
         };
       },
       onForgot: (BuildContext dialogContext) =>
           _confirmReset(dialogContext, sync),
     ),
   );
-  return unlocked ?? false;
+  if (unlocked != true) return false;
+  if (sync.encryptionStatus == CloudEncryptionStatus.missing) {
+    if (context.mounted) await _showMissingDialog(context, sync);
+    return !sync.encryptionStatus.pausesSync;
+  }
+  return true;
 }
 
 Future<void> _showSetPassphraseDialog(
@@ -52,13 +144,16 @@ Future<void> _showSetPassphraseDialog(
   required bool isChange,
 }) async {
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  bool isComplete = true;
   final bool? done = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _PassphraseDialog(
       title: isChange ? 'Change passphrase' : 'Turn on encryption',
       message: isChange
-          ? 'Your devices that are already unlocked stay unlocked.'
+          ? 'Your devices that are already unlocked stay unlocked. If someone '
+              'else knows the old passphrase, turn encryption off and on again '
+              'instead: that also replaces the key.'
           : 'Your events and habits will be encrypted before they leave this '
               'device. Nobody can recover a forgotten passphrase, so keep it '
               'somewhere safe. Update the app on your other devices first. They '
@@ -71,14 +166,25 @@ Future<void> _showSetPassphraseDialog(
               ? null
               : 'Could not change the passphrase. Please try again.';
         }
-        if (await sync.enableEncryption(passphrase)) return null;
+        try {
+          isComplete = await sync.enableEncryption(passphrase);
+        } catch (_) {
+          return 'Encryption is already on, but this passphrase could not be '
+              'saved. Check your connection and try again.';
+        }
+        if (isComplete) return null;
         return switch (sync.encryptionStatus) {
           // Active, with some uploads left for the next sync.
           CloudEncryptionStatus.on => null,
           CloudEncryptionStatus.locked =>
             'Encryption is already on for this account. '
                 'Cancel, then unlock it with its passphrase.',
-          CloudEncryptionStatus.off =>
+          CloudEncryptionStatus.missing
+              when !sync.canPutKeyBack && !sync.itemsWereMoved =>
+            'The encryption key is gone from your account. '
+                'Cancel, then choose what to do.',
+          CloudEncryptionStatus.off ||
+          CloudEncryptionStatus.missing =>
             'Could not turn on encryption. Check your connection and try again.',
         };
       },
@@ -86,13 +192,17 @@ Future<void> _showSetPassphraseDialog(
   );
   if (done == true) {
     messenger.showSnackBar(SnackBar(
-      content: Text(isChange ? 'Passphrase changed.' : 'Encryption is on.'),
+      content: Text(isChange
+          ? 'Passphrase changed.'
+          : isComplete
+              ? 'Encryption is on.'
+              : 'Encryption is on. Some items are still being encrypted, so '
+                  'keep the app open and online for a moment.'),
     ));
   }
 }
 
 Future<void> _showManageDialog(BuildContext context, SyncService sync) async {
-  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   final String? choice = await showDialog<String>(
     context: context,
     builder: (BuildContext dialogContext) => SimpleDialog(
@@ -113,16 +223,42 @@ Future<void> _showManageDialog(BuildContext context, SyncService sync) async {
   if (choice == 'change') {
     await _showSetPassphraseDialog(context, sync, isChange: true);
   } else if (choice == 'off') {
-    messenger.showSnackBar(
-        const SnackBar(content: Text('Turning off encryption…')));
-    final bool disabled = await sync.disableEncryption();
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content: Text(disabled
-          ? 'Encryption is off.'
-          : 'Could not turn off encryption. Please try again.'),
-    ));
+    await _turnOff(context, sync);
   }
+}
+
+Future<void> _turnOff(BuildContext context, SyncService sync) async {
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  final bool? confirmed = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: const Text('Turn off encryption?'),
+      content: const Text(
+        'Your cloud backup is uploaded again without your passphrase. The '
+        'developer of this app could then technically read it.',
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Turn off'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  messenger
+      .showSnackBar(const SnackBar(content: Text('Turning off encryption…')));
+  final bool disabled = await sync.disableEncryption();
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    content: Text(disabled
+        ? 'Encryption is off.'
+        : 'Could not turn off encryption. Please try again.'),
+  ));
 }
 
 /// Returns true if the encrypted backup was erased and replaced.
