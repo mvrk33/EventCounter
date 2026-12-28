@@ -59,8 +59,13 @@ class _HabitSheetState extends ConsumerState<HabitSheet> {
       if (existing == null) {
         await habits.addHabit(title: title, color: _color, emoji: emoji);
       } else {
-        await habits.editHabit(existing,
-            title: title, color: _color, emoji: emoji);
+        // Only what was changed: a sync may have brought the rest meanwhile.
+        await habits.editHabit(
+          existing,
+          title: title == existing.title ? null : title,
+          color: _color == existing.color ? null : _color,
+          emoji: emoji == existing.emoji ? null : emoji,
+        );
       }
     } catch (e) {
       debugPrint('Saving the habit failed: $e');

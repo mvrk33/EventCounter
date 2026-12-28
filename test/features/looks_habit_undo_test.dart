@@ -2,10 +2,12 @@ import 'dart:ui' show CheckedState;
 
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/features/habits/widgets/habit_sheet.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
+import 'package:event_counter/features/looks/pages/look_fields.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +61,19 @@ void main() {
     await settleApp(tester);
     expect(saved().isCheckedOn(yesterday), isTrue);
     expect(saved().currentStreak, 2);
+  });
+
+  testWidgets('an edit keeps the name that a sync has just brought',
+      (WidgetTester tester) async {
+    final HabitModel before = habit('h');
+    await tester.runAsync(() => habitsBox.put('h', before));
+    await showScreen(tester, Scaffold(body: HabitSheet(existing: before)));
+    await tester.runAsync(
+        () => habitsBox.put('h', before.copyWith(title: 'Read 20 pages')));
+    await tester.tap(find.bySemanticsLabel('Colour 5'));
+    await tapText(tester, 'Save');
+    expect((saved().title, saved().color), ('Read 20 pages', lookColors[4]));
+    await closeApp(tester);
   });
 
   testWidgets('also after the page was closed', (WidgetTester tester) async {
