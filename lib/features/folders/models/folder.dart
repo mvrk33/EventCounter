@@ -163,8 +163,12 @@ class Folder {
     // An unknown age must never replace a newer copy.
     final DateTime updatedAt =
         takeMoment(FolderFields.updatedAt) ?? DateTime(1970);
+    // In [other], these would replace the right ones when it is saved. The time
+    // of a document in the cloud could not even be saved.
+    final String id = (other.remove(FolderFields.id) ?? '').toString();
+    other.remove(FolderFields.updatedAt);
     return Folder(
-      id: take<String>(FolderFields.id) ?? '',
+      id: id,
       name: take<String>(FolderFields.name) ?? '',
       emoji: take<String>(FolderFields.emoji) ?? FolderKind.own.emoji,
       color: take<int>(FolderFields.color) ?? FolderKind.own.color,

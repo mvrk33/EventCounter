@@ -109,6 +109,15 @@ void main() {
               returnsNormally);
         }
       }
+      // An id of another type must not come back beside the right one.
+      final Folder numbered = Folder.fromMap(<String, dynamic>{
+        ...folder('f1').toJson(), 'id': 5, 'updatedAt': 7, //
+      });
+      final Map<String, dynamic> saved = numbered.copyWith(id: 'f2').toJson();
+      expect(numbered.id, '5');
+      expect(saved['id'], 'f2');
+      expect(numbered.updatedAt, DateTime(1970));
+      expect(saved['updatedAt'], isA<String>());
       // An unknown age must not win over the copy on this device.
       expect(Folder.fromMap(const <String, dynamic>{}).updatedAt,
           DateTime(1970));
