@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/constants.dart';
+import '../looks/app_icon_picture.dart';
 import '../looks/look_views.dart';
 import 'release_notes.dart';
 
@@ -269,13 +269,15 @@ class _UpdateCardState extends State<UpdateCard> {
               _side, isSmall ? 16 : 24, _side, isSmall ? 14 : 18),
       child: isRow
           ? Row(children: <Widget>[
-              const _AppIcon(size: 56),
+              const AppIconPicture(AppIcon.classic, size: 56),
               const SizedBox(width: 14),
               Expanded(child: words),
             ])
           : _column(<Widget>[
               if (_fit != _Fit.tight) ...<Widget>[
-                Center(child: _AppIcon(size: isSmall ? 60 : 72)),
+                Center(
+                    child: AppIconPicture(AppIcon.classic,
+                        size: isSmall ? 60 : 72)),
                 SizedBox(height: isSmall ? 10 : 14),
               ],
               words,
@@ -299,34 +301,6 @@ class _Quiet extends StatelessWidget {
             fontSize: size,
             height: 1.35,
             color: Theme.of(context).colorScheme.onSurfaceVariant),
-      );
-}
-
-/// As on the home screen of the phone.
-class _AppIcon extends StatelessWidget {
-  const _AppIcon({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.25),
-        child: SizedBox.square(
-          dimension: size,
-          child: ColoredBox(
-            color: const Color(0xFF1E2A78),
-            // The drawing has an empty edge and is not in its middle.
-            child: Transform.translate(
-              offset: Offset(0, size * 0.074),
-              child: Transform.scale(
-                scale: 1.12,
-                child: Image.asset(AppConstants.logoAssetPath,
-                    excludeFromSemantics: true,
-                    filterQuality: FilterQuality.medium),
-              ),
-            ),
-          ),
-        ),
       );
 }
 

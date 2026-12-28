@@ -55,6 +55,16 @@ The user can choose an accent, a background, true black and stronger text on top
 
 To add one, implement `LookViews` in `lib/features/looks/views` and add it to `AppLook` in [look.dart](../lib/features/looks/look.dart). Text needs a contrast of at least 4.5 to 1. To see all pages of a look as pictures, run `flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=OUT=<folder>`.
 
+### The app icon
+
+On Android, the icon follows the look and accent unless the user switches that off. `iconFor` in [app_icon.dart](../lib/features/looks/app_icon.dart) chooses one; the drawing and colours are in [app_icon_art.dart](../lib/features/looks/app_icon_art.dart), from which `tool/app_icons.dart` writes the files for Android.
+
+Each icon is an alias of `AppActivity` in the manifest, and exactly one is on. `AppIcons.kt` changes it when the user leaves the app: it turns on the new one before it turns off the old one, and a start of the app, a restart of the phone or an update finishes a change that was interrupted. Three rules:
+
+- Never remove or rename an alias that was released. A phone that shows it would lose the icon until Android tells the app about the update.
+- `.MainActivity` is the alias of Classic, as home screens of older versions point to it.
+- Open the app through `AppActivity`, never through an alias, which may be off. `getLaunchIntentForPackage` does so too, because of the category `INFO` in the manifest.
+
 ## Folders
 
 A folder holds events. What is in one is not stored in the folder but worked out by [folder_index.dart](../lib/features/folders/folder_index.dart): an event is in the folder the user chose for it, or else in the one that collects its category. `EventModel.folderId` therefore has three meanings: an ID is a choice, `EventModel.noFolder` keeps the event out of every folder, and null follows the category. When the user takes out an event that its category put there, save `noFolder`, or it would be back at once.

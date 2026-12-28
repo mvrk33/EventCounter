@@ -3,6 +3,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/hive_boxes.dart';
+import '../app_icon.dart';
+import '../app_icon_picture.dart';
 import '../look.dart';
 import '../look_colours.dart';
 import '../look_picker.dart';
@@ -180,6 +182,7 @@ class LookColoursPage extends ConsumerWidget {
             ],
           ),
         ),
+        if (AppIconService.isSupported) const _AppIconSection(),
         LookSection(
           isLast: true,
           child: Column(
@@ -246,8 +249,43 @@ class LookColoursPage extends ConsumerWidget {
     );
   }
 
-  static TextStyle _small(LookStyle style) => style.body(
-      textStyle: TextStyle(fontSize: 14, height: 1.35, color: style.dim));
+}
+
+TextStyle _small(LookStyle style) => style.body(
+    textStyle: TextStyle(fontSize: 14, height: 1.35, color: style.dim));
+
+class _AppIconSection extends ConsumerWidget {
+  const _AppIconSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppIcon icon = ref.watch(appIconProvider);
+    final bool follows = ref.watch(keptIconProvider) == null;
+    void change() =>
+        ref.read(keptIconProvider.notifier).keep(follows ? icon : null);
+    return LookSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          LookRow(
+            leading: AppIconPicture(icon, size: 48),
+            title: 'App icon',
+            subtitle: 'Follows look and accent',
+            trailing: <Widget>[
+              Switch(value: follows, onChanged: (_) => change()),
+            ],
+            onTap: change,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Changes when you leave the app. On some phones, the icon has to '
+            'be put on the home screen again.',
+            style: _small(LookStyle.of(context)),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// [undo] must also work when the page is closed.

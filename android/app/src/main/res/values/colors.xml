@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1E2A78</color>
+    <!-- Behind the icon while the app starts. -->
+    <color name="splash_background">#FFEBD2</color>
 </resources>
