@@ -1,8 +1,11 @@
 import 'dart:convert';
 
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/providers/events_provider.dart';
+import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
 import 'package:event_counter/features/events/services/home_widget_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../core/fake_phone.dart';
@@ -29,6 +32,14 @@ EventModel _event(
   );
 }
 
+class _Events extends StateNotifier<List<EventModel>>
+    implements EventsNotifier {
+  _Events(super.state);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
   final DateTime today = DateTime(2026, 12, 27);
 
@@ -47,6 +58,28 @@ void main() {
       ]),
       <String>['2026-12-27 today', '2027-03-01 later'],
     );
+  });
+
+  test('of several events on one day, shows the same as the app', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (int count = 5; count <= 120; count += 5) {
+      final List<EventModel> events = <EventModel>[
+        for (int i = 0; i < count; i++)
+          _event('$i', i % 3 == 0 ? DateTime(2020 + i % 5) : DateTime(2027, 1, 1 + i % 4)),
+      ];
+      final ProviderContainer app = ProviderContainer(overrides: <Override>[
+        eventsProvider.overrideWith((_) => _Events(events)),
+        todayProvider.overrideWithValue(today),
+      ]);
+      expect(schedule(events).first.split(' ').last,
+          app
+              .read(datedEventsProvider)
+              .firstWhere((DatedEvent e) => !e.next.isBefore(today))
+              .event
+              .title,
+          reason: '$count events');
+      app.dispose();
+    }
   });
 
   test('stores the recurrence, so the widget can move on by itself', () {

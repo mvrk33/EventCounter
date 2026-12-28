@@ -300,14 +300,19 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.event_counter_widget)
 
-            views.setTextViewText(
-                R.id.widget_count_number,
-                if (isEmpty) "🗓️" else if (isToday) "🎉" else "$countNum"
-            )
+            val number = if (isEmpty) "🗓️" else if (isToday) "🎉" else "$countNum"
+            views.setTextViewText(R.id.widget_count_number, number)
             views.setTextViewText(
                 R.id.widget_count_label,
                 if (isOutdated) context.getString(R.string.widget_open_app)
-                else if (isEmpty) context.getString(R.string.widget_no_events)
+                else if (isEmpty) context.getString(
+                    // There can be others.
+                    when (data.getString(perKey(idStr, "event_mode"), null)) {
+                        "specific" -> R.string.widget_event_gone
+                        "pinned" -> R.string.widget_none_pinned
+                        else -> R.string.widget_no_events
+                    }
+                )
                 else if (isToday) context.getString(R.string.widget_today)
                 else "$countUnit $countDir"
             )
@@ -337,7 +342,13 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 id, TypedValue.COMPLEX_UNIT_SP, if (isLarge) large else small
             )
             size(R.id.widget_emoji, 32f, 40f)
-            size(R.id.widget_count_number, 38f, 54f)
+            views.setTextViewTextSize(
+                R.id.widget_count_number, TypedValue.COMPLEX_UNIT_SP,
+                WidgetSchedule.numberSize(
+                    if (isEmpty || isToday) 2 else number.length, if (isLarge) 54f else 38f,
+                    width, context.resources.configuration.fontScale
+                )
+            )
             size(R.id.widget_count_label, 11f, 13f)
             size(R.id.widget_title, 11f, 15f)
 

@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/hive_boxes.dart';
 import '../../features/events/models/event_model.dart';
+import '../../features/habits/models/habit_model.dart';
 import '../../shared/utils/date_helpers.dart';
 
 // Channel IDs
@@ -472,7 +473,9 @@ class NotificationService {
     }
 
     final int? habitMinute = habitReminderMinute;
-    if (habitMinute == null || !mayStillCome(_habitReminderId, habitMinute)) {
+    if (habitMinute == null ||
+        !_hasHabits ||
+        !mayStillCome(_habitReminderId, habitMinute)) {
       await _applyHabitReminder();
     }
     if (!isMorningReminderOn || !mayStillCome(_morningSummaryId, 8 * 60)) {
@@ -486,6 +489,18 @@ class NotificationService {
     if (_isSupportedPlatform) await _applyHabitReminder();
   }
 
+  /// Call this when the first habit was made or the last one is gone.
+  Future<void> refreshHabitReminder() async {
+    if (habitReminderMinute == null) return;
+    await _ensureInitialized();
+    if (_isSupportedPlatform) await _applyHabitReminder();
+  }
+
+  /// Without any, there is nothing to check in.
+  static bool get _hasHabits =>
+      !Hive.isBoxOpen(HiveBoxes.habits) ||
+      Hive.box<HabitModel>(HiveBoxes.habits).isNotEmpty;
+
   Future<void> setMorningReminder(bool on) async {
     await _settings.put(_morningKey, on);
     await _ensureInitialized();
@@ -494,7 +509,7 @@ class NotificationService {
 
   Future<void> _applyHabitReminder() async {
     final int? minute = habitReminderMinute;
-    if (minute == null) return _plugin.cancel(id: _habitReminderId);
+    if (minute == null || !_hasHabits) return _plugin.cancel(id: _habitReminderId);
     await _scheduleDaily(
       _habitReminderId,
       'Habit reminder',

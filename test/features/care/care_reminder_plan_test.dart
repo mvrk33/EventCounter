@@ -143,6 +143,64 @@ void main() {
     }
   });
 
+  test('the wait for the last time ends when the app calls it finished', () {
+    bool isOpen(CareTask task, DateTime now) => careStatus(task, now).isOpen;
+    CareState at(CareTask task, DateTime now) => careStatus(task, now).state;
+    const Duration minute = Duration(minutes: 1);
+    // By the calendar, the app tells Android.
+    for (final (CareTask task, DateTime? over) in <(CareTask, DateTime?)>[
+      (
+        _task('a', start: DateTime(2027), until: DateTime(2027, 1, 10)),
+        DateTime(2027, 1, 11)
+      ),
+      (
+        _task('a',
+            start: DateTime(2027),
+            times: <int>[480, 1200],
+            until: DateTime(2027, 1, 10)),
+        DateTime(2027, 1, 11, 8)
+      ),
+      (
+        _task('a',
+            start: DateTime(2027),
+            unit: CareUnit.weeks,
+            until: DateTime(2027, 1, 10)),
+        DateTime(2027, 1, 15)
+      ),
+      (_task('a', start: DateTime(2027)), null),
+    ]) {
+      final CareReminderPlan open =
+          plan(<CareTask>[task], at: DateTime(2027, 1, 8, 10));
+      expect(open.tasks.single.over, over);
+      if (over == null) continue;
+      expect(isOpen(task, over.subtract(minute)), isTrue);
+      expect(at(task, over), CareState.finished);
+    }
+    // Counted from the last time, Android works it out by the same rule.
+    for (final dynamic item in examples['over'] as List<dynamic>) {
+      final Map<String, dynamic> example = item as Map<String, dynamic>;
+      final DateTime due = DateTime.parse(example['due'] as String);
+      final CareTask task = _task('a',
+          every: example['every'] as int,
+          unit: CareUnit.values.byName(example['unit'] as String),
+          from: CareFrom.done,
+          start: DateTime(due.year, due.month, due.day),
+          times: example['hasTime'] as bool
+              ? <int>[example['minute'] as int]
+              : const <int>[],
+          until: DateTime.tryParse(example['until'] as String? ?? ''));
+      expect(plan(<CareTask>[task]).tasks.single.over, isNull);
+      final DateTime? over = DateTime.tryParse(example['over'] as String? ?? '');
+      if (over == null) {
+        expect(at(task, DateTime(2028)), CareState.overdue, reason: '$example');
+        continue;
+      }
+      expect(isOpen(task, over.subtract(minute)), isTrue,
+          reason: '$example');
+      expect(at(task, over), CareState.finished, reason: '$example');
+    }
+  });
+
   test('a clock time is the same moment as on Android', () {
     for (final dynamic item in examples['clock'] as List<dynamic>) {
       final Map<String, dynamic> example = item as Map<String, dynamic>;

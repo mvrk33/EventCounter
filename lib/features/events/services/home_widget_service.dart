@@ -157,22 +157,25 @@ class EventHomeWidgetService {
       {bool countUp = false, bool hideNames = false}) {
     bool countsUp(EventModel event) =>
         countUp && event.mode == EventMode.countup;
+    // Sorted with the past ones, as datedEventsProvider does it: of several on
+    // the same day, sorting may put any first, and the app has to show the same.
     final List<({DateTime day, EventModel event})> days =
-        <({DateTime day, EventModel event})>[];
-    ({DateTime day, EventModel event})? latestPast;
-    for (final EventModel event in events) {
-      final DateTime day = countsUp(event)
-          ? DateHelpers.normalizeDay(event.date)
-          : event.occurrenceOnOrAfter(today);
-      if (!day.isBefore(today)) {
-        days.add((day: day, event: event));
-      } else if (latestPast == null || day.isAfter(latestPast.day)) {
-        latestPast = (day: day, event: event);
-      }
-    }
-    days.sort((({DateTime day, EventModel event}) a,
-            ({DateTime day, EventModel event}) b) =>
-        a.day.compareTo(b.day));
+        <({DateTime day, EventModel event})>[
+      for (final EventModel event in events)
+        (
+          day: countsUp(event)
+              ? DateHelpers.normalizeDay(event.date)
+              : event.occurrenceOnOrAfter(today),
+          event: event,
+        ),
+    ]..sort((({DateTime day, EventModel event}) a,
+              ({DateTime day, EventModel event}) b) =>
+          a.day.compareTo(b.day));
+    final ({DateTime day, EventModel event})? latestPast = days
+        .where((({DateTime day, EventModel event}) e) => e.day.isBefore(today))
+        .lastOrNull;
+    days.removeWhere(
+        (({DateTime day, EventModel event}) e) => e.day.isBefore(today));
     if (days.isEmpty && latestPast != null) days.add(latestPast);
 
     return <Map<String, String>>[

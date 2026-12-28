@@ -13,6 +13,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -246,19 +247,68 @@ class CarePlanTest {
     }
 
     @Test
-    fun `reminds again on seven days at the same time, also over a change of the clock`() {
+    fun `reminds again every day until it is done, also over a change of the clock`() {
         var plan = plan("2027-03-25T09:00", again = "daily")
         var now = time("2027-03-25T09:20")
         plan = plan.due(now, berlin).plan
         val days = mutableListOf<LocalDateTime>()
-        while (true) {
-            now = plan.nextTime(now, berlin) ?: break
+        repeat(30) {
+            now = plan.nextTime(now, berlin)!!
             val due = plan.due(now, berlin)
             assertEquals(1, due.reminders.size)
             plan = due.plan
             days += now.atZone(berlin).toLocalDateTime()
         }
-        assertEquals((1L..7L).map { LocalDateTime.parse("2027-03-25T09:00").plusDays(it) }, days)
+        assertEquals((1L..30L).map { LocalDateTime.parse("2027-03-25T09:00").plusDays(it) }, days)
+    }
+
+    @Test
+    fun `the last one of a course goes when the app calls the course finished`() {
+        val last = time("2027-01-10T09:00")
+        val over = time("2027-01-11T00:00")
+        val byCalendar = plan("2027-01-10T09:00", again = "daily").let {
+            it.copy(tasks = mapOf("a" to it.tasks["a"]!!.copy(over = "2027-01-11T00:00")))
+        }
+        val fromDone = CarePlan(
+            mapOf("a" to task("daily", CareRepeat(1, "days", 540, false, "2027-01-10"))),
+            listOf(CareReminder("a", "20270110", "2027-01-10T09:00")),
+        )
+        for (plan in listOf(byCalendar, fromDone)) {
+            val shown = plan.due(last, berlin)
+            assertEquals(1, shown.reminders.size)
+            // Its notification is taken away then, and it does not come again.
+            assertEquals(over, shown.plan.nextTime(last, berlin))
+            assertEquals(1, shown.plan.current(over.minusMillis(1), berlin).size)
+            assertEquals(0, shown.plan.current(over, berlin).size)
+            assertEquals(0, shown.plan.due(time("2027-01-11T09:00"), berlin).reminders.size)
+            assertNull(shown.plan.nextTime(over, berlin))
+            assertEquals(0, shown.plan.lost(over, berlin).size)
+        }
+    }
+
+    @Test
+    fun `the wait for the last time ends as in the app`() {
+        val list = examples.getJSONArray("over")
+        for (i in 0 until list.length()) {
+            val example = list.getJSONObject(i)
+            val due = example.getString("due")
+            val slot = due.filter(Char::isDigit).let { if (example.getBoolean("hasTime")) it else it.take(8) }
+            assertEquals(
+                example.toString(),
+                if (example.isNull("over")) null else time(example.getString("over")),
+                CareRepeat.parse(example)!!.over(CareReminder("a", slot, due), berlin)
+            )
+        }
+    }
+
+    @Test
+    fun `a notification names the day, as it can stay for longer`() {
+        val today = LocalDate.of(2026, 12, 29)
+        assertEquals("Tuesday 29 December", reminder("2026-12-29T08:00").dayText(berlin, today))
+        assertEquals("Friday 1 January 2027", reminder("2027-01-01T08:00").dayText(berlin, today))
+        // A moment, which is the day before in New York.
+        val hours = CareReminder("a", "h1", "2026-12-29T03:00Z")
+        assertEquals("Monday 28 December", hours.dayText(ZoneId.of("America/New_York"), today))
     }
 
     @Test
@@ -350,7 +400,10 @@ class CarePlanTest {
     fun `reads the plan of the app`() {
         val plan = CarePlan.parse(examples.getJSONObject("plan").toString())
         assertEquals(setOf("vitamins", "nails", "drops"), plan.tasks.keys)
-        assertEquals(CareTaskInfo("Vitamin D", "💊", false, null, "halfHour", null), plan.tasks["vitamins"])
+        assertEquals(
+            CareTaskInfo("Vitamin D", "💊", false, null, "halfHour", null, "2027-01-07T08:00"),
+            plan.tasks["vitamins"]
+        )
         assertEquals(
             CareTaskInfo("", "", true, "Health", "daily", CareRepeat(3, "weeks", 540, false, "2027-12-31")),
             plan.tasks["nails"]
