@@ -812,6 +812,24 @@ void main() {
       container.read(openedCareTaskProvider.notifier).open('Nails');
       await settleApp(tester);
       expect(find.byType(CarePage), findsOneWidget);
+      // While it is open, one step still leads back.
+      container.read(openedCareTaskProvider.notifier).open('Nails');
+      await settleApp(tester);
+      Navigator.of(tester.element(find.byType(CarePage))).pop();
+      await settleApp(tester);
+      expect(find.byType(CarePage, skipOffstage: false), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('hundreds that are due do not all have to be drawn',
+        (WidgetTester tester) async {
+      for (int i = 0; i < 40; i++) {
+        await add(tester, made('Nails $i', 0));
+      }
+      await show(tester, const NotificationsScreen());
+      expect(find.byType(CareRow, skipOffstage: false), findsNWidgets(30));
+      expect(find.text('All 40 reminders', skipOffstage: false),
+          findsOneWidget);
       await closeApp(tester);
     });
 

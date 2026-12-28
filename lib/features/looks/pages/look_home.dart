@@ -88,8 +88,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   bool _isSyncing = false;
 
   Future<void> _firstSync() async {
-    if (!mounted) return;
-    setState(() => _isSyncing = ref.read(authServiceProvider).isSignedIn);
+    // Without an account there is nothing to draw the page again for.
+    if (!mounted || !ref.read(authServiceProvider).isSignedIn) return;
+    setState(() => _isSyncing = true);
     try {
       await ref.read(syncServiceProvider).refreshIfStale();
     } catch (e) {
@@ -138,8 +139,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     }
   }
 
-  Future<T?> _open<T>(Widget page) =>
-      Navigator.of(context).push<T>(MaterialPageRoute<T>(builder: (_) => page));
+  Future<T?> _open<T>(Widget page, {String? name}) =>
+      Navigator.of(context).push<T>(MaterialPageRoute<T>(
+          builder: (_) => page, settings: RouteSettings(name: name)));
 
   @override
   void openEvent(EventModel event) => _open<void>(EventPage(id: event.id));
@@ -171,7 +173,12 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void openFolder(Folder folder) => _open<void>(FolderPage(id: folder.id));
 
   @override
-  void openCare(CareTask task) => _open<void>(CarePage(id: task.id));
+  void openCare(CareTask task) => _openCare(task.id);
+
+  void _openCare(String id) =>
+      _open<void>(CarePage(id: id), name: _careRoute(id));
+
+  static String _careRoute(String id) => 'care/$id';
 
   @override
   void showAllCare() => _open<void>(const CareListPage());
@@ -181,9 +188,14 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     if (!mounted) return;
     final String? id = ref.read(openedCareTaskProvider.notifier).take();
     if (id == null) return;
-    if (ref.read(careProvider).any((CareTask task) => task.id == id)) {
-      _open<void>(CarePage(id: id));
-    }
+    if (!ref.read(careProvider).any((CareTask task) => task.id == id)) return;
+    // Not once more if it is what the user sees already.
+    bool isOpen = false;
+    Navigator.of(context).popUntil((Route<dynamic> top) {
+      isOpen = top.settings.name == _careRoute(id);
+      return true;
+    });
+    if (!isOpen) _openCare(id);
   }
 
   @override

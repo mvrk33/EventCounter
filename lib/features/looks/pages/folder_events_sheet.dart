@@ -135,7 +135,8 @@ class _FolderEventsState extends ConsumerState<_FolderEvents> {
                             style: const TextStyle(fontSize: 24)),
                         title: Text(event.title),
                         subtitle: Text(<String>[
-                          shortDate(eventDate(event)),
+                          // The date it is sorted by.
+                          shortDate(eventDate(aheadOf(event, today) ?? event)),
                           if (event.category != 'Other') event.category,
                           if (folder != null && !isIn) 'now in ${folder.name}',
                         ].join(' · ')),

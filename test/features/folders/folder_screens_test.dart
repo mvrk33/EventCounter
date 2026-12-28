@@ -350,6 +350,24 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('events to choose from show the date they are sorted by',
+      (WidgetTester tester) async {
+    await add(tester, 'Wedding', 5);
+    final EventModel wedding = eventsBox.values.single;
+    await tester.runAsync(() => eventsBox.put(
+        wedding.id,
+        wedding.copyWith(
+            date: DateTime(
+                wedding.date.year - 4, wedding.date.month, wedding.date.day),
+            mode: EventMode.countup,
+            recurrence: EventRecurrence.yearly)));
+    await addFolder(tester, 'Us');
+    await show(tester, const FolderPage(id: 'Us'), size: const Size(400, 900));
+    await tapText(tester, 'Add or remove events');
+    expect(find.text(shortDate(wedding.date)), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('events are put in and taken out by hand',
       (WidgetTester tester) async {
     await add(tester, 'Vet', 9, category: 'Pet');

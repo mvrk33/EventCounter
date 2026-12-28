@@ -247,13 +247,16 @@ class _CareOverview extends StatelessWidget {
 
   static const int _shown = 5;
 
+  /// Of those that are due. With hundreds, the page would open slowly.
+  static const int _shownDue = 30;
+
   @override
   Widget build(BuildContext context) {
     void open(Widget page) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => page));
     final int due = all.where((DatedCare c) => c.status.isOpen).length;
-    // All that are due, however many.
-    final int shown = math.min(all.length, math.max(_shown, due));
+    final int shown =
+        math.min(all.length, due.clamp(_shown, _shownDue));
     return LookWidth(
       child: Padding(
         padding: const EdgeInsets.only(bottom: 8),
