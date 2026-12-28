@@ -84,8 +84,9 @@ class _FolderPageState extends ConsumerState<FolderPage> {
     await closed;
     final String kept;
     if (withEvents) {
-      final int deleted =
-          await folders.deleteFolderWithEvents(folder.id, events);
+      final int deleted = (await folders.deleteFolderWithContents(folder.id,
+              events: events, tasks: const <String>[]))
+          .events;
       kept = deleted == 0
           ? 'was deleted.'
           : 'and ${DateHelpers.plural(deleted, 'event')} were deleted.';

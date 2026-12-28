@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -79,12 +80,14 @@ void main() {
       Hive.registerAdapter(EventModelAdapter());
       Hive.registerAdapter(HabitModelAdapter());
       Hive.registerAdapter(FolderAdapter());
+      Hive.registerAdapter(CareTaskAdapter());
       final Uint8List none = Uint8List(0);
       final Box<EventModel> events =
           await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
       final Box<HabitModel> habits =
           await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
       await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
+      await Hive.openBox<CareTask>(HiveBoxes.care, bytes: none);
       final Box<dynamic> settings =
           await Hive.openBox<dynamic>(HiveBoxes.settings, bytes: none);
       await Hive.openBox<dynamic>(HiveBoxes.categories, bytes: none);

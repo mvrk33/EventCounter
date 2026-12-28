@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'app/app.dart';
 import 'core/hive_boxes.dart';
+import 'features/care/models/care_task.dart';
 import 'features/events/models/event_model.dart';
 import 'features/events/services/export_service.dart';
 import 'features/folders/models/folder.dart';
@@ -85,6 +86,9 @@ Future<void> _initializeLocalStorage() async {
   if (!Hive.isAdapterRegistered(3)) {
     Hive.registerAdapter(FolderAdapter());
   }
+  if (!Hive.isAdapterRegistered(4)) {
+    Hive.registerAdapter(CareTaskAdapter());
+  }
 
   final List<StorageException> failures = <StorageException>[];
   Future<void> open<T>(String name) async {
@@ -100,6 +104,7 @@ Future<void> _initializeLocalStorage() async {
     open<EventModel>(HiveBoxes.events),
     open<HabitModel>(HiveBoxes.habits),
     open<Folder>(HiveBoxes.folders),
+    open<CareTask>(HiveBoxes.care),
     open<dynamic>(HiveBoxes.settings),
     open<dynamic>(HiveBoxes.syncMeta),
   ]);

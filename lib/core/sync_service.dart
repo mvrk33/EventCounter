@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../features/care/models/care_task.dart';
 import '../features/events/models/event_model.dart';
 import '../features/folders/models/folder.dart';
 import '../features/habits/models/habit_model.dart';
@@ -32,6 +33,9 @@ final Provider<SyncService> syncServiceProvider =
     foldersBox: Hive.isBoxOpen(HiveBoxes.folders)
         ? Hive.box<Folder>(HiveBoxes.folders)
         : null,
+    careBox: Hive.isBoxOpen(HiveBoxes.care)
+        ? Hive.box<CareTask>(HiveBoxes.care)
+        : null,
     syncMetaBox: Hive.isBoxOpen(HiveBoxes.syncMeta)
         ? Hive.box<dynamic>(HiveBoxes.syncMeta)
         : null,
@@ -47,6 +51,7 @@ class SyncService {
     required Box<EventModel>? eventsBox,
     required Box<HabitModel>? habitsBox,
     required Box<Folder>? foldersBox,
+    required Box<CareTask>? careBox,
     required Box<dynamic>? syncMetaBox,
     required Connectivity connectivity,
   })  : _authService = authService,
@@ -55,6 +60,7 @@ class SyncService {
         _eventsBox = eventsBox,
         _habitsBox = habitsBox,
         _foldersBox = foldersBox,
+        _careBox = careBox,
         _syncMetaBox = syncMetaBox,
         _connectivity = connectivity;
 
@@ -64,6 +70,7 @@ class SyncService {
   final Box<EventModel>? _eventsBox;
   final Box<HabitModel>? _habitsBox;
   final Box<Folder>? _foldersBox;
+  final Box<CareTask>? _careBox;
   final Box<dynamic>? _syncMetaBox;
   final Connectivity _connectivity;
   bool _cloudSyncBlocked = false;
@@ -974,6 +981,7 @@ class SyncService {
         eventsCount: countOf(_events),
         habitsCount: countOf(_habits),
         foldersCount: countOf(_folders),
+        careCount: countOf(_care),
       );
     } catch (error) {
       _disableCloudSyncIfDatabaseMissing(error);
@@ -1306,9 +1314,9 @@ class SyncService {
               restored: 0, decryptionFailures: 0, failed: true);
         }
         restored += pulled.restored;
-        // Versions up to 1.4.3 leave folders behind when they change the
+        // Older versions leave behind what they do not know when they change the
         // encryption. That must not look as if the events were lost.
-        if (!identical(kind, _folders)) {
+        if (!kind.isSkippedByOld) {
           decryptionFailures += pulled.decryptionFailures;
         }
         needsPush |= pulled.needsPush;
@@ -1489,6 +1497,8 @@ class SyncService {
   Future<void> syncFolder(Folder folder) =>
       _changeItem(_folders, folder.id, folder);
 
+  Future<void> syncCare(CareTask task) => _changeItem(_care, task.id, task);
+
   Future<void> deleteEvent(String id) =>
       _changeItem<EventModel>(_events, id, null);
 
@@ -1499,6 +1509,8 @@ class SyncService {
   /// written to every item, and is then in no folder.
   Future<void> deleteFolder(String id) =>
       _changeItem<Folder>(_folders, id, null);
+
+  Future<void> deleteCare(String id) => _changeItem<CareTask>(_care, id, null);
 
   /// A time just after the one of the version that was changed. Random, so that
   /// two devices do not give different versions the same time, and later than the
@@ -1576,6 +1588,8 @@ class SyncService {
 
   Future<int> importFolders(List<Folder> folders) =>
       _importItems(_folders, folders);
+
+  Future<int> importCare(List<CareTask> tasks) => _importItems(_care, tasks);
 
   /// Whether [id] can be the name of a Firestore document and a key in local
   /// storage. Others would make every later sync or start of the app fail.
@@ -1837,12 +1851,12 @@ class SyncService {
         hasNewField: _hasNewField(data),
       );
 
-  /// Whether [remote] is a folder with an earlier key. Versions up to 1.4.3
-  /// leave those behind when they change the encryption. An older copy on this
-  /// device is then better than none: if another one still has the newer
-  /// version, it uploads that again.
+  /// Whether [remote] is a folder or care task with an earlier key. Versions that
+  /// do not know them leave those behind when they change the encryption. An older
+  /// copy on this device is then better than none: if another one still has the
+  /// newer version, it uploads that again.
   bool _isLeftBehind(_ItemKind<Object> kind, Map<String, dynamic> remote) =>
-      identical(kind, _folders) &&
+      kind.isSkippedByOld &&
       remote['encVersion'] == 3 &&
       remote['keyId'] != _keyRecord?['keyId'];
 
@@ -2066,6 +2080,7 @@ class SyncService {
     _events,
     _habits,
     _folders,
+    _care,
   ];
 
   /// All collections with items. firestore.rules allows no others.
@@ -2136,7 +2151,7 @@ class SyncService {
   late final _ItemKind<Folder> _folders = _ItemKind<Folder>(
     box: _foldersBox,
     collection: 'events',
-    idPrefix: _prefixes.first,
+    idPrefix: _prefixes[0],
     contentField: 'item',
     deletedName: 'deleted_folders',
     importedName: 'imported_folders',
@@ -2158,8 +2173,35 @@ class SyncService {
   static Folder _folderWithTime(Folder f, DateTime at) =>
       f.copyWith(updatedAt: at);
 
+  // Among the events for the same reasons. Version 1.5.0 skips them as well.
+  late final _ItemKind<CareTask> _care = _ItemKind<CareTask>(
+    box: _careBox,
+    collection: 'events',
+    idPrefix: _prefixes[1],
+    contentField: 'item',
+    deletedName: 'deleted_care',
+    importedName: 'imported_care',
+    idOf: (CareTask t) => t.id,
+    withId: (CareTask t, String id) => t.copyWith(id: id),
+    updatedAtOf: (CareTask t) => t.updatedAt,
+    withTime: _careWithTime,
+    withTimeAsRead: _careWithTime,
+    // Without the log, which is merged.
+    contentOf: (CareTask t) => jsonEncode(t.toJson()
+      ..remove(CareFields.id)
+      ..remove(CareFields.log)
+      ..remove(CareFields.createdAt)
+      ..remove(CareFields.editedAt)
+      ..remove(CareFields.updatedAt)),
+    toJson: (CareTask t) => t.toJson(),
+    fromJson: (Map<String, dynamic> json, _) => CareTask.fromMap(json),
+    combine: (CareTask newer, CareTask older) => newer.mergedWith(older),
+    mergesOlder: true,
+  );
+
+  static CareTask _careWithTime(CareTask t, DateTime at) => t.changedAt(at);
+
   /// What document ids of other kinds in the collection of the events start with.
-  /// The second one is kept free for care tasks.
   static const List<String> _prefixes = <String>['folder~', 'care~'];
 
   /// Of the account [uid], or the one that is signed in.
@@ -2204,6 +2246,9 @@ class _ItemKind<T extends Object> {
 
   /// Comes before the id of an item in the id of its document.
   final String idPrefix;
+
+  /// Whether versions that came before this kind skip its documents.
+  bool get isSkippedByOld => idPrefix.isNotEmpty;
 
   /// The field of a document that holds the encrypted item.
   final String contentField;
@@ -2320,18 +2365,20 @@ class CloudBackupSummary {
     required this.eventsCount,
     required this.habitsCount,
     this.foldersCount = 0,
+    this.careCount = 0,
     this.failed = false,
   });
 
   final int eventsCount;
   final int habitsCount;
   final int foldersCount;
+  final int careCount;
 
   /// True when it is unknown whether there is a backup.
   final bool failed;
 
   bool get hasBackup =>
-      eventsCount > 0 || habitsCount > 0 || foldersCount > 0;
+      eventsCount > 0 || habitsCount > 0 || foldersCount > 0 || careCount > 0;
 }
 
 class RestoreResult {
