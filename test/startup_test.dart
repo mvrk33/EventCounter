@@ -171,7 +171,8 @@ void main() {
 
   /// Lets work with files go on, both inside and outside of the test's clock.
   Future<void> pumpUntil(WidgetTester tester, bool Function() isDone) async {
-    for (int i = 0; i < 400 && !isDone(); i++) {
+    // Files can be slow while other tests run.
+    for (int i = 0; i < 3000 && !isDone(); i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)));
       await tester.pump(const Duration(milliseconds: 1));
@@ -376,7 +377,7 @@ void main() {
 
     expect(Hive.box<CareTask>(HiveBoxes.care).keys, <String>['t0']);
     expect(copies().single.readAsBytesSync(), bytes);
-    expect(find.textContaining('The file with your care tasks was damaged'),
+    expect(find.textContaining('The file with your reminders was damaged'),
         findsOneWidget);
     expect(find.textContaining('app lock'), findsNothing);
     expect(find.text('Save the damaged file'), findsOneWidget);

@@ -383,7 +383,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       DateHelpers.plural(events, 'event'),
       DateHelpers.plural(habits, 'habit'),
       if (folders > 0) DateHelpers.plural(folders, 'folder'),
-      if (care > 0) DateHelpers.plural(care, 'care task'),
+      if (care > 0) DateHelpers.plural(care, 'reminder'),
     ];
     return '${parts.take(parts.length - 1).join(', ')} and ${parts.last}';
   }

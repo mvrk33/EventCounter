@@ -292,7 +292,7 @@ class _RestoreDataScreenState extends ConsumerState<RestoreDataScreen> {
                                                 : '${DateHelpers.plural(summary.eventsCount, 'event')} • '
                                                     '${DateHelpers.plural(summary.habitsCount, 'habit')}'
                                                     '${summary.foldersCount == 0 ? '' : ' • ${DateHelpers.plural(summary.foldersCount, 'folder')}'}'
-                                                    '${summary.careCount == 0 ? '' : ' • ${DateHelpers.plural(summary.careCount, 'care task')}'}',
+                                                    '${summary.careCount == 0 ? '' : ' • ${DateHelpers.plural(summary.careCount, 'reminder')}'}',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodyMedium,
