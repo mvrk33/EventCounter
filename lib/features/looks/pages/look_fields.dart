@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,6 +84,25 @@ class _AtEdge extends StatelessWidget {
 /// Before something opens over a form: the keyboard would come back after it, and
 /// cover the button that saves.
 void hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
+/// Scrolls a form to the field with [key], which says what is wrong. It is near
+/// the top, but with large text or a phone on its side not always in view there.
+Future<void> showField(ScrollController scroll, GlobalKey key) async {
+  scroll.jumpTo(0);
+  while (true) {
+    // The message has just been added, and what is far below is not built.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!scroll.hasClients) return;
+    if (key.currentContext case final BuildContext field when field.mounted) {
+      return Scrollable.ensureVisible(field,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    }
+    final ScrollPosition position = scroll.position;
+    if (position.pixels >= position.maxScrollExtent) return;
+    scroll.jumpTo(math.min(position.pixels + position.viewportDimension,
+        position.maxScrollExtent));
+  }
+}
 
 /// An emoji, typed or chosen from those that fit and some for anything.
 class EmojiField extends StatefulWidget {
