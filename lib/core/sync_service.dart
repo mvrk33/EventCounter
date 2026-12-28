@@ -474,35 +474,31 @@ class SyncService {
   // their copy instead of uploading it again. Markers that have not reached
   // the cloud yet are kept locally as {id: deletion time}.
 
-  static const String _deletedEvents = 'deleted_events';
-  static const String _deletedHabits = 'deleted_habits';
-
-  Map<String, DateTime> _localDeletions(String kind) {
+  Map<String, DateTime> _localDeletions(String name) {
     final Map<dynamic, dynamic> raw =
-        (_syncMetaBox?.get(kind) as Map?) ?? <dynamic, dynamic>{};
+        (_syncMetaBox?.get(name) as Map?) ?? <dynamic, dynamic>{};
     return raw.map((dynamic id, dynamic at) =>
         MapEntry<String, DateTime>(id as String, DateTime.parse(at as String)));
   }
 
   Future<void> _saveLocalDeletions(
-      String kind, Map<String, DateTime> deletions) async {
+      String name, Map<String, DateTime> deletions) async {
     await _syncMetaBox?.put(
-      kind,
+      name,
       deletions.map((String id, DateTime at) =>
           MapEntry<String, String>(id, at.toIso8601String())),
     );
   }
 
-  Future<void> _forgetDeletions(String kind, Iterable<String> ids) async {
-    final Map<String, DateTime> deletions = _localDeletions(kind);
+  Future<void> _forgetDeletions(String name, Iterable<String> ids) async {
+    final Map<String, DateTime> deletions = _localDeletions(name);
     final int before = deletions.length;
     ids.forEach(deletions.remove);
-    if (deletions.length != before) await _saveLocalDeletions(kind, deletions);
+    if (deletions.length != before) await _saveLocalDeletions(name, deletions);
   }
 
-  bool get _hasLocalDeletions =>
-      _localDeletions(_deletedEvents).isNotEmpty ||
-      _localDeletions(_deletedHabits).isNotEmpty;
+  bool get _hasLocalDeletions => _kinds.any((_ItemKind<Object> kind) =>
+      _localDeletions(kind.deletedName).isNotEmpty);
 
   Map<String, dynamic> _deletionMarker(String id, DateTime at) {
     return <String, dynamic>{
@@ -516,13 +512,12 @@ class SyncService {
 
   /// Applies a pulled document's deletion state. Returns true if the document
   /// has been dealt with and must not be restored.
-  Future<bool> _applyDeletion<T>(
+  Future<bool> _applyDeletion<T extends Object>(
+    _ItemKind<T> kind,
     Map<String, dynamic> remote,
-    Box<T> box,
-    DateTime Function(T) updatedAtOf,
-    String kind,
     Map<String, DateTime> localDeletions,
   ) async {
+    final Box<T> box = kind.box!;
     final String id = remote['id'].toString();
     final DateTime remoteTime =
         _cloudTime(remote) ?? DateTime(1970);
@@ -530,7 +525,7 @@ class SyncService {
     if (remote['deleted'] == true) {
       final T? local = box.get(id);
       if (local != null &&
-          !updatedAtOf(local).isAfter(remoteTime) &&
+          !kind.updatedAtOf(local).isAfter(remoteTime) &&
           !_wasImportedAfter(remoteTime, kind, id)) {
         await box.delete(id);
       }
@@ -541,7 +536,7 @@ class SyncService {
     if (deletedHere == null) return false;
     if (!remoteTime.isAfter(deletedHere)) return true;
     // Edited elsewhere after it was deleted here: the edit wins.
-    await _forgetDeletions(kind, <String>[id]);
+    await _forgetDeletions(kind.deletedName, <String>[id]);
     return false;
   }
 
@@ -566,23 +561,24 @@ class SyncService {
   final List<_CloudItem> _ignoredToRewrite = <_CloudItem>[];
 
   /// Returns true if [remote] predates the fresh start and is unknown here.
-  Future<bool> _ignoreOlderItem(
+  Future<bool> _ignoreOlderItem<T extends Object>(
+    _ItemKind<T> kind,
     DocumentReference<Map<String, dynamic>> doc,
     Map<String, dynamic> remote,
     DateTime? freshStartAt, {
-    required bool existsLocally,
     required bool rewriteAll,
-    required Future<Map<String, dynamic>?> Function() readJson,
   }) async {
-    if (freshStartAt == null || existsLocally) return false;
+    final String id = remote['id'] as String;
+    if (freshStartAt == null || kind.box!.containsKey(id)) return false;
     final DateTime updatedAt =
         _cloudTime(remote) ?? DateTime(1970);
     if (updatedAt.isAfter(freshStartAt)) return false;
 
     if (rewriteAll || (_dataKey != null && remote['encVersion'] != 3)) {
-      final Map<String, dynamic>? json = await readJson();
-      if (json != null) {
-        _ignoredToRewrite.add(_CloudItem(doc, updatedAt, json));
+      final T? item = await _itemFromCloud(kind, remote);
+      if (item != null) {
+        _ignoredToRewrite
+            .add(_CloudItem(kind, doc, id, updatedAt, kind.toJson(item)));
       }
     }
     return true;
@@ -720,7 +716,8 @@ class SyncService {
   List<String> get _addedMeanwhile => <String>[
         for (final dynamic id
             in (_syncMetaBox?.get(_addedMeanwhileName) as List?) ?? <dynamic>[])
-          if (_eventsBox!.containsKey(id) || _habitsBox!.containsKey(id))
+          if (_kinds
+              .any((_ItemKind<Object> kind) => kind.box!.containsKey(id)))
             id as String,
       ];
 
@@ -735,12 +732,13 @@ class SyncService {
     // All started at once, so that nothing can be changed in between.
     await Future.wait(<Future<void>>[
       // Deletions that still have to be uploaded wait for their own account.
-      for (final String kind in <String>[_deletedEvents, _deletedHabits]) ...[
-        if (_localDeletions(kind).isNotEmpty)
-          _syncMetaBox.put('${kind}_$owner', _syncMetaBox.get(kind)),
+      for (final String name in _kinds
+          .map((_ItemKind<Object> kind) => kind.deletedName)) ...<Future<void>>[
+        if (_localDeletions(name).isNotEmpty)
+          _syncMetaBox.put('${name}_$owner', _syncMetaBox.get(name)),
         _syncMetaBox.put(
-            kind, _syncMetaBox.get('${kind}_$uid') ?? <String, String>{}),
-        _syncMetaBox.delete('${kind}_$uid'),
+            name, _syncMetaBox.get('${name}_$uid') ?? <String, String>{}),
+        _syncMetaBox.delete('${name}_$uid'),
       ],
       // These are about the previous account's cloud data.
       _syncMetaBox.deleteAll(<String>[
@@ -764,12 +762,15 @@ class SyncService {
 
   // ── Local data management ─────────────────────────────────────────────────
 
-  int get localItemCount =>
-      (_eventsBox?.length ?? 0) + (_habitsBox?.length ?? 0);
+  int get localItemCount => _kinds.fold(0,
+      (int count, _ItemKind<Object> kind) => count + (kind.box?.length ?? 0));
+
+  bool get _isStorageOpen =>
+      _kinds.every((_ItemKind<Object> kind) => kind.box != null);
 
   /// Clears this device and ignores what is in the cloud up to now.
   Future<void> startFresh() async {
-    if (_eventsBox == null || _habitsBox == null) {
+    if (!_isStorageOpen) {
       return;
     }
     // First, so that a pull already in progress notices and stops.
@@ -782,10 +783,11 @@ class SyncService {
   }
 
   Future<void> _clearLocalData({List<String> keep = const <String>[]}) async {
-    if (_eventsBox == null || _habitsBox == null) {
+    if (!_isStorageOpen) {
       return;
     }
-    for (final Box<Object> box in <Box<Object>>[_eventsBox, _habitsBox]) {
+    for (final _ItemKind<Object> kind in _kinds) {
+      final Box<Object> box = kind.box!;
       await box.deleteAll(
           box.keys.where((dynamic id) => !keep.contains(id)).toList());
     }
@@ -826,7 +828,7 @@ class SyncService {
 
   Future<void> _deleteCloudItems(String uid,
       {required bool keepDeletionMarkers}) async {
-    for (final String name in <String>['events', 'habits']) {
+    for (final String name in _collections) {
       // From the server: offline, a cache would make this seem to succeed.
       final snapshot = await _firestore!
           .collection('users').doc(uid).collection(name)
@@ -921,16 +923,14 @@ class SyncService {
       'e2e_missing_$uid',
       'fresh_start_$uid',
       '$_restoreDonePrefix$uid',
-      '${_deletedEvents}_$uid',
-      '${_deletedHabits}_$uid',
+      for (final _ItemKind<Object> kind in _kinds) '${kind.deletedName}_$uid',
     ]);
     if (!ownsLocalItems && !removeLocalItems) return;
     if (removeLocalItems) await _clearLocalData();
     _encryptionCheckedFor = null;
     await _setLocalItems(null, moved: moved && localItemCount > 0);
     await _syncMetaBox?.deleteAll(<String>[
-      _deletedEvents,
-      _deletedHabits,
+      for (final _ItemKind<Object> kind in _kinds) kind.deletedName,
       _cloudClearedName,
       'last_synced_at',
       'pending_sync',
@@ -942,22 +942,33 @@ class SyncService {
       return const CloudBackupSummary(eventsCount: 0, habitsCount: 0);
     }
     try {
-      final String uid = _authService.currentUser!.uid;
-      final results = await Future.wait([
-        // From the server: an offline cache would look like "no backup".
-        for (final String name in <String>['events', 'habits'])
-          _firestore.collection('users').doc(uid).collection(name)
-              .get(const GetOptions(source: Source.server)),
-      ]).timeout(_cloudTimeout);
+      final Map<String, QuerySnapshot<Map<String, dynamic>>> snapshots =
+          await _readCollections(_authService.currentUser!.uid);
+      int countOf(_ItemKind<Object> kind) =>
+          snapshots[kind.collection]!.docs.where(_isNotDeleted).length;
       return CloudBackupSummary(
-        eventsCount: results[0].docs.where(_isNotDeleted).length,
-        habitsCount: results[1].docs.where(_isNotDeleted).length,
+        eventsCount: countOf(_events),
+        habitsCount: countOf(_habits),
       );
     } catch (error) {
       _disableCloudSyncIfDatabaseMissing(error);
       return const CloudBackupSummary(
           eventsCount: 0, habitsCount: 0, failed: true);
     }
+  }
+
+  /// Everything the account [uid] has in the cloud, by collection.
+  Future<Map<String, QuerySnapshot<Map<String, dynamic>>>> _readCollections(
+      String uid) async {
+    final List<QuerySnapshot<Map<String, dynamic>>> snapshots =
+        await Future.wait(<Future<QuerySnapshot<Map<String, dynamic>>>>[
+      // From the server: an offline cache would look like "no backup".
+      for (final String name in _collections)
+        _firestore!.collection('users').doc(uid).collection(name)
+            .get(const GetOptions(source: Source.server)),
+    ]).timeout(_cloudTimeout);
+    return Map<String, QuerySnapshot<Map<String, dynamic>>>.fromIterables(
+        _collections, snapshots);
   }
 
   static bool _isNotDeleted(
@@ -995,7 +1006,7 @@ class SyncService {
     if (!_canCloudSync()) {
       return false;
     }
-    if (_eventsBox == null || _habitsBox == null) {
+    if (!_isStorageOpen) {
       return false;
     }
     final String uid = _authService.currentUser!.uid;
@@ -1004,14 +1015,15 @@ class SyncService {
     final int requestsBefore = _syncRequests;
     try {
       final List<_CloudChange> changes = <_CloudChange>[
-        ..._changesOf(_events),
-        ..._changesOf(_habits),
+        for (final _ItemKind<Object> kind in _kinds)
+          ...kind.withType(_changesOf),
         for (final _CloudItem item in _ignoredToRewrite)
           _CloudChange(
             item.doc,
             (Map<String, dynamic>? remote, _) async =>
                 remote != null && _cloudTime(remote) == item.updatedAt
-                    ? await _cloudPayload(item.doc.id, item.updatedAt, item.json)
+                    ? await _cloudPayload(
+                        item.kind, item.id, item.updatedAt, item.json)
                     : null,
           ),
       ];
@@ -1040,14 +1052,15 @@ class SyncService {
   Iterable<_CloudChange> _changesOf<T extends Object>(_ItemKind<T> kind) =>
       <String>{
         for (final T item in kind.box!.values)
-          if (!_isUpToDate(kind.doc(kind.idOf(item)), kind.updatedAtOf(item)))
+          if (!_isUpToDate(
+              _docOf(kind, kind.idOf(item)), kind.updatedAtOf(item)))
             kind.idOf(item),
         ..._localDeletions(kind.deletedName).keys,
       }.map((String id) => _changeOf(kind, id));
 
   _CloudChange _changeOf<T extends Object>(_ItemKind<T> kind, String id) =>
       _CloudChange(
-        kind.doc(id),
+        _docOf(kind, id),
         (Map<String, dynamic>? remote, List<Future<void> Function()> whenDone) =>
             _resolve(kind, id, remote, whenDone),
       );
@@ -1121,7 +1134,7 @@ class SyncService {
     if (isMarker && (remoteIsNewer || isSameTime)) {
       // Imported while this was running: left to the next pull.
       if (local != null &&
-          _wasImportedAfter(remoteTime!, kind.deletedName, id)) {
+          _wasImportedAfter(remoteTime!, kind, id)) {
         return null;
       }
       saveHere(null);
@@ -1129,7 +1142,7 @@ class SyncService {
     }
     final T? remoteItem = remote == null || isMarker || isSameTime
         ? null
-        : await kind.fromCloud(remote, local);
+        : await _itemFromCloud(kind, remote, local: local);
 
     if (local == null) {
       saveHere(remoteIsNewer ? remoteItem : null);
@@ -1141,13 +1154,14 @@ class SyncService {
     // Newer, but encrypted with a key that this device does not have.
     if (remoteIsNewer && remoteItem == null) return null;
 
-    final T merged = remoteItem == null ? local : kind.merge(local, remoteItem);
+    final T merged =
+        remoteItem == null ? local : _merge(kind, local, remoteItem);
     final DateTime mergedAt = kind.updatedAtOf(merged);
     // A copy, because it now belongs to this version.
     if (!identical(merged, local)) saveHere(kind.withTime(merged, mergedAt));
     return identical(merged, remoteItem)
         ? null
-        : _cloudPayload(id, mergedAt, kind.toJson(merged));
+        : _cloudPayload(kind, id, mergedAt, kind.toJson(merged));
   }
 
   /// Fires when there is a connection again, which is the time to upload what
@@ -1187,15 +1201,12 @@ class SyncService {
   Future<RestoreResult> _restoreAll(
       {bool rewriteIgnored = false, bool evenIfKeyMissing = false}) async {
     await _takeOverIfEmpty();
-    if (!_canCloudSync() || _eventsBox == null || _habitsBox == null) {
+    if (!_canCloudSync() || !_isStorageOpen) {
       return const RestoreResult(restored: 0, decryptionFailures: 0);
     }
 
     try {
       final String uid = _authService.currentUser!.uid;
-      int restoredEvents = 0;
-      int restoredHabits = 0;
-      int skippedEncrypted = 0;
       final DateTime? freshStartAt = _freshStartAt;
       _ignoredToRewrite.clear();
       _cloudVersions.clear();
@@ -1217,18 +1228,14 @@ class SyncService {
           // Undecided until the user has turned encryption off for good.
           moved: itemsWereMoved && _dataKey == null);
 
-      // Fetch both collections in parallel
-      final results = await Future.wait([
-        for (final String name in <String>['events', 'habits'])
-          _firestore!.collection('users').doc(uid).collection(name)
-              .get(const GetOptions(source: Source.server)),
-      ]).timeout(_cloudTimeout);
+      final Map<String, QuerySnapshot<Map<String, dynamic>>> snapshots =
+          await _readCollections(uid);
       _requireSignedInAs(uid);
       // Turning encryption off, or resetting it, leaves no encrypted items. So
       // the key has vanished, which this device could not know.
       if (encryption == CloudEncryptionStatus.off &&
           !_saysTurnedOff &&
-          results.any((snapshot) => snapshot.docs
+          snapshots.values.any((snapshot) => snapshot.docs
               .any((doc) =>
                   _isNotDeleted(doc) && doc.data()['encVersion'] == 3))) {
         await Future.wait(<Future<void>>[
@@ -1240,154 +1247,42 @@ class SyncService {
               restored: 0, decryptionFailures: 0, locked: true);
         }
       }
-      final eventsSnapshot = results[0];
-      final habitsSnapshot = results[1];
-      await _keepImported(
-          eventsSnapshot, _events, _importedEvents, _eventWithTime);
-      await _keepImported(
-          habitsSnapshot, _habits, _importedHabits, _habitWithTime);
-
-      // OPTIMIZATION: Batch write events instead of individual puts (10x faster)
-      final Map<String, DateTime> deletedEvents = _localDeletions(_deletedEvents);
-      final Map<String, EventModel> eventsToWrite = {};
-      final Map<String, EventModel?> eventsBefore = {};
-      // Changes that never reached the cloud, or were replaced there by an older
-      // version that another device sent late.
-      bool cloudIsBehind = false;
-      for (final doc in eventsSnapshot.docs.where(_isUsableDoc)) {
-        final remoteData = doc.data();
-        _rememberCloudVersion(doc);
-        final DateTime? changedHere =
-            _eventsBox.get(remoteData['id'])?.updatedAt;
-        cloudIsBehind |= changedHere != null &&
-            _isNewer(changedHere, _cloudTime(remoteData) ?? DateTime(1970));
-        if (await _applyDeletion<EventModel>(remoteData, _eventsBox,
-            (EventModel e) => e.updatedAt, _deletedEvents, deletedEvents)) {
-          continue;
-        }
-        if (await _ignoreOlderItem(
-          doc.reference,
-          remoteData,
-          freshStartAt,
-          existsLocally: _eventsBox.containsKey(remoteData['id']),
-          rewriteAll: rewriteIgnored,
-          readJson: () async => (await _eventFromCloud(remoteData))?.toJson(),
-        )) {
-          continue;
-        }
-        final EventModel? local = _eventsBox.get(remoteData['id']);
-        if (local != null &&
-            !_isNewer(_cloudTime(remoteData), local.updatedAt)) {
-          continue;
-        }
-        final EventModel? remoteEvent =
-            await _eventFromCloud(remoteData, local: local);
-        if (remoteEvent == null) {
-          if ((remoteData['encrypted'] as bool?) == true) skippedEncrypted++;
-          continue;
-        }
-        eventsToWrite[remoteEvent.id] = remoteEvent;
-        eventsBefore[remoteEvent.id] = local;
-        restoredEvents++;
+      for (final _ItemKind<Object> kind in _kinds) {
+        await kind.withType(<T extends Object>(_ItemKind<T> kind) =>
+            _keepImported(kind, snapshots[kind.collection]!));
       }
 
-      // Write all events at once (single Hive batch operation)
-      // Skip anything the user deleted while this pull was running.
-      _localDeletions(_deletedEvents).forEach((String id, DateTime at) {
-        if (deletedEvents[id] != at) eventsToWrite.remove(id);
-      });
-      final bool eventsChanged =
-          _dropEditedMeanwhile(eventsToWrite, eventsBefore, _eventsBox);
-      if (_freshStartAt != freshStartAt) {
-        return const RestoreResult(
-            restored: 0, decryptionFailures: 0, failed: true);
-      }
-      if (eventsToWrite.isNotEmpty) {
-        await _eventsBox.putAll(eventsToWrite);
-        await _forgetDeletions(_deletedEvents, eventsToWrite.keys);
-      }
-
-      // OPTIMIZATION: Batch write habits instead of individual puts (10x faster)
-      final Map<String, DateTime> deletedHabits = _localDeletions(_deletedHabits);
-      final Map<String, HabitModel> habitsToWrite = {};
-      final Map<String, HabitModel?> habitsBefore = {};
-      bool mergedAny = false;
-      for (final doc in habitsSnapshot.docs.where(_isUsableDoc)) {
-        final remoteData = doc.data();
-        _rememberCloudVersion(doc);
-        final DateTime? changedHere =
-            _habitsBox.get(remoteData['id'])?.updatedAt;
-        cloudIsBehind |= changedHere != null &&
-            _isNewer(changedHere, _cloudTime(remoteData) ?? DateTime(1970));
-        if (await _applyDeletion<HabitModel>(remoteData, _habitsBox,
-            (HabitModel e) => e.updatedAt, _deletedHabits, deletedHabits)) {
-          continue;
+      int restored = 0;
+      int decryptionFailures = 0;
+      bool needsPush = false;
+      bool editedMeanwhile = false;
+      for (final _ItemKind<Object> kind in _kinds) {
+        final _PulledKind? pulled = await kind.withType(
+            <T extends Object>(_ItemKind<T> kind) => _pullKind(
+                kind, snapshots[kind.collection]!, freshStartAt,
+                rewriteIgnored: rewriteIgnored));
+        if (pulled == null) {
+          return const RestoreResult(
+              restored: 0, decryptionFailures: 0, failed: true);
         }
-        if (await _ignoreOlderItem(
-          doc.reference,
-          remoteData,
-          freshStartAt,
-          existsLocally: _habitsBox.containsKey(remoteData['id']),
-          rewriteAll: rewriteIgnored,
-          readJson: () async => (await _habitFromCloud(remoteData))?.toJson(),
-        )) {
-          continue;
-        }
-        final HabitModel? local = _habitsBox.get(remoteData['id']);
-        if (local != null &&
-            _cloudTime(remoteData)?.millisecondsSinceEpoch ==
-                local.updatedAt.millisecondsSinceEpoch) {
-          continue;
-        }
-        final HabitModel? remoteHabit = await _habitFromCloud(remoteData);
-        if (remoteHabit == null) {
-          // A newer local copy replaces it anyway.
-          if ((remoteData['encrypted'] as bool?) == true &&
-              (local == null ||
-                  _isNewer(_cloudTime(remoteData), local.updatedAt))) {
-            skippedEncrypted++;
-          }
-          continue;
-        }
-        final HabitModel merged =
-            local == null ? remoteHabit : _mergeHabits(local, remoteHabit);
-        if (identical(merged, local)) continue;
-        restoredHabits++;
-        if (!identical(merged, remoteHabit)) {
-          // Left to the push. If each device saved its own result here, they
-          // could have different ones with the same time.
-          mergedAny = true;
-          continue;
-        }
-        // A copy, because it now belongs to this version.
-        habitsToWrite[remoteHabit.id] = merged.copyWith();
-        habitsBefore[remoteHabit.id] = local;
-      }
-
-      // Write all habits at once (single Hive batch operation)
-      // Skip anything the user deleted while this pull was running.
-      _localDeletions(_deletedHabits).forEach((String id, DateTime at) {
-        if (deletedHabits[id] != at) habitsToWrite.remove(id);
-      });
-      final bool habitsChanged =
-          _dropEditedMeanwhile(habitsToWrite, habitsBefore, _habitsBox);
-      if (_freshStartAt != freshStartAt) {
-        return const RestoreResult(
-            restored: 0, decryptionFailures: 0, failed: true);
-      }
-      if (habitsToWrite.isNotEmpty) {
-        await _habitsBox.putAll(habitsToWrite);
-        await _forgetDeletions(_deletedHabits, habitsToWrite.keys);
+        restored += pulled.restored;
+        decryptionFailures += pulled.decryptionFailures;
+        needsPush |= pulled.needsPush;
+        editedMeanwhile |= pulled.editedMeanwhile;
       }
 
       // After clearing the backup here, that waits until something changes.
       if (_syncMetaBox?.get(_cloudClearedName) != true) {
-        cloudIsBehind |= _isMissingInCloud(_events) || _isMissingInCloud(_habits);
+        needsPush |= _kinds.any(
+            (_ItemKind<Object> kind) => kind.withType(_isMissingInCloud));
       }
-      if (mergedAny || cloudIsBehind || _hasOutdatedEncryption(uid)) {
+      if (needsPush ||
+          _kinds.any((_ItemKind<Object> kind) => kind.withType(
+              <T extends Object>(_ItemKind<T> kind) =>
+                  _hasOutdatedEncryption(kind, uid)))) {
         await _enqueuePendingSync();
       }
-      if (eventsChanged || habitsChanged) {
+      if (editedMeanwhile) {
         // The next sync compares the edited items again.
         await _enqueuePendingSync();
         return const RestoreResult(
@@ -1396,7 +1291,7 @@ class SyncService {
       _lastPull = (uid: uid, at: DateTime.now());
       await _setLastSyncedNow();
       return RestoreResult(
-          restored: restoredEvents + restoredHabits, decryptionFailures: skippedEncrypted);
+          restored: restored, decryptionFailures: decryptionFailures);
     } catch (error) {
       debugPrint('Restore all failed: $error');
       _disableCloudSyncIfDatabaseMissing(error);
@@ -1405,45 +1300,119 @@ class SyncService {
     }
   }
 
-  /// False for documents that no version of the app writes. The app could not
-  /// start again with such an item.
-  static bool _isUsableDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
-      doc.data()['id'] == doc.id && _isUsableId(doc.id);
+  /// Takes over what is newer in the cloud. Returns null, and saves nothing of
+  /// this kind, if the user has started fresh meanwhile.
+  Future<_PulledKind?> _pullKind<T extends Object>(
+    _ItemKind<T> kind,
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+    DateTime? freshStartAt, {
+    required bool rewriteIgnored,
+  }) async {
+    final Box<T> box = kind.box!;
+    final Map<String, DateTime> deletions = _localDeletions(kind.deletedName);
+    final Map<String, T> toWrite = <String, T>{};
+    final Map<String, T?> before = <String, T?>{};
+    int restored = 0;
+    int decryptionFailures = 0;
+    bool needsPush = false;
+    for (final doc in snapshot.docs.where(kind.isUsable)) {
+      final Map<String, dynamic> remote = doc.data();
+      final String id = remote['id'] as String;
+      final DateTime? remoteTime = _cloudTime(remote);
+      _rememberCloudVersion(doc);
+      final T? here = box.get(id);
+      // A change that never reached the cloud, or was replaced there by an older
+      // version that another device sent late.
+      needsPush |= here != null &&
+          _isNewer(kind.updatedAtOf(here), remoteTime ?? DateTime(1970));
+      if (await _applyDeletion(kind, remote, deletions)) continue;
+      if (await _ignoreOlderItem(kind, doc.reference, remote, freshStartAt,
+          rewriteAll: rewriteIgnored)) {
+        continue;
+      }
+      final T? local = box.get(id);
+      final bool remoteIsNewer =
+          local == null || _isNewer(remoteTime, kind.updatedAtOf(local));
+      if (!remoteIsNewer &&
+          (!kind.mergesOlder ||
+              remoteTime?.millisecondsSinceEpoch ==
+                  kind.updatedAtOf(local).millisecondsSinceEpoch)) {
+        continue;
+      }
+      final T? remoteItem = await _itemFromCloud(kind, remote, local: local);
+      if (remoteItem == null) {
+        // A newer local copy replaces it anyway.
+        if ((remote['encrypted'] as bool?) == true && remoteIsNewer) {
+          decryptionFailures++;
+        }
+        continue;
+      }
+      final T merged =
+          local == null ? remoteItem : _merge(kind, local, remoteItem);
+      if (identical(merged, local)) continue;
+      restored++;
+      if (!identical(merged, remoteItem)) {
+        // Left to the push. If each device saved its own result here, they
+        // could have different ones with the same time.
+        needsPush = true;
+        continue;
+      }
+      // A copy, because it now belongs to this version.
+      toWrite[id] = kind.withTime(merged, kind.updatedAtOf(merged));
+      before[id] = local;
+    }
+
+    // Skip anything the user deleted while this pull was running.
+    _localDeletions(kind.deletedName).forEach((String id, DateTime at) {
+      if (deletions[id] != at) toWrite.remove(id);
+    });
+    final bool editedMeanwhile = _dropEditedMeanwhile(toWrite, before, box);
+    if (_freshStartAt != freshStartAt) return null;
+    if (toWrite.isNotEmpty) {
+      // All at once, which is much faster than one by one.
+      await box.putAll(toWrite);
+      await _forgetDeletions(kind.deletedName, toWrite.keys);
+    }
+    return (
+      restored: restored,
+      decryptionFailures: decryptionFailures,
+      needsPush: needsPush,
+      editedMeanwhile: editedMeanwhile,
+    );
+  }
 
   bool _isMissingInCloud<T extends Object>(_ItemKind<T> kind) =>
       kind.box!.values.any((T e) =>
-          !_cloudVersions.containsKey(kind.doc(kind.idOf(e)).path));
+          !_cloudVersions.containsKey(_docOf(kind, kind.idOf(e)).path));
 
   /// Whether the cloud holds a current item that was not encrypted the way the
   /// account now requires, as another device had not heard of the change yet.
-  bool _hasOutdatedEncryption(String uid) {
-    bool isOutdated(
-        DocumentReference<Map<String, dynamic>> doc, DateTime updatedAt) {
-      return _cloudVersions[doc.path]?.updatedAt ==
-              updatedAt.millisecondsSinceEpoch &&
-          !_isUpToDate(doc, updatedAt);
-    }
+  bool _hasOutdatedEncryption<T extends Object>(
+          _ItemKind<T> kind, String uid) =>
+      kind.box!.values.any((T item) {
+        final DocumentReference<Map<String, dynamic>> doc =
+            _docOf(kind, kind.idOf(item), uid: uid);
+        final DateTime updatedAt = kind.updatedAtOf(item);
+        return _cloudVersions[doc.path]?.updatedAt ==
+                updatedAt.millisecondsSinceEpoch &&
+            !_isUpToDate(doc, updatedAt);
+      });
 
-    return _eventsBox!.values
-            .any((EventModel e) => isOutdated(_eventDoc(uid, e.id), e.updatedAt)) ||
-        _habitsBox!.values
-            .any((HabitModel h) => isOutdated(_habitDoc(uid, h.id), h.updatedAt));
-  }
-
-  /// The newer version of a habit, with the check-ins of both: two devices may
-  /// each have checked in on a different day. Returns [local] or [remote] itself
-  /// if that one already has them all.
-  HabitModel _mergeHabits(HabitModel local, HabitModel remote) {
-    final HabitModel newer =
-        _isNewer(remote.updatedAt, local.updatedAt) ? remote : local;
-    final HabitModel merged =
-        newer.mergedWith(identical(newer, local) ? remote : local);
+  /// The newer version, with what the other one adds: two devices may each have
+  /// checked in a habit on a different day. Returns [local] or [remote] itself
+  /// if that one already has everything.
+  T _merge<T extends Object>(_ItemKind<T> kind, T local, T remote) {
+    final T newer = _isNewer(kind.updatedAtOf(remote), kind.updatedAtOf(local))
+        ? remote
+        : local;
+    final T merged =
+        kind.combine(newer, identical(newer, local) ? remote : local);
     return identical(merged, newer)
         ? newer
-        // Not the current time: nobody has edited the habit now, and that would
+        // Not the current time: nobody has edited the item now, and that would
         // win over a real edit or deletion which another device made before.
-        : merged.copyWith(
-            updatedAt: newer.updatedAt.add(const Duration(milliseconds: 1)));
+        : kind.withTime(merged,
+            kind.updatedAtOf(newer).add(const Duration(milliseconds: 1)));
   }
 
   /// Keeps a pull from replacing items the user changed while it was running.
@@ -1470,7 +1439,7 @@ class SyncService {
 
   /// A time just after the one of the version that was changed. Random, so that
   /// two devices do not give different versions the same time, and later than the
-  /// one millisecond of [_mergeHabits].
+  /// one millisecond of [_merge].
   static DateTime _justAfter(DateTime time) =>
       time.add(Duration(milliseconds: 2 + math.Random().nextInt(50)));
 
@@ -1522,56 +1491,14 @@ class SyncService {
   /// Saves the events that are new or newer than the local copy and returns how
   /// many there were. They are uploaded by the next [synchronize].
   Future<int> importEvents(List<EventModel> events) =>
-      _importItems<EventModel>(
-        _withUsableIds(events, _eventContent, (EventModel e) => e.id,
-            (EventModel e, String id) => e.copyWith(id: id)),
-        box: _eventsBox!,
-        deletedKind: _deletedEvents,
-        importedKind: _importedEvents,
-        idOf: (EventModel e) => e.id,
-        contentOf: _eventContent,
-        updatedAtOf: (EventModel e) => e.updatedAt,
-        withTime: _eventWithTime,
-        merge: (EventModel newer, EventModel older) => newer,
-      );
+      _importItems(_events, events);
 
   Future<int> importHabits(List<HabitModel> habits) =>
-      _importItems<HabitModel>(
-        _withUsableIds(
-            <HabitModel>[
-              // Works out the streaks again, and drops repeated days.
-              for (final HabitModel h in habits)
-                h.withCheckIns(h.checkIns).copyWith(hasDayLog: h.hasDayLog),
-            ],
-            _habitContent,
-            (HabitModel h) => h.id,
-            (HabitModel h, String id) =>
-                h.copyWith(id: id, hasDayLog: h.hasDayLog)),
-        box: _habitsBox!,
-        deletedKind: _deletedHabits,
-        importedKind: _importedHabits,
-        idOf: (HabitModel h) => h.id,
-        contentOf: _habitContent,
-        updatedAtOf: (HabitModel h) => h.updatedAt,
-        withTime: _habitWithTime,
-        merge: (HabitModel newer, HabitModel older) =>
-            newer.mergedWith(older),
-      );
-
-  static EventModel _eventWithTime(EventModel e, DateTime at) =>
-      e.copyWith(updatedAt: at);
-
-  static HabitModel _habitWithTime(HabitModel h, DateTime at) =>
-      h.copyWith(updatedAt: at, hasDayLog: h.hasDayLog);
-
-  static String _eventContent(EventModel e) => jsonEncode(e.toJson()
-    ..remove(EventFields.id)
-    ..remove(EventFields.createdAt)
-    ..remove(EventFields.updatedAt));
-
-  /// Without the check-ins, which are merged.
-  static String _habitContent(HabitModel h) =>
-      jsonEncode(<dynamic>[h.title, h.color, h.emoji]);
+      _importItems(_habits, <HabitModel>[
+        // Works out the streaks again, and drops repeated days.
+        for (final HabitModel h in habits)
+          h.withCheckIns(h.checkIns).copyWith(hasDayLog: h.hasDayLog),
+      ]);
 
   /// Whether [id] can be the name of a Firestore document and a key in local
   /// storage. Others would make every later sync or start of the app fail.
@@ -1585,66 +1512,58 @@ class SyncService {
 
   /// Replaces ids that cannot be used. The new ones are the same each time, so
   /// that importing a file twice adds nothing.
-  static List<T> _withUsableIds<T>(
-    List<T> items,
-    String Function(T) contentOf,
-    String Function(T) idOf,
-    T Function(T, String) withId,
-  ) {
+  static List<T> _withUsableIds<T extends Object>(
+      _ItemKind<T> kind, List<T> items) {
     // Items without an id are numbered, as several can look the same.
     final Map<String, int> alike = <String, int>{};
     return items.map((T item) {
-      String source = idOf(item);
+      String source = kind.idOf(item);
       if (_isUsableId(source)) return item;
       if (source.trim().isEmpty) {
-        source = contentOf(item);
+        source = kind.contentOf(item);
         source += '${alike.update(source, (int n) => n + 1, ifAbsent: () => 0)}';
       }
-      return withId(item, const Uuid().v5(Namespace.url.value, source));
+      return kind.withId(item, const Uuid().v5(Namespace.url.value, source));
     }).toList();
   }
 
-  Future<int> _importItems<T>(
-    List<T> items, {
-    required Box<T> box,
-    required String deletedKind,
-    required String importedKind,
-    required String Function(T) idOf,
-    required String Function(T) contentOf,
-    required DateTime Function(T) updatedAtOf,
-    required T Function(T, DateTime) withTime,
-    required T Function(T newer, T older) merge,
-  }) async {
+  Future<int> _importItems<T extends Object>(
+      _ItemKind<T> kind, List<T> items) async {
+    final Box<T> box = kind.box!;
     final DateTime now = DateTime.now();
-    final Map<String, DateTime> deletions = _localDeletions(deletedKind);
+    final Map<String, DateTime> deletions = _localDeletions(kind.deletedName);
     final Map<String, T> toSave = <String, T>{};
-    for (final T read in items) {
-      final String id = idOf(read);
+    for (final T read in _withUsableIds(kind, items)) {
+      final String id = kind.idOf(read);
       // A time in the future would win over every edit until then.
-      final T item = updatedAtOf(read).isAfter(now) ? withTime(read, now) : read;
+      final T item = kind.updatedAtOf(read).isAfter(now)
+          ? kind.withTimeAsRead(read, now)
+          : read;
       final T? local = toSave[id] ?? box.get(id);
       if (local == null) {
         // Newer than a deletion that has not been uploaded yet, as in
         // [_keepImported]. Otherwise the version before it would come back.
         final DateTime? deletedAt = deletions[id];
         toSave[id] =
-            deletedAt == null || _isNewer(updatedAtOf(item), deletedAt)
+            deletedAt == null || _isNewer(kind.updatedAtOf(item), deletedAt)
                 ? item
-                : withTime(
+                : kind.withTimeAsRead(
                     item, deletedAt.add(const Duration(milliseconds: 1)));
       } else {
-        final int fileTime = updatedAtOf(item).millisecondsSinceEpoch;
-        final int localTime = updatedAtOf(local).millisecondsSinceEpoch;
+        final int fileTime = kind.updatedAtOf(item).millisecondsSinceEpoch;
+        final int localTime = kind.updatedAtOf(local).millisecondsSinceEpoch;
         // With the same time but other content, it was edited in the file.
         final bool useFile =
-            fileTime >= localTime && contentOf(item) != contentOf(local);
-        final T merged = useFile ? merge(item, local) : merge(local, item);
+            fileTime >= localTime &&
+                kind.contentOf(item) != kind.contentOf(local);
+        final T merged =
+            useFile ? kind.combine(item, local) : kind.combine(local, item);
         if (identical(merged, local)) continue;
         // An edit or a merge is only just newer than what it is based on, so
         // that it does not win over later edits on other devices.
         toSave[id] = identical(merged, item) && fileTime > localTime
             ? item
-            : withTime(
+            : kind.withTimeAsRead(
                 merged,
                 _justAfter(DateTime.fromMillisecondsSinceEpoch(
                     math.max(fileTime, localTime))));
@@ -1663,38 +1582,32 @@ class SyncService {
       _takeOverIfEmpty(),
       _enqueuePendingSync(),
       if (hasOtherAccountData) _syncMetaBox!.put(_addedMeanwhileName, added),
-      _saveLocalDeletions(importedKind, <String, DateTime>{
-        ..._localDeletions(importedKind),
+      _saveLocalDeletions(kind.importedName, <String, DateTime>{
+        ..._localDeletions(kind.importedName),
         for (final String id in toSave.keys) id: now,
       }),
       // All at once: single saves would each write to disk, upload and rebuild.
       box.putAll(toSave),
-      _forgetDeletions(deletedKind, toSave.keys),
+      _forgetDeletions(kind.deletedName, toSave.keys),
     ]);
     return toSave.length;
   }
 
   // An import also brings back items that were deleted. As they keep their old
   // time, the next pull has to know about them: {id: time of the import}.
-  static const String _importedEvents = 'imported_events';
-  static const String _importedHabits = 'imported_habits';
 
   /// Whether an item was imported again after it had been deleted at [deletedAt].
-  bool _wasImportedAfter(DateTime deletedAt, String deletedKind, String id) {
-    final DateTime? importedAt = _localDeletions(
-        deletedKind == _deletedEvents ? _importedEvents : _importedHabits)[id];
+  bool _wasImportedAfter(
+      DateTime deletedAt, _ItemKind<Object> kind, String id) {
+    final DateTime? importedAt = _localDeletions(kind.importedName)[id];
     return importedAt != null && !_isNewer(deletedAt, importedAt);
   }
 
   /// Makes imported items newer than a deletion from before the import, but not
   /// than an edit that another device made since and has not uploaded yet.
-  Future<void> _keepImported<T extends Object>(
-    QuerySnapshot<Map<String, dynamic>> snapshot,
-    _ItemKind<T> kind,
-    String importedKind,
-    T Function(T, DateTime) withTime,
-  ) async {
-    final Map<String, DateTime> imported = _localDeletions(importedKind);
+  Future<void> _keepImported<T extends Object>(_ItemKind<T> kind,
+      QuerySnapshot<Map<String, dynamic>> snapshot) async {
+    final Map<String, DateTime> imported = _localDeletions(kind.importedName);
     if (imported.isEmpty) return;
     for (final doc in snapshot.docs) {
       final Map<String, dynamic> remote = doc.data();
@@ -1709,11 +1622,11 @@ class SyncService {
           !_isNewer(kind.updatedAtOf(item), deletedAt)) {
         await kind.box!.put(
             remote['id'],
-            withTime(
+            kind.withTimeAsRead(
                 item, deletedAt.add(const Duration(milliseconds: 1))));
       }
     }
-    await _forgetDeletions(importedKind, imported.keys);
+    await _forgetDeletions(kind.importedName, imported.keys);
   }
 
   bool get _hasPendingSync =>
@@ -1742,8 +1655,8 @@ class SyncService {
 
   // ── Encryption helpers ────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>> _cloudPayload(
-      String id, DateTime updatedAt, Map<String, dynamic> json) async {
+  Future<Map<String, dynamic>> _cloudPayload(_ItemKind<Object> kind, String id,
+      DateTime updatedAt, Map<String, dynamic> json) async {
     final List<int>? dataKey = _dataKey;
     final Map<String, String>? encrypted = dataKey != null
         ? await _pinSecurityService.encryptWithKey(jsonEncode(json), dataKey)
@@ -1759,19 +1672,27 @@ class SyncService {
       'encrypted': true,
       'encVersion': dataKey != null ? 3 : 2,
       if (dataKey != null) 'keyId': _keyRecord!['keyId'],
-      'payload': encrypted,
+      kind.contentField: encrypted,
     };
   }
 
-  // The document's own timestamp is used for updatedAt. The one inside the
-  // payload has no time zone, so other zones would misread it.
-
-  Future<EventModel?> _eventFromCloud(Map<String, dynamic> data,
-      {EventModel? local}) async {
-    final Map<String, dynamic>? json = await _readCloudItem(data);
+  /// Null if it cannot be decrypted. [local] is what this device has of it.
+  Future<T?> _itemFromCloud<T extends Object>(
+      _ItemKind<T> kind, Map<String, dynamic> data,
+      {T? local}) async {
+    final Map<String, dynamic>? json =
+        await _readCloudItem(data, kind.contentField);
     if (json == null || !_isAboutItself(data, json)) return null;
-    final EventModel event =
-        EventModel.fromMap(json).copyWith(updatedAt: _cloudTime(data));
+    final T item = kind.fromJson(json, local);
+    // The document's own timestamp is used for updatedAt. The one inside the
+    // payload has no time zone, so other zones would misread it.
+    return kind.withTimeAsRead(
+        item, _cloudTime(data) ?? kind.updatedAtOf(item));
+  }
+
+  static EventModel _eventFromJson(
+      Map<String, dynamic> json, EventModel? local) {
+    final EventModel event = EventModel.fromMap(json);
     if (local == null || json.containsKey(EventFields.checklistDone)) {
       return event;
     }
@@ -1779,15 +1700,6 @@ class SyncService {
     return event.copyWith(
         checklistDone:
             local.checklistDone.where(event.checklist.contains).toList());
-  }
-
-  Future<HabitModel?> _habitFromCloud(Map<String, dynamic> data) async {
-    final Map<String, dynamic>? json = await _readCloudItem(data);
-    return json == null || !_isAboutItself(data, json)
-        ? null
-        : HabitModel.fromMap(json).copyWith(
-            updatedAt: _cloudTime(data),
-            hasDayLog: json[HabitFields.dayLog] != null);
   }
 
   /// False for contents that were moved here from another item. They would
@@ -1836,15 +1748,17 @@ class SyncService {
       _cloudVersions[doc.path] == _versionFor(updatedAt);
 
   Future<Map<String, dynamic>?> _readCloudItem(
-          Map<String, dynamic> data) async =>
-      (data['encrypted'] as bool?) == true ? _decryptCloudPayload(data) : data;
+          Map<String, dynamic> data, String contentField) async =>
+      (data['encrypted'] as bool?) == true
+          ? _decryptCloudPayload(data, contentField)
+          : data;
 
   /// encVersion 1: key that only existed on the original install.
   /// encVersion 2: UID-derived passphrase, survives reinstall.
   /// encVersion 3: end-to-end encrypted with the user's data key.
   Future<Map<String, dynamic>?> _decryptCloudPayload(
-      Map<String, dynamic> data) async {
-    final dynamic rawPayload = data['payload'];
+      Map<String, dynamic> data, String contentField) async {
+    final dynamic rawPayload = data[contentField];
     if (rawPayload is! Map) return null;
     final Map<String, dynamic> payload = rawPayload.cast<String, dynamic>();
     final int encVersion = (data['encVersion'] as num?)?.toInt() ?? 1;
@@ -2025,68 +1939,162 @@ class SyncService {
     if (!_pendingForItemsOnly) await _syncMetaBox?.put('pending_sync', false);
   }
 
+  // ── Kinds of items ────────────────────────────────────────────────────────
+
+  /// Everything that is synced. The names must never change, as they are used in
+  /// the cloud and in local storage.
+  late final List<_ItemKind<Object>> _kinds = <_ItemKind<Object>>[
+    _events,
+    _habits,
+  ];
+
+  /// All collections with items. firestore.rules allows no others.
+  static const List<String> _collections = <String>['events', 'habits'];
+
   late final _ItemKind<EventModel> _events = _ItemKind<EventModel>(
     box: _eventsBox,
-    deletedName: _deletedEvents,
-    doc: (String id) => _eventDoc(_authService.currentUser!.uid, id),
+    collection: 'events',
+    idPrefix: '',
+    contentField: 'payload',
+    deletedName: 'deleted_events',
+    importedName: 'imported_events',
     idOf: (EventModel e) => e.id,
+    withId: (EventModel e, String id) => e.copyWith(id: id),
     updatedAtOf: (EventModel e) => e.updatedAt,
-    withTime: (EventModel e, DateTime time) => e.copyWith(updatedAt: time),
+    withTime: _eventWithTime,
+    withTimeAsRead: _eventWithTime,
+    contentOf: (EventModel e) => jsonEncode(e.toJson()
+      ..remove(EventFields.id)
+      ..remove(EventFields.createdAt)
+      ..remove(EventFields.updatedAt)),
     toJson: (EventModel e) => e.toJson(),
-    fromCloud: (Map<String, dynamic> data, EventModel? local) =>
-        _eventFromCloud(data, local: local),
-    merge: (EventModel local, EventModel remote) =>
-        _isNewer(remote.updatedAt, local.updatedAt) ? remote : local,
+    fromJson: _eventFromJson,
+    combine: (EventModel newer, EventModel older) => newer,
+    mergesOlder: false,
   );
+
+  static EventModel _eventWithTime(EventModel e, DateTime at) =>
+      e.copyWith(updatedAt: at);
 
   late final _ItemKind<HabitModel> _habits = _ItemKind<HabitModel>(
     box: _habitsBox,
-    deletedName: _deletedHabits,
-    doc: (String id) => _habitDoc(_authService.currentUser!.uid, id),
+    collection: 'habits',
+    idPrefix: '',
+    contentField: 'payload',
+    deletedName: 'deleted_habits',
+    importedName: 'imported_habits',
     idOf: (HabitModel h) => h.id,
+    withId: (HabitModel h, String id) =>
+        h.copyWith(id: id, hasDayLog: h.hasDayLog),
     updatedAtOf: (HabitModel h) => h.updatedAt,
-    withTime: (HabitModel h, DateTime time) => h.copyWith(updatedAt: time),
+    withTime: (HabitModel h, DateTime at) => h.copyWith(updatedAt: at),
+    withTimeAsRead: (HabitModel h, DateTime at) =>
+        h.copyWith(updatedAt: at, hasDayLog: h.hasDayLog),
+    // Without the check-ins, which are merged.
+    contentOf: (HabitModel h) =>
+        jsonEncode(<dynamic>[h.title, h.color, h.emoji]),
     toJson: (HabitModel h) => h.toJson(),
-    fromCloud: (Map<String, dynamic> data, _) => _habitFromCloud(data),
-    merge: _mergeHabits,
+    fromJson: (Map<String, dynamic> json, _) => HabitModel.fromMap(json),
+    combine: (HabitModel newer, HabitModel older) => newer.mergedWith(older),
+    mergesOlder: true,
   );
 
-  DocumentReference<Map<String, dynamic>> _eventDoc(String uid, String id) =>
-      _firestore!.collection('users').doc(uid).collection('events').doc(id);
-
-  DocumentReference<Map<String, dynamic>> _habitDoc(String uid, String id) =>
-      _firestore!.collection('users').doc(uid).collection('habits').doc(id);
-
+  /// Of the account [uid], or the one that is signed in.
+  DocumentReference<Map<String, dynamic>> _docOf(
+          _ItemKind<Object> kind, String id, {String? uid}) =>
+      _firestore!
+          .collection('users').doc(uid ?? _authService.currentUser!.uid)
+          .collection(kind.collection).doc('${kind.idPrefix}$id');
 }
 
 // ── Data classes ───────────────────────────────────────────────────────────
 
-/// What differs between events and habits.
+/// What differs between the kinds of items that are synced, such as events and
+/// habits.
 class _ItemKind<T extends Object> {
   const _ItemKind({
     required this.box,
+    required this.collection,
+    required this.idPrefix,
+    required this.contentField,
     required this.deletedName,
-    required this.doc,
+    required this.importedName,
     required this.idOf,
+    required this.withId,
     required this.updatedAtOf,
     required this.withTime,
+    required this.withTimeAsRead,
+    required this.contentOf,
     required this.toJson,
-    required this.fromCloud,
-    required this.merge,
+    required this.fromJson,
+    required this.combine,
+    required this.mergesOlder,
   });
 
   final Box<T>? box;
+
+  /// Where the documents are in the cloud. Several kinds can share a collection
+  /// if they have different prefixes.
+  final String collection;
+
+  /// Comes before the id of an item in the id of its document.
+  final String idPrefix;
+
+  /// The field of a document that holds the encrypted item.
+  final String contentField;
+
+  /// Where deletions that are not in the cloud yet are kept locally.
   final String deletedName;
-  final DocumentReference<Map<String, dynamic>> Function(String id) doc;
+
+  /// Where the times of imports are kept until the next pull.
+  final String importedName;
+
   final String Function(T) idOf;
+  final T Function(T, String id) withId;
   final DateTime Function(T) updatedAtOf;
   final T Function(T, DateTime) withTime;
-  final Map<String, dynamic> Function(T) toJson;
-  final Future<T?> Function(Map<String, dynamic> data, T? local) fromCloud;
 
-  /// Returns one of the two itself if it already has everything.
-  final T Function(T local, T remote) merge;
+  /// Like [withTime], but the item still counts as written by the version of the
+  /// app that it was read from.
+  final T Function(T, DateTime) withTimeAsRead;
+
+  /// Tells whether a file has another version, apart from what is merged.
+  final String Function(T) contentOf;
+  final Map<String, dynamic> Function(T) toJson;
+  final T Function(Map<String, dynamic> json, T? local) fromJson;
+
+  /// Returns [newer] itself if the other version adds nothing to it.
+  final T Function(T newer, T older) combine;
+
+  /// Whether an older version in the cloud can still add something. If not, it
+  /// is not even decrypted.
+  final bool mergesOlder;
+
+  /// Calls [action] with the type of the items, which is lost in a list of kinds.
+  R withType<R>(R Function<S extends Object>(_ItemKind<S> kind) action) =>
+      action<T>(this);
+
+  /// False for documents of another kind, and for those that no version of the
+  /// app writes. The app could not start again with such an item.
+  bool isUsable(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final Object? id = doc.data()['id'];
+    return id is String &&
+        doc.id == '$idPrefix$id' &&
+        SyncService._isUsableId(id);
+  }
 }
+
+/// What a pull did with the items of one kind.
+typedef _PulledKind = ({
+  int restored,
+  int decryptionFailures,
+
+  /// Whether this device has something that the cloud lacks.
+  bool needsPush,
+
+  /// Whether the user changed items that the pull would have replaced.
+  bool editedMeanwhile,
+});
 
 /// A document to bring up to date. [resolve] gets what it holds now and returns
 /// what to write, or null for nothing.
@@ -2103,9 +2111,11 @@ typedef _CloudVersion = ({int updatedAt, int encVersion, String? keyId});
 
 /// A decrypted cloud document.
 class _CloudItem {
-  const _CloudItem(this.doc, this.updatedAt, this.json);
+  const _CloudItem(this.kind, this.doc, this.id, this.updatedAt, this.json);
 
+  final _ItemKind<Object> kind;
   final DocumentReference<Map<String, dynamic>> doc;
+  final String id;
   final DateTime updatedAt;
   final Map<String, dynamic> json;
 }
