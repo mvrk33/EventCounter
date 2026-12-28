@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:local_auth/local_auth.dart';
 
+import '../core/hive_boxes.dart';
 import '../core/pin_security_service.dart';
 import '../core/sync_service.dart';
 import '../features/auth/screens/app_lock_screen.dart';
@@ -12,14 +15,21 @@ import '../features/settings/screens/settings_screen.dart';
 import '../shared/theme/app_theme.dart';
 import 'router.dart';
 
-/// True when the app lock screen should be shown.
-final StateProvider<bool> appLockedProvider = StateProvider<bool>(
-    (Ref ref) => ref.read(pinSecurityServiceProvider).isAppLockEnabled);
-
 class EventCounterApp extends ConsumerStatefulWidget {
-  const EventCounterApp({super.key, this.startupError});
+  const EventCounterApp({
+    super.key,
+    this.startupError,
+    this.recovered = const <DamagedBox>[],
+    this.onRetry,
+  });
 
-  final String? startupError;
+  final StorageException? startupError;
+
+  /// Copies of damaged files, of which the app could only read a part.
+  final List<DamagedBox> recovered;
+
+  /// Starts the app again after a [startupError].
+  final Future<void> Function()? onRetry;
 
   @override
   ConsumerState<EventCounterApp> createState() => _EventCounterAppState();
@@ -28,11 +38,16 @@ class EventCounterApp extends ConsumerStatefulWidget {
 class _EventCounterAppState extends ConsumerState<EventCounterApp>
     with WidgetsBindingObserver {
   StreamSubscription<void>? _connection;
+  late bool _showsDamage =
+      widget.startupError != null || widget.recovered.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.read(pinSecurityServiceProvider).applyPreviewProtection();
+    // Nothing may be synced while a part of the data is not open.
+    if (widget.startupError != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeApp();
     });
@@ -57,7 +72,7 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && widget.startupError == null) {
       // Returns right away if that was done a moment ago.
       ref.read(syncServiceProvider).refreshIfStale().ignore();
     }
@@ -66,7 +81,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
         state == AppLifecycleState.inactive) {
       final PinSecurityService pinSecurity =
           ref.read(pinSecurityServiceProvider);
-      if (pinSecurity.isAppLockEnabled) {
+      if (pinSecurity.isAppLockEnabled &&
+          !ref.read(confirmingIdentityProvider)) {
         ref.read(appLockedProvider.notifier).state = true;
       }
     }
@@ -89,14 +105,26 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
     final bool isLocked = ref.watch(appLockedProvider);
     final AppLook look = ref.watch(lookProvider);
 
-    if (widget.startupError != null) {
+    if (_showsDamage) {
       return MaterialApp(
         title: 'Event Counter',
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: themeMode,
         debugShowCheckedModeBanner: false,
-        home: _StartupFailureScreen(errorText: widget.startupError!),
+        // Behind the lock, as the files can be saved from here.
+        builder: (_, Widget? child) => _behindLock(child, isLocked: isLocked),
+        home: _DamageScreen(
+          error: widget.startupError,
+          recovered: widget.recovered,
+          onContinue: () async {
+            if (widget.startupError == null) {
+              setState(() => _showsDamage = false);
+            } else {
+              await widget.onRetry?.call();
+            }
+          },
+        ),
       );
     }
 
@@ -111,71 +139,252 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
       themeAnimationStyle: AnimationStyle.noAnimation,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
-      builder: (BuildContext context, Widget? child) {
-        // The app stays loaded behind the lock, unpainted, so that unlocking is
-        // instant and does not lose the current screen or unsaved input.
-        return Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            Offstage(
-              offstage: isLocked,
-              child: TickerMode(
-                enabled: !isLocked,
-                child: ExcludeFocus(
-                  excluding: isLocked,
-                  child: child ?? const SizedBox.shrink(),
-                ),
-              ),
+      builder: (_, Widget? child) => _behindLock(child, isLocked: isLocked),
+    );
+  }
+
+  /// The app stays loaded behind the lock, unpainted, so that unlocking is
+  /// instant and does not lose the current screen or unsaved input.
+  Widget _behindLock(Widget? child, {required bool isLocked}) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        Offstage(
+          offstage: isLocked,
+          child: TickerMode(
+            enabled: !isLocked,
+            child: ExcludeFocus(
+              excluding: isLocked,
+              child: child ?? const SizedBox.shrink(),
             ),
-            if (isLocked)
-              AppLockScreen(
-                onUnlocked: () {
-                  ref.read(appLockedProvider.notifier).state = false;
-                },
-              ),
-          ],
-        );
-      },
+          ),
+        ),
+        if (isLocked)
+          // Messages of the app, which can name an event, must not appear on
+          // the lock screen.
+          ScaffoldMessenger(
+            child: AppLockScreen(
+              onUnlocked: () {
+                ref.read(appLockedProvider.notifier).state = false;
+              },
+            ),
+          ),
+      ],
     );
   }
 }
 
-class _StartupFailureScreen extends StatelessWidget {
-  const _StartupFailureScreen({required this.errorText});
+/// Says that the app could not start, or that it could only read a part of its
+/// data if there is no [error].
+class _DamageScreen extends StatefulWidget {
+  const _DamageScreen({
+    required this.error,
+    required this.recovered,
+    required this.onContinue,
+  });
 
-  final String errorText;
+  final StorageException? error;
+
+  /// Copies of the files of which the rest is in use.
+  final List<DamagedBox> recovered;
+  final Future<void> Function() onContinue;
+
+  @override
+  State<_DamageScreen> createState() => _DamageScreenState();
+}
+
+class _DamageScreenState extends State<_DamageScreen> {
+  static const String _checkSettings =
+      'Check the settings, and turn the app lock on again if you used it.';
+
+  /// While the app starts again or a file is moved.
+  bool _isBusy = false;
+
+  StorageException? get error => widget.error;
+
+  /// The files that could not be opened. Only these may be set aside.
+  List<DamagedBox> get damaged => error?.damaged ?? const <DamagedBox>[];
+
+  /// What the files hold, for example "events and habits".
+  static String _contentsOf(Iterable<DamagedBox> boxes) => <String>{
+        for (final DamagedBox box in boxes)
+          switch (box.name) {
+            HiveBoxes.events => 'events',
+            HiveBoxes.habits => 'habits',
+            _ => 'settings',
+          },
+      }.join(' and ');
+
+  /// Only this file holds the app lock.
+  static bool _haveSettings(List<DamagedBox> boxes) =>
+      boxes.any((DamagedBox box) => box.name == HiveBoxes.settings);
+
+  String get _contents => _contentsOf(damaged);
+
+  String get _message {
+    final List<DamagedBox> recovered = widget.recovered;
+    final bool isStorageFull = error?.isStorageFull ?? false;
+    return <String>[
+      if (damaged.isNotEmpty)
+        'The file with your $_contents is damaged and could not be opened. '
+            'Nothing was deleted.'
+      else if (error != null)
+        'Your data could not be opened. Nothing was deleted.',
+      if (isStorageFull)
+        'Your phone has no free storage. Free some space and try again.'
+      else if (error != null && damaged.isEmpty)
+        'Please try again, or restart your phone if that does not help.',
+      if (recovered.isNotEmpty)
+        'The file with your ${_contentsOf(recovered)} was '
+            '${error == null ? '' : 'also '}damaged, so some of them may be '
+            'missing. A copy of the damaged file was kept.',
+      if (_haveSettings(recovered)) _checkSettings,
+    ].join(' ');
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Iterable<DamagedBox> get _shareable => <DamagedBox>[
+        ...damaged,
+        ...widget.recovered,
+      ].where((DamagedBox box) => box.canBeShared);
+
+  Future<void> _saveCopies(BuildContext context) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      for (final DamagedBox box in _shareable) {
+        await FilePicker.saveFile(
+          dialogTitle: 'Save damaged file',
+          fileName: '${box.name}.hive',
+          bytes: await box.file.readAsBytes(),
+        );
+      }
+    } catch (error) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('The file could not be saved: $error')));
+    }
+  }
+
+  Future<void> _startWithout(BuildContext context) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool hasSettings = _haveSettings(damaged);
+    final String synced =
+        _contentsOf(damaged.where((DamagedBox box) => box.canBeShared));
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('Start without your $_contents?'),
+        content: Text(<String>[
+          'The app will start as if you had no $_contents.',
+          if (synced.isNotEmpty)
+            'If you sync with an account, the $synced in your cloud backup come '
+                'back.',
+          'The damaged file stays on this phone, but the app cannot open it '
+              'again.',
+          if (hasSettings) _checkSettings,
+        ].join(' ')),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Start without'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      // The app lock may have been on, and is off afterwards.
+      if (hasSettings && !await _confirmIdentity()) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('Could not confirm your identity. Nothing was '
+                'changed.')));
+        return;
+      }
+      for (final DamagedBox box in damaged) {
+        await box.setAside();
+      }
+      await widget.onContinue();
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('The damaged file could not be moved: $error')));
+    }
+  }
+
+  static Future<bool> _confirmIdentity() async {
+    final LocalAuthentication auth = LocalAuthentication();
+    // Without a screen lock there is nothing to confirm with.
+    if (!await auth.isDeviceSupported()) return true;
+    try {
+      return await auth.authenticate(
+        localizedReason: 'Confirm your identity to start without your settings',
+        persistAcrossBackgrounding: true,
+      );
+    } on LocalAuthException {
+      return false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const Icon(Icons.error_outline, size: 48),
-              const SizedBox(height: 12),
-              const Text(
-                'Startup failed',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Event Counter could not finish initialization. Please restart the app.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                errorText,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Icon(Icons.error_outline, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  error == null ? 'Some data was damaged' : 'Startup failed',
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Text(_message, textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _isBusy ? null : () => _run(widget.onContinue),
+                  child: Text(error == null ? 'Continue' : 'Try again'),
+                ),
+                if (_shareable.isNotEmpty)
+                  TextButton(
+                    onPressed: _isBusy ? null : () => _saveCopies(context),
+                    child: const Text('Save the damaged file'),
+                  ),
+                if (error != null && damaged.isNotEmpty)
+                  TextButton(
+                    onPressed: _isBusy
+                        ? null
+                        : () => _run(() => _startWithout(context)),
+                    child: Text('Start without your $_contents'),
+                  ),
+                if (error != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Text(
+                    '$error',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 }
-

@@ -50,6 +50,8 @@ class EventShareService {
           const SizedBox(height: 24),
           Text(
             title,
+            maxLines: 6,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 72,
@@ -59,6 +61,8 @@ class EventShareService {
           const SizedBox(height: 12),
           Text(
             subtitle,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white70, fontSize: 36),
           ),
           const Spacer(),
