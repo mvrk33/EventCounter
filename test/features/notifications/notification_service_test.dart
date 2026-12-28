@@ -3,6 +3,8 @@ import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/events_provider.dart';
+import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/features/habits/providers/habits_provider.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -145,6 +147,42 @@ void main() {
     expect(phone.scheduled.values.single['timeZoneName'], 'Etc/UTC');
     expect(phone.scheduled.values.single['scheduledDateTime'],
         at.toUtc().toIso8601String().substring(0, 19));
+  });
+
+  testWidgets('without habits there is no reminder to check them in',
+      (WidgetTester tester) async {
+    final Device device = await newDevice(synced: false);
+    await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: Uint8List(0));
+    final ProviderContainer container =
+        ProviderContainer(overrides: <Override>[
+      syncServiceProvider.overrideWithValue(device.sync),
+      notificationServiceProvider.overrideWithValue(service),
+    ]);
+    final Box<HabitModel> box = Hive.box<HabitModel>(HiveBoxes.habits);
+    container.read(habitsProvider);
+    Future<int> reminders() async {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      return phone.scheduled.length;
+    }
+
+    await service.setHabitReminder(20 * 60);
+    expect(await reminders(), 0);
+    await box.put('a', HabitModel.fromMap(<String, dynamic>{'id': 'a'}));
+    expect(await reminders(), 1);
+    await box.put('b', HabitModel.fromMap(<String, dynamic>{'id': 'b'}));
+    await box.delete('a');
+    expect(await reminders(), 1);
+    await box.delete('b');
+    expect(await reminders(), 0);
+    // Nor does the next start of the app bring it back.
+    await service.scheduleDailyReminders();
+    expect(await reminders(), 0);
+    expect(service.habitReminderMinute, 20 * 60);
+
+    container.dispose();
+    await box.close();
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('the alert for today ends with the day', () async {

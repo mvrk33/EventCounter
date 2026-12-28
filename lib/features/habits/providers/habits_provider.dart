@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../events/providers/events_provider.dart';
+import '../../notifications/notification_service.dart';
 import '../models/habit_model.dart';
 
 final StateNotifierProvider<HabitsNotifier, List<HabitModel>> habitsProvider =
@@ -16,6 +17,8 @@ final StateNotifierProvider<HabitsNotifier, List<HabitModel>> habitsProvider =
     box: Hive.box<HabitModel>(HiveBoxes.habits),
     syncService: ref.read(syncServiceProvider),
     uuid: ref.read(uuidProvider),
+    onAnyOrNone: () =>
+        ref.read(notificationServiceProvider).refreshHabitReminder().ignore(),
   );
 });
 
@@ -24,9 +27,11 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     required Box<HabitModel> box,
     required SyncService syncService,
     required Uuid uuid,
+    VoidCallback? onAnyOrNone,
   })  : _box = box,
         _syncService = syncService,
         _uuid = uuid,
+        _onAnyOrNone = onAnyOrNone,
         super(box.values.toList(growable: false)) {
     _listenBox();
   }
@@ -34,6 +39,9 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   final Box<HabitModel> _box;
   final SyncService _syncService;
   final Uuid _uuid;
+
+  /// Called after the first habit was made or the last one is gone.
+  final VoidCallback? _onAnyOrNone;
   late final ValueListenable<Box<HabitModel>> _boxListenable =
       _box.listenable();
   Timer? _refresh;
@@ -43,7 +51,9 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     // A bulk write reports every item separately; rebuild the list once.
     _boxListener = () => _refresh ??= Timer(Duration.zero, () {
           _refresh = null;
+          final bool hadNone = state.isEmpty;
           state = _box.values.toList(growable: false);
+          if (state.isEmpty != hadNone) _onAnyOrNone?.call();
         });
     _boxListenable.addListener(_boxListener!);
   }
