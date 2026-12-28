@@ -20,7 +20,7 @@ class WidgetKeys {
   static const String showEmoji = 'w_show_emoji';
   static const String showTitle = 'w_show_title';
   static const String textColor = 'w_text_color';
-  // Config keys (saved separately, not pushed to widget each time)
+  // The look chosen in versions that had a page for it. Nothing sets these now.
   static const String cfgEventMode = 'wcfg_event_mode'; // 'nearest' | 'pinned'
   static const String cfgTransparent = 'wcfg_transparent';
   static const String cfgBgColor = 'wcfg_bg_color';
@@ -100,10 +100,6 @@ class EventHomeWidgetService {
     } catch (_) {
       // Defaults are set by the ?? operators above
     }
-  }
-
-  void invalidateCache() {
-    _configLoaded = false;
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
