@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.4.2] - 2026-12-28
 
 ### Changed
 - The app knows many more everyday words when it guesses the category of a new event, such as airport, homework, plumber and Diwali. If a name has several, the one that says what the event is counts: "Tax deadline" is about finance, "Birthday dinner" is a birthday.
@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - The category, emoji, mood and tasks of a new event no longer come from a part of a word: "Parents visit" is not about rent.
+- In the newer looks, a repeating event that counts up, such as a wedding, is also shown with what is coming up, and not only in its last week.
+- Looking for updates no longer fails when many phones share one internet address, as on mobile data.
 
 ## [1.4.1] - 2026-12-28
 
