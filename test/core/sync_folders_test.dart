@@ -148,6 +148,11 @@ void main() {
         'id': 'f2',
         'item': item,
       });
+      // No version of the app writes one that is readable.
+      await cloud.doc('users/user-1/events/folder~f4').set(<String, dynamic>{
+        ...folder('f4').toJson(),
+        'updatedAt': Timestamp.now(),
+      });
       // This one cannot be decrypted at all.
       await cloud.doc('users/user-1/events/folder~f3').set(<String, dynamic>{
         ...(await cloudFolder('f1'))!,
@@ -158,7 +163,8 @@ void main() {
       final RestoreResult result = await b.sync.restoreAll();
       expect((result.failed, result.decryptionFailures), (false, 0));
       expect(b.events.length, 1);
-      expect(b.folders.keys, unorderedEquals(<String>['f1', 'f2']));
+      expect(b.folders.keys, unorderedEquals(<String>['f1', 'f2', 'f4']));
+      expect(await b.sync.synchronize(), isTrue);
     });
 
     test('an imported event cannot take the place of a folder', () async {
@@ -173,6 +179,82 @@ void main() {
       expect(a.events.keys.every((dynamic id) => '$id'.length == 36), isTrue);
       expect(await a.sync.synchronize(), isTrue);
       expect((await cloudFolder('f1'))!['id'], 'f1');
+    });
+  });
+
+  group('a first folder of a kind that was deleted', () {
+    final String id = FolderKind.health.firstId;
+    final DateTime ahead = DateTime.now().add(const Duration(hours: 1));
+
+    /// Made and deleted by a phone whose clock is an hour ahead.
+    Future<Device> deleted() async {
+      final Device d = await newDevice();
+      await d.sync.syncFolder(folder(id).copyWith(updatedAt: ahead));
+      await settle();
+      await d.sync.deleteFolder(id);
+      await settle();
+      return d;
+    }
+
+    test('can be made again, whatever the clocks say', () async {
+      final Device a = await deleted();
+      final Device b = await newDevice();
+      for (final Device d in <Device>[a, b]) {
+        await saveFolder(d, id, name: 'New');
+        await syncAll(<Device>[a, b]);
+        expect(a.folders.get(id)?.name, 'New');
+        expect(b.folders.get(id)?.name, 'New');
+        await d.sync.deleteFolder(id);
+        await settle();
+        await syncAll(<Device>[a, b]);
+        expect(a.folders.isEmpty && b.folders.isEmpty, isTrue);
+      }
+    });
+
+    test('can be made again before the deletion is uploaded', () async {
+      final Device a = await newDevice();
+      await a.sync.syncFolder(folder(id).copyWith(updatedAt: ahead));
+      await settle();
+      a.connectivity.online = false;
+      await a.sync.deleteFolder(id);
+      await saveFolder(a, id, name: 'New');
+      a.connectivity.online = true;
+      expect(await a.sync.synchronize(), isTrue);
+      expect(a.folders.get(id)!.name, 'New');
+    });
+
+    /// A phone has such a folder from before the deletion in the account.
+    Future<void> check(Device d, Future<void> Function() signIn) async {
+      await saveFolder(d, id, name: 'Mine');
+      final Device a = await newDevice();
+      await saveFolder(a, id);
+      await a.sync.deleteFolder(id);
+      await settle();
+      await signIn();
+      await syncAll(<Device>[d, a]);
+      expect(d.folders.get(id)?.name, 'Mine');
+      expect(a.folders.get(id)?.name, 'Mine');
+      // From then on, deletions count.
+      await a.sync.deleteFolder(id);
+      await settle();
+      await d.sync.synchronize();
+      expect(d.folders.isEmpty, isTrue);
+    }
+
+    test('does not take away the one of a guest who signs in', () async {
+      final Device guest = await newDevice(synced: false);
+      guest.auth.uid = null;
+      await check(guest, () async => guest.auth.uid = 'user-1');
+    });
+
+    test('does not take away the one from another account', () async {
+      final Device other = await newDevice(synced: false);
+      other.auth.uid = 'user-2';
+      await other.sync.synchronize();
+      await check(other, () async {
+        other.auth.uid = 'user-1';
+        await other.sync.adoptOtherAccountData();
+      });
     });
   });
 
@@ -328,6 +410,30 @@ void main() {
       expect(d.folders.length, 1);
       expect(d.events.get('e1')!.folderId, 'f1');
       await expectQuiet(<Device>[a, b, old, c, d]);
+    });
+
+    test('that turns encryption off does not keep a folder from new phones',
+        () async {
+      await a.sync.enableEncryption(passphrase);
+      for (final Device d in <Device>[b, old]) {
+        await d.sync.synchronize();
+        await d.sync.unlockEncryption(passphrase);
+        await d.sync.synchronize();
+      }
+      await saveFolder(a, 'f1', name: 'Friends');
+      expect(await old.sync.disableEncryption(), isTrue);
+      // Only [a] can still read its last version. Without it, the one before
+      // has to do.
+      await syncAll(<Device>[b]);
+      final Device c = await newDevice();
+      expect(c.folders.get('f1')?.name, 'Family');
+      await expectQuiet(<Device>[b, c, old]);
+
+      await syncAll(<Device>[a, b, c]);
+      for (final Device d in <Device>[a, b, c]) {
+        expect(d.folders.get('f1')!.name, 'Friends');
+      }
+      await expectQuiet(<Device>[a, b, c, old]);
     });
 
     test('that clears the backup and uploads its own takes nothing away',

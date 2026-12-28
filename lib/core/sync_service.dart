@@ -705,9 +705,23 @@ class SyncService {
   Future<void> adoptOtherAccountData() => _exclusive(() async {
         if (!hasOtherAccountData) return;
         final bool moved = itemsWereMoved || _isEncryptedAccount(_localOwner!);
+        await _bringFolders();
         await _takeOver(moved: moved);
         await _enqueuePendingSync();
       });
+
+  /// The first folder of a kind has the same id in every account. So one that
+  /// comes into an account counts as imported now, or a folder that was deleted
+  /// there earlier would take it away.
+  Future<void> _bringFolders() async {
+    final DateTime now = DateTime.now();
+    final Iterable<String> ids = _folders.box!.keys.cast<String>();
+    if (ids.isEmpty) return;
+    await _saveLocalDeletions(_folders.importedName, <String, DateTime>{
+      ..._localDeletions(_folders.importedName),
+      for (final String id in ids) id: now,
+    });
+  }
 
   /// As far as this device knows.
   bool _isEncryptedAccount(String uid) =>
@@ -1163,7 +1177,10 @@ class SyncService {
 
     if (local == null) {
       saveHere(remoteIsNewer ? remoteItem : null);
-      return remoteIsNewer ? null : _deletionMarker(id, changedAt);
+      if (remoteIsNewer) return null;
+      final String path = _docOf(kind, id).path;
+      whenDone.add(() async => _deletedInCloud[path] = changedAt);
+      return _deletionMarker(id, changedAt);
     }
     if (remote != null &&
         !isShortHere &&
@@ -1171,7 +1188,9 @@ class SyncService {
       return null; // Already there.
     }
     // Newer, but encrypted with a key that this device does not have.
-    if (remoteIsNewer && remoteItem == null) return null;
+    if (remoteIsNewer && remoteItem == null && !_isLeftBehind(kind, remote!)) {
+      return null;
+    }
 
     final T merged =
         remoteItem == null ? local : _merge(kind, local, remoteItem);
@@ -1229,6 +1248,8 @@ class SyncService {
       final DateTime? freshStartAt = _freshStartAt;
       _ignoredToRewrite.clear();
       _cloudVersions.clear();
+      // Made as a guest.
+      if (_localOwner == null) await _bringFolders();
 
       await _refreshEncryption();
       final CloudEncryptionStatus encryption = encryptionStatus;
@@ -1369,6 +1390,7 @@ class SyncService {
       }
       final T? remoteItem = await _itemFromCloud(kind, remote, local: local);
       if (remoteItem == null) {
+        needsPush |= local != null && _isLeftBehind(kind, remote);
         // A newer local copy replaces it anyway.
         if ((remote['encrypted'] as bool?) == true && remoteIsNewer) {
           decryptionFailures++;
@@ -1484,6 +1506,12 @@ class SyncService {
   static DateTime _justAfter(DateTime time) =>
       time.add(Duration(milliseconds: 2 + math.Random().nextInt(50)));
 
+  /// When the item with this id was deleted, as far as this device knows. The
+  /// first folder of a kind gets the id of the one before it.
+  DateTime? _knownDeletion(_ItemKind<Object> kind, String id) =>
+      _localDeletions(kind.deletedName)[id] ??
+      (_canCloudSync() ? _deletedInCloud[_docOf(kind, id).path] : null);
+
   /// Saves [item], or deletes what is there if it is null, and uploads that in
   /// the background.
   ///
@@ -1497,8 +1525,13 @@ class SyncService {
     // The clock may have been set back, or be behind that of another device. A
     // change must still count as newer than what it changed.
     DateTime time = item == null ? DateTime.now() : kind.updatedAtOf(item);
-    if (before != null && !_isNewer(time, kind.updatedAtOf(before))) {
-      time = _justAfter(kind.updatedAtOf(before));
+    final DateTime? timeBefore = before != null
+        ? kind.updatedAtOf(before)
+        : item != null
+            ? _knownDeletion(kind, id)
+            : null;
+    if (timeBefore != null && !_isNewer(time, timeBefore)) {
+      time = _justAfter(timeBefore);
     }
     final List<String> added = _addedMeanwhile;
     // Deleting an item of another account only removes it from this device.
@@ -1783,9 +1816,18 @@ class SyncService {
   /// follows skip items that are already there.
   final Map<String, _CloudVersion> _cloudVersions = <String, _CloudVersion>{};
 
-  void _rememberCloudVersion(
-          QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
-      _cloudVersions[doc.reference.path] = _versionOf(doc.data());
+  /// The times of the deletion markers that this device has seen since the app
+  /// was started, by document path.
+  final Map<String, DateTime> _deletedInCloud = <String, DateTime>{};
+
+  void _rememberCloudVersion(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final Map<String, dynamic> data = doc.data();
+    final String path = doc.reference.path;
+    _cloudVersions[path] = _versionOf(data);
+    if (data['deleted'] == true) {
+      _deletedInCloud[path] = _cloudTime(data) ?? DateTime(1970);
+    }
+  }
 
   static _CloudVersion _versionOf(Map<String, dynamic> data) => (
         updatedAt: _cloudTime(data)?.millisecondsSinceEpoch ?? 0,
@@ -1794,6 +1836,15 @@ class SyncService {
         keyId: data['keyId'] as String?,
         hasNewField: _hasNewField(data),
       );
+
+  /// Whether [remote] is a folder with an earlier key. Versions up to 1.4.3
+  /// leave those behind when they change the encryption. An older copy on this
+  /// device is then better than none: if another one still has the newer
+  /// version, it uploads that again.
+  bool _isLeftBehind(_ItemKind<Object> kind, Map<String, dynamic> remote) =>
+      identical(kind, _folders) &&
+      remote['encVersion'] == 3 &&
+      remote['keyId'] != _keyRecord?['keyId'];
 
   /// The key that items are encrypted with now, or null without end-to-end
   /// encryption.
