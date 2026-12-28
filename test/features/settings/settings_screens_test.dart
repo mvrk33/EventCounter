@@ -5,6 +5,7 @@ import 'package:event_counter/app/app.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/export_service.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
@@ -22,7 +23,7 @@ import '../classic_app.dart';
 
 class _TestExport extends ExportService {
   final Completer<File> exported = Completer<File>();
-  final Completer<BackupData> imported = Completer<BackupData>();
+  final Completer<BackupData?> imported = Completer<BackupData?>();
   int calls = 0;
 
   @override
@@ -33,7 +34,7 @@ class _TestExport extends ExportService {
   }
 
   @override
-  Future<BackupData> importFromPicker(
+  Future<BackupData?> importFromPicker(
       {PinSecurityService? security, String? passphraseForRestore}) {
     calls++;
     return imported.future;
@@ -314,6 +315,75 @@ void main() {
     export.imported.completeError(PlatformException(code: 'denied'));
     await settleApp(tester);
     expect(find.textContaining('Could not import this file.'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('an import says what it did, and nothing if it was cancelled',
+      (tester) async {
+    Future<void> import(BackupData? data) async {
+      final _TestExport export = _TestExport();
+      await showScreen(
+          tester, SettingsScreen(key: UniqueKey(), exportService: export));
+      await tester.tap(find.text('Import'));
+      export.imported.complete(data);
+      await settleApp(tester);
+    }
+
+    await import(null);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await import(const BackupData());
+    expect(find.text('This file is not a backup of Event Counter.'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await settleApp(tester);
+
+    // What was changed since the backup is kept, which must not sound as if the
+    // backup had the same.
+    final DateTime now = DateTime.now();
+    await eventsBox.put('a', event('a', title: 'New'));
+    await import(BackupData(events: <EventModel>[
+      event('a', title: 'Old')
+          .copyWith(updatedAt: now.subtract(const Duration(days: 1))),
+    ]));
+    expect(eventsBox.get('a')!.title, 'New');
+    expect(
+        find.text('Nothing to import. What is on this phone is the same or '
+            'newer.'),
+        findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('an import waits with the backup that was put off',
+      (tester) async {
+    auth.user = TestUser();
+    for (final bool hasChosen in <bool>[false, true]) {
+      if (hasChosen) await sync.markRestoreScreenCompleted();
+      final _TestExport export = _TestExport();
+      await showScreen(
+          tester, SettingsScreen(key: UniqueKey(), exportService: export));
+      await tester.tap(find.text('Import'));
+      export.imported
+          .complete(BackupData(events: <EventModel>[event('a$hasChosen')]));
+      await settleApp(tester);
+      expect(eventsBox.containsKey('a$hasChosen'), isTrue);
+      expect(sync.lastSyncedAt, hasChosen ? isNotNull : isNull);
+    }
+    await closeApp(tester);
+  });
+
+  testWidgets('"Sync now" also answers the question about the backup',
+      (tester) async {
+    auth.user = TestUser();
+    sync.canSync = false;
+    await showScreen(tester, const AccountScreen());
+    await tapText(tester, 'Sync now');
+    expect(sync.hasCompletedRestoreScreen, isFalse);
+    sync.canSync = true;
+    await tester.pump(const Duration(seconds: 5));
+    await settleApp(tester);
+    await tapText(tester, 'Sync now');
+    expect(sync.hasCompletedRestoreScreen, isTrue);
     await closeApp(tester);
   });
 

@@ -25,7 +25,11 @@ import '../widgets/sync_paused_banner.dart';
 Future<bool?> syncOrAsk(BuildContext context, SyncService sync) async {
   if (!await resolveOtherAccount(context, sync)) return null;
   while (true) {
-    if (await sync.synchronize()) return true;
+    if (await sync.synchronize()) {
+      // The backup is here now, so there is nothing left to ask about it.
+      await sync.markRestoreScreenCompleted();
+      return true;
+    }
     if (!context.mounted || !sync.encryptionStatus.pausesSync) return false;
     if (!await resolveEncryptionPause(context, sync)) return null;
   }

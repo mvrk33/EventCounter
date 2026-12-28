@@ -560,15 +560,18 @@ class SyncService {
     final Map<dynamic, dynamic> raw =
         (_syncMetaBox?.get(name) as Map?) ?? <dynamic, dynamic>{};
     return raw.map((dynamic id, dynamic at) =>
-        MapEntry<String, DateTime>(id as String, DateTime.parse(at as String)));
+        MapEntry<String, DateTime>(
+            id as String, DateTime.parse(at as String).toLocal()));
   }
 
   Future<void> _saveLocalDeletions(
       String name, Map<String, DateTime> deletions) async {
     await _syncMetaBox?.put(
       name,
+      // In UTC, or it would be another moment once the phone is in another time
+      // zone, and the deletion could then seem older than the item.
       deletions.map((String id, DateTime at) =>
-          MapEntry<String, String>(id, at.toIso8601String())),
+          MapEntry<String, String>(id, at.toUtc().toIso8601String())),
     );
   }
 
@@ -1520,7 +1523,8 @@ class SyncService {
             restored: 0, decryptionFailures: 0, failed: true);
       }
       _lastPull = (uid: uid, at: DateTime.now());
-      await _setLastSyncedNow();
+      // Otherwise the upload that follows does it, if it works.
+      if (!_hasPendingSync) await _setLastSyncedNow();
       return RestoreResult(
           restored: restored,
           decryptionFailures: decryptionFailures,

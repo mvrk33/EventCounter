@@ -632,6 +632,14 @@ void main() {
     expect(copy.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);
 
+    // Exports are readable, and stay in the temporary folder.
+    final List<File> exports = <File>[
+      for (final String type in <String>['json', 'csv'])
+        File('${dir.path}/event_counter_events.$type')..writeAsStringSync('x'),
+    ];
+    await tester.runAsync(DamagedBox.deleteCopies);
+    expect(exports.where((File f) => f.existsSync()), isEmpty);
+
     // One folder that cannot be read does not keep the copies in the other.
     copy.writeAsStringSync('x');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

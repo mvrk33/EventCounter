@@ -290,8 +290,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final FoldersNotifier foldersNotifier = ref.read(foldersProvider.notifier);
     final CareNotifier careNotifier = ref.read(careProvider.notifier);
     try {
-      final BackupData imported =
+      final BackupData? imported =
           await _exportService.importFromPicker(security: pinSecurity);
+      if (imported == null) return;
       final String leftOut = imported.unreadable == 0
           ? ''
           : ' ${DateHelpers.plural(imported.unreadable, 'item')} left out '
@@ -301,7 +302,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         messenger.showSnackBar(SnackBar(
             content: Text(leftOut.isNotEmpty
                 ? 'Nothing imported.$leftOut'
-                : 'No backup selected or unsupported format.')));
+                : 'This file is not a backup of Event Counter.')));
         return;
       }
       // First, so that events are never shown outside of their folder.
@@ -309,11 +310,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final int events = await eventsNotifier.importEvents(imported.events);
       final int care = await careNotifier.importTasks(imported.care);
       final int habits = await habitsNotifier.importHabits(imported.habits);
-      unawaited(syncService.synchronize());
+      // Otherwise it is uploaded once the user has said what happens to the
+      // backup in the cloud.
+      if (syncService.hasCompletedRestoreScreen) {
+        unawaited(syncService.synchronize());
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-              '${events + habits + folders + care == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits, folders, care)}.'}$leftOut'),
+              '${events + habits + folders + care == 0 ? 'Nothing to import. What is on this phone is the same or newer.' : 'Imported ${_describeBackup(events, habits, folders, care)}.'}$leftOut'),
         ),
       );
     } on FormatException catch (e) {
