@@ -216,6 +216,18 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     ]));
   }
 
+  /// Lets the events with these [ids] come back, or not, counting down.
+  Future<void> setRecurrence(
+      Iterable<String> ids, EventRecurrence recurrence) async {
+    for (final String id in ids) {
+      final EventModel? latest = _box.get(id);
+      if (latest == null || latest.recurrence == recurrence) continue;
+      await updateEvent(latest.copyWith(
+          recurrence: recurrence,
+          mode: EventModel.modeFor(latest.date, recurrence)));
+    }
+  }
+
   Future<void> togglePinned(EventModel event) async {
     // Not [event] itself: a sync may have changed or deleted it meanwhile.
     final EventModel? latest = _box.get(event.id);

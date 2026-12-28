@@ -9,6 +9,7 @@ import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../events/providers/events_provider.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
@@ -155,6 +156,28 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   @override
   void refuseFolder(FolderKind kind) =>
       ref.read(refusedFolderOffersProvider.notifier).refuse(kind);
+
+  @override
+  Future<void> repeatBirthdays() async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final EventsNotifier events = ref.read(eventsProvider.notifier);
+    final List<String> ids = <String>[
+      for (final EventModel event in ref.read(birthdaysOverProvider)) event.id,
+    ];
+    await events.setRecurrence(ids, EventRecurrence.yearly);
+    messenger.showSnackBar(SnackBar(
+      content: Text(ids.length == 1
+          ? 'The birthday comes back every year.'
+          : 'The birthdays come back every year.'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () => events.setRecurrence(ids, EventRecurrence.once),
+      ),
+    ));
+  }
+
+  @override
+  void refuseBirthdays() => stopAskingForBirthdays(ref);
 
   @override
   void toggleFiveWeeks() => setFiveWeeks(ref, !ref.read(fiveWeeksProvider));

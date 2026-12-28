@@ -119,6 +119,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           reminderDays: const <int>[0, 1],
           countUnit: EventCountUnit.days,
           folderId: folder?.id,
+          recurrence: _usualRepeat(category),
           createdAt: now,
           updatedAt: now,
         );
@@ -248,8 +249,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       if (!_touched.contains('emoji')) _setEmoji(s?.emoji ?? _start.emoji);
     }
     if (!_touched.contains('repeat')) {
+      final EventRecurrence? said = s?.suggestedRecurrence;
       _draft = _draft.copyWith(
-          recurrence: s?.suggestedRecurrence ?? EventRecurrence.once);
+          recurrence: said == null || said == EventRecurrence.once
+              ? _usualRepeat(_draft.category)
+              : said);
     }
     if (!_touched.contains('reminders')) {
       final List<int> days = <int>{
@@ -260,6 +264,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       _draft = _draft.copyWith(reminderDays: days);
     }
   }
+
+  /// Birthdays come back, also those that only have a name such as "Amma". With
+  /// the year of birth they would be over otherwise.
+  static EventRecurrence _usualRepeat(String category) =>
+      category == 'Birthday' ? EventRecurrence.yearly : EventRecurrence.once;
 
   void _setEmoji(String emoji) {
     _draft = _draft.copyWith(emoji: emoji);
@@ -327,6 +336,13 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         _touched.add('category');
         if (category == _draft.category) return;
         _draft = _draft.copyWith(category: category);
+        if (!_touched.contains('repeat')) {
+          final EventRecurrence? said = _guess?.suggestedRecurrence;
+          _draft = _draft.copyWith(
+              recurrence: said == null || said == EventRecurrence.once
+                  ? _usualRepeat(category)
+                  : said);
+        }
         if (!_emojiFollows) return;
         _setEmoji(category == widget.existing?.category
             ? _start.emoji

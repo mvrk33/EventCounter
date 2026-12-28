@@ -106,7 +106,7 @@ abstract class QuietViews extends LookViews {
     final EdgeInsets sides = EdgeInsets.symmetric(horizontal: margin);
     final double top = isEdgeToEdge ? _SlimLine.heightOf(context) : 0;
     final Insight? offer =
-        data.insights.where((Insight i) => i.offer != null).firstOrNull;
+        data.insights.where((Insight i) => i.isQuestion).firstOrNull;
     final List<Insight> facts = <Insight>[
       for (final Insight insight in data.insights)
         // Habits have their own page.

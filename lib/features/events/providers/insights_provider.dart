@@ -10,7 +10,15 @@ import '../models/event_model.dart';
 import 'filtered_events_provider.dart';
 
 /// In the order in which they are shown.
-enum InsightKind { comingUp, folder, busyDay, momentum, milestone, balance }
+enum InsightKind {
+  comingUp,
+  birthdays,
+  folder,
+  busyDay,
+  momentum,
+  milestone,
+  balance
+}
 
 /// Something worth knowing about the user's events and habits. Every look draws
 /// the same ones in its own way.
@@ -24,7 +32,7 @@ class Insight {
     this.event,
     this.habit,
     this.offer,
-  });
+  }) : isAboutBirthdays = false;
 
   /// Asks whether the user wants a folder.
   Insight.offer(FolderOffer this.offer)
@@ -33,7 +41,21 @@ class Insight {
         subtitle = 'Put them in a folder?',
         emoji = offer.kind.emoji,
         event = null,
-        habit = null;
+        habit = null,
+        isAboutBirthdays = false;
+
+  /// Asks whether [count] birthdays that are over should come back every year.
+  const Insight.birthdays(int count)
+      : kind = InsightKind.birthdays,
+        title = count == 1
+            ? '1 birthday does not repeat'
+            : '$count birthdays do not repeat',
+        subtitle = 'Show ${count == 1 ? 'it' : 'them'} every year?',
+        emoji = '🎂',
+        event = null,
+        habit = null,
+        offer = null,
+        isAboutBirthdays = true;
 
   final InsightKind kind;
   final String title;
@@ -46,6 +68,12 @@ class Insight {
 
   /// The folder that can be made with a tap, or refused for good.
   final FolderOffer? offer;
+
+  /// Whether a tap makes the birthdays that are over come back every year.
+  final bool isAboutBirthdays;
+
+  /// Whether it wants an answer: a tap, or a refusal for good.
+  bool get isQuestion => offer != null || isAboutBirthdays;
 }
 
 /// How many events come up from today until this day next week.

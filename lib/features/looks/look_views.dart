@@ -419,6 +419,7 @@ LookData lookDataOf(
   bool fiveWeeks = false,
   List<FolderSummary> folders = const <FolderSummary>[],
   FolderOffer? offer,
+  int birthdaysOver = 0,
 }) {
   final List<DatedEvent> listed = category == null
       ? all
@@ -465,7 +466,11 @@ LookData lookDataOf(
     insights: category != null
         ? const <Insight>[]
         : <Insight>[
-            if (offer != null) Insight.offer(offer),
+            // One question at a time.
+            if (birthdaysOver > 0)
+              Insight.birthdays(birthdaysOver)
+            else if (offer != null)
+              Insight.offer(offer),
             ...insights.where((Insight i) => i.kind != InsightKind.comingUp),
           ],
     folders: folders,
@@ -550,6 +555,12 @@ abstract interface class LookActions {
   /// Never offers such a folder again.
   void refuseFolder(FolderKind kind);
 
+  /// Makes the birthdays that are over come back every year.
+  void repeatBirthdays();
+
+  /// Never asks for that again.
+  void refuseBirthdays();
+
   /// Shows five weeks of each habit in the list instead of one, or back.
   void toggleFiveWeeks();
 }
@@ -560,11 +571,13 @@ VoidCallback? insightTap(Insight insight, LookActions actions) =>
       Insight(:final EventModel event) => () => actions.openEvent(event),
       Insight(:final HabitModel habit) => () => actions.openHabit(habit),
       Insight(:final FolderOffer offer) => () => actions.addFolder(offer.kind),
+      Insight(isAboutBirthdays: true) => actions.repeatBirthdays,
       _ => null,
     };
 
 /// Closes [insight] for good, if it is a question.
 VoidCallback? insightRefusal(Insight insight, LookActions actions) {
+  if (insight.isAboutBirthdays) return actions.refuseBirthdays;
   final FolderOffer? offer = insight.offer;
   return offer == null ? null : () => actions.refuseFolder(offer.kind);
 }

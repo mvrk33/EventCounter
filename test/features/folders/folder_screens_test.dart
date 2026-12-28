@@ -4,6 +4,7 @@ import 'package:event_counter/features/events/providers/filtered_events_provider
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/folders/providers/folder_summaries_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
@@ -176,6 +177,39 @@ void main() {
         await closeApp(tester);
         await show(tester, const LookHome(), look: look);
         expect(find.text('3 birthdays'), findsNothing);
+        await closeApp(tester);
+      });
+
+      testWidgets('brings back birthdays made with the day of birth',
+          (WidgetTester tester) async {
+        await addFolder(tester, 'Family',
+            id: FolderKind.birthdays.firstId, categories: <String>['Birthday']);
+        await add(tester, 'Amma', -365 * 50, category: 'Birthday');
+        await add(tester, 'Vet', -20, category: 'Pet');
+        await add(tester, 'Trip', 2);
+        await show(tester, const LookHome(), look: look);
+        await tapText(tester, '1 birthday does not repeat');
+        await settleApp(tester);
+        expect(eventsBox.get('Amma')!.recurrence, EventRecurrence.yearly);
+        expect(eventsBox.get('Vet')!.recurrence, EventRecurrence.once);
+        expect(find.text('1 birthday does not repeat'), findsNothing);
+        final LookData data =
+            ProviderScope.containerOf(tester.element(find.byType(LookHome)))
+                .read(boardDataProvider);
+        // In a folder, and still in the list by date.
+        expect(data.ahead.map((EventModel e) => e.title),
+            <String>['Trip', 'Amma']);
+        expect(data.past.map((EventModel e) => e.title), <String>['Vet']);
+        await tester.runAsync(() => tester.tap(find.text('Undo')));
+        await settleApp(tester);
+        expect(eventsBox.get('Amma')!.recurrence, EventRecurrence.once);
+
+        await tester.runAsync(() => tester.tap(find.byTooltip('No, thanks')));
+        await settleApp(tester);
+        expect(find.text('1 birthday does not repeat'), findsNothing);
+        await closeApp(tester);
+        await show(tester, const LookHome(), look: look);
+        expect(find.text('1 birthday does not repeat'), findsNothing);
         await closeApp(tester);
       });
 
@@ -496,6 +530,31 @@ void main() {
       expect((saved.category, saved.folderId), ('Birthday', 'Dog'));
       expect(find.byType(FolderPage), findsOneWidget);
       expect(find.text("Bruno's birthday"), findsWidgets);
+      await closeApp(tester);
+    });
+
+    testWidgets('lets a birthday come back, also with only a name',
+        (WidgetTester tester) async {
+      await addFolder(tester, 'Family', categories: <String>['Birthday']);
+      await show(tester, const FolderPage(id: 'Family'));
+      await tapText(tester, 'Event');
+      await tester.enterText(find.byType(TextField).first, 'Amma');
+      await settleApp(tester);
+      await tapText(tester, 'Save event');
+      expect(eventsBox.values.single.recurrence, EventRecurrence.yearly);
+      await closeApp(tester);
+    });
+
+    testWidgets('leaves a birthday alone that the user wants once',
+        (WidgetTester tester) async {
+      await addFolder(tester, 'Family', categories: <String>['Birthday']);
+      await show(tester, const FolderPage(id: 'Family'));
+      await tapText(tester, 'Event');
+      await tapText(tester, 'Once');
+      await tester.enterText(find.byType(TextField).first, "Amma's birthday");
+      await settleApp(tester);
+      await tapText(tester, 'Save event');
+      expect(eventsBox.values.single.recurrence, EventRecurrence.once);
       await closeApp(tester);
     });
 

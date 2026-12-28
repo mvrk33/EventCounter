@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../core/hive_boxes.dart';
+import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
+import '../folders/models/folder.dart';
 import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
 import '../folders/providers/folders_provider.dart';
@@ -71,6 +73,34 @@ Future<void> setFiveWeeks(WidgetRef ref, bool on) {
   return Hive.box<dynamic>(HiveBoxes.settings).put(_fiveWeeksKey, on);
 }
 
+const String _birthdaysKey = 'birthdays_once_refused';
+
+/// Whether the user may still be asked about [birthdaysOverProvider].
+final StateProvider<bool> asksForBirthdaysProvider =
+    StateProvider<bool>((Ref ref) => _saved(_birthdaysKey) != true);
+
+Future<void> stopAskingForBirthdays(WidgetRef ref) {
+  ref.read(asksForBirthdaysProvider.notifier).state = false;
+  return Hive.box<dynamic>(HiveBoxes.settings).put(_birthdaysKey, true);
+}
+
+/// The birthdays that do not repeat and are over, most likely because they were
+/// made with the day of birth. They are only listed among the days since.
+final Provider<List<EventModel>> birthdaysOverProvider =
+    Provider<List<EventModel>>((Ref ref) {
+  final DateTime today = ref.watch(todayProvider);
+  final Map<String, Folder> folders = ref.watch(eventFoldersProvider);
+  return <EventModel>[
+    for (final (:EventModel event, :DateTime next)
+        in ref.watch(datedEventsProvider))
+      if (event.recurrence == EventRecurrence.once &&
+          next.isBefore(today) &&
+          (event.category == 'Birthday' ||
+              folders[event.id]?.kind == FolderKind.birthdays))
+        event,
+  ];
+});
+
 /// The categories of all events, in the order of the form, with unknown ones
 /// from a backup at the end.
 final Provider<List<String>> usedCategoriesProvider =
@@ -104,6 +134,9 @@ final Provider<LookData> boardDataProvider =
           folders: ref.watch(folderSummariesProvider),
           // One question at a time.
           offer: ref.watch(folderOffersProvider).firstOrNull,
+          birthdaysOver: ref.watch(asksForBirthdaysProvider)
+              ? ref.watch(birthdaysOverProvider).length
+              : 0,
         ));
 
 /// The events in the folder with this id, as its page shows them.
