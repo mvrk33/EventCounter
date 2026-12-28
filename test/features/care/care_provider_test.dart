@@ -105,6 +105,33 @@ void main() {
     expect(careBox.get(id)!.until, isNull);
   });
 
+  test('a new one counted from the last time is not late at once', () async {
+    Future<DateTime> first({DateTime? start}) async =>
+        careStatus(
+                await care.createTask(
+                    title: 'Nails',
+                    emoji: 'x',
+                    color: 1,
+                    every: 3,
+                    unit: CareUnit.weeks,
+                    from: CareFrom.done,
+                    start: start,
+                    times: <int>[480]),
+                now)
+            .slot!
+            .at;
+    expect(await first(), DateTime(2026, 5, 4, 8));
+    // Whoever chooses today means it.
+    expect(await first(start: DateTime(2026, 5, 3)), DateTime(2026, 5, 3, 8));
+  });
+
+  test('an edit says whether there was something to edit', () async {
+    final String id = (await create()).id;
+    expect(await care.editTask(id, title: 'New'), isTrue);
+    expect(await care.editTask(id, title: 'New'), isTrue);
+    expect(await care.editTask('gone', title: 'New'), isFalse);
+  });
+
   test('what was due during a pause does not count as missed', () async {
     final String id = (await create()).id;
     await care.setPaused(id, true);

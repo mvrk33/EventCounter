@@ -28,6 +28,17 @@ Future<bool> confirmDiscard(BuildContext context, String title) async =>
     ) ??
     false;
 
+/// Says why a form of something that was there stays open: what was typed can
+/// still be copied from it.
+void sayNotSaved(BuildContext context, String kind, {required bool isGone}) =>
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+          content: Text(isGone
+              ? 'Not saved: this $kind was deleted meanwhile.'
+              : 'Not saved: a newer version of the app has changed this $kind. '
+                  'Update the app to edit it.')));
+
 /// The main button of a page, always in view below what scrolls.
 class LookBottomBar extends StatelessWidget {
   const LookBottomBar({super.key, required this.child});

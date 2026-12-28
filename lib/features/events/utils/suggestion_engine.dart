@@ -70,7 +70,7 @@ class SuggestionEngine {
     }
     secondary.remove(top.categoryId);
 
-    final DateTime? suggestedDate = _extractDate(t.toLowerCase());
+    final DateTime? suggestedDate = _extractDate(t);
     final String? cleanedTitle = _cleanTitle(t, suggestedDate != null);
 
     bool hasAny(List<String> keywords) =>
@@ -147,6 +147,7 @@ class SuggestionEngine {
 
     String cleaned = title;
     final List<String> patterns = [
+      r'\b(the )?day after tomorrow\b',
       r'today',
       r'tomorrow',
       r'\bat \d{1,2}(:\d{2})?\s*(am|pm)\b',
@@ -169,72 +170,90 @@ class SuggestionEngine {
     return cleaned.isEmpty ? null : cleaned;
   }
 
-  static DateTime? _extractDate(String text) {
+  static const String _weekday =
+      '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+
+  /// Up to four digits: more would lead beyond the years that DateTime knows.
+  static final RegExp _dateWords = RegExp(
+      '\\b(?:(?<after>(?:the )?day after tomorrow)|(?<tomorrow>tomorrow)|'
+      '(?<today>today)|in (?<count>\\d{1,4}) (?<unit>day|week|month)s?|'
+      '(?:(?:next|this) )?(?<weekday>$_weekday)s?)\\b');
+
+  /// "Before Friday" is another day, and "last Friday" is over.
+  static final RegExp _otherDay = RegExp(
+      r'\b(after|before|until|till|til|to|through|since|last|not|except|week) '
+      r'(the )?$');
+
+  /// "Good Friday" and "First Monday of the month" are not the next one.
+  static final RegExp _namedDay = RegExp(
+      r'\b(good|black|easter|ash|palm|cyber|shrove|fat|maundy|holy|whit|giving|'
+      r'first|second|third|fourth|other) $');
+
+  static const String _month = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|'
+      'apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|'
+      'nov(?:ember)?|dec(?:ember)?)';
+
+  /// "Friday 15 January", "15.1.", "Friday the 13th" and "Friday next week":
+  /// dates that are not worked out here.
+  static final RegExp _fullDate = RegExp(
+      '\\b\\d{1,2}(st|nd|rd|th)?( of)? $_month\\b|\\b$_month \\d|'
+      r'\b\d{1,2}/\d{1,2}\b|\b\d{1,2}\.\d{1,2}\.|\b\d{4}-\d{1,2}-\d|'
+      '$_weekday,? (the )?\\d{1,2}(st|nd|rd|th)\\b(?! (birthday|anniversary))|'
+      '$_weekday (week|after next)\\b|'
+      r'\b(next|last) (week|month|year|weekend)\b');
+
+  /// Whether [title] speaks of a day, although it may not be clear which one.
+  static bool mentionsDate(String title) =>
+      _dateWords.hasMatch(_oneLine(title));
+
+  static String _oneLine(String text) =>
+      text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  /// The first day that [title] names, from today on. Null if it is not clear:
+  /// a wrong date is worse than none.
+  static DateTime? _extractDate(String title) {
+    final String text = _oneLine(title);
+    final List<RegExpMatch> found = _dateWords.allMatches(text).toList();
+    if (found.isEmpty || _fullDate.hasMatch(text)) return null;
+    final RegExpMatch first = found.first;
+    final String before = text.substring(0, first.start);
+    if (_otherDay.hasMatch(before) || _namedDay.hasMatch(before)) return null;
+    // "Friday or Saturday", and "Friday in 3 weeks".
+    if (found.length > 1 &&
+        (RegExp(r'\bor\b')
+                .hasMatch(text.substring(first.end, found.last.start)) ||
+            found.any((RegExpMatch m) => m.namedGroup('count') != null))) {
+      return null;
+    }
+
     final DateTime now = DateTime.now();
-    final DateTime today = DateTime(now.year, now.month, now.day);
-
-    // "today"
-    if (text.contains('today')) return today;
-
-    // "tomorrow"
-    if (text.contains('tomorrow')) return DateTime(today.year, today.month, today.day + 1);
-
-    // Up to four digits: more would lead beyond the years that DateTime knows.
-    // "in X days"
-    final RegExp inDaysRegex = RegExp(r'\bin (\d{1,4}) days?\b');
-    final Match? daysMatch = inDaysRegex.firstMatch(text);
-    if (daysMatch != null) {
-      final int days = int.tryParse(daysMatch.group(1)!) ?? 0;
-      return DateTime(today.year, today.month, today.day + days);
-    }
-
-    // "in X weeks"
-    final RegExp inWeeksRegex = RegExp(r'\bin (\d{1,4}) weeks?\b');
-    final Match? weeksMatch = inWeeksRegex.firstMatch(text);
-    if (weeksMatch != null) {
-      final int weeks = int.tryParse(weeksMatch.group(1)!) ?? 0;
-      return DateTime(today.year, today.month, today.day + weeks * 7);
-    }
-
-    // "in X months"
-    final RegExp inMonthsRegex = RegExp(r'\bin (\d{1,4}) months?\b');
-    final Match? monthsMatch = inMonthsRegex.firstMatch(text);
-    if (monthsMatch != null) {
-      final int months = int.tryParse(monthsMatch.group(1)!) ?? 0;
+    DateTime inDays(int days) => DateTime(now.year, now.month, now.day + days);
+    if (first.namedGroup('after') != null) return inDays(2);
+    if (first.namedGroup('tomorrow') != null) return inDays(1);
+    if (first.namedGroup('today') != null) return inDays(0);
+    if (first.namedGroup('count') case final String digits) {
+      final int count = int.parse(digits);
+      switch (first.namedGroup('unit')) {
+        case 'day':
+          return inDays(count);
+        case 'week':
+          return inDays(7 * count);
+      }
       // January 31 plus a month is the end of February.
-      final int lastDay = DateTime(today.year, today.month + months + 1, 0).day;
-      return DateTime(today.year, today.month + months,
-          today.day > lastDay ? lastDay : today.day);
+      final int lastDay = DateTime(now.year, now.month + count + 1, 0).day;
+      return DateTime(now.year, now.month + count,
+          now.day > lastDay ? lastDay : now.day);
     }
-
-    // Days of week: "next monday", "this friday", etc.
-    final Map<String, int> weekDays = {
-      'monday': DateTime.monday,
-      'tuesday': DateTime.tuesday,
-      'wednesday': DateTime.wednesday,
-      'thursday': DateTime.thursday,
-      'friday': DateTime.friday,
-      'saturday': DateTime.saturday,
-      'sunday': DateTime.sunday,
-    };
-
-    for (final dayEntry in weekDays.entries) {
-      if (text.contains('next ${dayEntry.key}')) {
-        int daysUntil = dayEntry.value - today.weekday;
-        if (daysUntil <= 0) daysUntil += 7;
-        return DateTime(today.year, today.month, today.day + daysUntil);
-      }
-      if (text.contains('this ${dayEntry.key}') ||
-          (text.contains(dayEntry.key) &&
-              !text.contains('last') &&
-              !text.contains('next'))) {
-        int daysUntil = dayEntry.value - today.weekday;
-        if (daysUntil < 0) daysUntil += 7;
-        return DateTime(today.year, today.month, today.day + daysUntil);
-      }
-    }
-
-    return null;
+    const List<String> weekdays = <String>[
+      'monday', 'tuesday', 'wednesday', 'thursday', 'friday', //
+      'saturday', 'sunday',
+    ];
+    final int days = (weekdays.indexOf(first.namedGroup('weekday')!) +
+            1 -
+            now.weekday) %
+        7;
+    // On a Friday, the next one is a week away.
+    return inDays(days == 0 && first[0]!.startsWith('next') ? 7 : days);
   }
 
   // ── Private helpers ────────────────────────────────────────────────────

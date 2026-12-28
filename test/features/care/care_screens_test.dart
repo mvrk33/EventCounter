@@ -559,6 +559,124 @@ void main() {
       await closeApp(tester);
     });
 
+    testWidgets('keeps the times that were chosen when a name is suggested',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tapText(tester, 'Every day');
+      await tapText(tester, 'Choose a time');
+      await tapText(tester, 'OK');
+      await tapText(tester, 'Another time');
+      await tapText(tester, 'OK');
+      await tapText(tester, '✂️ Cut nails');
+      expect(find.text('8:00 PM'), findsOneWidget);
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.title, task.unit, task.from, '${task.times}'),
+          ('Cut nails', CareUnit.days, CareFrom.plan, '[480, 1200]'));
+      await closeApp(tester);
+    });
+
+    testWidgets('forgets nothing when another rhythm is only tried',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(find.byType(TextField).first, 'Drops');
+      await tapText(tester, 'Every day');
+      await tapText(tester, 'Choose a time');
+      await tapText(tester, 'OK');
+      await tapText(tester, 'Another time');
+      await tapText(tester, 'OK');
+      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Today');
+      await tapText(tester, 'Every …');
+      await tapText(tester, '2 days after it was done');
+      // Counted from the last time, there is only one time.
+      expect(find.text('8:00 PM'), findsNothing);
+      await tapText(tester, 'hours');
+      // Not since midnight.
+      expect(find.textContaining('late since'), findsNothing);
+      await tapText(tester, 'Every day');
+      expect(find.text('8:00 PM'), findsOneWidget);
+      expect(find.text('Another time'), findsOneWidget);
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.from, '${task.times}'), (CareFrom.plan, '[480, 1200]'));
+      await closeApp(tester);
+    });
+
+    testWidgets('trying hours does not change what the days count from',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(find.byType(TextField).first, 'Drops');
+      await tapText(tester, 'Every …');
+      await tapText(tester, 'hours');
+      await tapText(tester, 'Every week');
+      await tapText(tester, 'Save reminder');
+      expect(careBox.values.single.from, CareFrom.plan);
+      await closeApp(tester);
+    });
+
+    for (final CareAgain again in CareAgain.values) {
+      testWidgets('keeps "${again.name}" when the times change',
+          (WidgetTester tester) async {
+        final CareTask pill = careTask('Pill')
+            .copyWith(times: <int>[480], again: again, start: day(-5));
+        await add(tester, pill);
+        await show(tester, CareFormPage(existing: pill));
+        await tapText(tester, 'Another time');
+        await tapText(tester, 'OK');
+        await tapText(tester, 'Save');
+        expect(('${saved('Pill').times}', saved('Pill').again),
+            ('[480, 1200]', again));
+        await closeApp(tester);
+      });
+    }
+
+    testWidgets('a next time can be chosen after it was ticked',
+        (WidgetTester tester) async {
+      final CareTask nails = made('Nails', 1)
+          .withEntry(CareAction.done, careStatus(made('Nails', 1), now).slot!.name,
+              now: now);
+      await add(tester, nails);
+      expect(careStatus(nails, now).slot!.at, day(21));
+      await show(tester, CareFormPage(existing: nails));
+      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Today');
+      expect(find.text('Next time: today'), findsOneWidget);
+      await tapText(tester, 'Save');
+      expect(careStatus(saved('Nails'), now).slot!.at, day(0));
+      await closeApp(tester);
+    });
+
+    testWidgets('says that a paused one stays paused',
+        (WidgetTester tester) async {
+      final CareTask nails = made('Nails', -3).copyWith(paused: true);
+      await add(tester, nails);
+      await show(tester, CareFormPage(existing: nails));
+      expect(find.text('Paused. Nothing is due until you resume it.'),
+          findsOneWidget);
+      expect(find.textContaining('Next time'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('stays open if the reminder was deleted meanwhile',
+        (WidgetTester tester) async {
+      final CareTask nails = made('Nails', -3);
+      await add(tester, nails);
+      await show(tester, CareFormPage(existing: nails));
+      await tester.enterText(find.byType(TextField).first, 'Cut nails');
+      await tester.runAsync(() => careBox.delete('Nails'));
+      await tapText(tester, 'Save');
+      expect(find.text('Not saved: this reminder was deleted meanwhile.'),
+          findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Cut nails'), findsOneWidget);
+      expect(careBox, isEmpty);
+      // It can be tried again and closed.
+      await tester.tap(find.byTooltip('Close'));
+      await settleApp(tester);
+      expect(find.text('Discard your changes?'), findsOneWidget);
+      await closeApp(tester);
+    });
+
     testWidgets('ends a course after seven days', (WidgetTester tester) async {
       await show(tester, const CareFormPage());
       await tapText(tester, '💊 Medicine');

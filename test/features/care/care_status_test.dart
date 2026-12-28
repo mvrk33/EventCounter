@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:event_counter/features/care/care_status.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -578,6 +580,282 @@ void main() {
           times: <int>[600]);
       expect(next(open, <int>[660]), '202612281100');
     });
+  });
+
+  group('a next time that the user chose', () {
+    final DateTime now = DateTime(2026, 12, 28, 15);
+    // Due tomorrow, and ticked by mistake today.
+    final CareTask nails = _task(
+            every: 3,
+            unit: CareUnit.weeks,
+            from: CareFrom.done,
+            start: DateTime(2026, 12, 29))
+        .withEntry(CareAction.done, '20261229', now: now);
+
+    test('wins over what was ticked before', () {
+      expect(show(nails, now), 'upcoming 20270118');
+      for (final (int day, String expected) in <(int, String)>[
+        (28, 'due 20261228'), (29, 'upcoming 20261229'), //
+        (30, 'upcoming 20261230'), (27, 'overdue 20261227'),
+      ]) {
+        final CareTask chosen =
+            withRhythm(nails, now, start: DateTime(2026, 12, day));
+        expect(show(chosen, now), expected);
+        // Nothing else is different.
+        expect(chosen.handled.keys, <String>['20261229']);
+        expect(show(CareTask.fromMap(chosen.toJson()), now), expected);
+      }
+    });
+
+    test('is over once it is ticked, also at the same moment', () {
+      final CareTask chosen =
+          withRhythm(nails, now, start: DateTime(2026, 12, 29));
+      expect(show(done(chosen, now), now), 'upcoming 20270118');
+      final DateTime later = DateTime(2026, 12, 30, 9);
+      final CareTask ticked = done(chosen, later);
+      expect(show(ticked, later), 'upcoming 20270120');
+      final CareTask undone =
+          ticked.withEntry(CareAction.undone, '20261229', now: later);
+      expect(show(undone, later), 'overdue 20261229');
+      // A tick from a notification has the time at which it was made.
+      final CareTask tapped = chosen.withEntry(CareAction.done, '20261229',
+          now: later,
+          doneAt: later,
+          entryId: '${later.millisecondsSinceEpoch}-abcd');
+      expect(show(tapped, later), 'upcoming 20270120');
+    });
+
+    test('stays with another rhythm, until that follows the calendar', () {
+      final CareTask chosen =
+          withRhythm(nails, now, start: DateTime(2026, 12, 30));
+      final CareTask other = withRhythm(chosen, now, every: 2);
+      expect(show(other, now), 'upcoming 20261230');
+      final CareTask plan = withRhythm(other, now, from: CareFrom.plan);
+      expect(plan.chosenAt, isNull);
+    });
+
+    test('is nothing new if it was the next one anyway', () {
+      expect(withRhythm(nails, now, start: DateTime(2027, 1, 18)).chosenAt,
+          isNotNull);
+      final CareTask open = _task(
+          from: CareFrom.done, start: DateTime(2026, 12, 29));
+      expect(withRhythm(open, now, start: DateTime(2026, 12, 29)), same(open));
+    });
+
+    test('works for hours', () {
+      final CareTask drops = done(
+          _task(
+              every: 8,
+              unit: CareUnit.hours,
+              start: DateTime(2026, 12, 28, 14)),
+          now);
+      final DateTime chosen = DateTime(2026, 12, 28, 16);
+      expect(careStatus(withRhythm(drops, now, start: chosen), now).slot!.at,
+          chosen);
+    });
+
+    test('is the same on two phones, whichever hears of the other first', () {
+      final DateTime later = now.add(const Duration(hours: 1));
+      final CareTask chosen =
+          withRhythm(nails, later, start: DateTime(2026, 12, 29))
+              .copyWith(editedAt: later, updatedAt: later);
+      // Ticked before the choice, but it comes later.
+      final CareTask before = nails.withEntry(CareAction.done, '20270118',
+          now: now.add(const Duration(minutes: 5)));
+      final CareTask after = nails.withEntry(CareAction.done, '20270118',
+          now: later.add(const Duration(minutes: 5)));
+      for (final (CareTask other, String expected) in <(CareTask, String)>[
+        (before, 'upcoming 20261229'), (after, 'upcoming 20270118'), //
+      ]) {
+        expect(show(chosen.mergedWith(other), later), expected);
+        expect(show(other.mergedWith(chosen), later), expected);
+      }
+    });
+
+    test('does not hide later ticks because a clock was ahead', () {
+      final CareTask ahead = nails.withEntry(CareAction.done, '20270118',
+          now: DateTime(2030));
+      final CareTask chosen =
+          withRhythm(ahead, now, start: DateTime(2026, 12, 29));
+      final CareTask tapped = chosen.withEntry(CareAction.done, '20261229',
+          now: now,
+          entryId: '${now.millisecondsSinceEpoch + 60000}-abcd');
+      expect(show(tapped, now), 'upcoming 20270118');
+    });
+  });
+
+  test('a new one begins tomorrow if its time today is over', () {
+    final DateTime now = DateTime(2026, 12, 28, 15);
+    CareTask made(List<int> times, {CareFrom from = CareFrom.done}) =>
+        withFirstTimeAhead(
+            _task(from: from, start: now, since: now, times: times), now);
+    expect(show(made(<int>[_at(8)]), now), 'upcoming 202612290800');
+    expect(show(made(<int>[_at(20)]), now), 'upcoming 202612282000');
+    expect(show(made(<int>[]), now), 'due 20261228');
+    expect(show(made(<int>[_at(8)], from: CareFrom.plan), now),
+        'upcoming 202612290800');
+  });
+
+  group('a time that is added after it was over', () {
+    final DateTime now = DateTime(2026, 12, 28, 14);
+    final CareTask open =
+        _task(start: DateTime(2026, 12, 21), times: <int>[_at(8)]);
+    final CareTask added =
+        withRhythm(open, now, times: <int>[_at(8), _at(12), _at(20)]);
+
+    test('does not take the place of what is late', () {
+      expect(show(added, now), 'overdue 202612280800');
+      expect(careStatus(added, now).changesAt, DateTime(2026, 12, 28, 20));
+      expect(show(done(added, now), now), 'upcoming 202612282000');
+      expect(show(added, DateTime(2026, 12, 28, 20, 5)), 'due 202612282000');
+      expect(show(added, DateTime(2026, 12, 29, 12)), 'due 202612291200');
+      expect(reminders(added, DateTime(2026, 12, 28), DateTime(2026, 12, 29)),
+          <String>['202612280800', '202612282000']);
+    });
+
+    test('not with a second change either, nor from another day', () {
+      final DateTime later = DateTime(2026, 12, 28, 15);
+      expect(
+          show(
+              withRhythm(added, later,
+                  times: <int>[_at(8), _at(12), _at(14, 30), _at(20)]),
+              later),
+          'overdue 202612280800');
+      final CareTask evening =
+          _task(start: DateTime(2026, 12, 21), times: <int>[_at(20)]);
+      final CareTask two =
+          withRhythm(evening, now, times: <int>[_at(12), _at(20)]);
+      expect(show(two, now), 'overdue 202612272000');
+      expect(show(done(two, now), now), 'upcoming 202612282000');
+    });
+
+    test('is due like any other if it was still ahead', () {
+      final CareTask later =
+          withRhythm(open, now, times: <int>[_at(8), _at(16)]);
+      expect(later.without, isEmpty);
+      expect(show(later, DateTime(2026, 12, 28, 16)), 'due 202612281600');
+    });
+  });
+
+  test('a plan is the same as one that is counted day by day', () {
+    final Random random = Random(7);
+    DateTime moment() => DateTime(2026, 1, 1 + random.nextInt(900),
+        random.nextInt(24), random.nextInt(60));
+    DateTime dayOf(DateTime at) => DateTime(at.year, at.month, at.day);
+    int checked = 0;
+    for (int i = 0; i < 150; i++) {
+      final DateTime start = random.nextBool()
+          ? DateTime(2026, 1 + random.nextInt(12), 28 + random.nextInt(4))
+          : dayOf(moment());
+      final DateTime first = dayOf(start);
+      final CareUnit unit = <CareUnit>[
+        CareUnit.days, CareUnit.weeks, CareUnit.months, CareUnit.years, //
+      ][i % 4];
+      final int every = 1 + random.nextInt(3);
+      final List<int> times = <int>{
+        for (int n = random.nextInt(4); n > 0; n--) random.nextInt(48) * 30,
+      }.toList()
+        ..sort();
+      final DateTime now = moment();
+      final DateTime? since = random.nextBool() ? moment() : null;
+      final DateTime? until = random.nextBool() ? dayOf(moment()) : null;
+      CareTask task = _task(
+          start: start,
+          unit: unit,
+          every: every,
+          times: times,
+          since: since,
+          until: until);
+
+      final List<({DateTime at, String name})> all =
+          <({DateTime at, String name})>[];
+      final DateTime end = DateTime(max(now.year, since?.year ?? 0) + 8);
+      for (DateTime day = first;
+          day.isBefore(end);
+          day = DateTime(day.year, day.month, day.day + 1)) {
+        final int days = DateTime.utc(day.year, day.month, day.day)
+            .difference(DateTime.utc(first.year, first.month, first.day))
+            .inDays;
+        final int months =
+            (day.year - first.year) * 12 + day.month - first.month;
+        final bool isLastDay =
+            DateTime(day.year, day.month, day.day + 1).day == 1;
+        final bool isSameDate =
+            day.day == first.day || isLastDay && day.day < first.day;
+        final bool isOne = switch (unit) {
+          CareUnit.weeks => days % (7 * every) == 0,
+          CareUnit.months => isSameDate && months % every == 0,
+          CareUnit.years => isSameDate && months % (12 * every) == 0,
+          _ => days % every == 0,
+        };
+        if (!isOne) continue;
+        final String name = day.toIso8601String().substring(0, 10);
+        for (final int? time in times.isEmpty ? <int?>[null] : times) {
+          final DateTime at = DateTime(
+              day.year, day.month, day.day, (time ?? 0) ~/ 60, (time ?? 0) % 60);
+          final bool isBefore = since != null &&
+              (time == null ? day.isBefore(dayOf(since)) : at.isBefore(since));
+          if (!isBefore) {
+            all.add((
+              at: at,
+              name: name.replaceAll('-', '') +
+                  (time == null
+                      ? ''
+                      : at.toIso8601String().substring(11, 16).replaceAll(':', ''))
+            ));
+          }
+        }
+      }
+
+      final int latest =
+          all.lastIndexWhere((({DateTime at, String name}) s) =>
+              !s.at.isAfter(now));
+      final Set<String> ticked = <String>{};
+      for (int n = max(0, latest - 2); n < min(all.length, latest + 3); n++) {
+        if (random.nextInt(3) > 0) continue;
+        ticked.add(all[n].name);
+        task = task.withEntry(CareAction.done, all[n].name, now: now);
+      }
+      int open = latest;
+      if (latest < 0 ||
+          ticked.contains(all[latest].name) ||
+          latest + 1 < all.length && ticked.contains(all[latest + 1].name)) {
+        do {
+          open++;
+        } while (open < all.length && ticked.contains(all[open].name));
+      }
+      // Too rare to say more about it.
+      if (open + 1 >= all.length) continue;
+      checked++;
+      bool isOver(DateTime at) => until != null && dayOf(at).isAfter(until);
+      final DateTime at = all[open].at;
+      final DateTime next = all[open + 1].at;
+      final DateTime late = times.isEmpty
+          ? DateTime(at.year, at.month, at.day + 1)
+          : at.add(careGrace);
+      final String expected =
+          isOver(at) || isOver(next) && !next.isAfter(now)
+              ? 'finished'
+              : '${at.isAfter(now) ? 'upcoming' : late.isAfter(now) ? 'due' : 'overdue'} '
+                  '${all[open].name}';
+      expect(show(task, now), expected, reason: '${task.toJson()} at $now');
+
+      final DateTime to = now.add(const Duration(days: 60));
+      expect(
+          reminders(task, now, to),
+          <String>[
+            for (final ({DateTime at, String name}) slot in all)
+              if (slot.at.add(Duration(hours: times.isEmpty ? 9 : 0))
+                  case final DateTime remindAt
+                  when !ticked.contains(slot.name) &&
+                      !isOver(slot.at) &&
+                      !remindAt.isBefore(now) &&
+                      remindAt.isBefore(to))
+                slot.name,
+          ],
+          reason: '${task.toJson()} at $now');
+    }
+    expect(checked, greaterThan(120));
   });
 
   test('a rhythm in hours that was never done starts now', () {

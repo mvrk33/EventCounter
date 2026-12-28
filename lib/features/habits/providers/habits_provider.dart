@@ -93,14 +93,16 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
         _latest(habit).toggled(day).copyWith(updatedAt: DateTime.now()));
   }
 
+  /// Changes what is given and keeps the rest, which a sync may have changed
+  /// since the habit was shown.
   Future<void> editHabit(
     HabitModel habit, {
-    required String title,
-    required int color,
-    required String emoji,
+    String? title,
+    int? color,
+    String? emoji,
   }) async {
     await _syncService.syncHabit(_latest(habit).copyWith(
-      title: title.trim(),
+      title: title?.trim(),
       color: color,
       emoji: emoji,
       updatedAt: DateTime.now(),

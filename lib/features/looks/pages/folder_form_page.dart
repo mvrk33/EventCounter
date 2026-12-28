@@ -146,7 +146,7 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
             hideNames: _hidesNames);
       } else {
         // Only what was changed: a sync may have brought the rest meanwhile.
-        await folders.editFolder(
+        final bool isSaved = await folders.editFolder(
           existing.id,
           name: name == existing.name ? null : name,
           emoji: _emoji == existing.emoji ? null : _emoji,
@@ -154,6 +154,12 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
           categories: _touched.contains('categories') ? _categories : null,
           hideNames: _hidesNames == existing.hideNames ? null : _hidesNames,
         );
+        if (!isSaved) {
+          if (!mounted) return;
+          setState(() => _saving = false);
+          sayNotSaved(context, 'folder', isGone: !folders.has(existing.id));
+          return;
+        }
       }
     } catch (e) {
       debugPrint('Saving the folder failed: $e');
