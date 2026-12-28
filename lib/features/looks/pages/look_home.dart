@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
+import '../../care/models/care_task.dart';
+import '../../care/providers/care_phone_stub.dart';
+import '../../care/providers/care_provider.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../events/providers/events_provider.dart';
@@ -21,6 +24,8 @@ import '../../updates/update_dialog.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
+import 'care_list_page.dart';
+import 'care_page.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
 import 'folder_form_page.dart';
@@ -59,6 +64,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _forgetUnusedCategory(ref.read(lookCategoryProvider));
+      _openTapped(ref.read(openedCareTaskProvider));
       _firstSync();
     });
   }
@@ -147,6 +153,21 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void openFolder(Folder folder) => _open<void>(FolderPage(id: folder.id));
 
   @override
+  void openCare(CareTask task) => _open<void>(CarePage(id: task.id));
+
+  @override
+  void showAllCare() => _open<void>(const CareListPage());
+
+  /// Opens the reminder whose notification was tapped, unless it is gone.
+  void _openTapped(String? id) {
+    if (id == null) return;
+    ref.read(openedCareTaskProvider.notifier).state = null;
+    if (ref.read(careProvider).any((CareTask task) => task.id == id)) {
+      _open<void>(CarePage(id: id));
+    }
+  }
+
+  @override
   Future<void> addFolder([FolderKind? kind]) async {
     final Folder? made = await _open<Folder>(FolderFormPage(kind: kind));
     // Shows what is in it already.
@@ -222,6 +243,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   Widget build(BuildContext context) {
     ref.listen(lookCategoryProvider,
         (_, String? category) => _forgetUnusedCategory(category));
+    ref.listen(openedCareTaskProvider, (_, String? id) => _openTapped(id));
     final LookViews views = widget.views;
     final LookPage page = _page;
     final LookData data = ref.watch(boardDataProvider);

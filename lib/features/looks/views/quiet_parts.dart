@@ -387,3 +387,33 @@ class QuietCompactRow extends StatelessWidget {
     );
   }
 }
+
+/// Above the events or reminders of a group, with their number.
+class QuietGroupTitle extends StatelessWidget {
+  const QuietGroupTitle(this.title,
+      {super.key, this.count, this.noun = 'event'});
+
+  final String title;
+  final int? count;
+
+  /// What is counted, for screen readers.
+  final String noun;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        header: true,
+        label: <String>[
+          title,
+          if (count case final int count) DateHelpers.plural(count, noun),
+        ].join(', '),
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 8),
+          child: Text(<Object>[title, if (count != null) count!].join('  '),
+              style: quietText(context, 14,
+                  weight: FontWeight.w500, color: LookStyle.of(context).dim)),
+        ),
+      );
+}
+

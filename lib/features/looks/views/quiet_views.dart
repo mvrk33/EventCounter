@@ -10,6 +10,7 @@ import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../look_views.dart';
+import '../pages/care_parts.dart';
 import '../pages/event_tools.dart';
 import '../pages/folder_parts.dart';
 import '../pages/habit_parts.dart';
@@ -140,7 +141,7 @@ abstract class QuietViews extends LookViews {
       _SlimLine(
         today: data.today,
         side: margin + side,
-        actions: data.eventCount == 0 ? null : actions,
+        actions: data.eventCount == 0 && !data.hasCare ? null : actions,
         sky: isEdgeToEdge
             ? (EventModel? event) => (
                   behind: art(context, event).colors.sky,
@@ -149,6 +150,9 @@ abstract class QuietViews extends LookViews {
             : null,
       ),
       _box(large, padding: isEdgeToEdge ? EdgeInsets.zero : sides),
+      if (data.due.isNotEmpty)
+        _box(DueToday(due: data.due, actions: actions),
+            padding: sides + const EdgeInsets.only(top: 6)),
       if (data.folders.isNotEmpty)
         _box(
           FolderRow(
@@ -227,7 +231,7 @@ abstract class QuietViews extends LookViews {
     return <Widget>[
       for (final EventGroup group in groups) ...<Widget>[
         _box(
-          _GroupTitle(group.title, count: group.events.length),
+          QuietGroupTitle(group.title, count: group.events.length),
           padding: EdgeInsets.symmetric(horizontal: margin + side),
         ),
         SliverPadding(
@@ -642,8 +646,8 @@ class _NothingState extends State<_Nothing> {
           text: isFirst
               ? 'A birthday, a trip, or days since something that matters.'
               : null,
-          // Below it there are events to see.
-          scale: widget.scale * (isFirst ? 1 : 0.6),
+          // Below it there are events or reminders to see.
+          scale: widget.scale * (isFirst && data.due.isEmpty ? 1 : 0.6),
           top: widget.top,
           margin: widget.margin,
         )),
@@ -657,31 +661,6 @@ class _NothingState extends State<_Nothing> {
       ],
     );
   }
-}
-
-/// Above the events of a group, with their number.
-class _GroupTitle extends StatelessWidget {
-  const _GroupTitle(this.title, {this.count});
-
-  final String title;
-  final int? count;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        container: true,
-        header: true,
-        label: <String>[
-          title,
-          if (count case final int count) DateHelpers.plural(count, 'event'),
-        ].join(', '),
-        excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 8),
-          child: Text(<Object>[title, if (count != null) count!].join('  '),
-              style: quietText(context, 14,
-                  weight: FontWeight.w500, color: LookStyle.of(context).dim)),
-        ),
-      );
 }
 
 /// What is worth knowing, as plain lines at the end of the page.
@@ -699,7 +678,7 @@ class _Facts extends StatelessWidget {
           children: <Widget>[
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: QuietViews.side),
-              child: _GroupTitle('Good to know'),
+              child: QuietGroupTitle('Good to know'),
             ),
             for (final Insight insight in insights)
               _Fact(

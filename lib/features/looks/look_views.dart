@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
 import '../../shared/utils/date_helpers.dart';
+import '../care/models/care_task.dart';
+import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
@@ -288,6 +290,8 @@ class LookData {
     this.layout = LookLayout.list,
     this.fiveWeeks = false,
     this.folders = const <FolderSummary>[],
+    this.due = const <DatedCare>[],
+    this.hasCare = false,
   });
 
   final DateTime today;
@@ -321,6 +325,13 @@ class LookData {
 
   /// In the order of the user. All of them, whatever is chosen above the events.
   final List<FolderSummary> folders;
+
+  /// The reminders that are due or late now, the oldest first, whatever is
+  /// chosen above the events.
+  final List<DatedCare> due;
+
+  /// Whether there are reminders at all.
+  final bool hasCare;
 
   /// The events below the large one.
   late final List<EventGroup> groups = _groups();
@@ -418,6 +429,7 @@ LookData lookDataOf(
   LookLayout layout = LookLayout.list,
   bool fiveWeeks = false,
   List<FolderSummary> folders = const <FolderSummary>[],
+  List<DatedCare> care = const <DatedCare>[],
   FolderOffer? offer,
   int birthdaysOver = 0,
 }) {
@@ -474,6 +486,8 @@ LookData lookDataOf(
             ...insights.where((Insight i) => i.kind != InsightKind.comingUp),
           ],
     folders: folders,
+    due: <DatedCare>[...care.where((DatedCare c) => c.status.isOpen)],
+    hasCare: care.isNotEmpty,
     eventCount: all.length,
     thisWeek: countThisWeek(all, today),
   );
@@ -548,6 +562,10 @@ abstract interface class LookActions {
   /// Lists only the events of [category], or all of them again.
   void showCategory(String? category);
   void openFolder(Folder folder);
+  void openCare(CareTask task);
+
+  /// Opens the page with all reminders.
+  void showAllCare();
 
   /// Opens the page for a new folder, prepared for [kind] if it is given.
   void addFolder([FolderKind? kind]);
