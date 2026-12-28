@@ -8,6 +8,7 @@ class SuggestionResult {
     required this.primaryColor,
     required this.bgColor,
     required this.confidence,
+    this.isWholeWord = false,
     this.secondaryLabels = const <String>[],
     this.emojiAlternatives = const <String>[],
     this.suggestedRecurrence = EventRecurrence.once,
@@ -39,6 +40,7 @@ class SuggestionResult {
       primaryColor: primaryColor,
       bgColor: bgColor,
       confidence: confidence ?? this.confidence,
+      isWholeWord: isWholeWord,
       secondaryLabels: secondaryLabels ?? this.secondaryLabels,
       emojiAlternatives: emojiAlternatives ?? this.emojiAlternatives,
       suggestedRecurrence: suggestedRecurrence,
@@ -91,6 +93,10 @@ class SuggestionResult {
 
   /// Confidence score in [0.0, 1.0].
   final double confidence;
+
+  /// Whether a whole word or phrase of the title led to this, and not only a
+  /// part of a word, such as "rent" in "parents".
+  final bool isWholeWord;
 
   /// True when the top-2 category scores are within 0.15 of each other.
   final bool isAmbiguous;

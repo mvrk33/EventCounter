@@ -15,16 +15,21 @@ class SuggestionEngine {
     final String resolved = _resolveAliases(t.toLowerCase());
     final List<String> tokens = _tokenize(resolved);
     if (tokens.isEmpty) return null;
+    final String words = _resolveWordAliases(_words(t));
     final List<_Hit> hits = <_Hit>[];
     for (final CategoryRule rule in kEventRules) {
-      final double raw = _matchScore(resolved, tokens, rule.keyword);
+      final bool isWhole = _hasWord(words, rule.keyword);
+      final double raw =
+          isWhole ? 1.0 : _partScore(resolved, tokens, rule.keyword);
       if (raw > 0) {
-        hits.add(_Hit(rule, raw * rule.baseScore));
+        hits.add(_Hit(rule, raw * rule.baseScore, isWhole));
       }
     }
     if (hits.isEmpty) return null;
-    // Sort by score DESC; on ties, prefer the more specific (longer) keyword.
+    // Whole words first, then by score DESC; on ties, prefer the more specific
+    // (longer) keyword.
     hits.sort((_Hit a, _Hit b) {
+      if (a.isWhole != b.isWhole) return a.isWhole ? -1 : 1;
       final int scoreCmp = b.score.compareTo(a.score);
       if (scoreCmp != 0) return scoreCmp;
       return b.rule.keyword.length.compareTo(a.rule.keyword.length);
@@ -32,9 +37,12 @@ class SuggestionEngine {
     final double topScore = hits.first.score.clamp(0.0, 1.0);
     if (topScore < 0.30) return null;
     final CategoryRule top = hits.first.rule;
-    // Ambiguity: top-two within 0.15 of each other
-    final bool isAmbiguous =
-        hits.length > 1 && (topScore - hits[1].score) < 0.15;
+    // Ambiguity: top-two within 0.15 of each other. A part of a word does not
+    // compete with a whole one, nor "anniversary" with "wedding anniversary".
+    final bool isAmbiguous = hits.length > 1 &&
+        hits[1].isWhole == hits.first.isWhole &&
+        !top.keyword.contains(hits[1].rule.keyword) &&
+        (topScore - hits[1].score) < 0.15;
     final List<String> disambig = isAmbiguous
         ? <String>[hits[1].rule.categoryId]
         : <String>[];
@@ -49,9 +57,8 @@ class SuggestionEngine {
 
     // These come back every year. A wedding is in the Anniversary category too,
     // but happens once, so its own rule decides.
-    final bool isLongTerm = resolved.contains('anniversary') ||
-        resolved.contains('birthday') ||
-        top.categoryId == 'Birthday';
+    final bool isLongTerm =
+        _hasWord(words, 'anniversary') || _hasWord(words, 'birthday');
 
     final EventRecurrence finalRecurrence =
         isLongTerm ? EventRecurrence.yearly : top.recurrence;
@@ -62,7 +69,7 @@ class SuggestionEngine {
 
     if (isLongTerm) {
       secondary.add('Milestone');
-      if (top.categoryId != 'Anniversary' && resolved.contains('anniversary')) {
+      if (top.categoryId != 'Anniversary' && _hasWord(words, 'anniversary')) {
         secondary.add('Anniversary');
       }
     }
@@ -133,6 +140,7 @@ class SuggestionEngine {
       suggestedVisualTheme: visualTheme,
       suggestedDuration: suggestedDuration,
       confidence: topScore,
+      isWholeWord: hits.first.isWhole,
       isAmbiguous: isAmbiguous,
       disambiguationOptions: disambig,
     );
@@ -243,6 +251,36 @@ class SuggestionEngine {
     }
     return out;
   }
+  /// The words of [text] with one space around each, as in " pay rent ".
+  static String _words(String text) {
+    final Iterable<String> words = text
+        .toLowerCase()
+        .split(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true))
+        .where((String w) => w.isNotEmpty);
+    return ' ${words.join(' ')} ';
+  }
+  static String _resolveWordAliases(String words) {
+    String out = words;
+    for (final MapEntry<String, String> entry in kAliasMap.entries) {
+      final String alias = _words(entry.key).trim();
+      final String word = ' ${_words(entry.value).trim()} ';
+      out = out
+          .replaceAll(' $alias ', word)
+          .replaceAll(' ${_plural(alias)} ', word);
+    }
+    return out;
+  }
+  /// Whether [keyword] stands in [words] as a whole, also in the plural.
+  static bool _hasWord(String words, String keyword) {
+    final String word = _words(keyword).trim();
+    return words.contains(' $word ') || words.contains(' ${_plural(word)} ');
+  }
+  static String _plural(String word) {
+    if (RegExp(r'[^aeiou]y$').hasMatch(word)) {
+      return '${word.substring(0, word.length - 1)}ies';
+    }
+    return RegExp(r'(s|x|z|ch|sh)$').hasMatch(word) ? '${word}es' : '${word}s';
+  }
   static List<String> _tokenize(String text) {
     return text
         .replaceAll(RegExp(r"['\-]"), ' ')
@@ -250,12 +288,12 @@ class SuggestionEngine {
         .where((String t) => t.isNotEmpty)
         .toList(growable: false);
   }
-  /// Match tiers:
-  ///   1.00 — exact whole-word token match for every keyword token
+  /// Match tiers for keywords that are not in the title as a whole, which
+  /// would be 1.00:
   ///   0.85 — prefix match on any token (>= 4 chars typed)
   ///   0.65 — infix / substring match
   ///   0.00 — no match
-  static double _matchScore(
+  static double _partScore(
       String title, List<String> tokens, String keyword) {
     if (!title.contains(keyword)) {
       // Prefix: any typed token starts a keyword token
@@ -270,14 +308,12 @@ class SuggestionEngine {
       }
       return anyPrefix ? 0.85 : 0.0;
     }
-    // Substring match — check for exact whole-word upgrade
-    final List<String> kwTokens = _tokenize(keyword);
-    final bool allExact = kwTokens.every((String kt) => tokens.contains(kt));
-    return allExact ? 1.0 : 0.65;
+    return 0.65;
   }
 }
 class _Hit {
-  const _Hit(this.rule, this.score);
+  const _Hit(this.rule, this.score, this.isWhole);
   final CategoryRule rule;
   final double score;
+  final bool isWhole;
 }
