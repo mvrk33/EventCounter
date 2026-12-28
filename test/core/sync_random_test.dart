@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
+import 'package:event_counter/features/care/providers/care_provider.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -16,8 +18,8 @@ import 'fake_devices.dart';
 /// --dart-define=SEEDS=1 to see what it does.
 ///
 /// Each kind of run is also done with one or two devices that still have 1.4.3,
-/// as not everybody updates all of theirs, and with folders, which those do not
-/// know.
+/// as not everybody updates all of theirs, and with folders and care tasks, which
+/// those do not know.
 const int _seeds = int.fromEnvironment('SEEDS', defaultValue: 12);
 const int _first = int.fromEnvironment('FIRST');
 const int _steps = 60;
@@ -29,12 +31,14 @@ void main() {
   /// [automatic]: nobody ever asks for a sync, the app is only opened.
   /// [withOld]: not all devices have been updated.
   /// [withFolders]: folders are changed too, and events put into them.
+  /// [withCare]: care tasks are ticked and changed too.
   void check(String name,
       {bool overlapping = false,
       bool automatic = false,
       bool failing = false,
       bool withOld = false,
-      bool withFolders = false}) {
+      bool withFolders = false,
+      bool withCare = false}) {
     test(name, () async {
       final List<String> wrong = <String>[];
       for (int seed = _first; seed < _first + _seeds; seed++) {
@@ -44,7 +48,8 @@ void main() {
             automatic: automatic,
             failing: failing,
             withOld: withOld,
-            withFolders: withFolders);
+            withFolders: withFolders,
+            withCare: withCare);
         final List<String> differences = await run.play();
         if (differences.isNotEmpty) wrong.add('seed $seed: $differences');
         if (_seeds == 1) printOnFailure(run.log.join('\n'));
@@ -53,15 +58,25 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 10)));
   }
 
-  void checkAll({bool withOld = false, bool withFolders = false}) {
+  void checkAll(
+      {bool withOld = false, bool withFolders = false, bool withCare = false}) {
     check('devices end up the same',
-        withOld: withOld, withFolders: withFolders);
+        withOld: withOld, withFolders: withFolders, withCare: withCare);
     check('also when uploads fail part-way',
-        failing: true, withOld: withOld, withFolders: withFolders);
+        failing: true,
+        withOld: withOld,
+        withFolders: withFolders,
+        withCare: withCare);
     check('also with changes during uploads',
-        overlapping: true, withOld: withOld, withFolders: withFolders);
+        overlapping: true,
+        withOld: withOld,
+        withFolders: withFolders,
+        withCare: withCare);
     check('also if the app is only opened',
-        automatic: true, withOld: withOld, withFolders: withFolders);
+        automatic: true,
+        withOld: withOld,
+        withFolders: withFolders,
+        withCare: withCare);
   }
 
   checkAll();
@@ -69,6 +84,9 @@ void main() {
   group('with folders:', () => checkAll(withFolders: true));
   group('with folders, and 1.4.3 on some devices:',
       () => checkAll(withOld: true, withFolders: true));
+  group('with care tasks:', () => checkAll(withCare: true));
+  group('with care tasks and folders, and 1.4.3 on some devices:',
+      () => checkAll(withOld: true, withFolders: true, withCare: true));
 }
 
 class _Run {
@@ -77,7 +95,8 @@ class _Run {
       required this.automatic,
       required this.failing,
       required this.withOld,
-      required this.withFolders});
+      required this.withFolders,
+      required this.withCare});
 
   final Random random;
   final bool overlapping;
@@ -85,6 +104,7 @@ class _Run {
   final bool failing;
   final bool withOld;
   final bool withFolders;
+  final bool withCare;
 
   final List<Device> devices = <Device>[];
   final List<String> log = <String>[];
@@ -108,6 +128,14 @@ class _Run {
   /// [mayLeaveFolder]: no device may still have had it when they came back.
   final Map<String, Set<String?>> choices = <String, Set<String?>>{};
   final Set<String> mayLeaveFolder = <String>{};
+
+  // The title that the last edit of each care task left, or null if deleted, and
+  // the last thing done about each slot. After a deletion, what was there before
+  // may or may not come back with a tick from another device, but the same on all.
+  final Map<String, String?> careTitles = <String, String?>{};
+  final Map<String, Map<String, CareAction>> careSlots =
+      <String, Map<String, CareAction>>{};
+  final Set<String> mayHaveOldTitle = <String>{};
 
   /// Events that were imported while another device had not uploaded yet that it
   /// had deleted them. Imported items do not count as edited now, or they would
@@ -231,7 +259,58 @@ class _Run {
     return 'save $id';
   }
 
+  Future<String?> changeCare(Device d, int step) async {
+    // Those that know folders are up to date.
+    if (!d.knowsFolders) return null;
+    final CareNotifier care = CareNotifier(
+        box: d.care, syncService: d.sync, uuid: const Uuid());
+    final String title = 'title $step';
+    final int choice = random.nextInt(100);
+    if (choice < 15 || d.care.isEmpty) {
+      final String id = 'care $step';
+      careTitles[id] = title;
+      careSlots[id] = <String, CareAction>{};
+      await change(d.sync.syncCare(careTask(id, title: title)));
+      return 'add $id';
+    }
+    final String id = pick<String>(d.care.keys);
+    if (choice < 70) {
+      // Few, so that two devices often tick the same one.
+      final String slot = '2026010${1 + random.nextInt(4)}';
+      final CareAction action =
+          CareAction.values[random.nextInt(CareAction.values.length)];
+      final bool isTicked = d.care.get(id)!.handled.containsKey(slot);
+      if (action == CareAction.undone && !isTicked) return null;
+      if (careTitles[id] == null) {
+        // Deleted elsewhere, which this device has not heard of.
+        careTitles[id] = d.care.get(id)!.title;
+        mayHaveOldTitle.add(id);
+      }
+      (careSlots[id] ??= <String, CareAction>{})[slot] = action;
+      await change(switch (action) {
+        CareAction.done => care.done(id, slot: slot),
+        CareAction.skipped => care.skip(id, slot: slot),
+        CareAction.undone => care.undo(id, slot: slot),
+      });
+      return '${action.name} $slot of $id';
+    }
+    if (choice < 92) {
+      careTitles[id] = title;
+      mayHaveOldTitle.remove(id);
+      await change(care.editTask(id,
+          title: title,
+          folderId: 'folder ${random.nextInt(3)}',
+          every: 1 + random.nextInt(3)));
+      return 'edit $id';
+    }
+    careTitles[id] = null;
+    careSlots.remove(id);
+    await change(care.deleteTask(id));
+    return 'delete $id';
+  }
+
   Future<String?> act(Device d, int step) async {
+    if (withCare && random.nextInt(3) == 0) return changeCare(d, step);
     if (withFolders && random.nextInt(4) == 0) return changeFolders(d, step);
     final String title = 'title $step';
     final int choice = random.nextInt(100);
@@ -332,12 +411,12 @@ class _Run {
     if (choice < 94 && !startedFresh && !automatic) {
       return 'clears the backup: ${await d.sync.clearCloudBackup()}';
     }
-    // An old device can upload an event without its folder, and leaves folders
-    // behind when it changes the encryption. That is only put right by a device
+    // An old device can upload an event without its folder, and leaves folders and
+    // care tasks behind when it changes the encryption. That is only put right by a device
     // that has them, so they must not all have been removed.
     if (choice < 96 &&
         !overlapping &&
-        !(withOld && withFolders) &&
+        !(withOld && (withFolders || withCare)) &&
         await d.sync.synchronize()) {
       startedFresh = true;
       await d.sync.startFresh();
@@ -410,8 +489,49 @@ class _Run {
       });
       if (d.meta.get('pending_sync') == true) found.add('$i is not done');
     }
-    return found..addAll(folderDifferences());
+    return found..addAll(folderDifferences())..addAll(careDifferences());
   }
+
+  Iterable<String> careDifferences() sync* {
+    final List<Device> updated =
+        devices.where((Device d) => d.knowsFolders).toList();
+    String? contentOf(Device d, String id) {
+      final CareTask? task = d.care.get(id);
+      if (task == null) return null;
+      // The order in which entries were added does not matter.
+      final List<String> log = <String>[
+        for (final MapEntry<String, String> e in task.log.entries)
+          '${e.key} ${e.value}',
+      ]..sort();
+      return '${task.title} ${task.folderId} ${task.every} $log '
+          '${task.updatedAt.millisecondsSinceEpoch}';
+    }
+
+    for (final Device d in updated) {
+      final int i = devices.indexOf(d);
+      for (final String id in careTitles.keys) {
+        final String? content = contentOf(d, id);
+        if (content != contentOf(updated.first, id)) {
+          yield '$id is $content on $i and different elsewhere';
+        }
+        final String? title = careTitles[id];
+        final String? here = d.care.get(id)?.title;
+        if (mayHaveOldTitle.contains(id) && title != null
+            ? here == null
+            : here != title) {
+          yield '$id is $here on $i, not $title';
+        }
+        final Map<String, CareEntry>? handled = d.care.get(id)?.handled;
+        careSlots[id]?.forEach((String slot, CareAction action) {
+          final CareAction last = handled?[slot]?.action ?? CareAction.undone;
+          if (last != action) wrongSlots.add('$slot of $id is $last on $i');
+        });
+      }
+    }
+    yield* wrongSlots;
+  }
+
+  final List<String> wrongSlots = <String>[];
 
   Iterable<String> folderDifferences() sync* {
     final List<Device> updated =

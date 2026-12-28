@@ -11,6 +11,7 @@ class HiveBoxes {
   static const String events = 'events_box';
   static const String habits = 'habits_box';
   static const String folders = 'folders_box';
+  static const String care = 'care_box';
   static const String settings = 'settings_box';
 
   /// Left by older versions and no longer opened.
@@ -29,7 +30,8 @@ class DamagedBox {
   bool get canBeShared =>
       name == HiveBoxes.events ||
       name == HiveBoxes.habits ||
-      name == HiveBoxes.folders;
+      name == HiveBoxes.folders ||
+      name == HiveBoxes.care;
 
   /// Lets the app start without the file, which is kept under another name.
   Future<void> setAside() async {

@@ -10,7 +10,7 @@ The screens read their data from [Riverpod](https://riverpod.dev) providers. The
 
 | Hive box | What is in it |
 | --- | --- |
-| `events_box`, `habits_box`, `folders_box` | Events, habits and folders |
+| `events_box`, `habits_box`, `folders_box`, `care_box` | Events, habits, folders and care tasks |
 | `settings_box` | Settings, including the look and the app lock |
 | `sync_meta_box` | What sync has to remember, such as deletions that still need uploading |
 
@@ -24,9 +24,9 @@ An event or check-in belongs to a calendar day, not to a moment. Always go throu
 
 All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
-- **Kinds:** events, habits and folders go through the same code. What differs between them is in the list `_kinds`.
+- **Kinds:** events, habits, folders and care tasks go through the same code. What differs between them is in the list `_kinds`.
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
-- **Conflicts:** the version changed last wins. Check-ins of a habit are combined from both versions.
+- **Conflicts:** the version changed last wins. Check-ins of a habit and ticks of a care task are combined from both versions.
 - **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
 - **Deletions:** a deleted item leaves a marker in the cloud. Without it, another device would upload the item again. An edit made after the deletion wins.
 - **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.
@@ -62,6 +62,19 @@ A folder holds events. What is in one is not stored in the folder but worked out
 All events stay on the main screen, whether they are in a folder or not. The folders there come from `folderSummariesProvider`; they do not follow the category or order chosen above the events. Each look draws them with `folderRow` and the top of their page with `folderHeader`. The pages themselves, `folder_page.dart` and those next to it, are the same for all looks and use `eventGroups` of the look for the events.
 
 An offer such as "3 birthdays. Put them in a folder?" is one of the insights, at most one at a time, and never comes back once it is refused. Without folders and offers, "New folder" is in the menu for the layout and in the form of an event. A folder that a newer version has changed can be opened but not edited, see `Folder.canEdit`.
+
+## Care tasks
+
+A care task is something to do again and again, such as taking a medicine. It is neither an event nor a habit: older versions would destroy a rhythm they do not know. [care_task.dart](../lib/features/care/models/care_task.dart) holds what is saved, [care_status.dart](../lib/features/care/care_status.dart) works out from it when the task is due.
+
+- **Slots:** each time at which something is due has a name that is the same on every phone, such as `202612280800`. Nothing but these names may be used to say which time was ticked. When a task is due next, and what was missed, is worked out and never saved, as two phones could disagree.
+- **Ticks:** done, skipped and undone are entries in a log, each with its own ID. Two versions of a task are combined by taking the entries of both; the newest 400 are kept. The last entry of a slot counts.
+- **Edits:** `editedAt` is the time of the last change to anything but the log. The title, rhythm and so on come from the version that was edited last, so a later tick on another phone does not undo an edit.
+- **Rhythm:** change it only through `withRhythm`, so that new times do not count as missed.
+- **Newer versions:** a task whose rhythm this version does not understand counts as paused. Keep what cannot be read in `other`, and never guess a time.
+- **Time zones:** times are what the clock says, and days are counted as days, never as 24 hours. All conversions are in `CareZone`.
+
+A task in a folder that was deleted keeps the ID and is shown as being in no folder.
 
 ## Reminders
 

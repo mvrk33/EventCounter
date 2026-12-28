@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
+import '../../care/models/care_task.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
@@ -19,6 +20,7 @@ final StateNotifierProvider<FoldersNotifier, List<Folder>> foldersProvider =
   return FoldersNotifier(
     box: Hive.box<Folder>(HiveBoxes.folders),
     eventsBox: Hive.box<EventModel>(HiveBoxes.events),
+    careBox: Hive.box<CareTask>(HiveBoxes.care),
     syncService: ref.read(syncServiceProvider),
     uuid: ref.read(uuidProvider),
   );
@@ -28,10 +30,12 @@ class FoldersNotifier extends StateNotifier<List<Folder>> {
   FoldersNotifier({
     required Box<Folder> box,
     required Box<EventModel> eventsBox,
+    required Box<CareTask> careBox,
     required SyncService syncService,
     required Uuid uuid,
   })  : _box = box,
         _eventsBox = eventsBox,
+        _careBox = careBox,
         _syncService = syncService,
         _uuid = uuid,
         super(_sorted(box.values)) {
@@ -40,6 +44,7 @@ class FoldersNotifier extends StateNotifier<List<Folder>> {
 
   final Box<Folder> _box;
   final Box<EventModel> _eventsBox;
+  final Box<CareTask> _careBox;
   final SyncService _syncService;
   final Uuid _uuid;
   late final ValueListenable<Box<Folder>> _boxListenable = _box.listenable();
@@ -153,26 +158,35 @@ class FoldersNotifier extends StateNotifier<List<Folder>> {
     ]);
   }
 
-  /// Deletes only the folder. The events stay, and are in no folder if they were
-  /// put into this one.
+  /// Deletes only the folder. The events and care tasks stay, and are in no
+  /// folder if they were put into this one.
   Future<void> deleteFolder(String id) => _syncService.deleteFolder(id);
 
-  /// Deletes the folder and those of the events [shown] that are still in it.
-  /// Only what the user has seen: a sync may have brought more, or moved some to
-  /// another folder. Returns how many were deleted.
-  Future<int> deleteFolderWithEvents(String id, Iterable<String> shown) async {
+  /// Deletes the folder and those of the [events] and care [tasks], given by
+  /// their ids, that are still in it. Only what the user has seen: a sync may have
+  /// brought more, or moved some to another folder. Returns how many were deleted.
+  Future<({int events, int tasks})> deleteFolderWithContents(
+    String id, {
+    required Iterable<String> events,
+    required Iterable<String> tasks,
+  }) async {
     final FolderIndex index = FolderIndex(_box.values);
-    final List<String> events = <String>[
-      for (final String eventId in shown.toSet())
+    final List<String> eventsInIt = <String>[
+      for (final String eventId in events.toSet())
         if (_eventsBox.get(eventId) case final EventModel event
             when index.folderOf(event)?.id == id)
           eventId,
     ];
+    final List<String> tasksInIt = <String>[
+      for (final String taskId in tasks.toSet())
+        if (_careBox.get(taskId)?.folderId == id) taskId,
+    ];
     await Future.wait(<Future<void>>[
-      for (final String eventId in events) _syncService.deleteEvent(eventId),
+      for (final String eventId in eventsInIt) _syncService.deleteEvent(eventId),
+      for (final String taskId in tasksInIt) _syncService.deleteCare(taskId),
       _syncService.deleteFolder(id),
     ]);
-    return events.length;
+    return (events: eventsInIt.length, tasks: tasksInIt.length);
   }
 
   /// Puts events into the folder with the id [folderId], or into none with

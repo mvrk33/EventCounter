@@ -4,6 +4,7 @@ import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -85,6 +86,7 @@ class TestSync extends SyncService {
           eventsBox: eventsBox,
           habitsBox: habitsBox,
           foldersBox: foldersBox,
+          careBox: careBox,
           syncMetaBox: Hive.box<dynamic>(HiveBoxes.syncMeta),
           connectivity: FakeConnectivity(),
         );
@@ -157,6 +159,7 @@ late TestNotifications notifications;
 Box<EventModel> get eventsBox => Hive.box<EventModel>(HiveBoxes.events);
 Box<HabitModel> get habitsBox => Hive.box<HabitModel>(HiveBoxes.habits);
 Box<Folder> get foldersBox => Hive.box<Folder>(HiveBoxes.folders);
+Box<CareTask> get careBox => Hive.box<CareTask>(HiveBoxes.care);
 
 /// Call at the start of main(). Each test starts empty and signed out.
 void useClassicApp() {
@@ -164,10 +167,12 @@ void useClassicApp() {
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());
     Hive.registerAdapter(FolderAdapter());
+    Hive.registerAdapter(CareTaskAdapter());
     final Uint8List none = Uint8List(0);
     await Hive.openBox<EventModel>(HiveBoxes.events, bytes: none);
     await Hive.openBox<HabitModel>(HiveBoxes.habits, bytes: none);
     await Hive.openBox<Folder>(HiveBoxes.folders, bytes: none);
+    await Hive.openBox<CareTask>(HiveBoxes.care, bytes: none);
     for (final String name in <String>[
       HiveBoxes.settings,
       HiveBoxes.categories,
@@ -181,6 +186,7 @@ void useClassicApp() {
     await eventsBox.clear();
     await habitsBox.clear();
     await foldersBox.clear();
+    await careBox.clear();
     await Hive.box<dynamic>(HiveBoxes.settings).clear();
     await Hive.box<dynamic>(HiveBoxes.syncMeta).clear();
     auth = TestAuth();

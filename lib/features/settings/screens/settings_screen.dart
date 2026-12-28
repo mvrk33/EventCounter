@@ -15,6 +15,7 @@ import '../../../core/pin_security_service.dart';
 import '../../../core/sync_service.dart';
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/utils/links.dart';
+import '../../care/providers/care_provider.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../folders/providers/folders_provider.dart';
@@ -106,6 +107,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       events: ref.watch(eventsProvider),
       habits: ref.watch(habitsProvider),
       folders: ref.watch(foldersProvider),
+      care: ref.watch(careProvider),
     );
     final String? version = ref.watch(_appVersionProvider).valueOrNull;
     final bool usesGitHub =
@@ -143,7 +145,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             icon: Icons.download_rounded,
             title: 'Export as JSON',
             subtitle: _describeBackup(backup.events.length,
-                backup.habits.length, backup.folders.length),
+                backup.habits.length, backup.folders.length, backup.care.length),
             trailing: LookRowButton(
               label: 'Export',
               onPressed: backup.isEmpty
@@ -315,6 +317,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final EventsNotifier eventsNotifier = ref.read(eventsProvider.notifier);
     final HabitsNotifier habitsNotifier = ref.read(habitsProvider.notifier);
     final FoldersNotifier foldersNotifier = ref.read(foldersProvider.notifier);
+    final CareNotifier careNotifier = ref.read(careProvider.notifier);
     try {
       final BackupData imported =
           await _exportService.importFromPicker(security: pinSecurity);
@@ -333,12 +336,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       // First, so that events are never shown outside of their folder.
       final int folders = await foldersNotifier.importFolders(imported.folders);
       final int events = await eventsNotifier.importEvents(imported.events);
+      final int care = await careNotifier.importTasks(imported.care);
       final int habits = await habitsNotifier.importHabits(imported.habits);
       unawaited(syncService.synchronize());
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-              '${events + habits + folders == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits, folders)}.'}$leftOut'),
+              '${events + habits + folders + care == 0 ? 'Everything in this backup is already here.' : 'Imported ${_describeBackup(events, habits, folders, care)}.'}$leftOut'),
         ),
       );
     } on FormatException catch (e) {
@@ -374,12 +378,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  String _describeBackup(int events, int habits, int folders) {
-    final String eventsText = DateHelpers.plural(events, 'event');
-    final String habitsText = DateHelpers.plural(habits, 'habit');
-    return folders == 0
-        ? '$eventsText and $habitsText'
-        : '$eventsText, $habitsText and ${DateHelpers.plural(folders, 'folder')}';
+  String _describeBackup(int events, int habits, int folders, int care) {
+    final List<String> parts = <String>[
+      DateHelpers.plural(events, 'event'),
+      DateHelpers.plural(habits, 'habit'),
+      if (folders > 0) DateHelpers.plural(folders, 'folder'),
+      if (care > 0) DateHelpers.plural(care, 'care task'),
+    ];
+    return '${parts.take(parts.length - 1).join(', ')} and ${parts.last}';
   }
 
   String _formatDate(DateTime dt) {

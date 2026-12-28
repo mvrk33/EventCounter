@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
+import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -252,6 +253,7 @@ class Device {
   /// False on a device that still has 1.4.3.
   bool get knowsFolders => _foldersBoxOf(meta) != null;
   Box<Folder> get folders => _foldersBoxOf(meta)!;
+  Box<CareTask> get care => _careBoxOf(meta)!;
 
   /// Like closing the app and opening it again.
   void restart() =>
@@ -424,6 +426,7 @@ void useFakeDevices() {
     Hive.registerAdapter(EventModelAdapter());
     Hive.registerAdapter(HabitModelAdapter());
     Hive.registerAdapter(FolderAdapter());
+    Hive.registerAdapter(CareTaskAdapter());
   });
 
   tearDownAll(Hive.close);
@@ -440,6 +443,11 @@ Box<Folder>? _foldersBoxOf(Box<dynamic> meta) {
   return Hive.isBoxOpen(name) ? Hive.box<Folder>(name) : null;
 }
 
+Box<CareTask>? _careBoxOf(Box<dynamic> meta) {
+  final String name = '${meta.name}_care';
+  return Hive.isBoxOpen(name) ? Hive.box<CareTask>(name) : null;
+}
+
 /// A device that is signed in as 'user-1' and has synced once, or one that has
 /// just been installed if [synced] is false.
 Future<Device> newDevice({bool synced = true, bool isQuick = false}) async {
@@ -451,6 +459,7 @@ Future<Device> newDevice({bool synced = true, bool isQuick = false}) async {
   final Box<dynamic> meta = await _openBox<dynamic>('meta$n');
   await _openBox<dynamic>('meta${n}_settings');
   await _openBox<Folder>('meta${n}_folders');
+  await _openBox<CareTask>('meta${n}_care');
   final Device device = Device(auth, connectivity, events, habits, meta,
       serviceFor(auth, connectivity, events, habits, meta, isQuick: isQuick));
   if (synced) await device.sync.synchronize();
@@ -518,6 +527,7 @@ SyncService serviceFor(
     eventsBox: events,
     habitsBox: habits,
     foldersBox: _foldersBoxOf(meta),
+    careBox: _careBoxOf(meta),
     syncMetaBox: meta,
     connectivity: connectivity,
   );
@@ -569,6 +579,29 @@ Folder folder(String id,
     kindName: FolderKind.own.name,
     categories: categories,
     createdAt: now,
+    updatedAt: now,
+  );
+}
+
+CareTask careTask(String id,
+    {String title = 'Pills',
+    String folderId = '',
+    int every = 1,
+    CareUnit unit = CareUnit.days,
+    CareFrom from = CareFrom.plan}) {
+  final DateTime now = DateTime.now();
+  return CareTask(
+    id: id,
+    folderId: folderId,
+    title: title,
+    emoji: '💊',
+    color: 0xFF43A047,
+    every: every,
+    unitName: unit.name,
+    fromName: from.name,
+    start: DateTime(now.year, now.month, now.day),
+    createdAt: now,
+    editedAt: now,
     updatedAt: now,
   );
 }
