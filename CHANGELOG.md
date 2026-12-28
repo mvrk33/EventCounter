@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.6.1] - 2026-12-29
+
+The whole app was reviewed. The download is about half as large, reminders are more reliable, and the last pages have the new design.
+
+### Added
+- The search also finds habits.
+- Signing out asks whether to keep your items on the phone or remove them, and warns if something is not backed up yet.
+
+### Changed
+- The download has 14 MB instead of 26 MB for phones from recent years. Installed, the app takes some more space than before.
+- The tab Reminders shows your reminders first, and the switches below them.
+- The pages for the welcome, the app lock, your account and restoring a backup have the design of the rest of the app, and plainer words. The button to unlock can always be reached, also on small screens.
+- The app asks for notifications when you first need them, not at the first start.
+- Reminders of events say the day, so they are right even if you read them later.
+- Turning off end-to-end encryption or changing its passphrase needs your fingerprint, face or screen lock.
+- The app is faster with many habits, events and reminders.
+
+### Fixed
+- A weekly, monthly or yearly reminder is no longer lost if the phone was off at its time.
+- Reminders of events, habits and the morning follow the clock when you travel or the clocks change. They disappear when you delete or change the event.
+- In the form for a reminder, a suggestion or another rhythm no longer removes times you have entered, and changing a time keeps your choice of whether to be reminded again.
+- You can choose the next time of a reminder after ticking it by mistake, and a new one is no longer late right away.
+- "Day after tomorrow" and "Friday to Monday" in the name of an event give the right date. No date is guessed if it is not clear.
+- If a reminder or folder was deleted on another phone while you edit it, the form stays open and says so.
+- A reminder you deleted no longer comes back because "Done" was pressed in a notification before that.
+- A backup file that was saved by a spreadsheet in another language no longer switches off reminders or shows hidden names.
+- With end-to-end encryption, items in the cloud that are not protected by your passphrase are left out, and the app asks you about them.
+- Widgets keep their event when you move to a new phone.
+- An interrupted update goes on where it stopped, and one without a checksum is not installed.
+
 ## [1.6.0] - 2026-12-28
 
 Reminders for what comes again and again, a new app icon that follows your colours, and small pictures in the bar.
