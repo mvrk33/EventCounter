@@ -23,8 +23,8 @@ import 'scene_art.dart';
 /// its colours and fonts, and how it draws an event.
 ///
 /// A look must override [style], [marks], [star], [eventRow], [compactRow],
-/// [eventCard] and [thumbnail]. It may override [isEdgeToEdge], [art], [dots],
-/// [dotsColor], [usualLayout] and [onlyBrightness].
+/// [eventCard] and [thumbnail]. It may override [isEdgeToEdge], [art], [skyInk],
+/// [dots], [dotsColor], [usualLayout] and [onlyBrightness].
 abstract class QuietViews extends LookViews {
   const QuietViews();
 
@@ -49,6 +49,10 @@ abstract class QuietViews extends LookViews {
         ? SceneArt.empty(brightness)
         : SceneArt.of(event, brightness);
   }
+
+  /// Of the words and signs in the sky of a picture that goes up to the top.
+  Color skyInk(BuildContext context, EventModel? event) =>
+      art(context, event).colors.ink;
 
   /// Where the dots below the name are, with the space beside them, and their
   /// colour if it is not that of the look.
@@ -138,7 +142,10 @@ abstract class QuietViews extends LookViews {
         side: margin + side,
         actions: data.eventCount == 0 ? null : actions,
         sky: isEdgeToEdge
-            ? (EventModel? event) => art(context, event).colors
+            ? (EventModel? event) => (
+                  behind: art(context, event).colors.sky,
+                  ink: skyInk(context, event),
+                )
             : null,
       ),
       _box(large, padding: isEdgeToEdge ? EdgeInsets.zero : sides),
@@ -369,7 +376,7 @@ abstract class QuietViews extends LookViews {
   @override
   Widget formHeader(BuildContext context, EventModel draft,
       {required Widget close}) {
-    final Color? ink = isEdgeToEdge ? art(context, draft).colors.ink : null;
+    final Color? ink = isEdgeToEdge ? skyInk(context, draft) : null;
     return _withButtons(
       context,
       draft,
@@ -422,7 +429,7 @@ abstract class QuietViews extends LookViews {
         ],
       );
     }
-    final Color ink = art(context, event).colors.ink;
+    final Color ink = skyInk(context, event);
     return Stack(
       children: <Widget>[
         this.star(
@@ -475,7 +482,7 @@ class _SlimLine extends StatelessWidget {
   final LookActions? actions;
 
   /// The colours of the picture behind it, if there is one.
-  final SceneColors Function(EventModel? event)? sky;
+  final ({Color behind, Color ink}) Function(EventModel? event)? sky;
 
   /// Without the status bar.
   static const double height = 52;
@@ -498,10 +505,10 @@ class _SlimLine extends StatelessWidget {
           builder: (_, SliverConstraints constraints) => _Overlay(
             child: _Shown(
               builder: (BuildContext context, EventModel? event) {
-                final SceneColors colors = sky!(event);
+                final ({Color behind, Color ink}) colors = sky!(event);
                 return _line(
                   context,
-                  behind: colors.sky,
+                  behind: colors.behind,
                   // What hangs from the top of the picture is seen behind it.
                   isCovering: constraints.scrollOffset > 0,
                   dim: colors.ink,

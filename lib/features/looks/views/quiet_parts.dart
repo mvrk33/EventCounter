@@ -372,7 +372,11 @@ class QuietCompactRow extends StatelessWidget {
               child: tight
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[name, number],
+                      children: <Widget>[
+                        name,
+                        // Five digits can be too wide.
+                        FittedBox(fit: BoxFit.scaleDown, child: number),
+                      ],
                     )
                   : name,
             ),
