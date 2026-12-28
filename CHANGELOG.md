@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.5.1] - 2026-12-28
 
 ### Fixed
 - Birthdays with the day of birth, such as "Amma" in the folder Birthdays, now come back every year. Until now they did not repeat, unless their name said "birthday", and so were missing from the events that come up. For those you already have, the main screen asks whether to show them every year.
