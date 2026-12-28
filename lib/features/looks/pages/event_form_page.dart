@@ -211,7 +211,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       if (s?.suggestedDate case final DateTime date) {
         _draft = _draft.copyWith(date: DateHelpers.normalizeDay(date));
         _datedName = s!.cleanedTitle ?? '';
-      } else if (!_isAboutDatedName(title)) {
+      } else if (SuggestionEngine.mentionsDate(title) ||
+          !_isAboutDatedName(title)) {
+        // "Trip Friday" may have become "Trip Friday or Saturday".
         _draft = _draft.copyWith(date: _start.date);
         _datedName = null;
       }

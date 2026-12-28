@@ -274,6 +274,56 @@ void main() {
     });
   });
 
+  test('a date in a name is the first one, and none if it is not clear', () {
+    final DateTime now = DateTime.now();
+    DateTime day(int by) => DateTime(now.year, now.month, now.day + by);
+    DateTime next(int weekday) => day((weekday - now.weekday) % 7);
+    final Map<String, DateTime?> dates = <String, DateTime?>{
+      'Meeting today': day(0),
+      'Meeting tomorrow': day(1),
+      'Meeting the day after tomorrow': day(2),
+      'Meeting in 10 days': day(10),
+      'Meeting in 2 weeks': day(14),
+      'Trip Friday to Monday': next(5),
+      'Trip Monday to Friday': next(1),
+      'Trip from Saturday to Sunday': next(6),
+      'Conference Sunday until Wednesday': next(7),
+      'Trip tomorrow until Sunday': day(1),
+      'Plastic surgery Friday': next(5),
+      'Marathon 10 km Friday': next(5),
+      'Gym every Monday': next(1),
+      'Yoga Mondays': next(1),
+      '30th birthday party Friday at 7:30': next(5),
+      'Exam next Monday':
+          now.weekday == DateTime.monday ? day(7) : next(1),
+      for (final String unclear in <String>[
+        'Trip until Sunday',
+        'Meeting before Friday',
+        'Meeting the day after Friday',
+        'Party last Friday',
+        'Birthday party last Sunday',
+        'Party Friday or Saturday',
+        'Party today or tomorrow',
+        'Party Friday in 3 weeks',
+        'Party Friday next week',
+        'Party next week Friday',
+        'Party Friday 15 January',
+        'Party Friday, January 15',
+        'Friday the 13th party',
+        'Party Friday 15/1',
+        'Good Friday dinner',
+        'Black Friday shopping trip',
+        'Meeting first Monday of the month',
+        'Exam yesterday',
+        'Todays trip',
+      ])
+        unclear: null,
+    };
+    dates.forEach((String name, DateTime? date) => expect(
+        SuggestionEngine.analyze(name)!.suggestedDate, date,
+        reason: name));
+  });
+
   test('a whole word is preferred to a part of another one', () {
     // "quit" is worth less than the beginning of "quit smoking".
     final SuggestionResult quit = SuggestionEngine.analyze('Quit sugar')!;

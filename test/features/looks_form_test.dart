@@ -923,6 +923,26 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a date from the name goes when it is not clear any more',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    final Finder name = find.byType(TextField).first;
+    DateTime inDays(int days) => DateTime(now.year, now.month, now.day + days);
+    await tester.enterText(name, 'Party tomorrow');
+    await wait(tester);
+    expect(shownDate(inDays(1)), findsOneWidget);
+    await tester.enterText(name, 'Party tomorrow or Friday');
+    await wait(tester);
+    expect(shownDate(inDays(7)), findsOneWidget);
+    await tester.enterText(name, 'Party the day after tomorrow');
+    await wait(tester);
+    expect(shownDate(inDays(2)), findsOneWidget);
+    await tap(tester, find.text('Use "Party" as the name'));
+    final EventModel saved = await save(tester);
+    expect((saved.title, saved.date), ('Party', inDays(2)));
+    await close(tester);
+  });
+
   testWidgets('date words stay in the name of an event with another date',
       (WidgetTester tester) async {
     await open(tester, EventFormPage(existing: trip), size: tall);
