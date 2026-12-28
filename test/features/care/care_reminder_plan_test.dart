@@ -68,8 +68,10 @@ void main() {
 
   /// A clock time, or a moment if it ends with Z.
   DateTime read(String text, CareZone zone) {
-    final DateTime time = DateTime.parse(text);
-    return time.isUtc
+    final bool isMoment = text.endsWith('Z');
+    // Not by the clock of this computer, which may skip that very hour.
+    final DateTime time = DateTime.parse(isMoment ? text : '${text}Z');
+    return isMoment
         ? zone.momentOf(time.millisecondsSinceEpoch)
         : zone.at(DateTime.utc(time.year, time.month, time.day),
             time.hour * 60 + time.minute);
