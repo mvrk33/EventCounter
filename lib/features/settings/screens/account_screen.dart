@@ -16,6 +16,7 @@ import '../../auth/screens/restore_data_screen.dart';
 import '../../auth/widgets/email_auth_dialog.dart';
 import '../widgets/delete_account_dialog.dart';
 import '../widgets/encryption_dialogs.dart';
+import '../widgets/sign_out_dialog.dart';
 import '../widgets/sync_paused_banner.dart';
 
 /// Syncs, and asks for what is needed if something pauses it. Null if the user
@@ -132,8 +133,9 @@ class AccountScreen extends ConsumerWidget {
                 // Read up front: signing out closes this screen.
                 final StateController<bool> guestMode =
                     ref.read(guestModeProvider.notifier);
-                await auth.signOut();
-                guestMode.state = false;
+                if (await askAndSignOut(context, auth, sync)) {
+                  guestMode.state = false;
+                }
               },
               scheme: scheme,
               isDark: isDark,

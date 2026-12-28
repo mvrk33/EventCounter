@@ -32,6 +32,7 @@ All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 - **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.
 - **Imports:** items from a backup file keep the time in the file, so a newer edit on another device wins. Importing an item that was deleted brings it back.
 - **Changing accounts:** if the phone holds items of another account, nothing is synced until the user decides what happens to them.
+- **Signing out:** always through `askAndSignOut`. The user keeps or removes the items on the phone. The key of end-to-end encryption goes too, unless something could be lost with it.
 - **Older versions:** other phones of the same account may never be updated. `test/legacy` has the sync of an earlier release, and the random tests let it take part. Its files must stay as they were released.
 
 ## Encryption
