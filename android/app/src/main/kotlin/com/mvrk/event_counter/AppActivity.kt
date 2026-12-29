@@ -24,6 +24,7 @@ import org.json.JSONException
 import java.io.File
 import java.time.DateTimeException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.concurrent.thread
@@ -143,6 +144,12 @@ class AppActivity : FlutterFragmentActivity() {
                 "takeOpenedEvent" -> {
                     result.success(openedEvent)
                     openedEvent = null
+                }
+                "skipDaily" -> {
+                    EventReminders.skip(
+                        this, call.argument<Int>("id")!!, LocalDate.parse(call.argument<String>("day")!!)
+                    )
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }

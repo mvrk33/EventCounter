@@ -489,7 +489,8 @@ class NotificationService {
     if (_isSupportedPlatform) await _applyHabitReminder();
   }
 
-  /// Call this when the first habit was made or the last one is gone.
+  /// Call this when the first habit was made or the last one is gone, and when
+  /// all of them are checked today or no longer.
   Future<void> refreshHabitReminder() async {
     if (habitReminderMinute == null) return;
     await _ensureInitialized();
@@ -507,9 +508,24 @@ class NotificationService {
     if (_isSupportedPlatform) await _applyMorningReminder();
   }
 
-  Future<void> _applyHabitReminder() async {
+  /// One at a time, as habits can be checked and unchecked quickly.
+  Future<void> _applyHabitReminder() {
+    final Future<void>? before = _habitReminder;
+    return _habitReminder = before == null
+        ? _setHabitReminder()
+        : before.catchError((_) {}).then((_) => _setHabitReminder());
+  }
+
+  Future<void>? _habitReminder;
+
+  Future<void> _setHabitReminder() async {
     final int? minute = habitReminderMinute;
     if (minute == null || !_hasHabits) return _plugin.cancel(id: _habitReminderId);
+    final DateTime now = DateTime.now();
+    final bool isDone = Hive.isBoxOpen(HiveBoxes.habits) &&
+        areHabitsDone(Hive.box<HabitModel>(HiveBoxes.habits).values, now);
+    // It may be showing already.
+    if (isDone) await _plugin.cancel(id: _habitReminderId);
     await _scheduleDaily(
       _habitReminderId,
       'Habit reminder',
@@ -526,6 +542,21 @@ class NotificationService {
       hour: minute ~/ 60,
       minute: minute % 60,
     );
+    if (isDone) await _skipDaily(_habitReminderId, now);
+  }
+
+  /// Leaves out a daily reminder on [day] only. The plugin cannot do that: it
+  /// takes the very next time, whatever date it is given.
+  Future<void> _skipDaily(int id, DateTime day) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _appChannel.invokeMethod<void>('skipDaily', <String, Object>{
+        'id': id,
+        'day': DateFormat('yyyy-MM-dd', 'en_US').format(day),
+      });
+    } catch (e) {
+      debugPrint('Leaving out a reminder failed: $e');
+    }
   }
 
   Future<void> _applyMorningReminder() async {
@@ -755,6 +786,11 @@ class NotificationService {
       (eventId.hashCode & 0x7FFFFF) + 500000;
 
 }
+
+/// Whether there are [habits] and all of them are checked on [day].
+bool areHabitsDone(Iterable<HabitModel> habits, DateTime day) =>
+    habits.isNotEmpty &&
+    habits.every((HabitModel habit) => habit.isCheckedOn(day));
 
 /// The 9 AM reminders [daysBefore] days ahead of [event] that are still to come.
 /// Repeating events get several, as new ones are only added when the app runs:

@@ -185,6 +185,68 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('the habit reminder stays away for the day once all are checked',
+      (WidgetTester tester) async {
+    final Device device = await newDevice(synced: false);
+    final Box<HabitModel> box = await Hive.openBox<HabitModel>(
+        HiveBoxes.habits,
+        bytes: Uint8List(0));
+    final ProviderContainer container =
+        ProviderContainer(overrides: <Override>[
+      syncServiceProvider.overrideWithValue(device.sync),
+      notificationServiceProvider.overrideWithValue(service),
+    ]);
+    final DateTime now = DateTime.now();
+    HabitModel habit(String id, {bool isDone = false}) =>
+        HabitModel.fromMap(<String, dynamic>{
+          'id': id,
+          'checkIns': <DateTime>[if (isDone) now],
+        });
+    String day(int by) => DateTime(now.year, now.month, now.day + by)
+        .toIso8601String()
+        .substring(0, 10);
+    Future<String> next() async {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      final Map<dynamic, dynamic> daily = phone.scheduled.values.single;
+      // Still comes every day after that.
+      expect(daily['matchDateTimeComponents'], isNotNull);
+      return (daily['scheduledDateTime'] as String).substring(0, 10);
+    }
+
+    container.read(habitsProvider);
+    // The last minute of the day is always to come.
+    await service.setHabitReminder(24 * 60 - 1);
+    await box.put('a', habit('a'));
+    await box.put('b', habit('b'));
+    expect(await next(), day(0));
+    await box.put('a', habit('a', isDone: true));
+    expect(await next(), day(0));
+    phone.showing[999001] = <String, Object?>{'id': 999001};
+    await box.put('b', habit('b', isDone: true));
+    expect(await next(), day(1));
+    expect(phone.showing, isEmpty);
+    // Nor does the next start of the app bring it back.
+    await service.scheduleDailyReminders();
+    expect(await next(), day(1));
+    // Taken back, or one more to do.
+    await box.put('b', habit('b'));
+    expect(await next(), day(0));
+    await box.delete('b');
+    expect(await next(), day(1));
+    await box.put('c', habit('c'));
+    expect(await next(), day(0));
+    // Checked and unchecked faster than the phone answers.
+    await box.put('c', habit('c', isDone: true));
+    await tester.pump(const Duration(milliseconds: 1));
+    await box.put('c', habit('c'));
+    expect(await next(), day(0));
+
+    container.dispose();
+    await box.close();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   test('the alert for today ends with the day', () async {
     await service.showLiveEventNotification(
         <EventModel>[event('party', 0, reminderDays: <int>[1])]);
