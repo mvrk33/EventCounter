@@ -233,8 +233,10 @@ class _AppIconSection extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Changes when you leave the app. On some phones, the icon has to '
-            'be put on the home screen again.',
+            follows
+                ? 'Changes when you leave the app. Many home screens then remove '
+                    'the shortcut, and you add it again from the list of apps.'
+                : 'Stays as it is, and so does its shortcut on the home screen.',
             style: _small(LookStyle.of(context)),
           ),
         ],

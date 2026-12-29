@@ -40,6 +40,17 @@ object AppIcons {
     fun choose(context: Context, alias: String) =
         settings(context).edit().putString(WANTED, "$PLACE.$alias").apply()
 
+    /** The alias that is on, which then stays: nothing else is waiting to be changed to. */
+    fun keepCurrent(context: Context): String? {
+        val now = try {
+            icons(context).filterValues { it }.keys.singleOrNull()
+        } catch (e: Exception) {
+            Log.w("EventCounter", "Reading the icon failed", e)
+            null
+        }
+        return now?.substringAfterLast('.')?.also { choose(context, it) }
+    }
+
     /**
      * Not while the app is on the screen, as some home screens close it or are drawn anew. Before the
      * app has ever asked for an icon, everything stays as it is.

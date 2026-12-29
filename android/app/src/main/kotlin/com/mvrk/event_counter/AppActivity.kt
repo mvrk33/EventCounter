@@ -105,6 +105,7 @@ class AppActivity : FlutterFragmentActivity() {
                     AppIcons.choose(this, call.arguments as String)
                     result.success(null)
                 }
+                "keepAppIcon" -> result.success(AppIcons.keepCurrent(this))
                 "saveWidgetData" -> {
                     saveWidgetData(call.arguments())
                     result.success(null)

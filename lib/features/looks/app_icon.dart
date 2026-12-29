@@ -57,9 +57,11 @@ Tint _tintOf(AppIcon icon) => readyAccents[accentIcons.entries
     .key]!;
 
 const String keptIconKey = 'app_icon';
+const String iconFollowsKey = 'app_icon_follows';
 
 /// The icon that stays whatever the look and accent are. Null while it follows
-/// them.
+/// them, which only the user can choose: each icon is another entry for the home
+/// screen, and many home screens delete the shortcut when its entry goes away.
 final NotifierProvider<KeptIcon, AppIcon?> keptIconProvider =
     NotifierProvider<KeptIcon, AppIcon?>(KeptIcon.new);
 
@@ -68,12 +70,36 @@ class KeptIcon extends Notifier<AppIcon?> {
       ? Hive.box<dynamic>(HiveBoxes.settings)
       : null;
 
+  AppIcon? get _stored =>
+      AppIcon.values.asNameMap()[_settings?.get(keptIconKey)];
+
+  bool get _follows => _settings?.get(iconFollowsKey) == true;
+
   @override
-  AppIcon? build() => AppIcon.values.asNameMap()[_settings?.get(keptIconKey)];
+  AppIcon? build() {
+    _isGone = false;
+    ref.onDispose(() => _isGone = true);
+    return _follows ? null : _stored ?? AppIcon.classic;
+  }
+
+  /// Whether this may no longer be used once the phone answers.
+  bool _isGone = false;
 
   void keep(AppIcon? icon) {
     state = icon;
+    _settings?.put(iconFollowsKey, icon == null);
     _settings?.put(keptIconKey, icon?.name);
+  }
+
+  /// Before 1.7.1 the icon followed the look and accent unless told otherwise.
+  /// The one that is on the phone now stays there.
+  Future<void> keepCurrent([
+    AppIconService service = const AppIconService(),
+  ]) async {
+    if (_follows || _stored != null) return;
+    final AppIcon? now = await service.keepCurrent();
+    if (now == null || _isGone || _follows || _stored != null) return;
+    keep(now);
   }
 }
 
@@ -81,11 +107,13 @@ final Provider<AppIcon> appIconProvider = Provider<AppIcon>((Ref ref) =>
     ref.watch(keptIconProvider) ??
     iconFor(ref.watch(lookProvider), ref.watch(lookColoursProvider).accent));
 
-/// Tells Android which icon to show. To be read once when the app starts.
+/// Tells Android which icon to show, but nothing while it stays the same. To be
+/// read once when the app starts.
 final Provider<void> appIconSyncProvider = Provider<void>((Ref ref) {
   const AppIconService service = AppIconService();
   ref.listen(appIconProvider, (_, AppIcon icon) => service.choose(icon),
-      fireImmediately: true);
+      fireImmediately: ref.read(keptIconProvider) == null);
+  ref.read(keptIconProvider.notifier).keepCurrent();
 });
 
 /// The app's end of AppIcons.kt. Does nothing except on Android.
@@ -96,6 +124,21 @@ class AppIconService {
 
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// The icon the phone shows, which Android then leaves as it is. Null if that
+  /// is not known.
+  Future<AppIcon?> keepCurrent() async {
+    if (!isSupported) return null;
+    try {
+      final String? alias = await _channel.invokeMethod<String>('keepAppIcon');
+      return AppIcon.values
+          .where((AppIcon icon) => icon.alias == alias)
+          .firstOrNull;
+    } on Exception catch (e) {
+      debugPrint('keepAppIcon failed: $e');
+      return null;
+    }
+  }
 
   /// Android changes the icon when the user leaves the app, if it is another
   /// one.

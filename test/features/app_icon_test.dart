@@ -223,12 +223,14 @@ void main() {
     final TestDefaultBinaryMessenger messenger =
         TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
     late List<Object?> sent;
+    String? onPhone;
 
     setUp(() {
+      onPhone = 'IconTiles';
       sent = <Object?>[];
       messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
         if (call.method == 'setAppIcon') sent.add(call.arguments);
-        return null;
+        return call.method == 'keepAppIcon' ? onPhone : null;
       });
     });
     tearDown(() {
@@ -236,10 +238,47 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     });
 
+    test('changes nothing on the phone unless the user wants it', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final ProviderContainer container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(appIconSyncProvider);
+      await pumpEventQueue();
+      // An older version has changed it to this one.
+      expect(container.read(appIconProvider), AppIcon.tiles);
+      container.read(lookProvider.notifier).state = AppLook.night;
+      await container.pump();
+      expect(container.read(appIconProvider), AppIcon.tiles);
+      // The one that is on, at most.
+      expect(sent, <String>['IconTiles']);
+
+      // Only asked once.
+      onPhone = 'IconOcean';
+      final ProviderContainer next = ProviderContainer();
+      addTearDown(next.dispose);
+      await next.read(keptIconProvider.notifier).keepCurrent();
+      expect(next.read(keptIconProvider), AppIcon.tiles);
+    });
+
+    test('changes nothing if the phone does not say which one is on', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      onPhone = null;
+      final ProviderContainer container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(appIconSyncProvider);
+      await pumpEventQueue();
+      container.read(lookProvider.notifier).state = AppLook.night;
+      await container.pump();
+      expect(sent, isEmpty);
+      expect(Hive.box<dynamic>(HiveBoxes.settings).get(keptIconKey), isNull);
+    });
+
     test('goes to Android at the start and after every change', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       final ProviderContainer container = ProviderContainer();
       addTearDown(container.dispose);
+      container.read(keptIconProvider.notifier).keep(null);
+      await container.read(keptIconProvider.notifier).keepCurrent();
       container.read(appIconSyncProvider);
       expect(sent, <String>['MainActivity']);
       container.read(lookProvider.notifier).state = AppLook.night;
@@ -267,11 +306,11 @@ void main() {
       expect(container.read(appIconProvider), AppIcon.tiles);
     });
 
-    test('follows if what was stored is not known', () async {
+    test('stays if what was stored is not known', () async {
       await Hive.box<dynamic>(HiveBoxes.settings).put(keptIconKey, 'gone');
       final ProviderContainer container = ProviderContainer();
       addTearDown(container.dispose);
-      expect(container.read(keptIconProvider), isNull);
+      expect(container.read(keptIconProvider), AppIcon.classic);
     });
 
     test('is not sent anywhere but on Android, and may fail', () async {
@@ -299,10 +338,14 @@ void main() {
         find.descendant(of: row, matching: find.byType(Switch)));
 
     expect(shown(), AppIcon.classic);
+    expect(control().value, isFalse);
+    expect(find.textContaining('Stays as it is'), findsOneWidget);
+    await tapText(tester, 'Berry');
+    expect(shown(), AppIcon.classic);
+    await tapText(tester, 'App icon');
     expect(control().value, isTrue);
     expect(
-        find.textContaining('Changes when you leave the app.'), findsOneWidget);
-    await tapText(tester, 'Berry');
+        find.textContaining('Many home screens then remove'), findsOneWidget);
     expect(shown(), AppIcon.berry);
     await tapText(tester, 'App icon');
     expect(control().value, isFalse);

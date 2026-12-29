@@ -99,7 +99,7 @@ To add one, implement `LookViews` in `lib/features/looks/views` and add it to `A
 
 ### The app icon
 
-On Android, the icon follows the look and accent unless the user switches that off. `iconFor` in [app_icon.dart](../lib/features/looks/app_icon.dart) chooses one; the drawing and colours are in [app_icon_art.dart](../lib/features/looks/app_icon_art.dart), from which `tool/app_icons.dart` writes the files for Android.
+On Android, the icon can follow the look and accent. That is off until the user switches it on, as many home screens delete the shortcut of the app when its icon changes. `iconFor` in [app_icon.dart](../lib/features/looks/app_icon.dart) chooses one; the drawing and colours are in [app_icon_art.dart](../lib/features/looks/app_icon_art.dart), from which `tool/app_icons.dart` writes the files for Android.
 
 Each icon is an alias of `AppActivity` in the manifest, and exactly one is on. `AppIcons.kt` changes it when the user leaves the app: it turns on the new one before it turns off the old one, and a start of the app, a restart of the phone or an update finishes a change that was interrupted. Three rules:
 
