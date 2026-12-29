@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'app/app.dart';
@@ -27,6 +28,9 @@ Future<void>? _starting;
 
 Future<void> _start() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // All fonts are in the app. One that is not must never be asked for on the
+  // internet without the user knowing.
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   StorageException? startupError;
   try {
@@ -163,7 +167,8 @@ Future<void> _initializeFirebase() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     ).timeout(const Duration(seconds: 10));
-  } catch (_) {
-    // Intentionally ignored to keep guest mode/offline mode functional.
+  } catch (error) {
+    // The app also works without an account, so this must not stop it.
+    debugPrint('Firebase did not start: $error');
   }
 }

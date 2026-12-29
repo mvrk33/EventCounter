@@ -181,6 +181,8 @@ class UpdateService {
           (isInstalling || update.version != _settings.get(_shownKey))) {
         return update;
       }
+      // What the user has begun to install is no longer there.
+      if (update == null) await _settings.delete(_startedKey);
       await _settings.put(_checkedKey, _now().millisecondsSinceEpoch);
     } catch (e) {
       debugPrint('Looking for an update failed: $e');

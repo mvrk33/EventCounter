@@ -11,6 +11,7 @@ import 'package:event_counter/main.dart' as app;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
@@ -247,6 +248,15 @@ void main() {
     await pumpUntil(tester, () => calls.contains('setCarePlan'));
     expect(calls.indexOf('readCareInbox'),
         lessThan(calls.indexOf('setCarePlan')));
+    await stop(tester);
+  });
+
+  // The privacy page names everything the app contacts by itself.
+  testStart('never loads a font from the internet',
+      (WidgetTester tester) async {
+    GoogleFonts.config.allowRuntimeFetching = true;
+    await start(tester);
+    expect(GoogleFonts.config.allowRuntimeFetching, isFalse);
     await stop(tester);
   });
 

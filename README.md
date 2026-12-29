@@ -97,7 +97,7 @@ The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/
 | --- | --- |
 | `lib/app` | App setup and navigation |
 | `lib/core` | Accounts, sync, encryption and local storage |
-| `lib/features` | Events, folders, reminders, habits, looks, notifications, sign-in and settings |
+| `lib/features` | Events, folders, reminders, habits, looks, notifications, sign-in, settings and updates |
 | `lib/shared` | Theme, date helpers and common widgets |
 | `test` | Unit and widget tests |
 

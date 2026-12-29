@@ -326,6 +326,16 @@ void main() {
       expect(await service().checkQuietly(), isNull);
     });
 
+    test('asks once a day again if the update was taken back', () async {
+      final UpdateService updates = service();
+      await updates.markStarted((await updates.checkQuietly())!);
+      requests = 0;
+      tag = 'v1.3.1';
+      expect(await service().checkQuietly(), isNull);
+      expect(await service().checkQuietly(), isNull);
+      expect(requests, 1);
+    });
+
     test('is silent without a connection, and tries again', () async {
       tag = '';
       expect(await service().checkQuietly(), isNull);

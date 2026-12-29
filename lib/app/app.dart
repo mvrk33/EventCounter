@@ -95,7 +95,8 @@ class _EventCounterAppState extends ConsumerState<EventCounterApp>
           .listen((_) => sync.refreshIfStale().ignore(), onError: (_) {});
       await sync.replayPendingSync();
     } catch (e) {
-      // Silently handle initialization errors
+      // Tried again when the app comes back to the front.
+      debugPrint('The first sync failed: $e');
     }
   }
 
