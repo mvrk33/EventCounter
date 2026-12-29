@@ -561,6 +561,10 @@ void main() {
         overrides: withMoney,
         before: () =>
             tester.drag(find.byType(StarReel), const Offset(0, -330)));
+    await shoot('dark-money', Brightness.dark, const LookHome(),
+        overrides: withMoney,
+        before: () =>
+            tester.drag(find.byType(StarReel), const Offset(0, -330)));
     await shoot('form-date', light, const EventFormPage(),
         before: () => tester.enterText(
             find.byType(TextField).first, 'Anniversary 28 Feb'));
