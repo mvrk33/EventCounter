@@ -4,10 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [1.7.1] - 2026-12-29
 
-Milestones you can always see, folders that are easier to make, and a shortcut that stays on the home screen.
+Milestones you can always see, folders that are easier to make, and an app icon that no longer changes by itself.
 
 ### Fixed
-- The shortcut of the app no longer disappears from the home screen after an update or after choosing other colours. Many home screens delete it when the icon of an app changes, and the icon changed by itself with your look and accent. It now stays as it is, unless you switch on "Follows look and accent" under Settings > Look and colours. If your shortcut is gone, add it once more from the list of apps.
+- The app no longer changes its icon by itself. It did so when you chose another look or accent, and after the update to 1.6.0, and some home screens then delete the shortcut of the app. The icon now stays as it is, unless you switch on "Follows look and accent" under Settings > Look and colours. If your shortcut is gone, add it once more from the list of apps.
 
 ### Changed
 - The next milestone of a wedding, a birth or anything else that began is always listed among your events, however far away it is. Before, it only appeared 30 days ahead. The large card has the next one too, also if many other events come first.
