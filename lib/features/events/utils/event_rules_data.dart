@@ -51,6 +51,10 @@ const Map<String, String> kAliasMap = <String, String>{
   'anniversery': 'anniversary',  // e→ery typo
   'anniverssary': 'anniversary', // double-s typo
   'anniversarie': 'anniversary', // French-influenced typo
+  'married': 'marriage',
+  'together since': 'first date',
+  'started dating': 'first date',
+  'day we met': 'first date',
   // Compound anniversary aliases → routed to specific compound rules
   'job anniversary': 'work anniversary',
   'career anniversary': 'work anniversary',
@@ -71,11 +75,16 @@ const Map<String, String> kAliasMap = <String, String>{
   'outing': 'trip',
   'excursion': 'trip',
   'roadtrip': 'road trip',
+  'fly to': 'flight to',
+  'skiing': 'ski trip',
+  'disneyland': 'disneyland trip',
   'aeroplane': 'plane',
   'airplane': 'plane',
 
   // ── Health & Wellness
   'quitting': 'quit',
+  'stopped smoking': 'quit smoking',
+  'smoke free': 'quit smoking',
   'sobriety': 'sober',
   'sobriety anniversary': 'sober anniversary',
   'clean anniversary': 'sober anniversary',
@@ -105,6 +114,15 @@ const Map<String, String> kAliasMap = <String, String>{
   // ── Personal / Seasonal
   'xmas': 'christmas',
   'nye': 'new year',
+  'raksha bandhan': 'navratri',
+  'durga puja': 'navratri',
+  'dussehra': 'navratri',
+  'ganesh chaturthi': 'navratri',
+  'onam': 'navratri',
+  'pongal': 'navratri',
+  'gender reveal': 'baby shower',
+  'passed away': 'memorial',
+  'world cup': 'sports match',
   'mum': "mom's",
   'mama': "mom's",
   'papa': "dad's",
@@ -158,6 +176,8 @@ const Map<String, String> kAliasMap = <String, String>{
 
   // ── Food / Grooming
   'haircut': 'hair cut',
+  'hairdresser': 'hair cut',
+  'barber': 'hair cut',
   'bbq': 'barbecue',
   'cookout': 'barbecue',
   'date night': 'dinner date',

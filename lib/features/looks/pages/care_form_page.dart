@@ -71,6 +71,9 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
 
   /// The first day, or the first moment for hours. Null if nothing was chosen.
   DateTime? _start;
+
+  /// Whether [_start] was chosen as "Now", for one that is there already.
+  bool _startsNow = false;
   late DateTime? _until = widget.existing?.until;
   late bool _remind = widget.existing?.remind ?? true;
   late CareAgain _again = widget.existing?.again ?? CareAgain.daily;
@@ -197,7 +200,10 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
 
   void _setRhythm(int every, CareUnit unit) {
     // A day has no hour from which to count, and a moment is more than a day.
-    if ((_unit == CareUnit.hours) != (unit == CareUnit.hours)) _start = null;
+    if ((_unit == CareUnit.hours) != (unit == CareUnit.hours)) {
+      _start = null;
+      _startsNow = false;
+    }
     _every = every;
     _unit = unit;
     _everyError = null;
@@ -276,10 +282,10 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
       initialTime: TimeOfDay.fromDateTime(shown),
     );
     if (time == null || !mounted) return;
-    _change(
-        'start',
-        () => _start =
-            DateTime(day.year, day.month, day.day, time.hour, time.minute));
+    _change('start', () {
+      _startsNow = false;
+      _start = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    });
   }
 
   Future<void> _close() async {
@@ -748,7 +754,13 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
     final DateTime firstDay = shown.isAfter(today) ? shown : today;
     final DateTime week =
         DateTime(firstDay.year, firstDay.month, firstDay.day + 6);
-    final bool isWeek = until != null && DateHelpers.sameDay(until, week);
+    final bool offersWeek = _unit == CareUnit.days || _unit == CareUnit.hours;
+    final bool isWeek =
+        offersWeek && until != null && DateHelpers.sameDay(until, week);
+    // A new one without a start begins now. One that is there keeps its next
+    // time until another is chosen.
+    final bool isNow =
+        _startsNow || widget.existing == null && _start == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -765,15 +777,20 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
             _choice(_canCount ? 'In $_spanText' : 'Tomorrow', isDay(later),
                 () => _change('start', () => _start = later)),
           ] else
-            _choice('Now', widget.existing == null && _start == null,
-                () => _change('start', () => _start = null)),
+            _choice(
+                'Now',
+                isNow,
+                () => _change('start', () {
+                      _startsNow = widget.existing != null;
+                      _start = _startsNow ? DateTime.now() : null;
+                    })),
           _choice(
               _start != null && !isDay(today) && !isDay(later) ||
                       widget.existing != null && !isDay(today) && !isDay(later)
                   ? shortDate(shown)
                   : 'Pick a date',
               _unit == CareUnit.hours
-                  ? widget.existing != null || _start != null
+                  ? !isNow
                   : !isDay(today) && !isDay(later),
               () => _pickStart(shown)),
         ]),
@@ -815,7 +832,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
         _wrap(<Widget>[
           _choice('No end', until == null,
               () => _change('until', () => _until = null)),
-          if (_unit == CareUnit.days || _unit == CareUnit.hours)
+          if (offersWeek)
             _choice('After 7 days', isWeek,
                 () => _change('until', () => _until = week)),
           _choice(until != null && !isWeek ? shortDate(until) : 'Last day',

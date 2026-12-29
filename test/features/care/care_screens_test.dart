@@ -687,6 +687,37 @@ void main() {
       await closeApp(tester);
     });
 
+    testWidgets('says when it ends, also after another rhythm was chosen',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tapText(tester, 'Start and end');
+      await tapText(tester, 'After 7 days');
+      await tapText(tester, 'Every week');
+      final Finder end = find.widgetWithText(LookChoice, shortDate(day(6)));
+      expect(tester.widget<LookChoice>(end).selected, isTrue);
+      await closeApp(tester);
+    });
+
+    testWidgets('something every few hours can be due now',
+        (WidgetTester tester) async {
+      final CareTask drops = careTask('Drops',
+              title: 'Drops',
+              every: 8,
+              unit: CareUnit.hours,
+              from: CareFrom.done)
+          .copyWith(start: now.add(const Duration(hours: 5)));
+      await add(tester, drops);
+      await show(tester, CareFormPage(existing: drops));
+      await tapText(tester, 'Start and end');
+      final Finder choice = find.widgetWithText(LookChoice, 'Now');
+      expect(tester.widget<LookChoice>(choice).selected, isFalse);
+      await tapText(tester, 'Now');
+      expect(tester.widget<LookChoice>(choice).selected, isTrue);
+      await tapText(tester, 'Save');
+      expect(careStatus(saved('Drops'), DateTime.now()).isOpen, isTrue);
+      await closeApp(tester);
+    });
+
     testWidgets('asks for a name, and before what was typed is lost',
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());

@@ -199,27 +199,54 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   }
 
   void _onTitle(String title) {
-    SuggestionResult? s = _refusesGuesses
-        ? null
-        : SuggestionEngine.analyze(title.replaceAll(_beforeDay, ''));
+    final String text = title.replaceAll(_beforeDay, '');
+    SuggestionResult? s =
+        _refusesGuesses ? null : SuggestionEngine.analyze(text);
     // Nobody is asked here, so half a word is not enough.
     if (s != null && !s.isWholeWord) s = null;
     setState(() {
       _error = null;
       _fillIn(s);
+      final (DateTime? date, String? rest) = _dateIn(text);
+      _namedDate = date;
+      _shortName = rest;
       if (_touched.contains('date')) return;
       // A date from the name stays when its words are taken out of the name.
-      if (s?.suggestedDate case final DateTime date) {
-        _draft = _draft.copyWith(date: DateHelpers.normalizeDay(date));
-        _datedName = s!.cleanedTitle ?? '';
+      if (date != null) {
+        _draft = _draft.copyWith(date: date);
+        _dateText = text;
+        _datedName = rest ?? '';
       } else if (SuggestionEngine.mentionsDate(title) ||
           !_isAboutDatedName(title)) {
         // "Trip Friday" may have become "Trip Friday or Saturday".
         _draft = _draft.copyWith(date: _start.date);
+        _dateText = null;
         _datedName = null;
       }
     });
   }
+
+  (DateTime?, String?) _dateIn(String text) => _refusesGuesses
+      ? (null, null)
+      : SuggestionEngine.dateIn(text,
+          comesBack: _draft.recurrence == EventRecurrence.yearly);
+
+  /// February 29 is another one for what comes back every year.
+  void _followRepeat() {
+    final String? text = _dateText;
+    if (text == null || _touched.contains('date')) return;
+    final DateTime? date = _dateIn(text).$1;
+    if (date == null) return;
+    if (_namedDate != null) _namedDate = date;
+    _draft = _draft.copyWith(date: date);
+  }
+
+  /// The date in the name as it is now, and the name without it.
+  DateTime? _namedDate;
+  String? _shortName;
+
+  /// The name that set the date, which may have been shortened since.
+  String? _dateText;
 
   /// The name whose date words set the date, without them.
   String? _datedName;
@@ -229,7 +256,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   bool _isAboutDatedName(String title) {
     final String now = title.trim().toLowerCase();
     final String? then = _datedName?.toLowerCase();
-    if (then == null || now.isEmpty) return false;
+    if (then == null || then.isEmpty || now.isEmpty) return false;
     Set<String> words(String name) =>
         name.split(RegExp(r'[^\p{L}\p{N}]+', unicode: true)).toSet()
           ..remove('');
@@ -279,12 +306,16 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   /// Takes back what was guessed, and leaves the name alone from now on.
   void _refuseGuesses() => setState(() {
-        if (!_touched.contains('date') && _guess?.suggestedDate != null) {
-          _draft = _draft.copyWith(date: _start.date);
-        }
+        if (_showsNamedDate) _draft = _draft.copyWith(date: _start.date);
+        _namedDate = null;
+        _shortName = null;
+        _dateText = null;
         _refusesGuesses = true;
         _fillIn(null);
       });
+
+  /// Whether the event has its date from the name as it is now.
+  bool get _showsNamedDate => _namedDate != null && !_touched.contains('date');
 
   static final RegExp _weekday = RegExp(
       r'\b(mon|tues|wednes|thurs|fri|satur|sun)day\b',
@@ -299,14 +330,15 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   /// The name without the words for its date. Null if it has none, if the event
   /// has another date than they say, or if the rest is no name.
   String? get _nameWithoutDate {
-    final DateTime? date = _guess?.suggestedDate;
+    final DateTime? date = _namedDate;
     if (date == null || !DateHelpers.sameDay(date, _draft.date)) return null;
     final String? name =
-        _guess?.cleanedTitle?.replaceAll(_leftovers, '').trim();
+        _shortName?.replaceAll(_leftovers, '').trim();
     return name == null ||
             name.isEmpty ||
             name == _title.text.trim() ||
             _isBroken.hasMatch(name) ||
+            SuggestionEngine.mentionsDate(name) ||
             _weekday.allMatches(_title.text).length > 1
         ? null
         : name;
@@ -345,6 +377,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
               recurrence: said == null || said == EventRecurrence.once
                   ? _usualRepeat(category)
                   : said);
+          _followRepeat();
         }
         if (!_emojiFollows) return;
         _setEmoji(category == widget.existing?.category
@@ -674,6 +707,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     // Another one may have been chosen further down.
     final bool showsCategories = _likelyCategories.contains(event.category);
     final bool isEmpty = _title.text.isEmpty;
+    final Widget refuse = TextButton(
+      onPressed: _refuseGuesses,
+      child: const Text('Do not guess'),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -698,6 +735,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
                   ),
           ),
         ),
+        if (_showsNamedDate) ...<Widget>[
+          const SizedBox(height: 10),
+          // It may be the only sign of it above the keyboard.
+          Text('Date from the name: ${longDate(event.date)}'),
+        ],
         if (name != null) ...<Widget>[
           const SizedBox(height: 10),
           OutlinedButton(
@@ -718,13 +760,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
               for (final String category in _likelyCategories)
                 _choice(category, category == event.category,
                     () => _chooseCategory(category)),
-              TextButton(
-                onPressed: _refuseGuesses,
-                child: const Text('Do not guess'),
-              ),
+              refuse,
             ],
           ),
-        ],
+        ] else if (_showsNamedDate)
+          refuse,
       ],
     );
   }
@@ -781,7 +821,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
             ('Yearly', EventRecurrence.yearly),
           ])
             _choice(label, event.recurrence == r,
-                () => _change('repeat', _draft.copyWith(recurrence: r))),
+                () => setState(() {
+                      _change('repeat', _draft.copyWith(recurrence: r));
+                      _followRepeat();
+                    })),
         ]),
         if (event.recurrence != EventRecurrence.once &&
             !event.date.isAfter(DateTime.now())) ...<Widget>[
