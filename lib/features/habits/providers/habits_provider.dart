@@ -32,9 +32,17 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
         _syncService = syncService,
         _uuid = uuid,
         _onAnyOrNone = onAnyOrNone,
-        super(box.values.toList(growable: false)) {
+        super(_sorted(box)) {
     _listenBox();
   }
+
+  /// In the order they were made: the box has them by their random ids.
+  static List<HabitModel> _sorted(Box<HabitModel> box) =>
+      box.values.toList(growable: false)
+        ..sort((HabitModel a, HabitModel b) {
+          final int byAge = a.createdAt.compareTo(b.createdAt);
+          return byAge != 0 ? byAge : a.id.compareTo(b.id);
+        });
 
   final Box<HabitModel> _box;
   final SyncService _syncService;
@@ -52,7 +60,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     _boxListener = () => _refresh ??= Timer(Duration.zero, () {
           _refresh = null;
           final bool hadNone = state.isEmpty;
-          state = _box.values.toList(growable: false);
+          state = _sorted(_box);
           if (state.isEmpty != hadNone) _onAnyOrNone?.call();
         });
     _boxListenable.addListener(_boxListener!);
