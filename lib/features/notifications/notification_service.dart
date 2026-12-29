@@ -11,7 +11,9 @@ import '../../core/hive_boxes.dart';
 import '../../features/events/models/event_model.dart';
 import '../../features/habits/models/habit_model.dart';
 import '../../shared/utils/date_helpers.dart';
+import '../events/utils/calm.dart';
 import '../events/utils/milestones.dart';
+import '../live/live_notifications.dart';
 
 // Channel IDs
 const String _kEventChannel = 'event_counter_events';
@@ -594,6 +596,18 @@ class NotificationService {
   static bool wantsTodayAlert(EventModel event) =>
       event.reminderDays.isNotEmpty && !event.reminderDays.contains(0);
 
+  /// What Android shows as live notifications, see [LiveNotifications]. Nothing
+  /// here may come beside them.
+  LiveDays liveDays = const LiveDays();
+
+  /// Whether [event] has a live notification today, or had one that was ended.
+  /// Then neither its ordinary one nor the alert for today is needed.
+  bool _isLiveToday(EventModel event) =>
+      defaultTargetPlatform == TargetPlatform.android &&
+      ((event.liveNotification && event.isToday) ||
+          liveDays.running.contains(event.id) ||
+          liveDays.ended.contains(event.id));
+
   /// Shows a live notification listing today's events AND refreshes the
   /// ongoing progress notification for every event.
   Future<void> showLiveEventNotification(List<EventModel> allEvents) async {
@@ -602,7 +616,8 @@ class NotificationService {
 
     final DateTime now = DateTime.now();
     final List<EventModel> todayEvents = allEvents
-        .where((EventModel e) => e.isToday && wantsTodayAlert(e))
+        .where((EventModel e) =>
+            e.isToday && wantsTodayAlert(e) && !_isLiveToday(e))
         .toList();
     // Once per event and day: not again at every start of the app.
     final String day = DateTime(now.year, now.month, now.day).toIso8601String();
@@ -622,10 +637,10 @@ class NotificationService {
       if (isShowing) await _plugin.cancel(id: _todayEventsId);
     } else if ((anyNew || canUpdate) && await hasNotificationPermission()) {
       final String title = todayEvents.length == 1
-          ? '${todayEvents.first.emoji} ${todayEvents.first.title} is today!'
+          ? '${shownEmoji(todayEvents.first)} ${todayEvents.first.title} is today!'
           : '${todayEvents.length} events happening today!';
       final String body = todayEvents
-          .map((EventModel e) => '${e.emoji} ${e.title}')
+          .map((EventModel e) => '${shownEmoji(e)} ${e.title}')
           .join(' · ');
 
       await _plugin.show(
@@ -664,7 +679,8 @@ class NotificationService {
   // ── Live progress (ongoing) notifications ──────────────────────────────────
 
   /// Posts/updates a persistent ongoing notification for every event that has
-  /// [liveNotification] enabled, and cancels it for events that have it off.
+  /// [liveNotification] enabled, and cancels it for events that have it off. On
+  /// the day of the event, the live one takes its place.
   Future<void> refreshLiveProgressNotifications(
       List<EventModel> allEvents) async {
     await _ensureInitialized();
@@ -674,15 +690,15 @@ class NotificationService {
     final Set<int> wanted = <int>{};
     final Set<int> turnedOff = <int>{};
     for (final EventModel event in allEvents) {
-      if (event.liveNotification) {
-        wanted.add(_liveProgressId(event.id));
+      if (event.liveNotification && !_isLiveToday(event)) {
+        wanted.add(liveProgressId(event.id));
         try {
           await _postLiveProgressNotification(event);
         } catch (e) {
           debugPrint('Showing live progress failed: $e');
         }
       } else {
-        turnedOff.add(_liveProgressId(event.id));
+        turnedOff.add(liveProgressId(event.id));
       }
     }
     // Remove those of events that were deleted or had the flag turned off.
@@ -704,36 +720,12 @@ class NotificationService {
   }
 
   Future<void> _postLiveProgressNotification(EventModel event) async {
-    final DateTime now = DateTime.now();
-    final DateTime today = DateTime(now.year, now.month, now.day);
-    final DateTime date = DateHelpers.effectiveDate(event);
-    final int daysUntil = DateHelpers.daysBetween(today, date);
-
-    // Compute progress (0–100).
-    int progress = 0;
-    int maxProgress = 100;
-    // The date and not the number of days: nothing updates this while the app is
-    // closed, and a number would be wrong from the next day on.
-    final String day = DateFormat('EEEE d MMMM y').format(date);
-    final String subtitle = daysUntil < 0 ? 'Since $day' : day;
-
-    if (daysUntil >= 0) {
-      // Countdown: progress fills as the day approaches.
-      final int totalDays = _periodDays(event);
-      if (totalDays > 0) {
-        final int elapsed = (totalDays - daysUntil).clamp(0, totalDays);
-        progress = ((elapsed / totalDays) * 100).round().clamp(0, 100);
-      }
-
-      if (daysUntil == 0) progress = 100;
-    } else {
-      progress = 100; // already passed
-    }
-
+    final (:String text, :int progress) =
+        progressOf(event, DateHelpers.normalizeDay(DateTime.now()));
     await _plugin.show(
-      id: _liveProgressId(event.id),
-      title: '${event.emoji} ${event.title}',
-      body: subtitle,
+      id: liveProgressId(event.id),
+      title: '${shownEmoji(event)} ${event.title}',
+      body: text,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _kProgressChannel,
@@ -744,12 +736,12 @@ class NotificationService {
           ongoing: true,               // can't be dismissed by swipe
           onlyAlertOnce: true,         // no sound after first post
           showProgress: true,
-          maxProgress: maxProgress,
+          maxProgress: 100,
           progress: progress,
           indeterminate: false,
           styleInformation: BigTextStyleInformation(
-            subtitle,
-            contentTitle: '${event.emoji} ${event.title}',
+            text,
+            contentTitle: '${shownEmoji(event)} ${event.title}',
             summaryText: 'Event Counter',
           ),
         ),
@@ -766,30 +758,38 @@ class NotificationService {
   Future<void> cancelLiveProgressNotification(String eventId) async {
     await _ensureInitialized();
     if (!_isSupportedPlatform) return;
-    await _plugin.cancel(id: _liveProgressId(eventId));
+    await _plugin.cancel(id: liveProgressId(eventId));
   }
 
-  /// Returns the total period in days for the event's recurrence,
-  /// used to compute progress towards next occurrence.
-  int _periodDays(EventModel event) {
-    switch (event.recurrence) {
-      case EventRecurrence.weekly:
-        return 7;
-      case EventRecurrence.monthly:
-        return 30;
-      case EventRecurrence.yearly:
-        return 365;
-      case EventRecurrence.once:
-        // For a one-time event, use days from creation to event date.
-        final int total =
-            DateHelpers.daysBetween(event.createdAt, event.date).abs();
-        return total > 0 ? total : 1;
-    }
-  }
-
-  int _liveProgressId(String eventId) =>
+  /// The number of the ordinary notification of an event.
+  static int liveProgressId(String eventId) =>
       (eventId.hashCode & 0x7FFFFF) + 500000;
 
+}
+
+/// What the ordinary notification of [event] says on [today], a date without a
+/// time, and how full its bar is, in percent. The date and not the number of
+/// days: nothing updates it while the app is closed.
+({String text, int progress}) progressOf(EventModel event, DateTime today) {
+  final DateTime date = event.mode == EventMode.countdown
+      ? event.occurrenceOnOrAfter(today)
+      : DateHelpers.normalizeDay(event.date);
+  final int daysUntil = DateHelpers.daysBetween(today, date);
+  final String day = DateFormat('EEEE d MMMM y').format(date);
+  if (daysUntil < 0) return (text: 'Since $day', progress: 100);
+  final int period = switch (event.recurrence) {
+    EventRecurrence.weekly => 7,
+    EventRecurrence.monthly => 30,
+    EventRecurrence.yearly => 365,
+    // From the day it was added.
+    EventRecurrence.once =>
+      DateHelpers.daysBetween(event.createdAt, event.date).abs().clamp(1, 1 << 30),
+  };
+  // It fills as the day approaches.
+  return (
+    text: day,
+    progress: ((period - daysUntil).clamp(0, period) / period * 100).round(),
+  );
 }
 
 /// Whether there are [habits] and all of them are checked on [day].
@@ -824,7 +824,7 @@ List<EventReminder> eventReminders(
             0x7FFFFFFF,
         at: at,
         day: day,
-        title: '${event.emoji} ${event.title}',
+        title: '${shownEmoji(event)} ${event.title}',
         // The day and not "tomorrow": it can be read, or even come, days later
         // if the phone was off.
         body: 'On ${DateFormat(daysBefore < 300 ? 'EEEE d MMMM' : 'EEEE d MMMM y').format(day)}',

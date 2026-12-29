@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.0] - 2026-12-30
+
+A new design, shared with Spendlight: coloured cards, professional pictures, and a faster way to do everyday things.
+
+### Added
+- Cards worth sharing, made for each kind of event and milestone: linked gold rings for 1000 days of marriage, the age on a cake, a ticket for a trip, a dot for every day without a cigarette, or your own photo. Choose a style, change the names, and share it as a post or a story. Your photo is not stored or uploaded.
+- Keep an event in view on its day: a notification shows what is next on the checklist, and you can tick it there without opening the app. On Android 16 and later it can also be at the top of the screen. Events with "Keep in my notifications" do this by themselves on their day.
+- A widget for your habits. Tick them without opening the app.
+- A widget for a new event. Type "mum's birthday 5 jan" and it finds the kind, the date and that it comes every year.
+- The event widget can be made larger. Then it lists what comes next below the event, or shows only that list.
+- New habits get their picture and colour from the name, and common ones start with one tap.
+- Sad days get a calm card with a candle: a death anniversary or somebody who passed away. No medal, no garland, and years only instead of 100 or 1000 days.
+
+### Changed
+- The large number is on a coloured card with the scenery of its event, such as the flower arch, balloons or the sea.
+- "Coming up" is easier to read: the picture on a tile in the colour of its event, the name on one line, and a medal for milestones.
+- Folders, reminders, forms and settings are on cards, with one bar at the bottom for all looks and the same letters as in Spendlight.
+- Pictures are Fluent Emoji by Microsoft, everywhere in the app.
+- Habits are large cards: tap one and it fills with colour. The streak and the last five weeks are on a page of their own.
+- A new welcome page. When you start for the first time, it also offers the app lock, which stays optional.
+- In the settings, "Theme and colours" and "Backup and files" have the same names as in Spendlight.
+- The app icon is a calendar on coloured waves. Your choice of icon stays, and so does its place on the home screen.
+
 ## [1.8.1] - 2026-12-29
 
 A page of its own for updates, and money planned for the right day of a milestone.

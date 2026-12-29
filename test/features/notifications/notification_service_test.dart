@@ -5,6 +5,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/events_provider.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/habits/providers/habits_provider.dart';
+import 'package:event_counter/features/live/live_notifications.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -319,6 +320,27 @@ void main() {
     expect(texts.first, isNot(contains('to go')));
     // Counts up from the first date, as in the app.
     expect(texts.last, startsWith('Since '));
+  });
+
+  test('the live notification of a day takes the place of the others', () async {
+    final List<EventModel> events = <EventModel>[
+      event('trip', 3, live: true),
+      event('party', 0, reminderDays: <int>[1], live: true),
+      event('wedding', -100, live: true),
+      event('exam', 0, reminderDays: <int>[1]),
+    ];
+    await service.showLiveEventNotification(events);
+    expect(phone.titles(phone.showing),
+        <String>['* exam is today!', '* trip', '* wedding']);
+    // Started for a milestone, and for one that is not shown by itself.
+    service.liveDays = const LiveDays(
+        running: <String>{'wedding'}, ended: <String>{'exam'});
+    await service.showLiveEventNotification(events);
+    expect(phone.titles(phone.showing), <String>['* trip']);
+    // The next day.
+    service.liveDays = const LiveDays();
+    await service.showLiveEventNotification(events);
+    expect(phone.titles(phone.showing), contains('* wedding'));
   });
 
   testWidgets('allowing notifications in the settings brings them all',

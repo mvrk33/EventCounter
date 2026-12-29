@@ -404,7 +404,7 @@ void main() {
     await eventsBox.put('a', event('a'));
     final _TestExport export = _TestExport();
     await showScreen(tester, SettingsScreen(exportService: export));
-    await tapText(tester, 'Backup files');
+    await tapText(tester, 'Backup and files');
     expect(find.text('1 event and 0 habits'), findsOneWidget);
     await tester.tap(find.text('Export a backup'));
     expect(export.calls, 1);

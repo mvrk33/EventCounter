@@ -1,24 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/widgets/fluent_picture.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/look_parts.dart';
-
-/// One of the pictures in assets/pictures, which look the same on every phone.
-class SettingsPicture extends StatelessWidget {
-  const SettingsPicture(this.name, {super.key, required this.size});
-
-  final String name;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/pictures/$name.webp',
-        width: size,
-        height: size,
-        excludeFromSemantics: true,
-        filterQuality: FilterQuality.medium,
-      );
-}
 
 /// A white card with a soft shadow by day, and an outline where a shadow would
 /// not be seen.
@@ -82,24 +66,21 @@ class SettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final (:Color ground, :Color ink) = settingsCardColours(context);
-    final BorderRadius corners = settingsCorners(style);
     return LookWidth(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: MergeSemantics(
+      child: MergeSemantics(
           child: Semantics(
             button: true,
-            child: Material(
-              color: ground,
-              borderRadius: corners,
-              child: InkWell(
+            child: WaveCard(
+                color: ground,
+                lines: ink,
+                radius: 24,
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 onTap: onTap,
-                borderRadius: corners,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
                   child: Row(
                     children: <Widget>[
-                      SettingsPicture(picture, size: 44),
+                      FluentPicture(picture, 44),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -131,11 +112,9 @@ class SettingsCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -197,12 +176,12 @@ class SettingsShortcuts extends StatelessWidget {
                 child: isBelow
                     ? Row(children: <Widget>[
                         const SizedBox(width: 8),
-                        SettingsPicture(item.picture, size: 36),
+                        FluentPicture(item.picture, 36),
                         const SizedBox(width: 14),
                         Expanded(child: name),
                       ])
                     : Column(children: <Widget>[
-                        SettingsPicture(item.picture, size: 40),
+                        FluentPicture(item.picture, 40),
                         const SizedBox(height: 8),
                         name,
                       ]),
@@ -334,7 +313,7 @@ class SettingsTile extends StatelessWidget {
         leavesApp = false,
         hasArrow = false;
 
-  /// See [SettingsPicture].
+  /// See [FluentPicture].
   final String picture;
   final String title;
   final String? subtitle;
@@ -401,7 +380,7 @@ class SettingsTile extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: side, vertical: 9),
                 child: Row(
                   children: <Widget>[
-                    SettingsPicture(picture, size: _picture),
+                    FluentPicture(picture, _picture),
                     const SizedBox(width: _gap),
                     Expanded(child: words),
                     if (value != null && !isBelow) ...<Widget>[

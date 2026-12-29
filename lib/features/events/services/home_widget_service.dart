@@ -57,14 +57,22 @@ class WidgetKeys {
   static const String pendingTextColor = 'pending_w_text_color';
 }
 
+/// The colour of the card of an event, as a number without its alpha, and the name
+/// of its picture in assets/fluent.
+typedef WidgetCard = ({int color, String picture}) Function(EventModel event);
+
 class EventHomeWidgetService {
-  EventHomeWidgetService({bool Function()? hideEventList})
-      : _hideEventList = hideEventList ?? (() => false) {
+  EventHomeWidgetService({bool Function()? hideEventList, WidgetCard? card})
+      : _hideEventList = hideEventList ?? (() => false),
+        _card = card {
     _initCachedConfig();
   }
 
   /// Whether the app is locked. The home screen must not list its events then.
   final bool Function() _hideEventList;
+
+  /// How the app draws an event. Without it, a widget keeps the colour it has.
+  final WidgetCard? _card;
 
   // Cache to avoid repeated HomeWidget reads
   late String _cachedEventMode;
@@ -136,28 +144,29 @@ class EventHomeWidgetService {
   static const int _maxScheduleEntries = 500;
 
   /// The events the widget will count down to, soonest first, as a JSON list of
-  /// {d: first date, t: title, e: emoji, r: recurrence, i: id}. The widget works
-  /// out from it which comes next, so it stays correct while the app is not
+  /// {d: first date, t: title, e: emoji, r: recurrence, i: id, c: colour of its
+  /// card, p: its picture}. The widget works out from it which comes next, so it stays correct while the app is not
   /// opened. The id is for opening the event.
   /// If everything has passed, the list holds the most recent event to count up
   /// from. With [hideNames], only the first event has a name.
   static String buildSchedule(List<EventModel> events, DateTime today,
-          {bool hideNames = false}) =>
-      jsonEncode(_scheduleEntries(events, today, hideNames: hideNames));
+          {bool hideNames = false, WidgetCard? card}) =>
+      jsonEncode(_scheduleEntries(events, today,
+          hideNames: hideNames, card: card));
 
   /// For a widget that shows certain [events], which can also count up although
   /// they repeat.
   static String buildOwnSchedule(List<EventModel> events, DateTime today,
-          {bool hideNames = false}) =>
+          {bool hideNames = false, WidgetCard? card}) =>
       jsonEncode(_scheduleEntries(events, today,
-          countUp: true, hideNames: hideNames));
+          countUp: true, hideNames: hideNames, card: card));
 
   // Slow to create, and used for up to a hundred lists at once.
   static final DateFormat _dayFormat = DateFormat('yyyy-MM-dd', 'en_US');
 
-  static List<Map<String, String>> _scheduleEntries(
+  static List<Map<String, Object>> _scheduleEntries(
       List<EventModel> events, DateTime today,
-      {bool countUp = false, bool hideNames = false}) {
+      {bool countUp = false, bool hideNames = false, WidgetCard? card}) {
     bool countsUp(EventModel event) =>
         countUp && event.mode == EventMode.countup;
     final List<({DateTime day, EventModel event})> days =
@@ -186,15 +195,19 @@ class EventHomeWidgetService {
         (({DateTime day, EventModel event}) e) => e.day.isBefore(today));
     if (days.isEmpty && latestPast != null) days.add(latestPast);
 
-    return <Map<String, String>>[
+    return <Map<String, Object>>[
       for (final (int i, (day: _, :EventModel event))
           in days.take(_maxScheduleEntries).indexed)
-        <String, String>{
+        <String, Object>{
           'd': _dayFormat.format(event.date),
           't': hideNames && i > 0 ? '' : event.title,
           'e': hideNames && i > 0 ? '🔒' : event.emoji,
           'r': (countsUp(event) ? EventRecurrence.once : event.recurrence).name,
           'i': savedEventId(event.id),
+          // They would say something about an event that has no name here.
+          if (card != null && !(hideNames && i > 0))
+            if (card(event) case (:final int color, :final String picture))
+              ...<String, Object>{'c': color, 'p': picture},
         },
     ];
   }
@@ -203,7 +216,8 @@ class EventHomeWidgetService {
 
   /// The events to choose from when adding a widget, as a JSON list of {i: id,
   /// t: title, e: emoji, c: color, s: schedule}.
-  static String buildEventList(List<EventModel> events, DateTime today) {
+  static String buildEventList(List<EventModel> events, DateTime today,
+      {WidgetCard? card}) {
     final List<({DateTime day, EventModel event})> sorted = <({
       DateTime day,
       EventModel event
@@ -225,7 +239,8 @@ class EventHomeWidgetService {
           't': event.title,
           'e': event.emoji,
           'c': event.color & 0xFFFFFF,
-          's': _scheduleEntries(<EventModel>[event], today, countUp: true),
+          's': _scheduleEntries(<EventModel>[event], today,
+              countUp: true, card: card),
         },
     ]);
   }
@@ -267,7 +282,7 @@ class EventHomeWidgetService {
         WidgetKeys.pendingTitle: d.title,
         WidgetKeys.pendingEventId: event.id,
         WidgetKeys.pendingSchedule:
-            buildOwnSchedule(<EventModel>[event], _today()),
+            buildOwnSchedule(<EventModel>[event], _today(), card: _card),
         WidgetKeys.pendingTime: DateTime.now().millisecondsSinceEpoch,
         WidgetKeys.pendingCountNum: d.countNum,
         WidgetKeys.pendingCountUnit: d.countUnit,
@@ -299,15 +314,23 @@ class EventHomeWidgetService {
         ...nextMilestones(events, _today()),
       ];
       final EventModel? target = _nearestUpcoming(listed);
+      // Worked out from many words, and asked for in several lists.
+      final Map<EventModel, ({int color, String picture})> cards =
+          Map<EventModel, ({int color, String picture})>.identity();
+      final WidgetCard? cardOf = switch (_card) {
+        null => null,
+        final WidgetCard card => (EventModel event) =>
+            cards[event] ??= card(event),
+      };
       // Someone else could make the widget move on by changing the date, so
       // while the app is locked it only knows the name of the event it shows.
       final bool hideList = _hideEventList();
       final String schedule =
-          buildSchedule(listed, _today(), hideNames: hideList);
+          buildSchedule(listed, _today(), hideNames: hideList, card: cardOf);
 
       final String pinnedSchedule = buildOwnSchedule(
           events.where((EventModel e) => e.isPinned).toList(), _today(),
-          hideNames: hideList);
+          hideNames: hideList, card: cardOf);
 
       final String title = target?.title ?? 'No events';
       final String emoji = target?.emoji ?? '🗓️';
@@ -338,7 +361,9 @@ class EventHomeWidgetService {
         WidgetKeys.schedule: schedule,
         WidgetKeys.pinnedSchedule: pinnedSchedule,
         WidgetKeys.eventsHidden: hideList,
-        WidgetKeys.events: hideList ? null : buildEventList(events, _today()),
+        WidgetKeys.events: hideList
+            ? null
+            : buildEventList(events, _today(), card: cardOf),
         // For widgets that have no values of their own yet.
         for (final MapEntry<String, Object?> entry in look.entries)
           'w_${entry.key}': entry.value,
@@ -355,7 +380,7 @@ class EventHomeWidgetService {
           // Keeps its own look, but follows changes to its event. If that was
           // deleted, the list is empty: better than counting on.
           final List<EventModel> own = await _eventsOfWidget(id, events);
-          values['w_${id}_schedule'] = buildOwnSchedule(own, _today());
+          values['w_${id}_schedule'] = buildOwnSchedule(own, _today(), card: cardOf);
           if (own.length == 1) values['w_${id}_event_id'] = own.single.id;
           continue;
         }
@@ -363,7 +388,12 @@ class EventHomeWidgetService {
         final bool showsPinned =
             (mode.isEmpty ? _cachedEventMode : mode) == 'pinned';
         values['w_${id}_schedule'] = showsPinned ? pinnedSchedule : schedule;
-        values['w_${id}_event_mode'] = showsPinned ? 'pinned' : 'nearest';
+        // One that is only a list shows the next event while it is too small.
+        values['w_${id}_event_mode'] = showsPinned
+            ? 'pinned'
+            : mode == 'list'
+                ? 'list'
+                : 'nearest';
         for (final MapEntry<String, Object?> entry in look.entries) {
           values['w_${id}_${entry.key}'] = entry.value;
         }

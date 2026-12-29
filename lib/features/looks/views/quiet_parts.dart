@@ -4,10 +4,18 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../../shared/widgets/fluent_picture.dart';
 import '../../events/models/event_model.dart';
+import '../../events/utils/calm.dart';
+import '../../events/utils/milestones.dart';
 import '../look_views.dart';
 import '../pages/look_parts.dart';
+import 'event_row.dart';
 import 'first_that_fits.dart';
+import 'scene_art.dart' show SceneArt;
+
+export '../../../shared/widgets/fluent_picture.dart'
+    show EmojiText, FluentPicture, QuietEmoji;
 
 /// Text in the font of the look.
 TextStyle quietText(BuildContext context, double size,
@@ -45,6 +53,7 @@ String spokenEvent(EventModel event, {bool withExact = false}) => <String>[
       if (withExact)
         if (EventCount.exactly(event) case final String exact) exact,
       longDate(eventDate(event)),
+      if (ageLabel(event) case final String age) age,
       if (event.category != 'Other') event.category,
       if (event.isPinned) 'pinned',
     ].join(', ');
@@ -59,19 +68,18 @@ String quietDate(EventModel event, [String pattern = 'd MMM']) {
   return DateFormat(isClear ? pattern : '$pattern y').format(date);
 }
 
-/// The same with what the number does not say: "since 23 Nov 2025", and the
-/// exact count where the number is rounded. [withUnit] for a number that stands
-/// alone: "days, 4 Jan".
-String quietDetails(EventModel event, {bool withUnit = false}) {
+/// The same with what the number does not say: "since Sun 23 Nov 2025", and the
+/// exact count where the number is rounded.
+String quietDetails(EventModel event) {
   final EventCount count = EventCount.of(event);
-  final String date = quietDate(event);
-  final String unit = withUnit ? count.unit : '';
+  final String date = quietDate(event, 'EEE d MMM');
   return <String>[
     if (count.isToday)
       date
     else if (count.isPast)
-      '$unit since $date'.trim()
-    else ...<String>[if (withUnit) unit, date],
+      'since $date'
+    else
+      date,
     if (DateHelpers.shownUnit(event) != EventCountUnit.days)
       if (EventCount.exactly(event) case final String exact) exact,
   ].join(', ');
@@ -93,6 +101,7 @@ class EventTap extends StatelessWidget {
     this.color,
     this.radius = 0,
     this.edge = BorderSide.none,
+    this.shadow = const <BoxShadow>[],
     required this.child,
   });
 
@@ -105,18 +114,27 @@ class EventTap extends StatelessWidget {
   final Color? color;
   final double radius;
   final BorderSide edge;
+  final List<BoxShadow> shadow;
   final Widget child;
+
+  Widget _lifted(Widget child) => shadow.isEmpty
+      ? child
+      : DecoratedBox(
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius), boxShadow: shadow),
+          child: child,
+        );
 
   @override
   Widget build(BuildContext context) {
-    Widget button(Widget? child) => Material(
+    Widget button(Widget? child) => _lifted(Material(
           type: color == null ? MaterialType.transparency : MaterialType.canvas,
           color: color,
           clipBehavior: radius == 0 ? Clip.none : Clip.antiAlias,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(radius), side: edge),
           child: InkWell(onTap: onTap, child: child),
-        );
+        ));
     return Semantics(
       container: true,
       button: true,
@@ -240,18 +258,28 @@ class QuietName extends StatelessWidget {
       );
 }
 
-class QuietEmoji extends StatelessWidget {
-  const QuietEmoji(this.emoji, {super.key, required this.size});
+/// The picture of an event in a list, with a medal on it if it is a milestone.
+class EventEmoji extends StatelessWidget {
+  const EventEmoji(this.event, {super.key, required this.size});
 
-  final String emoji;
+  final EventModel event;
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: Text(emoji,
-            textScaler: TextScaler.noScaling,
-            style: TextStyle(fontSize: size, height: 1.2)),
-      );
+  Widget build(BuildContext context) => isMilestone(event) && !isCalm(event)
+      ? Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            QuietEmoji(shownEmoji(event), size: size),
+            Positioned(
+              right: -0.2 * size,
+              bottom: -0.12 * size,
+              child: FluentPicture(
+                  SceneArt.medal, math.max(15, size * 0.68)),
+            ),
+          ],
+        )
+      : QuietEmoji(shownEmoji(event), size: size);
 }
 
 /// What a row says about an event, between what the look puts at both sides.
@@ -263,34 +291,16 @@ class QuietRow extends StatelessWidget {
     required this.lead,
     required this.details,
     required this.trail,
-    this.nameSize = 17,
-    this.color,
-    this.dim,
   });
 
   final EventModel event;
   final Widget lead;
   final String details;
   final Widget trail;
-  final double nameSize;
-
-  /// Of the name, and of the details, if not those of the look.
-  final Color? color;
-  final Color? dim;
 
   @override
   Widget build(BuildContext context) {
-    final Widget words = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        QuietName(event.title,
-            isPinned: event.isPinned, size: nameSize, color: color),
-        Text(details,
-            style: quietText(context, 14,
-                height: 1.35, color: dim ?? LookStyle.of(context).dim)),
-      ],
-    );
+    final Widget words = RowWords(event, details: details);
     return isTight(context)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,37 +318,6 @@ class QuietRow extends StatelessWidget {
             children: <Widget>[lead, Expanded(child: words), trail],
           );
   }
-}
-
-/// The number at the end of a row, with its unit below it.
-class QuietCount extends StatelessWidget {
-  const QuietCount(this.count, {super.key, this.color});
-
-  final EventCount count;
-
-  /// Of the number, if not that of the look.
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 136),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            QuietNumber(count,
-                size: 32,
-                todaySize: 22,
-                color: color,
-                alignment: Alignment.centerRight),
-            if (!count.isToday)
-              Text(quietUnit(count),
-                  textAlign: TextAlign.end,
-                  style: quietText(context, 12,
-                      height: 1.35, color: LookStyle.of(context).dim)),
-          ],
-        ),
-      );
 }
 
 /// Emoji, name and number in one low line, for many events on one screen.
@@ -371,20 +350,18 @@ class QuietCompactRow extends StatelessWidget {
       ],
     );
     final bool tight = isTight(context);
-    final Widget name = QuietName(event.title,
+    final Widget name = RowName(event.title,
         isPinned: event.isPinned, size: 16, maxLines: tight ? null : 1);
     return EventTap(
       event: event,
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: style.line))),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Row(
           spacing: 12,
           children: <Widget>[
-            QuietEmoji(event.emoji, size: 20),
+            EventEmoji(event, size: 20),
             Expanded(
               child: tight
                   ? Column(
@@ -405,15 +382,14 @@ class QuietCompactRow extends StatelessWidget {
   }
 }
 
-/// Above the events or reminders of a group, with their number.
+/// Above the events or reminders of a group.
 class QuietGroupTitle extends StatelessWidget {
   const QuietGroupTitle(this.title,
       {super.key, this.count, this.noun = 'event'});
 
   final String title;
+  /// How many there are, and of what: only screen readers say it.
   final int? count;
-
-  /// What is counted, for screen readers.
   final String noun;
 
   @override
@@ -426,10 +402,11 @@ class QuietGroupTitle extends StatelessWidget {
         ].join(', '),
         excludeSemantics: true,
         child: Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 8),
-          child: Text(<Object>[title, if (count != null) count!].join('  '),
-              style: quietText(context, 14,
-                  weight: FontWeight.w500, color: LookStyle.of(context).dim)),
+          padding: const EdgeInsets.only(top: 16, bottom: 10),
+          child: Text(title,
+              textScaler: quietScaler(context, 18, 30),
+              style: quietText(context, 18,
+                  weight: FontWeight.w700, height: 1.25)),
         ),
       );
 }

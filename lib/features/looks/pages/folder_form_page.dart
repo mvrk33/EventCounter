@@ -293,9 +293,9 @@ class _FolderFormPageState extends ConsumerState<FolderFormPage> {
         children: <Widget>[
           for (final FolderKind kind in FolderKind.values)
             LookChoice(
-              label: kind == FolderKind.own
-                  ? 'Something else'
-                  : '${kind.emoji} ${kind.title}',
+              emoji: kind == FolderKind.own ? null : kind.emoji,
+              label:
+                  kind == FolderKind.own ? 'Something else' : kind.title,
               selected: kind == _kind,
               onTap: () => setState(() {
                 _kind = kind;

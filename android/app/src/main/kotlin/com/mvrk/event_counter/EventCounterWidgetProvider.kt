@@ -15,6 +15,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetPlugin
+import org.json.JSONObject
 import java.time.LocalDate
 import java.util.Calendar
 
@@ -52,7 +53,8 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
         for (appWidgetId in appWidgetIds) {
             val idStr = appWidgetId.toString()
-            if (!knownIds.contains(idStr)) {
+            val isNew = !knownIds.contains(idStr)
+            if (isNew) {
                 // NEW widget — absorb pending config if Flutter set one up
                 // A leftover from a widget that was not placed after all is too old.
                 val pendingTitle = data.getString(PENDING_TITLE, null)
@@ -80,6 +82,16 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 knownIds.add(idStr)
                 idsChanged = true
             }
+            if (!data.contains(perKey(idStr, LIST_FROM))) {
+                // One that was placed by an older version looks as before until it is made larger.
+                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                if (isNew || width > 0 && height > 0) {
+                    data.edit()
+                        .putString(perKey(idStr, LIST_FROM), if (isNew) "0x0" else "${width}x$height").apply()
+                }
+            }
             updateWidget(context, appWidgetManager, appWidgetId, data)
         }
 
@@ -99,7 +111,8 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             knownIds.remove(idStr)
             listOf("title","count_num","count_unit","count_dir","emoji",
                    "transparent","bg_color","show_emoji","show_title",
-                   "text_color","event_mode","event_id","schedule","set_up_time").forEach { field ->
+                   "text_color","event_mode","event_id","schedule","set_up_time",
+                   LIST_FROM).forEach { field ->
                 editor.remove(perKey(idStr, field))
             }
         }
@@ -158,6 +171,12 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
         private const val PENDING_SHOW_TITLE = "pending_w_show_title"
         private const val PENDING_TEXT_COLOR = "pending_w_text_color"
 
+        /** The choice of only the list. */
+        const val LIST = "list"
+
+        /** From which size on a widget has a list, see [EventLayout.isLarger]. */
+        private const val LIST_FROM = "list_from"
+
         const val DEFAULT_COLOR = "#CC5E6AD2"
 
         /** The id of the event whose widget was tapped. */
@@ -188,6 +207,29 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             val data = HomeWidgetPlugin.getData(context)
             if (widgetId.toString() !in getKnownWidgetIds(data)) refresh(context, intArrayOf(widgetId))
             return isRecent(data, perKey(widgetId.toString(), "set_up_time"), 15 * 1000L)
+        }
+
+        /** Lets the widgets with the next event count a new one, until the app has taken it over. */
+        fun addToSchedules(context: Context, entry: JSONObject) {
+            val data = HomeWidgetPlugin.getData(context)
+            val isHidden = data.getBoolean("w_events_hidden", false)
+            val keys = getKnownWidgetIds(data)
+                .filter { data.getString(perKey(it, "event_mode"), null) in listOf("nearest", LIST) }
+                .map { perKey(it, "schedule") } + "w_schedule"
+            data.edit().apply {
+                for (key in keys) {
+                    putString(key, WidgetSchedule.with(data.getString(key, null), entry, isHidden))
+                }
+                apply()
+            }
+            val ids = allWidgetIds(context)
+            if (ids.isNotEmpty()) refresh(context, ids)
+        }
+
+        /** After the app has sent what is coming up. */
+        fun redraw(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            for (id in allWidgetIds(context)) updateWidget(context, manager, id)
         }
 
         fun refresh(context: Context, ids: IntArray) =
@@ -301,15 +343,17 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 isToday = it.isToday
             }
 
-            val views = RemoteViews(context.packageName, R.layout.event_counter_widget)
-
-            val number = if (isEmpty) "🗓️" else if (isToday) "🎉" else "$countNum"
-            views.setTextViewText(R.id.widget_count_number, number)
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            // In portrait a widget has the minimum width and the maximum height.
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
+            val fontScale = context.resources.configuration.fontScale
+            val mode = data.getString(perKey(idStr, "event_mode"), null)
             val label =
                 if (isOutdated) context.getString(R.string.widget_open_app)
                 else if (isEmpty) context.getString(
                     // There can be others.
-                    when (data.getString(perKey(idStr, "event_mode"), null)) {
+                    when (mode) {
                         "specific" -> R.string.widget_event_gone
                         "pinned" -> R.string.widget_none_pinned
                         else -> R.string.widget_no_events
@@ -317,71 +361,163 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 )
                 else if (isToday) context.getString(R.string.widget_today)
                 else "$countUnit $countDir"
-            views.setTextViewText(R.id.widget_count_label, label)
-            views.setTextViewText(R.id.widget_title, title)
-            views.setTextViewText(R.id.widget_emoji, emoji)
 
-            val textColor = try { Color.parseColor(textColorStr) } catch (_: Exception) { Color.WHITE }
-            views.setTextColor(R.id.widget_count_number, textColor)
-            views.setTextColor(R.id.widget_count_label,  textColor)
-            views.setTextColor(R.id.widget_title,        textColor)
-            views.setTextColor(R.id.widget_emoji,        textColor)
+            val stored = try { Color.parseColor(bgColorStr) } catch (_: Exception) { Color.parseColor(DEFAULT_COLOR) }
+            val keepsColour = WidgetSchedule.keepsColour(mode, bgColorStr)
+            val cardColour = when {
+                keepsColour -> stored
+                count?.color != null -> 0xFF000000.toInt() or count.color
+                // Nothing to show, or the app has not run since the update.
+                mode == "specific" && !isEmpty -> stored
+                else -> 0xFF000000.toInt() or WidgetPlan.DEFAULT_ACCENT
+            }
+            /** The card for a place of [width] and [height] dp. With [inList], it is part of a larger widget. */
+            fun draw(width: Int, height: Int, inList: WaveCard.Corners?): RemoteViews {
+                val usualHeight = WidgetSchedule.usualHeight(height, fontScale)
+                // The card of the app needs some room. Smaller ones have the number in the middle.
+                val isCard = inList != null || width >= 100 && usualHeight >= 100
+                val views = RemoteViews(
+                    context.packageName,
+                    if (isCard) R.layout.event_card_widget else R.layout.event_counter_widget
+                )
+                // Nobody could read white words on the ground of the list.
+                val isTransparent = transparent && inList == null
+                val textColor = when {
+                    !isTransparent && !keepsColour -> Color.WHITE
+                    else -> try { Color.parseColor(textColorStr) } catch (_: Exception) { Color.WHITE }
+                }
+                views.setViewVisibility(R.id.widget_card, if (isTransparent) View.GONE else View.VISIBLE)
+                if (!isTransparent) {
+                    views.setImageViewBitmap(
+                        R.id.widget_card,
+                        WaveCard.bitmap(
+                            context, cardColour, width, height, hasWaves = !keepsColour,
+                            corners = inList ?: WaveCard.Corners.ALL
+                        )
+                    )
+                }
+                for (id in listOf(R.id.widget_count_number, R.id.widget_count_label, R.id.widget_title)) {
+                    views.setTextColor(id, textColor)
+                }
+                views.setTextViewText(R.id.widget_title, title)
+                // The card above a list is not higher for larger text, which must not lose its last line.
+                val textScale = if (inList == null) fontScale else minOf(fontScale, CardFit.MAX_SCALE)
+                fun textSize(id: Int, size: Float) = views.setTextViewTextSize(
+                    id, TypedValue.COMPLEX_UNIT_SP, size * textScale / fontScale
+                )
 
-            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            // In portrait a widget has the minimum width and the maximum height.
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-            val fontScale = context.resources.configuration.fontScale
-            val height = WidgetSchedule.usualHeight(
-                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), fontScale
-            )
-            val hasTitle = showTitleCfg && !isEmpty && width >= 100 && height >= 100
-            // The title tells more, so the emoji gives way first.
-            val hasEmoji = showEmojiCfg && !isEmpty && width >= 100 &&
-                height >= if (hasTitle) 150 else 110
+                if (isCard) {
+                    // Next to the picture, the number needs at least half of the width.
+                    val side = (minOf(width, usualHeight.toInt()) * 0.42f).coerceIn(40f, 92f)
+                    val picture = if (!showEmojiCfg && !isEmpty) null else {
+                        val pixels = (side * context.resources.displayMetrics.density).toInt()
+                        if (isEmpty) FluentPictures.of(context, "🗓️", pixels)
+                        else count?.picture?.let { FluentPictures.named(context, it, pixels) }
+                            ?: FluentPictures.of(context, emoji, pixels)
+                    }
+                    views.setViewVisibility(
+                        R.id.widget_picture, if (picture == null) View.GONE else View.VISIBLE
+                    )
+                    if (picture != null) views.setImageViewBitmap(R.id.widget_picture, picture)
+                    val room = width - if (picture == null) 0 else side.toInt()
+                    val hasNumber = !isEmpty && !isToday
+                    views.setViewVisibility(
+                        R.id.widget_count_number, if (hasNumber) View.VISIBLE else View.GONE
+                    )
+                    views.setTextViewText(R.id.widget_count_number, "$countNum")
+                    val titleLines = if (usualHeight >= 150 && inList == null) 2 else 1
+                    val numberSize = WidgetSchedule.numberSize(
+                        "$countNum".length,
+                        minOf(if (width >= 140) 48f else 38f, CardFit.number(height, textScale, titleLines)),
+                        room, textScale
+                    )
+                    textSize(R.id.widget_count_number, numberSize)
+                    views.setTextViewText(R.id.widget_count_label, label)
+                    // Alone, it takes the place of the number.
+                    textSize(
+                        R.id.widget_count_label,
+                        WidgetSchedule.labelSize(
+                            label, if (hasNumber) 13f else if (isEmpty) 16f else 24f, room, textScale
+                        )
+                    )
+                    val hasTitle = showTitleCfg && !isEmpty
+                    views.setTextViewText(R.id.widget_title, if (hasTitle) title else "")
+                    textSize(R.id.widget_title, if (width >= 140) 15f else 13f)
+                    views.setInt(R.id.widget_title, "setMaxLines", titleLines)
+                    // The number with its unit and the name need the room more.
+                    val hasPlus = CardFit.hasPlus(width, height, textScale, numberSize)
+                    views.setViewVisibility(R.id.widget_plus, if (hasPlus) View.VISIBLE else View.GONE)
+                    if (hasPlus) {
+                        views.setOnClickPendingIntent(R.id.widget_plus, WidgetReceiver.newEvent(context))
+                    }
+                } else {
+                    val sign = if (isEmpty) "🗓️" else if (isToday) "🎉" else null
+                    val numberSize = WidgetSchedule.numberSize(
+                        if (sign != null) 2 else "$countNum".length, 38f, width, fontScale
+                    )
+                    val picture = sign?.let {
+                        // As high as a line of this size.
+                        FluentPictures.of(
+                            context, it, TypedValue.applyDimension(
+                                TypedValue.COMPLEX_UNIT_SP, numberSize * 1.2f, context.resources.displayMetrics
+                            ).toInt()
+                        )
+                    }
+                    if (picture != null) views.setImageViewBitmap(R.id.widget_count_picture, picture)
+                    views.setViewVisibility(
+                        R.id.widget_count_picture, if (picture == null) View.GONE else View.VISIBLE
+                    )
+                    views.setViewVisibility(
+                        R.id.widget_count_number, if (picture == null) View.VISIBLE else View.GONE
+                    )
+                    views.setTextViewText(R.id.widget_count_number, sign ?: "$countNum")
+                    textSize(R.id.widget_count_number, numberSize)
+                    views.setTextViewText(R.id.widget_count_label, label)
+                    textSize(R.id.widget_count_label, WidgetSchedule.labelSize(label, 11f, width, fontScale))
+                }
 
-            views.setViewVisibility(R.id.widget_emoji, if (hasEmoji) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_title, if (hasTitle) View.VISIBLE else View.GONE)
+                // Without an event, the tap only opens the app.
+                val eventId = if (isEmpty) null
+                    else count?.id ?: data.getString(perKey(idStr, "event_id"), null)
+                val intent = Intent(context, AppActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    if (eventId != null) putExtra(EXTRA_EVENT, eventId)
+                }
+                // The number of the widget keeps it apart from the others. The event may not be part of the
+                // action, or the taps of a widget that is not drawn again would keep opening the old one.
+                val pendingIntent = PendingIntent.getActivity(
+                    context, appWidgetId, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+                return views
+            }
 
-            val isLarge = hasTitle && width >= 140 && height >= 190
-            fun size(id: Int, small: Float, large: Float) = views.setTextViewTextSize(
-                id, TypedValue.COMPLEX_UNIT_SP, if (isLarge) large else small
-            )
-            size(R.id.widget_emoji, 32f, 40f)
-            views.setTextViewTextSize(
-                R.id.widget_count_number, TypedValue.COMPLEX_UNIT_SP,
-                WidgetSchedule.numberSize(
-                    if (isEmpty || isToday) 2 else number.length, if (isLarge) 54f else 38f,
-                    width, fontScale
+            val layout = EventLayout.of(
+                width, height, fontScale, isList = mode == LIST,
+                mayList = EventLayout.isLarger(
+                    "${width}x$height", data.getString(perKey(idStr, LIST_FROM), null)
                 )
             )
-            views.setTextViewTextSize(
-                R.id.widget_count_label, TypedValue.COMPLEX_UNIT_SP,
-                WidgetSchedule.labelSize(label, if (isLarge) 13f else 11f, width, fontScale)
+            // Before the app has run once, there is no list.
+            val plan = if (layout.rows == 0) null
+                else WidgetReceiver.files(context).readPlan().takeIf { it.isKnown }
+            appWidgetManager.updateAppWidget(
+                appWidgetId,
+                if (plan == null) draw(width, height, inList = null)
+                else ComingUpViews(context, plan).draw(
+                    layout, width,
+                    card = when (layout.place) {
+                        EventLayout.Place.LIST -> null
+                        // As wide as in event_list_beside.xml.
+                        EventLayout.Place.BESIDE -> draw(width * 2 / 5, height, WaveCard.Corners.LEFT)
+                        else -> draw(width, EventLayout.CARD_HEIGHT, WaveCard.Corners.TOP)
+                    },
+                    onCard = (count?.id ?: data.getString(perKey(idStr, "event_id"), null))
+                        ?.let { it to count?.day },
+                    isChosen = mode == "specific",
+                )
             )
-            size(R.id.widget_title, 11f, 15f)
-
-            if (transparent) {
-                views.setInt(R.id.widget_card, "setBackgroundColor", Color.TRANSPARENT)
-            } else {
-                val bgColor = try { Color.parseColor(bgColorStr) } catch (_: Exception) { Color.parseColor("#CC5E6AD2") }
-                views.setInt(R.id.widget_card, "setBackgroundColor", bgColor)
-            }
-
-            // Without an event, the tap only opens the app.
-            val eventId = if (isEmpty) null
-                else count?.id ?: data.getString(perKey(idStr, "event_id"), null)
-            val intent = Intent(context, AppActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                if (eventId != null) putExtra(EXTRA_EVENT, eventId)
-            }
-            // The number of the widget keeps it apart from the others. The event may not be part of the
-            // action, or the taps of a widget that is not drawn again would keep opening the old one.
-            val pendingIntent = PendingIntent.getActivity(
-                context, appWidgetId, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
         /** Convenience overload that fetches SharedPreferences internally. */

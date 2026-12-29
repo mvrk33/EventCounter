@@ -27,18 +27,15 @@ class FolderPicture extends StatelessWidget {
     return ExcludeSemantics(
       child: CustomPaint(
         painter: _PicturePainter(
-          readableOn(style.card, lookColour(context, folder.color)),
-          style.card,
-        ),
+            readableOn(style.card, lookColour(context, folder.color))),
         child: SizedBox(
           width: width,
           height: width * 0.84,
           child: Padding(
-            padding: EdgeInsets.only(top: width * 0.17),
+            padding: EdgeInsets.only(top: width * 0.2),
             child: Center(
-              child: Text(folder.emoji,
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(fontSize: width * 0.46, height: 1.15)),
+              child: QuietEmoji(folder.emoji,
+                  size: width * 0.44, isOnColour: true),
             ),
           ),
         ),
@@ -48,32 +45,24 @@ class FolderPicture extends StatelessWidget {
 }
 
 class _PicturePainter extends CustomPainter {
-  const _PicturePainter(this.color, this.card);
+  const _PicturePainter(this.color);
 
   final Color color;
-  final Color card;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double w = size.width;
-    final Rect body = Rect.fromLTRB(0, w * 0.14, w, size.height);
-    final Paint paint = Paint()..color = color;
+    final Radius radius = Radius.circular(w * 0.15);
+    final Paint back = Paint()..color = Color.lerp(color, Colors.black, 0.24)!;
     canvas
-      ..drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, w * 0.46, w * 0.4),
-              Radius.circular(w * 0.13)),
-          paint)
-      ..drawRRect(
-          RRect.fromRectAndRadius(body, Radius.circular(w * 0.15)), paint)
-      ..drawRRect(
-          RRect.fromRectAndRadius(
-              body.deflate(w * 0.065), Radius.circular(w * 0.09)),
-          Paint()..color = Color.lerp(color, card, 0.84)!);
+      ..drawRRect(RRect.fromLTRBR(0, 0, w * 0.46, size.height, radius), back)
+      ..drawRRect(RRect.fromLTRBR(0, w * 0.1, w, size.height, radius), back)
+      ..drawRRect(RRect.fromLTRBR(0, w * 0.18, w, size.height, radius),
+          Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_PicturePainter old) =>
-      old.color != color || old.card != card;
+  bool shouldRepaint(_PicturePainter old) => old.color != color;
 }
 
 /// Folders side by side, with the outline of one at the end that adds another.
@@ -144,15 +133,12 @@ class FolderButton extends StatelessWidget {
 
 const String newFolderLabel = 'New folder';
 
-/// A folder with a small picture looking out of it: the emoji on a hill.
+/// A folder with its name at the left and the picture of its emoji at the right.
 class _FolderCard extends StatelessWidget {
   const _FolderCard({required this.folder, required this.onTap});
 
   final FolderSummary folder;
   final VoidCallback onTap;
-
-  /// Where the front of the folder begins.
-  static const double _front = 42;
 
   @override
   Widget build(BuildContext context) {
@@ -167,36 +153,35 @@ class _FolderCard extends StatelessWidget {
       label: folder.spoken,
       onTap: onTap,
       child: CustomPaint(
-        painter: _FolderPainter(
-          folderColor(context, folder.folder.color),
-          front: _front,
-          isNight: Theme.of(context).brightness == Brightness.dark,
-        ),
+        painter: _FolderPainter(folderColor(context, folder.folder.color)),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: BorderRadius.circular(13),
             onTap: onTap,
-            child: SizedBox(
-              // As much wider as the text gets.
-              width: 106 * math.max(1, textScaleOf(context)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Container(
+              // As much wider as the text gets, but not than a phone.
+              width: math.min(164 * math.max(1, textScaleOf(context)),
+                  math.max(164, MediaQuery.sizeOf(context).width - 72)),
+              constraints: const BoxConstraints(minHeight: 94),
+              padding: const EdgeInsets.fromLTRB(14, 22, 9, 6),
+              child: Row(
+                spacing: 4,
                 children: <Widget>[
-                  _FolderEmoji(folder.folder.emoji, height: _front, size: 27),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(11, 5, 8, 8),
+                  Expanded(
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(folder.folder.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: words(15, FontWeight.w600)),
+                            style: words(15.5, FontWeight.w600)),
                         Text(folder.status, style: words(13, FontWeight.w400)),
                       ],
                     ),
                   ),
+                  QuietEmoji(folder.folder.emoji, size: 47, isOnColour: true),
                 ],
               ),
             ),
@@ -207,96 +192,36 @@ class _FolderCard extends StatelessWidget {
   }
 }
 
-/// Stands on the front of its folder.
-class _FolderEmoji extends StatelessWidget {
-  const _FolderEmoji(this.emoji, {required this.height, required this.size});
-
-  final String emoji;
-  final double height;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: SizedBox(
-          height: height,
-          width: double.infinity,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Text(emoji,
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(fontSize: size, height: 1.1)),
-          ),
-        ),
-      );
-}
-
-/// Back with a tab, a window with sky, sun and hills, and the front.
+/// Back with a tab, and the front with fine waves.
 class _FolderPainter extends CustomPainter {
-  const _FolderPainter(this.color,
-      {required this.front, required this.isNight, this.isLarge = false});
+  const _FolderPainter(this.color, {this.isLarge = false});
 
   final Color color;
-
-  /// Where the front begins.
-  final double front;
-  final bool isNight;
   final bool isLarge;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double tab = isLarge ? 14 : 9;
-    final double frame = isLarge ? 12 : 8;
     final Radius radius = Radius.circular(isLarge ? 22 : 14);
     final double w = size.width;
     final Paint back = Paint()..color = Color.lerp(color, Colors.black, 0.24)!;
+    final RRect front =
+        RRect.fromLTRBR(0, tab + (isLarge ? 9 : 7), w, size.height, radius);
     canvas
       ..drawRRect(
           RRect.fromLTRBR(0, 0, math.min(w * 0.42, 150), size.height, radius),
           back)
-      ..drawRRect(RRect.fromLTRBR(0, tab, w, size.height, radius), back);
-
-    final Rect window =
-        Rect.fromLTRB(frame, tab + frame * 0.7, w - frame, front + radius.y);
-    final Color sky = isNight
-        ? Color.lerp(color, const Color(0xFF101A30), 0.72)!
-        : Color.lerp(color, Colors.white, 0.8)!;
-    Paint hill(double strength) => Paint()
-      ..color = Color.lerp(sky, color, isNight ? strength + 0.1 : strength)!;
-    final double h = front - window.top;
-    canvas
+      ..drawRRect(RRect.fromLTRBR(0, tab, w, size.height, radius), back)
+      ..drawRRect(front, Paint()..color = color)
       ..save()
-      ..clipRRect(
-          RRect.fromRectAndRadius(window, Radius.circular(isLarge ? 12 : 7)))
-      ..drawRect(window, Paint()..color = sky)
-      ..drawCircle(
-          Offset(w * 0.84, window.top + h * 0.34),
-          h * 0.16,
-          Paint()
-            ..color =
-                isNight ? const Color(0xFFFFF0B8) : const Color(0xFFFFCB5C))
-      ..drawOval(
-          Rect.fromCenter(
-              center: Offset(w * 0.2, front + h * 0.3),
-              width: w * 0.95,
-              height: h * 1.35),
-          hill(0.26))
-      ..drawOval(
-          Rect.fromCenter(
-              center: Offset(w * 0.86, front + h * 0.45),
-              width: w,
-              height: h * 1.3),
-          hill(0.4))
-      ..restore()
-      ..drawRRect(RRect.fromLTRBR(0, front, w, size.height, radius),
-          Paint()..color = color);
+      ..clipRRect(front);
+    WavePainter.drawWaves(canvas, size);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_FolderPainter old) =>
-      old.color != color ||
-      old.front != front ||
-      old.isNight != isNight ||
-      old.isLarge != isLarge;
+      old.color != color || old.isLarge != isLarge;
 }
 
 class _AddFolder extends StatelessWidget {
@@ -319,7 +244,7 @@ class _AddFolder extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
             child: Container(
               width: 106 * math.max(1, textScaleOf(context)),
-              constraints: const BoxConstraints(minHeight: 90),
+              constraints: const BoxConstraints(minHeight: 94),
               padding: const EdgeInsets.fromLTRB(8, 17, 8, 8),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -387,9 +312,10 @@ class FolderHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
+    final TextStyle name = LookStyle.of(context).heading(
+        textStyle:
+            const TextStyle(fontSize: 26, height: 1.2, color: Colors.white));
     final bool isLow = MediaQuery.sizeOf(context).height < 480;
-    final double front = isLow ? 74 : 142;
     return SafeArea(
       bottom: false,
       child: LookWidth(
@@ -398,46 +324,52 @@ class FolderHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(children: <Widget>[back, const Spacer(), ...actions]),
+              Row(children: <Widget>[
+                RoundGround(child: back),
+                const Spacer(),
+                for (final Widget action in actions)
+                  RoundGround(child: action),
+              ]),
               const SizedBox(height: 4),
               CustomPaint(
                 painter: _FolderPainter(
                   folderColor(context, folder.folder.color),
-                  front: front,
-                  isNight: Theme.of(context).brightness == Brightness.dark,
                   isLarge: true,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    _FolderEmoji(folder.folder.emoji,
-                        height: front, size: isLow ? 44 : 88),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 2,
-                        children: <Widget>[
-                          Semantics(
-                            header: true,
-                            child: Text(folder.folder.name,
-                                textScaler: quietScaler(context, 26, 34),
-                                style: style.heading(
-                                    textStyle: const TextStyle(
-                                        fontSize: 26,
-                                        height: 1.2,
-                                        color: Colors.white))),
-                          ),
-                          Text(folder.details,
-                              style: style.body(
-                                  textStyle: const TextStyle(
-                                      fontSize: 15,
-                                      height: 1.35,
-                                      color: Colors.white))),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: Container(
+                  constraints: BoxConstraints(minHeight: isLow ? 104 : 172),
+                  padding: EdgeInsets.fromLTRB(20, isLow ? 32 : 40, 20, 16),
+                  child: LayoutBuilder(
+                    builder: (_, BoxConstraints box) {
+                      // Smaller where the words need the room.
+                      final Widget picture = QuietEmoji(folder.folder.emoji,
+                          size: isLow || isTight(context) ? 50 : 92,
+                          isOnColour: true);
+                      final double beside = box.maxWidth -
+                          12 -
+                          (isLow || isTight(context) ? 50 : 92) * 1.2;
+                      return _longestWord(context, name) <= beside
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              spacing: 12,
+                              children: <Widget>[
+                                Expanded(child: _words(context, name)),
+                                picture,
+                              ],
+                            )
+                          // Above them, rather than tearing a word apart.
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 6,
+                              children: <Widget>[
+                                Align(
+                                    alignment: Alignment.centerRight,
+                                    child: picture),
+                                _words(context, name),
+                              ],
+                            );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -445,6 +377,37 @@ class FolderHeader extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _words(BuildContext context, TextStyle name) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(folder.folder.name,
+                textScaler: quietScaler(context, 26, 34), style: name),
+          ),
+          Text(folder.details,
+              style: LookStyle.of(context).body(
+                  textStyle: const TextStyle(
+                      fontSize: 15, height: 1.35, color: Colors.white))),
+        ],
+      );
+
+  double _longestWord(BuildContext context, TextStyle style) {
+    double longest = 0;
+    for (final String word in folder.folder.name.split(' ')) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: quietScaler(context, 26, 34),
+      )..layout();
+      longest = math.max(longest, painter.width);
+      painter.dispose();
+    }
+    return longest;
   }
 }
 

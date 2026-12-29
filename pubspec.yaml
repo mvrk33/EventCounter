@@ -1,7 +1,7 @@
 name: event_counter
 description: Event Counter - Day Counter & Tracker
 publish_to: "none"
-version: 1.8.1+22
+version: 1.9.0+23
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -20,7 +20,6 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   home_widget: ^0.11.0
   share_plus: ^13.3.1
-  screenshot: ^3.0.0
   uuid: ^4.4.0
   intl: ^0.20.3
   flex_color_picker: ^4.0.0
@@ -53,8 +52,31 @@ flutter:
   assets:
     # Picked up by google_fonts by file name, instead of downloading them.
     - assets/google_fonts/
-    # Fluent Emoji by Microsoft, for the settings.
-    - assets/pictures/
+    # Fluent Emoji by Microsoft, fetched by tool/fluent.py.
+    - assets/fluent/
+    # The licences of the fonts below.
+    - assets/card_fonts/BodoniModa-OFL.txt
+    - assets/card_fonts/Baloo2-OFL.txt
+    - assets/card_fonts/BarlowCondensed-OFL.txt
+  # For the cards that are shared, cut down by tool/card_fonts.py.
+  fonts:
+    - family: CardSerif
+      fonts:
+        - asset: assets/card_fonts/BodoniModa-Medium.ttf
+          weight: 500
+        - asset: assets/card_fonts/BodoniModa-MediumItalic.ttf
+          weight: 500
+          style: italic
+    - family: CardRound
+      fonts:
+        - asset: assets/card_fonts/Baloo2-ExtraBold.ttf
+          weight: 800
+    - family: CardNarrow
+      fonts:
+        - asset: assets/card_fonts/BarlowCondensed-SemiBold.ttf
+          weight: 600
+        - asset: assets/card_fonts/BarlowCondensed-Bold.ttf
+          weight: 700
 
 # Not for Android, whose icons are drawn by tool/app_icons.dart: see docs/setup.md.
 flutter_launcher_icons:
@@ -63,8 +85,8 @@ flutter_launcher_icons:
   web:
     generate: true
     image_path: assets/branding/app_logo.png
-    background_color: "#FFEBD2"
-    theme_color: "#E5562E"
+    background_color: "#D9481F"
+    theme_color: "#D9481F"
   windows:
     generate: true
     image_path: assets/branding/app_logo_round.png

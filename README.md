@@ -45,7 +45,7 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 - **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done. Those that come weekly or less often are also listed in Coming up
 - **Your view** of your events: search, filter by category, sort, pin, and choose a list or cards
 - **Habits** with daily check-ins, streaks and a reminder
-- **Home-screen widgets** on Android, in two sizes, that show the next event, a pinned one or one you choose
+- **Home-screen widgets** on Android: the next event, a pinned one or one you choose, with a list of what is coming up when you make it larger, your habits to tick, and a plus for a new event in one line
 - **Cloud backup and sync**, if you sign in with Google, Apple (on Apple devices) or email
 - **End-to-end encryption** for the backup, if you set a passphrase
 - **App lock** with your fingerprint, face or screen lock

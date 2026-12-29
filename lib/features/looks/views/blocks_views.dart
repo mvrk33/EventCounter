@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
+import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
 import '../pages/look_parts.dart';
+import 'event_row.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -12,14 +14,8 @@ import 'quiet_views.dart';
 class BlocksViews extends QuietViews {
   const BlocksViews();
 
-  static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.nunito, textStyle,
-          weight: FontWeight.w800, letterSpacing: 0);
-  static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.nunito, textStyle);
-
   static const LookStyle _light = LookStyle(
-    ground: Color(0xFFFFFFFF),
+    ground: Color(0xFFF1F6F5),
     card: Color(0xFFFFFFFF),
     soft: Color(0xFFECEEF0),
     ink: Color(0xFF17191C),
@@ -31,13 +27,10 @@ class BlocksViews extends QuietViews {
     done: Color(0xFF1F7A4D),
     onDone: Color(0xFFFFFFFF),
     doneSoft: Color(0xFFD3EADD),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFFE8E9EB), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E858C),
     sideSpace: QuietViews.side,
     error: Color(0xFFB3261E),
@@ -56,13 +49,10 @@ class BlocksViews extends QuietViews {
     done: Color(0xFF5CC08A),
     onDone: Color(0xFF0E1A14),
     doneSoft: Color(0xFF1D3B2C),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFF2A2D31), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E868E),
     sideSpace: QuietViews.side,
     error: Color(0xFFFFB4A9),
@@ -71,6 +61,9 @@ class BlocksViews extends QuietViews {
   @override
   LookStyle style(Brightness brightness) =>
       brightness == Brightness.dark ? _dark : _light;
+
+  @override
+  double get rowIndent => 16;
 
   @override
   QuietMarks marks(BuildContext context, EventModel? event) {
@@ -130,7 +123,7 @@ class BlocksViews extends QuietViews {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(
-            horizontal: QuietViews.side, vertical: 7),
+            horizontal: 14, vertical: 9),
         child: QuietRow(
           event,
           lead: _Block(
@@ -143,8 +136,7 @@ class BlocksViews extends QuietViews {
             size: count.numberText.length > 2 ? 29 : 35,
           ),
           details: quietDetails(event),
-          trail: QuietEmoji(event.emoji, size: 27),
-          nameSize: 18,
+          trail: PictureTile(shownEmoji(event), color: shownColour(event), size: 46),
         ),
       ),
     );
@@ -155,7 +147,7 @@ class BlocksViews extends QuietViews {
       BuildContext context, EventModel event, VoidCallback onTap) {
     final EventCount count = EventCount.of(event);
     final bool tight = isTight(context);
-    final Widget name = QuietName(event.title,
+    final Widget name = RowName(event.title,
         isPinned: event.isPinned, size: 16, maxLines: tight ? null : 1);
     final Widget? unit = count.isToday
         ? null
@@ -179,7 +171,7 @@ class BlocksViews extends QuietViews {
                   : name,
             ),
             if (!tight && unit != null) unit,
-            QuietEmoji(event.emoji, size: 20),
+            EventEmoji(event, size: 20),
           ],
         ),
       ),
@@ -216,7 +208,7 @@ class BlocksViews extends QuietViews {
                     ],
                   ),
                 ),
-                QuietEmoji(event.emoji, size: 24),
+                EventEmoji(event, size: 24),
               ],
             ),
           ),
@@ -295,7 +287,7 @@ class _LargeBlock extends StatelessWidget {
       height: size,
       padding: EdgeInsets.all(size * 0.08),
       decoration: BoxDecoration(
-        color: shapeColor(context, event.color),
+        color: shapeColor(context, shownColour(event)),
         borderRadius: BorderRadius.circular(size * 0.24),
       ),
       child: _Count(
@@ -343,7 +335,7 @@ class _Block extends StatelessWidget {
       height: height * scale,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
-        color: BlocksViews.blockColor(context, event.color),
+        color: BlocksViews.blockColor(context, shownColour(event)),
         borderRadius: BorderRadius.circular(radius),
       ),
       child: _Count(EventCount.of(event),

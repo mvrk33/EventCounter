@@ -26,20 +26,20 @@ class AboutScreen extends StatelessWidget {
                 onTap: () => openLink(context, privacyPolicyUrl),
               ),
               SettingsTile(
-                picture: 'globe',
+                picture: 'globe_showing_asia_australia',
                 title: 'Source code',
                 leavesApp: true,
                 onTap: () => openLink(context, _sourceUrl),
               ),
               SettingsTile(
-                picture: 'heart',
+                picture: 'red_heart',
                 title: 'Developer',
                 subtitle: 'Venkata Rajesh Murala',
                 leavesApp: true,
                 onTap: () => openLink(context, _developerUrl),
               ),
               SettingsTile(
-                picture: 'file',
+                picture: 'file_folder',
                 title: 'Licences',
                 subtitle: 'Of what the app is made with',
                 onTap: () => showLicensePage(

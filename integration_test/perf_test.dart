@@ -18,7 +18,8 @@ import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
-import 'package:event_counter/features/looks/views/tab_pictures.dart';
+import 'package:event_counter/features/looks/views/quiet_views.dart';
+import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -268,7 +269,8 @@ void main() {
         LookPage.habits,
       ]) {
         await tester.tap(find.byWidgetPredicate(
-            (Widget w) => w is TabPicture && w.page == page));
+            (Widget w) =>
+                w is FluentPicture && w.name == tabPictures[page]));
         await wait(700);
       }
     });

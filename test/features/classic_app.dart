@@ -10,6 +10,7 @@ import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
+import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -246,9 +247,14 @@ Future<void> settleApp(WidgetTester tester) async {
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
-  await tester.ensureVisible(find.text(text).last);
+  // The emoji before a name is a picture.
+  final Finder named = find.byWidgetPredicate(
+      (Widget w) => w is EmojiText && '${w.emoji} ${w.text}' == text);
+  final Finder shown =
+      named.evaluate().isEmpty ? find.text(text).last : named.last;
+  await tester.ensureVisible(shown);
   await tester.pump(const Duration(milliseconds: 300));
-  await tester.tap(find.text(text).last);
+  await tester.tap(shown);
   await settleApp(tester);
 }
 

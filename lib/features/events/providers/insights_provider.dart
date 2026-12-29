@@ -7,6 +7,7 @@ import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../models/event_model.dart';
+import '../utils/calm.dart';
 import '../utils/milestones.dart';
 import 'filtered_events_provider.dart';
 
@@ -166,7 +167,7 @@ Insight? _momentum(List<HabitModel> habits, DateTime today) {
 /// A round number of days since something, on that very day.
 Insight? _milestone(List<DatedEvent> events, DateTime today) {
   for (final (:EventModel event, next: _) in events) {
-    if (DateHelpers.isCountingDown(event)) continue;
+    if (DateHelpers.isCountingDown(event) || isCalm(event)) continue;
     final int days = DateHelpers.daysBetween(event.date, today);
     // The large ones are listed among the events.
     if (isRoundDays(days) && hasMilestones(event)) continue;

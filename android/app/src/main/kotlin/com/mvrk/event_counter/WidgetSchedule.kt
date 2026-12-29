@@ -20,10 +20,16 @@ object WidgetSchedule {
         val isToday: Boolean,
         /** Of the event, for opening it. Null if the list is from version 1.6.3 or older. */
         val id: String?,
+        /** Of its card in the app, without alpha. Null if the list is from 1.8.1 or older. */
+        val color: Int? = null,
+        /** The name of its picture. */
+        val picture: String? = null,
+        val day: LocalDate? = null,
     )
 
     /**
-     * [json] is a list of {d: first date as yyyy-MM-dd, t: title, e: emoji, r: recurrence, i: id}.
+     * [json] is a list of {d: first date as yyyy-MM-dd, t: title, e: emoji, r: recurrence, i: id,
+     * c: colour, p: picture}.
      * Counts to the first day that has not passed, or from the last one. Returns null if there is nothing
      * to count.
      */
@@ -52,12 +58,41 @@ object WidgetSchedule {
                 direction = if (isPast) "since" else "left",
                 isToday = day == today,
                 id = entries[index].optString("i").ifEmpty { null },
+                color = if (entries[index].has("c")) entries[index].optInt("c") else null,
+                picture = entries[index].optString("p").ifEmpty { null },
+                day = day,
             )
         } catch (_: JSONException) {
         } catch (_: DateTimeException) {
         }
         return null
     }
+
+    /**
+     * The list [json] with a new event, until the app sends its own. While the app is locked, which
+     * [isHidden] tells, it has no name.
+     */
+    fun with(json: String?, entry: JSONObject, isHidden: Boolean): String {
+        val list = try {
+            JSONArray(json ?: "[]")
+        } catch (_: JSONException) {
+            JSONArray()
+        }
+        val shown = JSONObject(entry.toString())
+        if (isHidden) {
+            shown.put("t", "").put("e", "🔒")
+            shown.remove("c")
+            shown.remove("p")
+        }
+        return list.put(shown).toString()
+    }
+
+    /**
+     * Whether a widget keeps the colour it was given: only one that follows the next or a pinned event
+     * and has another than the usual, which could be chosen up to 1.2.0. Others get that of their event.
+     */
+    fun keepsColour(mode: String?, colour: String) =
+        mode != "specific" && !colour.equals("#CC5E6AD2", ignoreCase = true)
 
     /**
      * The size in sp in which a number of [digits] fits next to each other in a widget that is [width] dp
@@ -89,7 +124,7 @@ object WidgetSchedule {
     private const val PADDING = 24
 
     /** The same as EventModel.occurrenceOnOrAfter in the app. */
-    private fun nextDay(first: LocalDate, recurrence: String, today: LocalDate): LocalDate {
+    fun nextDay(first: LocalDate, recurrence: String, today: LocalDate): LocalDate {
         if (!first.isBefore(today)) return first
         // Always from the first date, so that a 31st comes back after a shorter month.
         fun occurrence(n: Long) = when (recurrence) {
@@ -118,7 +153,7 @@ object WidgetSchedule {
         (to.year - from.year) * 12L + to.monthValue - from.monthValue
 
     /** Falls back to a smaller unit while the count in [unit] is still zero, like the app. */
-    private fun count(from: LocalDate, to: LocalDate, unit: String): Pair<Int, String> {
+    fun count(from: LocalDate, to: LocalDate, unit: String): Pair<Int, String> {
         // Like the app, and unlike ChronoUnit: from January 31 to February 28 is a month.
         var months = calendarMonths(from, to)
         if (from.plusMonths(months).isAfter(to)) months--

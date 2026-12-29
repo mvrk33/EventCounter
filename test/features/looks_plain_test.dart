@@ -33,10 +33,10 @@ class PlainLook extends ClassicViews {
   const PlainLook();
 
   static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle,
+      lookFont(textStyle,
           weight: FontWeight.w700, letterSpacing: 0);
   static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle, letterSpacing: 0);
+      lookFont(textStyle, letterSpacing: 0);
 
   static LookStyle _style({required bool dark}) {
     final Color line = Color(dark ? 0xFF384446 : 0xFFC6D0CD);
@@ -57,8 +57,6 @@ class PlainLook extends ClassicViews {
       buttonRadius: 10,
       heading: _heading,
       body: _body,
-      box: BoxDecoration(
-          border: Border(bottom: BorderSide(color: line, width: 1.5))),
       fieldLine: Color(dark ? 0xFF7E8D8F : 0xFF6F7E80),
       sideSpace: 20,
       error: Color(dark ? 0xFFFFB0A0 : 0xFFA9341F),
@@ -247,20 +245,19 @@ void main() {
       ProviderScope.containerOf(tester.element(find.byType(LookHome)))
           .read(settingsOpenProvider);
 
-  test('Rubik has a file for every weight that is asked for', () async {
+  test('Poppins has a file for every weight that is asked for', () async {
     for (final FontWeight weight in FontWeight.values) {
-      lookFont(LookFontFamily.rubik, TextStyle(fontWeight: weight));
+      lookFont(TextStyle(fontWeight: weight));
     }
-    lookFont(LookFontFamily.rubik, null);
+    lookFont(null);
     // Throws if one is missing.
     await GoogleFonts.pendingFonts();
     expect(
-        lookFont(LookFontFamily.rubik,
-                const TextStyle(fontWeight: FontWeight.w600))
+        lookFont(const TextStyle(fontWeight: FontWeight.w600))
             .fontWeight,
-        FontWeight.w500);
+        FontWeight.w600);
     expect(
-        lookFont(LookFontFamily.rubik, null, weight: FontWeight.w800)
+        lookFont(null, weight: FontWeight.w800)
             .fontWeight,
         FontWeight.w700);
   });
@@ -370,7 +367,8 @@ void main() {
       expect(find.text(day), findsOneWidget);
     }
 
-    await tapOn(tester, find.byTooltip('Reminders'));
+    await tapOn(tester, find.byTooltip('Options for Walk'));
+    await tapOn(tester, find.text('Reminders'));
     // Here it is a page of its own, so the header has a way back.
     expect(find.byType(NotificationsScreen), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
@@ -399,7 +397,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('everything begins at the same left edge',
+  testWidgets('everything begins at the same left edge, or at that of its card',
       (WidgetTester tester) async {
     await addEvent(tester, 'Rome', 3, category: 'Travel');
     await addEvent(tester, 'Exam', 5);
@@ -414,14 +412,14 @@ void main() {
     await show(tester, const EventPage(id: 'Rome'),
         size: const Size(412, 1600));
     for (final String title in <String>['Notes', 'Details', 'Reminders']) {
-      expect(left(find.text(title)), 24, reason: title);
+      expect(left(find.text(title)), 32, reason: title);
     }
     await closeApp(tester);
     await show(tester, const EventFormPage(), size: const Size(412, 1600));
     for (final String title in <String>['When', 'Reminders']) {
-      expect(left(find.text(title)), 24, reason: title);
+      expect(left(find.text(title)), 32, reason: title);
     }
-    expect(left(find.byType(TextField)), 24);
+    expect(left(find.byType(TextField)), 32);
     await closeApp(tester);
 
     // The lines do not go across a whole tablet.
@@ -430,7 +428,7 @@ void main() {
         tester.getRect(find.byType(FilledButton)),
         within<Rect>(
             distance: 40, from: const Rect.fromLTWH(324, 730, 632, 54)));
-    expect(left(find.text('When')), 324);
+    expect(left(find.text('When')), 332);
     await closeApp(tester);
   });
 

@@ -2,7 +2,7 @@ import 'dart:ui' show CheckedState;
 
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
-import 'package:event_counter/features/habits/widgets/habit_sheet.dart';
+import 'package:event_counter/features/habits/widgets/habit_form.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
@@ -47,6 +47,8 @@ void main() {
   }
 
   Future<void> tapYesterday(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('${yesterday.day}').last);
+    await tester.pump();
     await tester.tap(find.text('${yesterday.day}').last);
     await settleApp(tester);
   }
@@ -67,9 +69,11 @@ void main() {
       (WidgetTester tester) async {
     final HabitModel before = habit('h');
     await tester.runAsync(() => habitsBox.put('h', before));
-    await showScreen(tester, Scaffold(body: HabitSheet(existing: before)));
+    await showScreen(tester, HabitForm(existing: before));
     await tester.runAsync(
         () => habitsBox.put('h', before.copyWith(title: 'Read 20 pages')));
+    await tester.tap(find.byTooltip('All colours'));
+    await settleApp(tester);
     await tester.tap(find.bySemanticsLabel('Colour 5'));
     await tapText(tester, 'Save');
     expect((saved().title, saved().color), ('Read 20 pages', lookColors[4]));
@@ -120,7 +124,9 @@ void main() {
   testWidgets('the reminders can be reached from a habit',
       (WidgetTester tester) async {
     await open(tester);
-    await tester.tap(find.byTooltip('Reminders'));
+    await tester.tap(find.byTooltip('Options for Read'));
+    await settleApp(tester);
+    await tester.tap(find.text('Reminders'));
     await settleApp(tester);
     expect(find.byType(NotificationsScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -167,11 +173,17 @@ void main() {
   });
 
   testWidgets('the message goes with the habit', (WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(400, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await open(tester);
     await tapYesterday(tester);
     expect(find.text('Undo'), findsOneWidget);
-    await tester.tap(find.byTooltip('Delete'));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('Options for Read'));
+    await settleApp(tester);
+    await tester.tap(find.text('Delete'));
+    await settleApp(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await settleApp(tester);
     expect(habitsBox, isEmpty);
@@ -180,6 +192,10 @@ void main() {
 
   testWidgets('a second tap before the next frame leaves no message',
       (WidgetTester tester) async {
+    tester.view
+      ..physicalSize = const Size(400, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await open(tester);
     await tester.tap(find.text('${yesterday.day}').last);
     await tester.idle();

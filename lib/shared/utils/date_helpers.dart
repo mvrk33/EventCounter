@@ -1,4 +1,5 @@
 import '../../features/events/models/event_model.dart';
+import '../../features/events/utils/calm.dart';
 
 class DateBreakdown {
   const DateBreakdown({
@@ -153,7 +154,11 @@ class DateHelpers {
   static String eventCountDescription(EventModel event) {
     final String phrase = eventCountPhrase(event.copyWith(
         countUnit: countsInMonths ? EventCountUnit.years : EventCountUnit.days));
-    final String suffix = isCountingDown(event) ? 'to go' : 'since';
+    final String suffix = !isCountingDown(event)
+        ? 'since'
+        : isLoss(event)
+            ? 'until'
+            : 'to go';
     return '$phrase $suffix';
   }
 

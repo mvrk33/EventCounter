@@ -126,23 +126,6 @@ class ColourScheme {
         to.h + soft(turn, 18));
   }
 
-  /// A colour of a picture, for things that can have any: balloons, flags,
-  /// presents. As light as it was, and still another one than the next.
-  Color decor(Color color) {
-    final Oklch own = toOklch(color);
-    if (own.c < 0.03) return color;
-    return _turnedTo(
-        color,
-        switch (own.h) {
-          // Red, yellow, green, blue and violet.
-          >= 330 || < 50 => 12,
-          < 115 => 48,
-          < 215 => 180,
-          < 275 => -46,
-          _ => 150,
-        });
-  }
-
   /// Large parts of a picture: as light and as strong as [color], near the
   /// accent. [turn] keeps them apart.
   Color backdrop(Color color, double turn) {

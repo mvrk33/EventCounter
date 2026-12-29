@@ -9,9 +9,13 @@ import 'package:uuid/uuid.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/pin_security_service.dart';
 import '../../../core/sync_service.dart';
+import '../../looks/colour_scheme.dart';
+import '../../looks/look_colours.dart';
 import '../../notifications/notification_service.dart';
+import '../../widgets/widget_card.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
+import '../../share/share_store.dart';
 import 'filtered_events_provider.dart';
 
 final Provider<Uuid> uuidProvider = Provider<Uuid>((Ref ref) => const Uuid());
@@ -24,7 +28,13 @@ final StateNotifierProvider<EventsNotifier, List<EventModel>> eventsProvider =
     notificationService: ref.read(notificationServiceProvider),
     homeWidgetService: EventHomeWidgetService(
         hideEventList: () =>
-            ref.read(pinSecurityServiceProvider).isAppLockEnabled),
+            ref.read(pinSecurityServiceProvider).isAppLockEnabled,
+        card: (EventModel event) => widgetCardOf(
+            event,
+            switch (ref.read(lookColoursProvider).accent) {
+              final Tint tint => ColourScheme.of(tint.hue, tint.strength),
+              null => null,
+            })),
     uuid: ref.read(uuidProvider),
   );
   // Notifications count days too.
@@ -174,6 +184,11 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     await _syncService.syncEvent(event);
   }
 
+  /// Saves an [event] that was made outside the app, unless it is there already.
+  Future<void> takeOver(EventModel event) async {
+    if (!_box.containsKey(event.id)) await _syncService.syncEvent(event);
+  }
+
   Future<void> updateEvent(EventModel event) async {
     await _syncService.syncEvent(event.copyWith(updatedAt: DateTime.now()));
   }
@@ -188,6 +203,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
 
   Future<void> deleteEvent(String id) async {
     await _syncService.deleteEvent(id);
+    await const ShareStore().forget(id);
   }
 
   Future<void> toggleChecklistItem(EventModel event, String item) async {
@@ -199,6 +215,21 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
         if (other != item) other,
       if (!done) item,
     ]));
+  }
+
+  /// Ticks [item] of the event with this [id]. Nothing happens if that was done
+  /// already, or if the event or item is gone or has another name now. [at] is
+  /// when it was ticked, which can be long ago: what another phone did later wins.
+  Future<void> tickChecklistItem(String id, String item, DateTime at) async {
+    final EventModel? latest = _box.get(id);
+    if (latest == null ||
+        !latest.checklist.contains(item) ||
+        latest.checklistDone.contains(item)) {
+      return;
+    }
+    await _syncService.syncEvent(latest.copyWith(
+        checklistDone: <String>[...latest.checklistDone, item],
+        updatedAt: at));
   }
 
   Future<void> addChecklistItem(EventModel event, String item) =>

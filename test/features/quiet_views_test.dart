@@ -12,7 +12,7 @@ import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/quiet_views.dart';
-import 'package:event_counter/features/looks/views/scene_art.dart';
+import 'package:event_counter/features/looks/views/scene_picture.dart';
 import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,7 +84,7 @@ void main() {
           find.byType(FolderRow),
           find.byType(CategoryLine),
           find.bySemanticsLabel('Pinned, 1 event'),
-          find.bySemanticsLabel('Next 7 days, 2 events'),
+          find.bySemanticsLabel('This week, 2 events'),
           // With the 500 days of the one below.
           find.bySemanticsLabel('Later, 2 events'),
           find.bySemanticsLabel('Days since, 1 event'),
@@ -233,8 +233,11 @@ void main() {
         expect(find.text('What are you looking forward to?'), findsOneWidget);
         expect(
             find.byWidgetPredicate((Widget w) =>
-                w is CustomPaint &&
-                (w.painter is ScenePainter || w.painter is AroundPainter)),
+                w is ScenePicture ||
+                (w is FluentPicture &&
+                    look == AppLook.classic &&
+                    w.name == 'spiral_calendar' &&
+                    w.size > 60)),
             findsOneWidget);
         expect(find.text('Add an event'), findsOneWidget);
         expect(find.text('New folder'), findsOneWidget);

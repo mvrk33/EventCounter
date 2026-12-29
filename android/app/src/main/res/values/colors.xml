@@ -2,4 +2,12 @@
 <resources>
     <!-- Behind the icon while the app starts. -->
     <color name="splash_background">#FFEBD2</color>
+    <color name="widget_card">#FFFFFFFF</color>
+    <color name="widget_text">#FF1F1A17</color>
+    <color name="widget_dim">#FF665D57</color>
+    <color name="quick_sheet">#FFF8F3EC</color>
+    <color name="quick_field">#FFFFFFFF</color>
+    <color name="widget_line">#FFF0EAE3</color>
+    <!-- Of a birthday, in the list of widgets. -->
+    <color name="widget_example">#FFB53A80</color>
 </resources>

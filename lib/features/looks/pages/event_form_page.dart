@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants.dart';
 import '../../../shared/utils/date_helpers.dart';
+import '../../../shared/widgets/fluent_picture.dart';
 import '../../events/models/event_model.dart';
 import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../events/utils/date_words.dart';
 import '../../events/utils/event_emoji_bank.dart';
 import '../../events/utils/milestones.dart';
 import '../../events/utils/suggestion_engine.dart';
@@ -27,7 +29,11 @@ import 'look_parts.dart';
 /// Creates an event, or edits [existing]: name and date first, the rest folded.
 class EventFormPage extends ConsumerStatefulWidget {
   const EventFormPage(
-      {super.key, this.existing, this.opensNotes = false, this.folder});
+      {super.key,
+      this.existing,
+      this.opensNotes = false,
+      this.folder,
+      this.name});
 
   final EventModel? existing;
 
@@ -37,23 +43,15 @@ class EventFormPage extends ConsumerStatefulWidget {
   /// Where a new event is put.
   final Folder? folder;
 
+  /// What was typed for a new event elsewhere, which is read like in the field.
+  final String? name;
+
   @override
   ConsumerState<EventFormPage> createState() => _EventFormPageState();
 }
 
 class _EventFormPageState extends ConsumerState<EventFormPage> {
   static const List<int> _reminderChoices = <int>[0, 1, 3, 7, 14, 30];
-
-  /// The small word before a day, which goes with it: "Dentist on Friday".
-  static final RegExp _beforeDay = RegExp(
-      r'\b(on|by) +(?=((next|this) +)?'
-      r'(today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day)\b)',
-      caseSensitive: false);
-
-  /// What is left around a day that was taken out: "Party !", "Dentist," and
-  /// "'s dinner".
-  static final RegExp _leftovers =
-      RegExp(r"(^|\s)['’]s\b|\s+(?=[,.!?])|^[\s,:–-]+|[\s,:–-]+$");
 
   final ScrollController _scroll = ScrollController();
   final GlobalKey _nameField = GlobalKey();
@@ -138,6 +136,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         'emoji', 'color', 'category', 'repeat', 'date', 'reminders', //
       ]);
     }
+    if (widget.name case final String name) {
+      _title.text = name;
+      _onTitle(name);
+    }
     _listener = AppLifecycleListener(onResume: _checkPermission);
     _checkPermission();
   }
@@ -200,7 +202,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   }
 
   void _onTitle(String title) {
-    final String text = title.replaceAll(_beforeDay, '');
+    final String text = withoutWordBeforeDay(title);
     SuggestionResult? s =
         _refusesGuesses ? null : SuggestionEngine.analyze(text);
     // Nobody is asked here, so half a word is not enough.
@@ -318,31 +320,13 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   /// Whether the event has its date from the name as it is now.
   bool get _showsNamedDate => _namedDate != null && !_touched.contains('date');
 
-  static final RegExp _weekday = RegExp(
-      r'\b(mon|tues|wednes|thurs|fri|satur|sun)day\b',
-      caseSensitive: false);
-
-  /// What is left of "Trip until Sunday", "Dentist (Friday)" and the like.
-  static final RegExp _isBroken = RegExp(
-      r'(^|\s)(from|to|until|till|before|after|since|every|each|the|and|or|on|by|'
-      r'of|for|with|at|in|[-–&+])$|\bfrom to\b|\(\s*\)|,\s*,',
-      caseSensitive: false);
-
   /// The name without the words for its date. Null if it has none, if the event
   /// has another date than they say, or if the rest is no name.
   String? get _nameWithoutDate {
     final DateTime? date = _namedDate;
     if (date == null || !DateHelpers.sameDay(date, _draft.date)) return null;
-    final String? name =
-        _shortName?.replaceAll(_leftovers, '').trim();
-    return name == null ||
-            name.isEmpty ||
-            name == _title.text.trim() ||
-            _isBroken.hasMatch(name) ||
-            SuggestionEngine.mentionsDate(name) ||
-            _weekday.allMatches(_title.text).length > 1
-        ? null
-        : name;
+    final String? rest = _shortName;
+    return rest == null ? null : nameWithoutDate(_title.text, rest);
   }
 
   void _setName(String name) {
@@ -876,7 +860,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Keep in my notifications'),
-          subtitle: const Text('Date and progress, until the phone restarts'),
+          subtitle: const Text(
+              'Date and progress. On the day itself, what is next'),
           value: event.liveNotification,
           onChanged: (bool on) =>
               _change('live', _draft.copyWith(liveNotification: on)),
@@ -1107,7 +1092,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         for (final Folder folder in ref.watch(foldersProvider))
           DropdownMenuItem<(String?,)>(
             value: (folder.id,),
-            child: Text('${folder.emoji} ${folder.name}',
+            child: EmojiText(folder.emoji, folder.name,
                 overflow: TextOverflow.ellipsis),
           ),
       ],
@@ -1130,11 +1115,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 class LookChoice extends StatelessWidget {
   const LookChoice({
     super.key,
+    this.emoji,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
+  /// Before [label].
+  final String? emoji;
   final String label;
   final bool selected;
 
@@ -1145,6 +1133,18 @@ class LookChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final BorderRadius radius = BorderRadius.circular(style.buttonRadius);
+    final TextStyle words = style.body(
+      textStyle: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: selected
+            ? style.onAccent
+            : onTap == null
+                ? style.dim
+                : style.ink,
+        decoration: onTap == null ? TextDecoration.lineThrough : null,
+      ),
+    );
     return Semantics(
       button: true,
       enabled: onTap != null,
@@ -1168,22 +1168,10 @@ class LookChoice extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  Text(
-                    label,
-                    style: style.body(
-                      textStyle: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? style.onAccent
-                            : onTap == null
-                                ? style.dim
-                                : style.ink,
-                        decoration:
-                            onTap == null ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                  ),
+                  if (emoji case final String emoji)
+                    EmojiText(emoji, label, style: words)
+                  else
+                    Text(label, style: words),
                 ],
               ),
             ),
@@ -1247,10 +1235,10 @@ class LookFold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
-    final bool isCard = style.box == null;
     return LookWidth(
         child: Container(
-      margin: EdgeInsets.fromLTRB(24, 0, 24, isCard ? 14 : 0),
+      margin:
+          const EdgeInsets.fromLTRB(LookCard.side, 0, LookCard.side, 12),
       decoration: style.cardBox,
       child: Material(
         type: MaterialType.transparency,
@@ -1260,13 +1248,10 @@ class LookFold extends StatelessWidget {
             Semantics(
               expanded: isOpen,
               child: ListTile(
-                contentPadding: isCard ? null : EdgeInsets.zero,
-                minVerticalPadding: isCard ? null : 15,
                 title: Text(title,
                     style: style.heading(
                         textStyle: TextStyle(
                             fontSize: 18,
-                            height: isCard ? null : 1.25,
                             color: style.ink))),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1287,16 +1272,13 @@ class LookFold extends StatelessWidget {
             ),
             if (isOpen)
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                    isCard ? 16 : 0, 0, isCard ? 16 : 0, 16),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: DefaultTextStyle.merge(
                   // As in the parts that are always open.
-                  style: isCard
-                      ? null
-                      : Theme.of(context)
-                          .textTheme
-                          .bodyLarge
-                          ?.copyWith(height: 1.4),
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyLarge
+                      ?.copyWith(height: 1.4),
                   child: child,
                 ),
               ),

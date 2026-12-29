@@ -16,21 +16,21 @@ class AppTheme {
 
   static TextTheme _buildTextTheme(Color onSurface) {
     return TextTheme(
-      displayLarge:   GoogleFonts.plusJakartaSans(fontSize: 57, fontWeight: FontWeight.w300, color: onSurface),
-      displayMedium:  GoogleFonts.plusJakartaSans(fontSize: 45, fontWeight: FontWeight.w400, color: onSurface),
-      displaySmall:   GoogleFonts.plusJakartaSans(fontSize: 36, fontWeight: FontWeight.w700, color: onSurface),
-      headlineLarge:  GoogleFonts.plusJakartaSans(fontSize: 32, fontWeight: FontWeight.w800, color: onSurface, letterSpacing: -0.8),
-      headlineMedium: GoogleFonts.plusJakartaSans(fontSize: 28, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.5),
-      headlineSmall:  GoogleFonts.plusJakartaSans(fontSize: 24, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.4),
-      titleLarge:     GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.3),
-      titleMedium:    GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w600, color: onSurface),
-      titleSmall:     GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: onSurface),
-      bodyLarge:      GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w400, color: onSurface, height: 1.55),
-      bodyMedium:     GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w400, color: onSurface, height: 1.5),
-      bodySmall:      GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w400, color: onSurface, height: 1.45),
-      labelLarge:     GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: onSurface),
-      labelMedium:    GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600, color: onSurface),
-      labelSmall:     GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w500, color: onSurface),
+      displayLarge:   GoogleFonts.poppins(fontSize: 57, fontWeight: FontWeight.w400, color: onSurface),
+      displayMedium:  GoogleFonts.poppins(fontSize: 45, fontWeight: FontWeight.w400, color: onSurface),
+      displaySmall:   GoogleFonts.poppins(fontSize: 36, fontWeight: FontWeight.w700, color: onSurface),
+      headlineLarge:  GoogleFonts.poppins(fontSize: 32, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.8),
+      headlineMedium: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.5),
+      headlineSmall:  GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.4),
+      titleLarge:     GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w700, color: onSurface, letterSpacing: -0.3),
+      titleMedium:    GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: onSurface),
+      titleSmall:     GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600, color: onSurface),
+      bodyLarge:      GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w400, color: onSurface, height: 1.55),
+      bodyMedium:     GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w400, color: onSurface, height: 1.5),
+      bodySmall:      GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w400, color: onSurface, height: 1.45),
+      labelLarge:     GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700, color: onSurface),
+      labelMedium:    GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: onSurface),
+      labelSmall:     GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500, color: onSurface),
     );
   }
 
@@ -59,9 +59,9 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: GoogleFonts.poppins(
           fontSize: 22,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           color: scheme.onSurface,
           letterSpacing: -0.4,
         ),
@@ -103,17 +103,17 @@ class AppTheme {
           borderSide: BorderSide(color: scheme.error, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        hintStyle: GoogleFonts.plusJakartaSans(
+        hintStyle: GoogleFonts.poppins(
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: scheme.onSurface.withValues(alpha: 0.65),
         ),
-        labelStyle: GoogleFonts.plusJakartaSans(
+        labelStyle: GoogleFonts.poppins(
           fontSize: 14,
           fontWeight: FontWeight.w500,
           color: scheme.onSurface.withValues(alpha: 0.65),
         ),
-        floatingLabelStyle: GoogleFonts.plusJakartaSans(
+        floatingLabelStyle: GoogleFonts.poppins(
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: scheme.primary,
@@ -128,7 +128,7 @@ class AppTheme {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          textStyle: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 0.2),
+          textStyle: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 0.2),
         ),
       ),
       // ── Outlined Button ───────────────────────────────────────────────────
@@ -139,7 +139,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           side: BorderSide(color: scheme.primary.withValues(alpha: 0.25), width: 1.5),
-          textStyle: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       // ── Text Button ───────────────────────────────────────────────────────
@@ -148,13 +148,13 @@ class AppTheme {
           foregroundColor: scheme.primary,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          textStyle: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
       // ── Chips ─────────────────────────────────────────────────────────────
       chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
-        labelStyle: GoogleFonts.plusJakartaSans(
+        labelStyle: GoogleFonts.poppins(
             fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         elevation: 0,
@@ -172,7 +172,7 @@ class AppTheme {
           selectedForegroundColor: scheme.onPrimaryContainer,
           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600),
+          textStyle: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
       // ── Switch ────────────────────────────────────────────────────────────
@@ -199,9 +199,9 @@ class AppTheme {
         indicatorColor: scheme.primaryContainer,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary);
+            return GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary);
           }
-          return GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onSurface.withValues(alpha: 0.65));
+          return GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onSurface.withValues(alpha: 0.65));
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -219,9 +219,9 @@ class AppTheme {
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.25)),
         ),
-        textStyle: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w500, color: scheme.onSurface),
+        textStyle: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500, color: scheme.onSurface),
         labelTextStyle: WidgetStateProperty.all(
-          GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w500, color: scheme.onSurface),
+          GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500, color: scheme.onSurface),
         ),
       ),
       // ── Tooltip ───────────────────────────────────────────────────────────
@@ -230,7 +230,7 @@ class AppTheme {
           color: scheme.inverseSurface,
           borderRadius: BorderRadius.circular(10),
         ),
-        textStyle: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onInverseSurface),
+        textStyle: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onInverseSurface),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       ),
       // ── Misc ──────────────────────────────────────────────────────────────
@@ -243,7 +243,7 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         backgroundColor: scheme.inverseSurface,
-        contentTextStyle: GoogleFonts.plusJakartaSans(
+        contentTextStyle: GoogleFonts.poppins(
           fontSize: 14, fontWeight: FontWeight.w500, color: scheme.onInverseSurface,
         ),
         elevation: 0,
@@ -256,10 +256,10 @@ class AppTheme {
         elevation: 0,
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: GoogleFonts.poppins(
           fontSize: 20, fontWeight: FontWeight.w700, color: scheme.onSurface, letterSpacing: -0.3,
         ),
-        contentTextStyle: GoogleFonts.plusJakartaSans(
+        contentTextStyle: GoogleFonts.poppins(
           fontSize: 14, fontWeight: FontWeight.w400, color: scheme.onSurface.withValues(alpha: 0.80),
         ),
       ),
@@ -278,8 +278,8 @@ class AppTheme {
       ),
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius)),
-        titleTextStyle: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w600, color: scheme.onSurface),
-        subtitleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: scheme.onSurface),
+        subtitleTextStyle: GoogleFonts.poppins(
           fontSize: 13, fontWeight: FontWeight.w400, color: scheme.onSurface.withValues(alpha: 0.65),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),

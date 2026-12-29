@@ -18,6 +18,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONException
@@ -39,10 +40,20 @@ class AppActivity : FlutterFragmentActivity() {
     /** The care task whose notification was tapped, until the app asks for it. */
     private var openedCareTask: String? = null
 
-    /** The same for the event whose widget was tapped. */
+    /** The same for the event whose widget or live notification was tapped. */
     private var openedEvent: String? = null
+
+    /** What was typed for a new event, if the form is to be opened with it. */
+    private var newEvent: String? = null
     private val tellInboxChanged: () -> Unit = {
         runOnUiThread { channel?.invokeMethod("careInboxChanged", null) }
+    }
+    private val tellLiveChanged: () -> Unit = {
+        runOnUiThread { channel?.invokeMethod("liveChanged", null) }
+    }
+
+    private val tellWidgetChanged: () -> Unit = {
+        runOnUiThread { channel?.invokeMethod("widgetChanged", null) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +97,8 @@ class AppActivity : FlutterFragmentActivity() {
         channel = null
         // A new activity may have taken over already.
         if (CareReceiver.onInboxChanged === tellInboxChanged) CareReceiver.onInboxChanged = null
+        if (LiveReceiver.onChanged === tellLiveChanged) LiveReceiver.onChanged = null
+        if (WidgetReceiver.onChanged === tellWidgetChanged) WidgetReceiver.onChanged = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -98,6 +111,8 @@ class AppActivity : FlutterFragmentActivity() {
         )
         this.channel = channel
         CareReceiver.onInboxChanged = tellInboxChanged
+        LiveReceiver.onChanged = tellLiveChanged
+        WidgetReceiver.onChanged = tellWidgetChanged
         CareReceiver.refreshLater(applicationContext)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -127,14 +142,41 @@ class AppActivity : FlutterFragmentActivity() {
                     hidePreview(call.arguments as Boolean)
                     result.success(null)
                 }
-                "readCareInbox" -> answerLater(result) {
+                "readCareInbox" -> answerLater(call, result) {
                     CareReceiver.files(this).readInbox().map { it.toJson().toString() }
                 }
-                "confirmCareInbox" -> answerLater(result) {
+                "confirmCareInbox" -> answerLater(call, result) {
                     CareReceiver.files(this).confirm(call.arguments()!!, ZoneId.systemDefault())
                 }
-                "setCarePlan" -> answerLater(result) {
+                "setCarePlan" -> answerLater(call, result) {
                     CareReceiver.setPlan(applicationContext, call.arguments as String)
+                }
+                "readLiveInbox" -> answerLater(call, result) {
+                    LiveReceiver.files(this).readInbox().map { it.toJson().toString() }
+                }
+                "confirmLiveInbox" -> answerLater(call, result) {
+                    LiveReceiver.files(this).confirm(call.arguments()!!)
+                }
+                "setLiveCards" -> answerLater(call, result) {
+                    LiveReceiver.setCards(applicationContext, call.arguments as String)
+                }
+                "startLive" -> answerLater(call, result) {
+                    LiveReceiver.start(applicationContext, call.arguments as String)
+                }
+                "endLive" -> answerLater(call, result) {
+                    LiveReceiver.end(applicationContext, call.arguments as String)
+                }
+                "isLivePromotionOff" -> result.success(LiveNotifications.isPromotionOff(this))
+                "openLivePromotionSettings" ->
+                    result.success(LiveNotifications.openPromotionSettings(this))
+                "readWidgetInbox" -> answerLater(call, result) {
+                    WidgetReceiver.files(this).readInbox().map { it.toString() }
+                }
+                "confirmWidgetInbox" -> answerLater(call, result) {
+                    WidgetReceiver.confirm(applicationContext, call.arguments()!!)
+                }
+                "setWidgetPlan" -> answerLater(call, result) {
+                    WidgetReceiver.setPlan(applicationContext, call.arguments as String)
                 }
                 "canSetExactAlarms" -> result.success(CareReceiver.canBeExact(this))
                 "openExactAlarmSettings" -> result.success(openExactAlarmSettings())
@@ -145,6 +187,10 @@ class AppActivity : FlutterFragmentActivity() {
                 "takeOpenedEvent" -> {
                     result.success(openedEvent)
                     openedEvent = null
+                }
+                "takeNewEvent" -> {
+                    result.success(newEvent)
+                    newEvent = null
                 }
                 "readSpendlight" -> thread {
                     val answer = SpendlightLink.read(applicationContext)
@@ -166,11 +212,17 @@ class AppActivity : FlutterFragmentActivity() {
     private fun openTapped(intent: Intent) {
         val task = intent.getStringExtra(CareNotifications.EXTRA_TASK)
         val event = intent.getStringExtra(EventCounterWidgetProvider.EXTRA_EVENT)
-        if (task == null && event == null) return
+        val typed = intent.getStringExtra(EXTRA_NEW_EVENT)
+        if (task == null && event == null && typed == null) return
         openedCareTask = task
         openedEvent = event
+        newEvent = typed
         // While the app starts, nobody listens yet. It asks for them when it is ready.
         channel?.invokeMethod(if (task != null) "careTaskOpened" else "eventOpened", null)
+    }
+
+    companion object {
+        const val EXTRA_NEW_EVENT = "new_event"
     }
 
     /**
@@ -194,14 +246,14 @@ class AppActivity : FlutterFragmentActivity() {
     }
 
     /** Runs [action] in the background, as it reads or writes files. */
-    private fun answerLater(result: MethodChannel.Result, action: () -> Any?) =
+    private fun answerLater(call: MethodCall, result: MethodChannel.Result, action: () -> Any?) =
         CareReceiver.work.execute {
             try {
                 val answer = action().takeIf { it != Unit }
                 runOnUiThread { result.success(answer) }
             } catch (e: Exception) {
                 // Not only files: Android can refuse an alarm or a notification. The app asks again.
-                Log.w("EventCounter", "Care reminders failed", e)
+                Log.w("EventCounter", "${call.method} failed", e)
                 runOnUiThread { result.error("care", e.message, null) }
             }
         }

@@ -3,6 +3,7 @@ package com.mvrk.event_counter
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,5 +103,27 @@ class WidgetScheduleTest {
         assertNull(shown(entry("no day", "x")))
         // Versions up to 1.3.0 listed every time of an event that repeats.
         assertNull(shown(entry("2026-12-01", "gym", null), entry("2026-12-08", "gym", null)))
+    }
+
+    @Test
+    fun `a new event is counted before the app has run`() {
+        val entry = entry("2026-12-29", "party").put("c", 5).put("p", "balloon")
+        val before = JSONArray(listOf(entry("2027-01-05", "trip"))).toString()
+        val shown = WidgetSchedule.countFor(WidgetSchedule.with(before, entry, false), "days", today)!!
+        assertEquals("party", shown.title)
+        assertEquals(5 to "balloon", shown.color to shown.picture)
+        val hidden = WidgetSchedule.countFor(WidgetSchedule.with(null, entry, true), "days", today)!!
+        assertEquals("", hidden.title)
+        assertNull(hidden.color)
+        assertNull(hidden.picture)
+        assertEquals("party", WidgetSchedule.countFor(WidgetSchedule.with("{", entry, false), "days", today)?.title)
+    }
+
+    @Test
+    fun `only a colour that was chosen stays`() {
+        assertFalse(WidgetSchedule.keepsColour("nearest", "#CC5E6AD2"))
+        assertFalse(WidgetSchedule.keepsColour("specific", "#FFC42F45"))
+        assertTrue(WidgetSchedule.keepsColour("pinned", "#80000000"))
+        assertTrue(WidgetSchedule.keepsColour(null, "#FF000000"))
     }
 }

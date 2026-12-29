@@ -13,12 +13,14 @@ import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
+import 'package:event_counter/features/auth/screens/lock_step_screen.dart';
 import 'package:event_counter/features/auth/screens/login_screen.dart';
 import 'package:event_counter/features/auth/screens/restore_data_screen.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/features/habits/widgets/habit_form.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/look_views.dart';
@@ -27,6 +29,7 @@ import 'package:event_counter/features/looks/pages/care_list_page.dart';
 import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
 import 'package:event_counter/features/looks/pages/folder_order_page.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
@@ -133,6 +136,10 @@ void main() {
         (MethodCall call) async =>
             call.method == 'checkPermissionStatus' ? 1 : null);
     late final SyncService sync;
+    // All pictures in all sizes are more than an app needs.
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 5000
+      ..maximumSizeBytes = 1 << 30;
     await tester.runAsync(() async {
       final Directory fonts =
           Directory('${Platform.environment['FLUTTER_ROOT'] ?? 'C:/flutter'}'
@@ -156,9 +163,7 @@ void main() {
       // otherwise. A phone finds its own emoji there; here they need a font.
       for (final String family in <String>[
         'Segoe UI Emoji',
-        'Nunito',
-        'PlusJakartaSans',
-        'Rubik',
+        'Poppins',
       ]) {
         await load(family, 'C:/Windows/Fonts/seguiemj.ttf');
       }
@@ -218,19 +223,22 @@ void main() {
       }
 
       await usual();
-      HabitModel make(String id, String title, String emoji, List<int> ago) =>
+      HabitModel make(String id, String title, String emoji, int color,
+              List<int> ago) =>
           habit(id, checkIns: <DateTime>[
             for (final int d in ago) DateTime(now.year, now.month, now.day - d),
-          ]).copyWith(title: title, emoji: emoji);
+          ]).copyWith(title: title, emoji: emoji, color: color);
       await habits.put(
           'h1',
-          make('h1', 'Read 20 pages', '📚',
+          make('h1', 'Read 20 pages', '📚', 0xFF6A45B0,
               <int>[for (int i = 0; i < 16; i++) i]));
       await habits.put(
           'h2',
-          make('h2', 'Morning walk', '👟',
+          make('h2', 'Morning walk', '👟', 0xFF2F7A36,
               <int>[1, 2, 3, for (int i = 6; i < 18; i++) i]));
-      await habits.put('h3', make('h3', 'Drink water', '💧', <int>[2, 3]));
+      await habits.put('h3', make('h3', 'Drink water', '💧', 0xFF1C5FB8, <int>[0, 1, 2, 3]));
+      await habits.put(
+          'h4', make('h4', 'Meditate', '🧘', 0xFFA8327D, <int>[4, 5]));
       useCloud();
       sync = serviceFor(auth, FakeConnectivity(), events, habits, meta);
     });
@@ -283,13 +291,11 @@ void main() {
 
       // Images are only read outside of the test's clock.
       await tester.runAsync(() async {
-        for (final FileSystemEntity f
-            in Directory('assets/pictures').listSync()) {
-          if (!f.path.endsWith('.webp')) continue;
-          await precacheImage(
-              AssetImage('assets/pictures/${f.uri.pathSegments.last}'),
-              key.currentContext!);
-        }
+        await loadFluent(<(String, double)>[
+          for (final String name in fluentNames.values)
+            for (final double size in <double>[32, 48, 64, 96, 128])
+              (name, size),
+        ], 2);
       });
       await settle();
       if (before != null) {
@@ -413,16 +419,74 @@ void main() {
     await shoot('swiped', light, const LookHome(),
         before: () =>
             tester.fling(find.byType(StarReel), const Offset(-300, 0), 1500));
-    await shoot('habits', light, const LookHome(),
-        before: () => tester.tap(find.text('Habits').last));
+    for (final Brightness b in Brightness.values.reversed) {
+      final String name = b == light ? '' : 'dark-';
+      Future<void> tab() async {
+        await tester.tap(find.text('Habits').last);
+        await tester.pumpAndSettle();
+      }
+
+      await shoot('${name}habits', b, const LookHome(), before: tab);
+      await shoot('${name}habits-weeks', b, const LookHome(), before: () async {
+        await tab();
+        await keep(() => tester.tap(find.byTooltip('Show five weeks')));
+      });
+      await shoot('${name}habits-one-week', b, const LookHome(),
+          before: () async {
+        await tab();
+        await keep(() => tester.tap(find.byTooltip('Show one week')));
+        await scroll(500);
+      });
+      await shoot('${name}habit', b, const HabitPage(id: 'h1'));
+      await shoot('${name}habit-end', b, const HabitPage(id: 'h2'),
+          before: () => scroll(900));
+      await shoot('${name}habit-new', b, const HabitForm());
+      await shoot('${name}habit-typed', b, const HabitForm(),
+          before: () =>
+              tester.enterText(find.byType(TextField), 'Morning yoga'));
+      await shoot('${name}habit-all', b,
+          HabitForm(existing: Hive.box<HabitModel>(HiveBoxes.habits).get('h2')),
+          before: () async {
+        await tester.tap(find.bySemanticsLabel('All pictures'));
+        await tester.tap(find.byTooltip('All colours'));
+        await tester.pumpAndSettle();
+        await scroll(300);
+      });
+    }
     await shoot('settings', light, const LookHome(),
         before: () => tester.tap(find.text('Settings').last));
-    await shoot('habit', light, const HabitPage(id: 'h2'));
     await shoot('search', light, const SearchPage(),
         before: () => tester.enterText(find.byType(TextField), 'o'));
     await shoot(
         'new-folder', light, const FolderFormPage(kind: FolderKind.pet));
     await shoot('order', light, const FolderOrderPage());
+
+    // Every kind of row: today, an age, a long name with a pin, a milestone.
+    final Map<dynamic, EventModel> others = events.toMap();
+    await keep(() async {
+      EventModel row(String id, String title, String emoji, int days) =>
+          others['e1']!.copyWith(
+              id: id, title: title, emoji: emoji,
+              date: DateTime(now.year, now.month, now.day + days));
+      await events.put('r1', row('r1', 'Dinner with Anu', '🍜', 0));
+      await events.put(
+          'r2',
+          row('r2', "Dad's birthday", '🎂', 5).copyWith(
+              recurrence: EventRecurrence.yearly,
+              category: 'Birthday',
+              color: 0xFFB8327E,
+              date: DateTime(now.year - 60, now.month, now.day + 5)));
+      await events.put(
+          'r3',
+          row('r3', 'A long summer weekend in Copenhagen with the family',
+                  '🏖️', 40)
+              .copyWith(isPinned: true));
+    });
+    for (final Brightness b in Brightness.values) {
+      await shoot('rows-${b.name}', b, const LookHome(),
+          before: () => scroll(420));
+    }
+    await keep(() => events.deleteAll(<String>['r1', 'r2', 'r3']));
 
     // A milestone as the next event.
     final EventModel first = events.get('e0')!;
@@ -436,7 +500,19 @@ void main() {
               emoji: '💍',
               date: DateTime(now.year, now.month, now.day - 996)));
     });
+    shownStar.value = null;
     await shoot('milestone', light, const LookHome());
+    await shoot('milestone-event', light, const EventPage(id: 'm'));
+    await shoot('dark-milestone-event', Brightness.dark, const EventPage(id: 'm'));
+    await shoot('milestone-section', light, const EventPage(id: 'm'),
+        before: () => scroll(420));
+    await shoot('dark-milestone-section', Brightness.dark,
+        const EventPage(id: 'm'),
+        before: () => scroll(420));
+    await keep(() => events.put('m', events.get('m')!.copyWith(
+        date: DateTime(now.year, now.month, now.day - 1000))));
+    await shoot('milestone-today', light, const EventPage(id: 'm'),
+        before: () => scroll(420));
     // Nothing in a folder yet, and a milestone that is far away.
     final Box<Folder> folderBox = Hive.box<Folder>(HiveBoxes.folders);
     final Map<dynamic, Folder> kept = folderBox.toMap();
@@ -576,7 +652,8 @@ void main() {
     await shoot('care-ahead', light, const CarePage(id: 'fleas'));
     await shoot('care-form-medicine', light,
         CareFormPage(folder: folders.get('health')),
-        before: () => tester.tap(find.text('💊 Medicine')));
+        before: () => tester.tap(find.byWidgetPredicate((Widget w) =>
+              w is LookChoice && w.label == 'Medicine')));
     Future<void> unfold(String name, String fold, double by) =>
         shoot(name, light, CareFormPage(folder: folders.get('dog')),
             before: () async {
@@ -592,13 +669,6 @@ void main() {
     await unfold('care-form-reminding', 'Notification', 420);
     await unfold('care-form-look', 'Folder, look and notes', 420);
     await shoot('care-form-edit', light, CareFormPage(existing: care.get('pills')));
-    await shoot('welcome', light, const LoginScreen());
-    await shoot('dark-welcome', Brightness.dark, const LoginScreen());
-    await shoot('habit-sheet', light, const LookHome(), before: () async {
-      await tester.tap(find.text('Habits').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Add a habit'));
-    });
     // The pages for the account and the lock.
     LocalAuthPlatform.instance = _NoPrompt();
     final TestAuth guest = TestAuth();
@@ -626,6 +696,8 @@ void main() {
             await tester.pumpAndSettle();
           });
       await shoot('${name}lock', b, const AppLockScreen(onUnlocked: _nothing));
+      await shoot('${name}lock-step', b, const LockStepScreen());
+      await shoot('${name}welcome', b, const LoginScreen());
       await open('account', as(owner), const AccountScreen());
       await open('account-guest', as(guest), const AccountScreen());
       await open('files', as(owner), const FilesScreen());

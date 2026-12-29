@@ -175,11 +175,15 @@ void main() {
     answers['takeOpenedCareTask'] = 'nails';
     final List<String> openedEvents = <String>[];
     answers['takeOpenedEvent'] = 'birthday';
+    answers['takeNewEvent'] = 'dentist 5 jan';
+    final List<String> typed = <String>[];
     await care.start(
         onInboxChanged: () => changes++,
+        onNewEvent: typed.add,
         onOpenTask: opened.add,
         onOpenEvent: openedEvents.add);
     expect(opened, <String>['nails']);
+    expect(typed, <String>['dentist 5 jan']);
 
     answers['takeOpenedCareTask'] = 'drops';
     await tell('careTaskOpened');

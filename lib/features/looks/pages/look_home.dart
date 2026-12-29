@@ -17,7 +17,7 @@ import '../../events/providers/events_provider.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
-import '../../habits/widgets/habit_sheet.dart';
+import '../../habits/widgets/habit_form.dart';
 import '../../money/money_link.dart';
 import '../../money/money_provider.dart';
 import '../../notifications/screens/notifications_screen.dart';
@@ -71,6 +71,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
         in <NotifierProvider<OpenedItem, String?>>[
       openedCareTaskProvider,
       openedEventProvider,
+      newEventTextProvider,
     ]) {
       ref.listenManual<String?>(opened, (_, String? id) {
         if (id == null) return;
@@ -178,8 +179,8 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           name: EventPage.routeOf(id));
 
   @override
-  Future<void> addEvent() async {
-    final String? category = await _open<String>(const EventFormPage());
+  Future<void> addEvent({String? name}) async {
+    final String? category = await _open<String>(EventFormPage(name: name));
     if (!mounted || category == null) return;
     // Where the new event is.
     if (ref.read(lookCategoryProvider) != category) showCategory(null);
@@ -195,7 +196,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void openHabit(HabitModel habit) => _open<void>(HabitPage(id: habit.id));
 
   @override
-  void addHabit() => showHabitSheet(context);
+  void addHabit() => showHabitForm(context);
 
   @override
   void search() => _open<void>(const SearchPage());
@@ -226,10 +227,15 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     }
     final String? event = ref.read(openedEventProvider.notifier).take();
     if (event != null &&
-        ref.read(eventsProvider).any((EventModel e) => e.id == event) &&
-        !_isOnTop(EventPage.routeOf(event))) {
-      _openEvent(event);
+        ref
+            .read(eventsProvider)
+            .any((EventModel e) => e.id == savedEventId(event)) &&
+        !_isOnTop(EventPage.routeOf(savedEventId(event)))) {
+      // The widget also lists milestones.
+      _openEvent(savedEventId(event), openedAs: event);
     }
+    final String? typed = ref.read(newEventTextProvider.notifier).take();
+    if (typed != null) addEvent(name: typed);
   }
 
   /// Whether the user sees the page with this [route] already.

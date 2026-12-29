@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
+import '../../../shared/widgets/fluent_picture.dart';
+import '../../looks/colour_scheme.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/colour_parts.dart';
 import '../../looks/pages/look_parts.dart';
+import '../../looks/views/scene_art.dart';
+import '../../widgets/widget_card.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
 
@@ -53,7 +57,10 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
     String message;
     try {
       // Write pending widget data so the new widget slot picks up this event
-      await EventHomeWidgetService().pushPendingEventWidget(
+      final ColourScheme? scheme = LookStyle.of(context).scheme;
+      await EventHomeWidgetService(
+              card: (EventModel event) => widgetCardOf(event, scheme))
+          .pushPendingEventWidget(
         event: widget.event,
         transparent: _transparent,
         bgColor: _bgColor,
@@ -97,6 +104,57 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
     final bool isToday = DateHelpers.sameDay(
         DateHelpers.effectiveDate(widget.event), DateTime.now());
 
+    final SceneArt art = SceneArt.of(
+        widget.event, Brightness.light, LookStyle.of(context).scheme);
+    // Its box has a fixed size.
+    final Widget preview = MediaQuery.withNoTextScaling(
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: previewText, height: 1.2),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(isToday ? 'Today!' : '$value',
+                                style: const TextStyle(
+                                    fontSize: 42,
+                                    height: 1.1,
+                                    fontWeight: FontWeight.w700)),
+                          ),
+                          if (!isToday)
+                            Text(DateHelpers.unitLabel(unit, value),
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                    if (_showEmoji) FluentPicture(art.pictures.large, 60),
+                  ],
+                ),
+              ),
+              if (_showTitle)
+                Text(widget.event.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ),
+    );
+
     return Dialog(
       insetPadding: const EdgeInsets.all(20),
       constraints: const BoxConstraints(maxWidth: 420),
@@ -127,74 +185,23 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
             Center(
               child: SizedBox.square(
                 dimension: 150,
-                // Its box has a fixed size.
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: _transparent
-                        ? scheme.surfaceContainerHighest
-                        : _bgColor,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: MediaQuery.withNoTextScaling(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          if (_showEmoji)
-                            Text(
-                              widget.event.emoji,
-                              maxLines: 1,
-                              style: const TextStyle(fontSize: 32, height: 1.2),
-                            ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              isToday ? '🎉' : '$value',
-                              style: TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w900,
-                                color: previewText,
-                                height: 1.0,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            isToday
-                                ? 'Today!'
-                                : DateHelpers.unitLabel(unit, value),
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: previewText,
-                            ),
-                          ),
-                          if (_showTitle)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                widget.event.title,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w600,
-                                  color: previewText,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                        ],
+                child: _transparent
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                        child: preview,
+                      )
+                    : WaveCard(
+                        color: art.cardColour,
+                        margin: EdgeInsets.zero,
+                        child: preview,
                       ),
-                    ),
-                  ),
-                ),
               ),
             ),
             const SizedBox(height: 16),
-            _toggle('Show emoji', _showEmoji,
+            _toggle('Show picture', _showEmoji,
                 (bool on) => setState(() => _showEmoji = on)),
             _toggle('Show event name', _showTitle,
                 (bool on) => setState(() => _showTitle = on)),

@@ -260,7 +260,6 @@ LookStyle styleWith(LookStyle base, LookColours colours) {
     fieldLine:
         base.fieldLine == null ? null : room.kept(base.fieldLine!, least: 3),
     outline: room.lined(base.outline),
-    box: room.box(base.box),
     body: colours.strongText ? _heavier(base.body) : null,
   );
 }
@@ -376,25 +375,6 @@ class _Room {
   /// Lines that a look has written out have to follow as well.
   BorderSide lined(BorderSide side) =>
       side.color == base.line ? side.copyWith(color: line) : side;
-
-  BoxDecoration? box(BoxDecoration? box) {
-    if (box == null) return null;
-    return box.copyWith(
-      color: box.color == base.card
-          ? card
-          : box.color == base.ground
-              ? ground
-              : null,
-      border: switch (box.border) {
-        final Border border => Border(
-            top: lined(border.top),
-            right: lined(border.right),
-            bottom: lined(border.bottom),
-            left: lined(border.left)),
-        _ => null,
-      },
-    );
-  }
 }
 
 /// [font] in its next weight, up to 700: some fonts have no files above it.

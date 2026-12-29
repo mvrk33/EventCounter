@@ -15,6 +15,7 @@ import '../features/care/models/care_task.dart';
 import '../features/events/models/event_model.dart';
 import '../features/folders/models/folder.dart';
 import '../features/habits/models/habit_model.dart';
+import '../features/share/share_store.dart';
 import 'auth_service.dart';
 import 'hive_boxes.dart';
 import 'pin_security_service.dart';
@@ -1062,6 +1063,7 @@ class SyncService {
           <String>['last_synced_at', _syncedName, _changedName]);
       await _syncMetaBox.put('pending_sync', _hasLocalDeletions);
     }
+    await const ShareStore().clear();
     unawaited(DamagedBox.deleteCopies());
   }
 

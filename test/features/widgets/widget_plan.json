@@ -1,0 +1,36 @@
+{
+  "plan": {
+    "hidden": false,
+    "accent": 11812879,
+    "hue": 210,
+    "strength": 80,
+    "unit": "days",
+    "rows": [
+      {
+        "i": "w#milestone:1000 days",
+        "d": "2026-12-30",
+        "r": "once",
+        "n": 0,
+        "m": true,
+        "t": "Our wedding",
+        "a": "1000 days",
+        "u": "2026-12-30",
+        "e": "💍",
+        "p": "ring",
+        "c": 11084864
+      }
+    ],
+    "habits": [
+      {
+        "id": "a",
+        "title": "Read",
+        "emoji": "📚",
+        "picture": "books",
+        "color": 6972354,
+        "done": ["2026-12-28", "2026-12-29"],
+        "log": {"2026-12-29": 1000}
+      }
+    ]
+  },
+  "tick": {"id": "1", "kind": "habit", "habit": "a", "day": "2026-12-30", "done": true, "at": 5000}
+}

@@ -8,6 +8,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../core/auth_service.dart';
 import '../core/hive_boxes.dart';
 import '../core/sync_service.dart';
+import '../features/auth/screens/lock_step_screen.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/restore_data_screen.dart';
 import '../features/looks/look.dart';
@@ -66,6 +67,8 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       if (!isSignedIn && !isGuestMode && !isOnLogin) {
         return '/login';
       }
+      // The last step for someone new, also if the app was closed before it.
+      if (state.matchedLocation == '/home' && hasLockStep) return '/lock-step';
       return null;
     },
     routes: <GoRoute>[
@@ -76,6 +79,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/home',
         builder: (context, state) => const LookHome(),
+      ),
+      GoRoute(
+        path: '/lock-step',
+        builder: (context, state) => const LockStepScreen(),
       ),
       GoRoute(
         path: '/restore',

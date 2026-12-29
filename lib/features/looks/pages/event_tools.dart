@@ -97,30 +97,65 @@ class CountUnitSwitch extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
+  Widget build(BuildContext context) => PillSwitch(
+        isSecond: inMonths,
+        onChanged: onChanged,
+        first: ('Days', 'Count in days'),
+        second: ('Months', 'Count in months and years'),
+      );
+}
+
+/// Two choices on one tinted pill, the chosen one on a white one.
+class PillSwitch extends StatelessWidget {
+  const PillSwitch(
+      {super.key,
+      required this.first,
+      required this.second,
+      required this.isSecond,
+      required this.onChanged,
+      this.isWide = false});
+
+  /// What is written, and what screen readers say.
+  final (String, String) first;
+  final (String, String) second;
+  final bool isSecond;
+  final ValueChanged<bool> onChanged;
+
+  /// As wide as there is room, both halves the same.
+  final bool isWide;
+
+  @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
-    Widget half(String label, String spoken, bool isMonths) {
-      final bool selected = isMonths == inMonths;
-      return Semantics(
+    Widget half((String, String) words, bool isLast) {
+      final (String label, String spoken) = words;
+      final bool selected = isLast == isSecond;
+      final Widget button = Semantics(
         container: true,
         button: true,
         selected: selected,
         label: spoken,
         excludeSemantics: true,
-        onTap: () => onChanged(isMonths),
+        onTap: () => onChanged(isLast),
         child: InkWell(
-          onTap: () => onChanged(isMonths),
+          onTap: () => onChanged(isLast),
           borderRadius: BorderRadius.circular(12),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             child: Center(
-              widthFactor: 1,
+              widthFactor: isWide ? null : 1,
               heightFactor: 1,
               child: Container(
+                width: isWide ? double.infinity : null,
+                alignment: isWide ? Alignment.center : null,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
-                  color: selected ? style.ink.withValues(alpha: 0.1) : null,
+                  color: !selected
+                      ? null
+                      : style.isDark
+                          ? Color.lerp(style.soft, style.ink, 0.2)
+                          : style.card,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(label,
@@ -135,15 +170,40 @@ class CountUnitSwitch extends StatelessWidget {
           ),
         ),
       );
+      return isWide ? Expanded(child: button) : button;
     }
 
     return Material(
       type: MaterialType.transparency,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Stack(
         children: <Widget>[
-          half('Days', 'Count in days', false),
-          half('Months', 'Count in months and years', true),
+          // Lower than what can be tapped.
+          Positioned.fill(
+            child: Center(
+              child: FractionallySizedBox(
+                heightFactor: 0.7,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: style.isDark
+                        ? style.soft
+                        : Color.lerp(style.ground, style.ink, 0.06),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Row(
+              mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
+              children: <Widget>[
+                half(first, false),
+                half(second, true),
+              ],
+            ),
+          ),
         ],
       ),
     );

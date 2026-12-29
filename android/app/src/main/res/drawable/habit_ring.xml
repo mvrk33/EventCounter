@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Coloured by the widget. A path, as the inside of a shape would be coloured too. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:pathData="M16,2a14,14 0,1 1,0 28a14,14 0,1 1,0 -28z"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5" />
+</vector>

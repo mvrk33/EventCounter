@@ -145,10 +145,16 @@ String? careIdIn(String eventId) => eventId.startsWith(_careMark)
 /// What else comes up, as events that are never saved: the next time of
 /// reminders, and dates from Spendlight. By date.
 final Provider<List<EventModel>> othersAheadProvider =
+    Provider<List<EventModel>>((Ref ref) => <EventModel>[
+          ...ref.watch(moneyEventsProvider),
+          ...ref.watch(remindersAheadProvider),
+        ]..sort((EventModel a, EventModel b) => a.date.compareTo(b.date)));
+
+/// Only the reminders of [othersAheadProvider].
+final Provider<List<EventModel>> remindersAheadProvider =
     Provider<List<EventModel>>((Ref ref) {
   final DateTime today = ref.watch(todayProvider);
   return <EventModel>[
-    ...ref.watch(moneyEventsProvider),
     for (final DatedCare item in ref.watch(datedCareProvider))
       // What is due stands above the events already, and what comes every day
       // would only fill the list.

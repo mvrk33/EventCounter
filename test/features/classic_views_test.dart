@@ -1,71 +1,169 @@
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/utils/milestones.dart';
+import 'package:event_counter/features/looks/look.dart';
+import 'package:event_counter/features/looks/look_colours.dart';
+import 'package:event_counter/features/looks/views/quiet_parts.dart';
+import 'package:event_counter/features/looks/views/quiet_star.dart';
+import 'package:event_counter/features/looks/views/quiet_views.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
+import 'package:event_counter/features/looks/views/scenery.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The pictures of Classic, which stand around the number.
+/// The large card of Classic: the words on it, and the scenery behind them.
 void main() {
-  const List<(Scene, String)> titles = <(Scene, String)>[
-    (Scene.birthday, 'Birthday'), (Scene.flight, 'Flight'), //
-    (Scene.beach, 'Beach'), (Scene.love, 'Wedding'), (Scene.home, 'Home'), //
-    (Scene.nature, 'Dentist'), (Scene.school, 'Exam'), (Scene.work, 'Office'),
-    (Scene.concert, 'Concert'), (Scene.food, 'Dinner'), //
-    (Scene.sport, 'Marathon'), (Scene.money, 'Rent'), (Scene.dog, 'Dog'), //
-    (Scene.cat, 'Cat'), (Scene.winter, 'Christmas'), //
-    (Scene.fireworks, 'New year'), (Scene.road, 'New car'),
-  ];
+  final DateTime now = DateTime.now();
 
-  test('nothing touches the number, and each picture shows something',
-      () async {
-    expect(<Scene>{for (final (Scene scene, _) in titles) scene, Scene.balloon},
-        Scene.values.toSet());
-    for (final (Scene scene, String title) in titles) {
-      for (final Brightness brightness in Brightness.values) {
-        // Of one digit and of six, on a phone and on a tablet.
-        for (final (double half, double bottom, double width)
-            in <(double, double, double)>[
-          (60, 178, 412), (142, 178, 412), (142, 192, 412), (60, 178, 640), //
-        ]) {
-          for (int seed = 0; seed < 6; seed++) {
-            final SceneArt art = SceneArt.of(
-                EventModel.fromMap(<String, dynamic>{
-                  'id': '$seed',
-                  'title': title,
-                  'category': 'Other',
-                  'date': DateTime(2026).toIso8601String(),
-                }),
-                brightness);
-            expect(art.scene, scene);
-            final Rect quiet =
-                Rect.fromLTRB(206 - half, 44, 206 + half, bottom);
-            final Size size = Size(width, bottom + AroundPainter.lowerHeight);
-            final ui.PictureRecorder recorder = ui.PictureRecorder();
-            AroundPainter(art, scale: 1, quiet: quiet)
-                .paint(Canvas(recorder), size);
-            final ui.Image image = await recorder
-                .endRecording()
-                .toImage(size.width.toInt(), size.height.toInt());
-            final ByteData pixels = (await image.toByteData())!;
-            int inside = 0;
-            int outside = 0;
-            final Rect words = quiet.shift(Offset((width - 412) / 2, 0));
-            for (int y = 0; y < image.height; y++) {
-              for (int x = 0; x < image.width; x++) {
-                if (pixels.getUint8((y * image.width + x) * 4 + 3) == 0) {
-                  continue;
-                }
-                words.contains(Offset(x + 0.5, y + 0.5)) ? inside++ : outside++;
-              }
+  EventModel event(String title, int days, {bool isPinned = false}) =>
+      EventModel.fromMap(<String, dynamic>{
+        'id': title,
+        'title': title,
+        'category': 'Other',
+        'isPinned': isPinned,
+        'date':
+            DateTime(now.year, now.month, now.day + days).toIso8601String(),
+      });
+
+  Future<void> show(WidgetTester tester, EventModel? event,
+      {required double width,
+      required double textSize,
+      Brightness brightness = Brightness.light,
+      bool hasDots = false}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = Size(width, 1200);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppLook.classic.theme(brightness, const LookColours()),
+      home: MediaQuery(
+        data: MediaQueryData(
+            size: Size(width, 892), textScaler: TextScaler.linear(textSize)),
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: Builder(
+              builder: (BuildContext context) =>
+                  (AppLook.classic.views as QuietViews).star(
+                context,
+                QuietStar(
+                  art: event == null
+                      ? SceneArt.empty(brightness)
+                      : SceneArt.of(event, brightness),
+                  event: event,
+                  title: event?.title ?? 'What are you looking forward to?',
+                  text: event == null
+                      ? 'A birthday, a trip, or days since something that '
+                          'matters.'
+                      : 'Wednesday 30 September\n2 years 2 months 5 days',
+                  scale: starScale(context, sides: 32),
+                  hasDots: hasDots,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.runAsync(GoogleFonts.pendingFonts);
+    await tester.pump();
+  }
+
+  Scenery sceneryOf(WidgetTester tester) =>
+      tester.widget<SceneryBackdrop>(find.byType(SceneryBackdrop)).scenery;
+
+  /// That the scenery knows where the words are, and keeps away from them.
+  void check(WidgetTester tester, String why) {
+    expect(tester.takeException(), isNull, reason: why);
+    final Scenery scenery = sceneryOf(tester);
+    final Rect card = tester.getRect(find.byType(SceneryBackdrop));
+    expect(scenery.size, card.size, reason: why);
+    for (final Element e in find.byType(RichText).evaluate()) {
+      final Rect words = tester.getRect(find.byWidget(e.widget));
+      expect(card.contains(words.topLeft) && card.contains(words.bottomRight),
+          isTrue,
+          reason: why);
+      expect(
+          scenery.words.any((Rect known) {
+            final Rect place = known.shift(card.topLeft).inflate(2);
+            return place.contains(words.topLeft) &&
+                place.contains(words.bottomRight);
+          }),
+          isTrue,
+          reason: '$why: ${words.shift(-card.topLeft)} is not in one of '
+              '${scenery.words}');
+      for (final SceneryPicture picture in scenery.pictures) {
+        expect(picture.place.shift(card.topLeft).overlaps(words), isFalse,
+            reason: '$why: ${picture.name}');
+      }
+    }
+  }
+
+  testWidgets('the scenery never touches the words',
+      (WidgetTester tester) async {
+    for (final double width in <double>[320, 412, 640]) {
+      // Of one digit up to six.
+      for (final int days in <int>[0, 7, 44, 365, 4000, 145000]) {
+        for (final double textSize in <double>[1, 1.3, 2]) {
+          for (final String title in <String>[
+            'Wedding',
+            "Mum's birthday",
+            'A long summer weekend in Copenhagen with the whole family',
+          ]) {
+            await show(tester, event(title, days, isPinned: days == 44),
+                width: width,
+                textSize: textSize,
+                hasDots: days == 7,
+                brightness: days == 365 ? Brightness.dark : Brightness.light);
+            final String why = '$title $width $days $textSize';
+            check(tester, why);
+            // With text of the usual size there is always room for a birthday
+            // cake.
+            if (textSize == 1 && title.contains('birthday')) {
+              expect(
+                  sceneryOf(tester)
+                      .pictures
+                      .any((SceneryPicture p) => p.name == 'birthday_cake'),
+                  isTrue,
+                  reason: why);
             }
-            image.dispose();
-            expect(inside, 0,
-                reason: '$scene ${brightness.name} $half $bottom $width $seed');
-            expect(outside, greaterThan(5000), reason: '$scene');
           }
         }
+      }
+    }
+  });
+
+  testWidgets('without an event all of the words are there, and a picture',
+      (WidgetTester tester) async {
+    for (final double width in <double>[320, 412, 640]) {
+      for (final double textSize in <double>[1, 1.3, 2]) {
+        await show(tester, null, width: width, textSize: textSize);
+        check(tester, '$width $textSize');
+        expect(
+            tester
+                .widget<QuietName>(find.byType(QuietName))
+                .maxLines,
+            isNull);
+        expect(sceneryOf(tester).pictures, isNotEmpty,
+            reason: '$width $textSize');
+      }
+    }
+  });
+
+  testWidgets('a milestone has a medal beside its number',
+      (WidgetTester tester) async {
+    final EventModel own = event('Our wedding', -990);
+    final Finder medal = find.byWidgetPredicate(
+        (Widget w) => w is FluentPicture && w.name == SceneArt.medal);
+    for (final double textSize in <double>[1, 2]) {
+      await show(tester, own, width: 360, textSize: textSize);
+      expect(medal, findsNothing);
+      await show(tester, milestoneEvent(own, milestonesOf(own, now).first),
+          width: 360, textSize: textSize);
+      check(tester, 'medal $textSize');
+      expect(medal, findsOneWidget);
+      final Rect place = tester.getRect(medal);
+      final Offset card = tester.getTopLeft(find.byType(SceneryBackdrop));
+      for (final SceneryPicture picture in sceneryOf(tester).pictures) {
+        expect(picture.place.shift(card).overlaps(place), isFalse);
       }
     }
   });

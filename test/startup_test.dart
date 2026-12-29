@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
+import 'package:event_counter/features/auth/screens/lock_step_screen.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -248,6 +249,20 @@ void main() {
     await pumpUntil(tester, () => calls.contains('setCarePlan'));
     expect(calls.indexOf('readCareInbox'),
         lessThan(calls.indexOf('setCarePlan')));
+    await stop(tester);
+  });
+
+  testStart('only a new installation is asked about the lock',
+      (WidgetTester tester) async {
+    await start(tester);
+    expect(hasLockStep, isTrue);
+    await stop(tester);
+    for (final File f in dir.listSync().whereType<File>()) {
+      f.deleteSync();
+    }
+    await seed(tester, <EventModel>[event('e')]);
+    await start(tester);
+    expect(hasLockStep, isFalse);
     await stop(tester);
   });
 

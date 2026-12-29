@@ -5,6 +5,7 @@ import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/views/event_row.dart';
 import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
@@ -111,10 +112,10 @@ void main() {
       (WidgetTester tester) async {
     await show(tester, const LookHome());
     final Set<double> lefts = <double>{
-      for (final Element e in find.byType(QuietRow).evaluate())
+      for (final Element e in find.byType(EventRow).evaluate())
         tester
             .getTopLeft(find.descendant(
-                of: find.byWidget(e.widget), matching: find.byType(QuietName)))
+                of: find.byWidget(e.widget), matching: find.byType(RowName)))
             .dx,
     };
     expect(lefts, hasLength(1));

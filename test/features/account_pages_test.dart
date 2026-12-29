@@ -2,11 +2,14 @@
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
+import 'package:event_counter/features/auth/screens/lock_step_screen.dart';
+import 'package:event_counter/features/auth/screens/login_screen.dart';
 import 'package:event_counter/features/auth/screens/restore_data_screen.dart';
 import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/look_parts.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/settings/last_synced.dart';
 import 'package:event_counter/features/settings/screens/about_screen.dart';
@@ -43,8 +46,13 @@ class _Prompt extends LocalAuthPlatform {
     required String localizedReason,
     required Iterable<AuthMessages> authMessages,
     AuthenticationOptions options = const AuthenticationOptions(),
-  }) async =>
-      answer!;
+  }) async {
+    if (error case final Object error) throw error;
+    return answer!;
+  }
+
+  /// Thrown instead of an answer.
+  Object? error;
 }
 
 class _Cloud extends TestSync {
@@ -82,6 +90,7 @@ Color _behind(Element box) {
       Material(:final Color? color) => color,
       ColoredBox(:final Color color) => color,
       DecoratedBox(decoration: BoxDecoration(:final Color? color)) => color,
+      CustomPaint(painter: WavePainter(:final Color color)) => color,
       _ => null,
     };
     if (color == null || color.a < 1) return true;
@@ -101,6 +110,8 @@ void main() {
       LocalAuthPlatform.instance = _Prompt(false);
       return AppLockScreen(onUnlocked: () => fail('Must stay locked'));
     },
+    'lock step': (_) async => const LockStepScreen(),
+    'login': (_) async => const LoginScreen(),
     'account': (WidgetTester tester) async {
       auth.user = TestUser(displayName: 'Alexandria Papadopoulou-Montgomery');
       await tester.runAsync(() async {
@@ -307,11 +318,11 @@ void main() {
     await show(tester, const SettingsScreen(), size: const Size(390, 2800));
     for (final Pattern label in <Pattern>[
       RegExp('^Keep your events safe\n'),
-      'Look and colours',
+      'Theme and colours',
       'Folders',
       'All reminders',
       RegExp('^End-to-end encryption\n'),
-      RegExp('^Backup files\n'),
+      RegExp('^Backup and files\n'),
       RegExp('^About'),
     ]) {
       expect(tester.getSemantics(find.bySemanticsLabel(label)),
@@ -429,5 +440,27 @@ void main() {
     await settleApp(tester);
     expect(find.byType(AlertDialog), findsNothing);
     await closeApp(tester);
+  });
+
+  testWidgets('the last step of the start says why the lock stays off',
+      (WidgetTester tester) async {
+    for (final (_Prompt prompt, String said) in <(_Prompt, String)>[
+      (_Prompt(null), 'Set up a screen lock'),
+      (_Prompt(false), 'not confirmed'),
+      (_Prompt(true)..error = StateError('broken'), 'could not be changed'),
+    ]) {
+      LocalAuthPlatform.instance = prompt;
+      await showScreen(tester, const LockStepScreen(),
+          size: const Size(412, 892));
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining(said), findsOneWidget);
+      // It can be tried again.
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+          isNotNull);
+      await closeApp(tester);
+    }
   });
 }

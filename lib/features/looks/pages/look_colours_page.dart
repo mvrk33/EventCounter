@@ -51,7 +51,7 @@ class LookColoursPage extends ConsumerWidget {
 
     return LookSettingsPage(
       page: LookPage.settings,
-      title: 'Look and colours',
+      title: 'Theme and colours',
       subtitle: 'Every change shows at once',
       children: <Widget>[
         const LookSection(title: 'Look', child: LookPicker()),

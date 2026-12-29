@@ -61,7 +61,7 @@ class _CarePageState extends ConsumerState<CarePage> {
     if (item == null) {
       // Deleted meanwhile, for example on another device.
       return Scaffold(
-        appBar: AppBar(),
+        appBar: const LookBar(),
         body: const Center(child: Text('This reminder is no longer here.')),
       );
     }
@@ -231,98 +231,93 @@ class _Top extends StatelessWidget {
     final CareTask task = item.task;
     final CareStatus status = item.status;
     final CareSlot? slot = status.slot;
-    final LookStyle style = LookStyle.of(context);
     final CareClock clock = careClock(context);
     final DateTime now = DateTime.now();
     final (:String large, :String small) = careDueLarge(status, now, clock);
     final bool isNumber = large.startsWith(RegExp(r'\d'));
     final bool isLow = MediaQuery.sizeOf(context).height < 480;
-    final Color color = status.state == CareState.overdue
-        ? lateColour(context)
-        : slot == null
-            ? style.dim
-            : readableOn(style.ground, lookColour(context, task.color),
-                contrast: 4.5);
     // The day, unless the words already say it.
     final int days =
         slot == null ? 0 : DateHelpers.daysBetween(now, slot.at).abs();
     final String? twice = _twiceToday(task, now, clock);
+    TextStyle white(double size, FontWeight weight, {double height = 1.3}) =>
+        quietText(context, size,
+            weight: weight, height: height, color: Colors.white);
     return LookWidth(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
+            padding: const EdgeInsets.fromLTRB(13, 6, 13, 8),
             child: Row(children: <Widget>[
-              const BackButton(),
+              const RoundGround(child: BackButton()),
               const Spacer(),
-              ...actions,
+              for (final Widget action in actions) RoundGround(child: action),
             ]),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  spacing: 12,
-                  children: <Widget>[
-                    QuietEmoji(task.emoji, size: 34),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: QuietName(task.title,
-                            size: 24, weight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: isLow ? 4 : 14),
-                MergeSemantics(
-                  child: Column(
+          WaveCard(
+            // What is late is red, whatever its colour.
+            color: status.state == CareState.overdue
+                ? const Color(0xFFA92440)
+                : shapeColor(context, task.color),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, isLow ? 12 : 18, 16, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          large,
-                          softWrap: false,
-                          textScaler: quietScaler(context, 84, 96),
-                          style: quietText(context,
-                              isLow || !isNumber ? 52 : 84,
-                              weight: FontWeight.w900,
-                              height: 1.1,
-                              letterSpacing: isNumber ? -2 : 0,
-                              color: color),
+                      Expanded(
+                        child: MergeSemantics(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  large,
+                                  softWrap: false,
+                                  textScaler: quietScaler(context, 78, 90),
+                                  style: white(isLow || !isNumber ? 46 : 78,
+                                      FontWeight.w700,
+                                      height: 1.1),
+                                ),
+                              ),
+                              if (small.isNotEmpty)
+                                Text(small, style: white(17, FontWeight.w600)),
+                            ],
+                          ),
                         ),
                       ),
-                      if (small.isNotEmpty)
-                        Text(small,
-                            style: quietText(context, 18,
-                                weight: FontWeight.w700, height: 1.35)),
-                      if (slot != null && days > 0)
-                        Text(
-                            <String>[
-                              longDate(slot.at),
-                              // Not said by the number of days.
-                              if (slot.hasTime && days > 1)
-                                clock(slot.at.hour * 60 + slot.at.minute),
-                            ].join(', '),
-                            style: quietText(context, 15,
-                                height: 1.4, color: style.dim)),
+                      if (!isTight(context)) ...<Widget>[
+                        const SizedBox(width: 10),
+                        QuietEmoji(task.emoji, size: isLow ? 56 : 96),
+                      ],
                     ],
                   ),
-                ),
-                if (twice != null) ...<Widget>[
-                  const SizedBox(height: 10),
-                  Text(twice,
-                      style: quietText(context, 15,
-                          weight: FontWeight.w700,
-                          height: 1.35,
-                          color: lateColour(context))),
+                  SizedBox(height: isLow ? 8 : 16),
+                  Semantics(
+                    header: true,
+                    child: Text(task.title,
+                        style: white(23, FontWeight.w700, height: 1.25)),
+                  ),
+                  if (slot != null && days > 0)
+                    Text(
+                        <String>[
+                          longDate(slot.at),
+                          // Not said by the number of days.
+                          if (slot.hasTime && days > 1)
+                            clock(slot.at.hour * 60 + slot.at.minute),
+                        ].join(', '),
+                        style: white(15, FontWeight.w400)),
+                  if (twice != null) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Text(twice, style: white(15, FontWeight.w700)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

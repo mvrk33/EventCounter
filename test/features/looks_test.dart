@@ -222,21 +222,21 @@ void main() {
       };
 
   group('the lists of the main screen', () {
-    test('are split by date, up to this day next week', () {
+    test('are split by date: today and the six days after it, and later', () {
       final LookData data = dataOf(<EventModel>[
         made('first', 0),
         made('today', 0),
+        made('in 6', 6),
         made('in 7', 7),
-        made('in 8', 8),
         made('yesterday', -1, mode: 'countup'),
       ]);
       expect(data.next?.id, anyOf('first', 'today'));
       expect(data.groups.map((EventGroup g) => g.title),
-          <String>['Next 7 days', 'Later', 'Days since']);
-      expect(groupsOf(data)['Next 7 days'],
-          unorderedEquals(<String>['first', 'today', 'in 7']));
-      expect(groupsOf(data)['Next 7 days']!.first, data.next!.id);
-      expect(groupsOf(data)['Later'], <String>['in 8']);
+          <String>['This week', 'Later', 'Days since']);
+      expect(groupsOf(data)['This week'],
+          unorderedEquals(<String>['first', 'today', 'in 6']));
+      expect(groupsOf(data)['This week']!.first, data.next!.id);
+      expect(groupsOf(data)['Later'], <String>['in 7']);
       expect(groupsOf(data)['Days since'], <String>['yesterday']);
     });
 
@@ -297,7 +297,7 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['pinned later', 'pinned new', 'pinned old'],
-        'Next 7 days': <String>['next', 'soon'],
+        'This week': <String>['next', 'soon'],
         'Days since': <String>['old'],
       });
       expect(data.ahead.map((EventModel e) => e.id),
@@ -360,7 +360,7 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['wedding'],
-        'Next 7 days': <String>['next'],
+        'This week': <String>['next'],
         'Later': <String>['wedding'],
       });
       expect(EventCount.of(data.pinned.single).isPast, isTrue);
@@ -403,7 +403,7 @@ void main() {
           dataOf(events, insights: <Insight>[next, busy], category: 'Travel');
       expect(travel.next?.id, 'rome');
       expect(groupsOf(travel), <String, List<String>>{
-        'Next 7 days': <String>['rome'],
+        'This week': <String>['rome'],
         'Days since': <String>['oslo'],
       });
       expect(travel.insights, isEmpty);
@@ -433,7 +433,7 @@ void main() {
         'Name A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
       });
       expect(by(EventSort.nearest).keys,
-          <String>['Pinned', 'Next 7 days', 'Later', 'Days since']);
+          <String>['Pinned', 'This week', 'Later', 'Days since']);
       expect(dataOf(<EventModel>[], sort: EventSort.farthest).groups, isEmpty);
     });
   });
@@ -511,7 +511,7 @@ void main() {
             of: find.byTooltip('Order and view'), matching: find.byType(Badge)))
         .isLabelVisible;
     expect(isMarked(), isFalse);
-    expect(find.text('Next 7 days (2)'), findsOneWidget);
+    expect(find.text('This week (2)'), findsOneWidget);
 
     await tapOn(tester, find.byTooltip('Order and view'));
     expect(<String>[

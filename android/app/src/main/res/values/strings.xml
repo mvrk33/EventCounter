@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Counts the days to or since an event</string>
+    <string name="widget_description">The next event or milestone, or one you choose. Made larger, it also lists what comes after that.</string>
     <string name="widget_small">Event Counter, small</string>
     <string name="widget_large">Event Counter, large</string>
     <string name="widget_choose">What should the widget show?</string>
-    <string name="widget_next_event">⏭️ Next event</string>
+    <string name="widget_next_event">Next event or milestone</string>
     <string name="widget_next_event_detail">Moves on by itself</string>
+    <string name="widget_list">Coming up</string>
+    <string name="widget_list_detail">Only the list of what comes next</string>
+    <string name="list_hidden_milestone">A milestone</string>
+    <string name="list_empty">Nothing else is coming up</string>
+    <string name="widget_example_days">days left</string>
+    <string name="widget_example_trip">Goa</string>
+    <string name="widget_example_trip_days">72 days</string>
     <string name="widget_pinned_event">📌 Pinned event</string>
     <string name="widget_pinned_event_detail">The next of your pinned events</string>
     <string name="widget_locked">To choose one event, open it in the app and tap Widget. Your events are not listed here because the app is locked.</string>
@@ -27,4 +34,45 @@
     <string name="care_hidden_folder">A reminder from %1$s</string>
     <string name="care_end_title">Keep your reminders coming</string>
     <string name="care_end_text">Open Event Counter to keep your reminders coming.</string>
+    <string name="live_channel">In view today</string>
+    <string name="live_channel_detail">Events you keep in view on their day</string>
+    <string name="live_next">Next: %1$s</string>
+    <string name="live_done">All done</string>
+    <string name="live_today">Today</string>
+    <string name="live_end">End</string>
+    <string name="live_hidden">An event is today</string>
+    <string name="live_rest_hidden">An event</string>
+    <string name="live_hidden_text">Open the app to see it.</string>
+    <string name="widget_example">Mum\'s birthday</string>
+    <string name="widget_habits">Habits</string>
+    <string name="widget_habits_detail">Tick today\'s habits without opening the app</string>
+    <string name="habit_heading">Habits, %1$d of %2$d done</string>
+    <string name="habit_open">Open the app to see your habits here</string>
+    <string name="habit_none">No habits yet. Tap to open the app and add one.</string>
+    <string name="habit_count">%1$d of %2$d habits done today</string>
+    <string name="habit_is_done">%1$s, done today. Tap to take it back.</string>
+    <string name="habit_is_open">%1$s, not done yet. Tap when it is done.</string>
+    <string name="habit_example_1">Read 20 pages</string>
+    <string name="habit_example_2">Morning walk</string>
+    <string name="habit_example_3">Drink water</string>
+    <plurals name="habit_more">
+        <item quantity="one">%d more in the app</item>
+        <item quantity="other">%d more in the app</item>
+    </plurals>
+    <string name="new_event">New event</string>
+    <string name="new_event_hint">Tap and type</string>
+    <string name="widget_new_event_detail">Type a name and a date in one line</string>
+    <string name="quick_hint">Type what and when, in one line</string>
+    <string name="quick_example">mum\'s birthday 5 jan</string>
+    <string name="quick_no_date">Which day? Choose the date below</string>
+    <string name="quick_yearly">%1$s, %2$s</string>
+    <string name="quick_date">Choose the date</string>
+    <string name="quick_other_date">Another date</string>
+    <string name="quick_save">Save</string>
+    <string name="quick_broken">This did not work here. The form of the app can do it, with what you typed.</string>
+    <string name="quick_open_form">Open the form</string>
+    <string name="quick_close">Close</string>
+    <string name="quick_no_name">Give it a name first</string>
+    <string name="quick_saved">Saved: %1$s, %2$s</string>
+    <string name="quick_failed">It could not be saved. Please try again.</string>
 </resources>

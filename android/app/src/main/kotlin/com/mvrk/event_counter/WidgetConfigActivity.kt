@@ -4,6 +4,7 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -57,7 +58,19 @@ class WidgetConfigActivity : Activity() {
             ) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                     super.getView(position, convertView, parent).also {
-                        it.findViewById<TextView>(android.R.id.text1).text = choices[position].label
+                        val choice = choices[position]
+                        it.findViewById<TextView>(android.R.id.text1).apply {
+                            val picture = if (choice.emoji.isEmpty()) null
+                                else FluentPictures.of(context, choice.emoji, (textSize * 1.4f).toInt())
+                            text = if (picture == null) "${choice.emoji} ${choice.label}".trim()
+                                else choice.label
+                            compoundDrawablePadding = (textSize / 2).toInt()
+                            // Rows are used again for other choices.
+                            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                                picture?.let { image -> BitmapDrawable(resources, image) },
+                                null, null, null
+                            )
+                        }
                         it.findViewById<TextView>(android.R.id.text2).text = choices[position].detail
                     }
             }
@@ -78,6 +91,13 @@ class WidgetConfigActivity : Activity() {
                 mode = "nearest",
                 schedule = data.getString("w_schedule", null) ?: "[]",
             )
+        )
+        choices += Choice(
+            label = getString(R.string.widget_list),
+            detail = getString(R.string.widget_list_detail),
+            mode = EventCounterWidgetProvider.LIST,
+            emoji = "📋",
+            schedule = data.getString("w_schedule", null) ?: "[]",
         )
         val pinned = data.getString("w_schedule_pinned", null) ?: "[]"
         if (pinned != "[]") {
@@ -104,7 +124,7 @@ class WidgetConfigActivity : Activity() {
                 val schedule = event.getJSONArray("s").toString()
                 val count = WidgetSchedule.countFor(schedule, "days", today)
                 choices += Choice(
-                    label = "${event.getString("e")} ${event.getString("t")}",
+                    label = event.getString("t"),
                     detail = when {
                         count == null -> ""
                         count.isToday -> getString(R.string.widget_today)

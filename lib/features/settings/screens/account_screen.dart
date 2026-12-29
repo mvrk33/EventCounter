@@ -8,7 +8,7 @@ import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/sync_service.dart';
 import '../../../app/router.dart';
-import '../../auth/screens/login_screen.dart';
+import '../../auth/widgets/google_icon.dart';
 import '../../auth/screens/restore_data_screen.dart';
 import '../../auth/widgets/email_auth_dialog.dart';
 import '../../looks/look_views.dart';
@@ -412,7 +412,7 @@ class _ActionRowState extends State<_ActionRow> with _OneAtATime {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final Color? red = widget.isDangerous
-        ? readableOn(style.box == null ? style.card : style.ground,
+        ? readableOn(style.card,
             Theme.of(context).colorScheme.error,
             contrast: 4.5)
         : null;

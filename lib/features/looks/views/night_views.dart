@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
+import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
+import 'event_row.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -12,12 +14,6 @@ import 'scene_art.dart';
 /// and only the numbers and pictures have a colour.
 class NightViews extends QuietViews {
   const NightViews();
-
-  static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle,
-          weight: FontWeight.w700, letterSpacing: 0);
-  static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle);
 
   static const LookStyle _dark = LookStyle(
     ground: Color(0xFF121417),
@@ -32,13 +28,10 @@ class NightViews extends QuietViews {
     done: Color(0xFF5CC08A),
     onDone: Color(0xFF0E1A14),
     doneSoft: Color(0xFF1D3B2C),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFF2A2D31), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E868E),
     sideSpace: QuietViews.side,
     error: Color(0xFFFFB4A9),
@@ -92,7 +85,7 @@ class NightViews extends QuietViews {
             side: QuietViews.side,
             numberColor: star.event == null
                 ? null
-                : _light(lookColour(context, star.event!.color)),
+                : _light(lookColour(context, shownColour(star.event!))),
           ),
           StarWords(star,
               dim: LookStyle.of(context).ink, maxLines: star.maxLines),
@@ -101,39 +94,17 @@ class NightViews extends QuietViews {
 
   @override
   Widget eventRow(BuildContext context, EventModel event, VoidCallback onTap) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: QuietViews.side),
-        child: EventTap(
-          event: event,
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 68),
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            decoration: BoxDecoration(
-                border:
-                    Border(top: BorderSide(color: LookStyle.of(context).line))),
-            child: QuietRow(
-              event,
-              lead: SizedBox(
-                width: 84,
-                child: QuietNumber(EventCount.of(event),
-                    size: 37,
-                    todaySize: 27,
-                    letterSpacing: -1,
-                    color: _light(lookColour(context, event.color))),
-              ),
-              details: quietDetails(event, withUnit: true),
-              trail: QuietEmoji(event.emoji, size: 24),
-            ),
-          ),
-        ),
+      EventTap(
+        event: event,
+        onTap: onTap,
+        child: EventRow(event, number: _light(lookColour(context, shownColour(event)))),
       );
 
   @override
   Widget compactRow(
           BuildContext context, EventModel event, VoidCallback onTap) =>
       QuietCompactRow(event,
-          color: _light(lookColour(context, event.color)), onTap: onTap);
+          color: _light(lookColour(context, shownColour(event))), onTap: onTap);
 
   @override
   Widget eventCard(BuildContext context, EventModel event, VoidCallback onTap) {
@@ -158,9 +129,9 @@ class NightViews extends QuietViews {
                       size: 52,
                       todaySize: 36,
                       letterSpacing: -2,
-                      color: _light(lookColour(context, event.color))),
+                      color: _light(lookColour(context, shownColour(event)))),
                 ),
-                QuietEmoji(event.emoji, size: 24),
+                EventEmoji(event, size: 24),
               ],
             ),
             const SizedBox(height: 10),

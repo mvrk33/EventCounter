@@ -15,6 +15,7 @@ import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_fields.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
+import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -146,6 +147,9 @@ void main() {
       .selected;
 
   Finder field(String text) => find.widgetWithText(TextField, text);
+
+  Finder choice(String emoji) => find.byWidgetPredicate(
+      (Widget w) => w is QuietEmoji && w.emoji == emoji);
 
   /// High enough for the whole form with everything open.
   const Size tall = Size(400, 3400);
@@ -751,13 +755,13 @@ void main() {
     final Finder name = find.byType(TextField).first;
     await tester.enterText(name, 'Trip');
     await tap(tester, find.text('Look and details'));
-    expect(find.text('🌍'), findsOneWidget);
-    await tap(tester, find.text('🌍'));
+    expect(choice('🌍'), findsOneWidget);
+    await tap(tester, choice('🌍'));
     expect(field('🌍'), findsOneWidget);
     // Chosen now, so another name does not replace it.
     await tester.enterText(name, 'Gym');
     await wait(tester);
-    expect(find.text('🏋️'), findsOneWidget);
+    expect(choice('🏋️'), findsOneWidget);
     expect((await save(tester)).emoji, '🌍');
     await close(tester);
   });
@@ -766,7 +770,7 @@ void main() {
       (WidgetTester tester) async {
     await open(tester, EventFormPage(existing: trip), size: tall);
     await tap(tester, find.text('Look and details'));
-    await tap(tester, find.text('🎯'));
+    await tap(tester, choice('🎯'));
     final EventModel saved = await save(tester);
     expect(saved.emoji, '🎯');
     expect(saved.category, 'My own');
@@ -1177,7 +1181,7 @@ void main() {
     }
     await chooseCategory(tester, 'Travel');
     expect(field('✈️'), findsOneWidget);
-    await tap(tester, find.text('🏆'));
+    await tap(tester, choice('🏆'));
     await chooseCategory(tester, 'Food');
     expect(field('🏆'), findsOneWidget);
 
@@ -1320,7 +1324,7 @@ void main() {
     for (final String emoji in <String>['🎂', '🎉', '✈️', '❤️', '🎓']) {
       expect(
           find.descendant(
-              of: find.byType(InkResponse), matching: find.text(emoji)),
+              of: find.byType(InkResponse), matching: choice(emoji)),
           findsOneWidget,
           reason: emoji);
     }

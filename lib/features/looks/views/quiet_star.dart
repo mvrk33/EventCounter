@@ -8,6 +8,7 @@ import '../look_views.dart';
 import '../pages/look_parts.dart';
 import 'quiet_parts.dart';
 import 'scene_art.dart';
+import 'scene_picture.dart';
 
 /// What the largest part of a page shows: the picture of an event with its
 /// number, its name and its date.
@@ -95,11 +96,9 @@ class StarPicture extends StatelessWidget {
             fit: StackFit.expand,
             children: <Widget>[
               RepaintBoundary(
-                child: CustomPaint(
-                  painter: ScenePainter(star.art,
-                      scale: star.scale,
-                      ground: (QuietStar._ground + moreGround) * star.scale),
-                ),
+                child: ScenePicture(star.art,
+                    scale: star.scale,
+                    ground: (QuietStar._ground + moreGround) * star.scale),
               ),
               if (star.event case final EventModel event)
                 Positioned(
@@ -156,7 +155,7 @@ class _SkyCount extends StatelessWidget {
     final bool isBeside = length < 3;
     final Widget unit = Text(
       isBeside
-          ? '${count.unit}\n${count.isPast ? 'since' : 'to go'}'
+          ? '${count.unit}\n${count.isPast ? 'since' : count.ahead}'
           : count.phrase,
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
       style: quietText(context, 19,

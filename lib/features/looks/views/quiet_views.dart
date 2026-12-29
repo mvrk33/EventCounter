@@ -9,6 +9,7 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
+import '../../habits/widgets/habit_form.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
 import '../look_views.dart';
 import '../pages/care_parts.dart';
@@ -19,7 +20,7 @@ import '../pages/look_parts.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'scene_art.dart';
-import 'tab_pictures.dart';
+import 'scene_picture.dart';
 
 /// What the looks have in common: an event and its number are the largest
 /// things on the screen, and everything else is a quiet line. Each look adds
@@ -44,6 +45,13 @@ abstract class QuietViews extends LookViews {
 
   /// Whether the picture goes up to the top of the screen.
   bool get isEdgeToEdge => false;
+
+  /// Whether the events of a list stand together on one card. Not where each
+  /// has a shape of its own.
+  bool get rowsAreOnCard => true;
+
+  /// Where the lines between them begin.
+  double get rowIndent => 16;
 
   /// The picture of [event], or the one for none.
   SceneArt art(BuildContext context, EventModel? event) {
@@ -244,7 +252,10 @@ abstract class QuietViews extends LookViews {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     QuietGroupTitle(group.title, count: group.events.length),
-                    trailing,
+                    Padding(
+                      padding: EdgeInsets.only(bottom: isTight(context) ? 8 : 0),
+                      child: trailing,
+                    ),
                   ],
                 ),
           padding: EdgeInsets.symmetric(horizontal: margin + side),
@@ -260,18 +271,24 @@ abstract class QuietViews extends LookViews {
                         group.events[i], () => onOpen(group.events[i])),
                   ),
                 )
+              : (rowsAreOnCard || layout == LookLayout.compact)
+                  ? LookCardList(
+                      itemCount: group.events.length,
+                      indent: layout == LookLayout.compact ? 16 : rowIndent,
+                      itemBuilder: (BuildContext context, int i) {
+                        final EventModel event = group.events[i];
+                        void open() => onOpen(event);
+                        return layout == LookLayout.compact
+                            ? compactRow(context, event, open)
+                            : eventRow(context, event, open);
+                      },
+                    )
               : SliverList.builder(
                   itemCount: group.events.length,
                   itemBuilder: (BuildContext context, int i) {
                     final EventModel event = group.events[i];
                     void open() => onOpen(event);
-                    return layout == LookLayout.compact
-                        ? Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: side),
-                            child: compactRow(context, event, open),
-                          )
-                        : eventRow(context, event, open);
+                    return eventRow(context, event, open);
                   },
                 ),
         ),
@@ -304,7 +321,6 @@ abstract class QuietViews extends LookViews {
         _box(LookWidth(
           child: _PageTop(
             title: 'Habits',
-            subtitle: data.habitSummary,
             actions: <Widget>[
               if (data.habits.isNotEmpty)
                 IconButton(
@@ -318,40 +334,23 @@ abstract class QuietViews extends LookViews {
           ),
         )),
         if (data.habits.isEmpty)
-          _box(LookWidth(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: side),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: <Widget>[
-                  Text('Small things you want to do every day.',
-                      style: quietText(context, 16, height: 1.4)),
-                  FilledButton(
-                      onPressed: actions.addHabit,
-                      child: const Text('Add a habit')),
-                ],
-              ),
-            ),
-          )),
-        SliverPadding(
-          padding: const EdgeInsets.only(bottom: 24),
-          sliver: SliverList.builder(
-            itemCount: data.habits.length,
-            itemBuilder: (_, int i) {
-              final HabitModel habit = data.habits[i];
-              return LookWidth(
-                child: _HabitRow(
-                  habit: habit,
-                  today: data.today,
-                  fiveWeeks: data.fiveWeeks,
-                  onOpen: () => actions.openHabit(habit),
-                  onToggle: () => actions.toggleHabit(habit),
-                ),
-              );
-            },
-          ),
-        ),
+          _box(HabitWave(
+            picture: '🔥',
+            child: Text('Small things you want to do every day.',
+                textScaler: quietScaler(context, 20, 32),
+                style: quietText(context, 20,
+                    weight: FontWeight.w700,
+                    height: 1.3,
+                    color: Colors.white)),
+          ))
+        else ...<Widget>[
+          _box(HabitsDoneCard(data: data)),
+          HabitCards(data: data, actions: actions),
+        ],
+        _box(NewHabitButton(onTap: actions.addHabit)),
+        if (data.habits.isEmpty)
+          _box(const ReadyHabits(), padding: const EdgeInsets.only(top: 18)),
+        const SliverToBoxAdapter(child: SizedBox(height: 28)),
       ];
 
   @override
@@ -366,17 +365,23 @@ abstract class QuietViews extends LookViews {
             child: _PageTop(title: title, subtitle: subtitle, back: back)),
       );
 
+  /// Only the buttons: the name is on the card below them.
   @override
   Widget habitHeader(BuildContext context, HabitModel habit,
           {required Widget back, required List<Widget> actions}) =>
       SafeArea(
         bottom: false,
         child: LookWidth(
-          child: _PageTop(
-              emoji: habit.emoji,
-              title: habit.title,
-              back: back,
-              actions: actions),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 4, 13, 8),
+            child: Row(
+              children: <Widget>[
+                RoundGround(child: back),
+                const Spacer(),
+                for (final Widget action in actions) RoundGround(child: action),
+              ],
+            ),
+          ),
         ),
       );
 
@@ -386,7 +391,12 @@ abstract class QuietViews extends LookViews {
       _withButtons(
         context,
         event,
-        buttons: <Widget>[back, const Spacer(), ...actions],
+        buttons: <Widget>[
+          RoundGround(isOnPicture: isEdgeToEdge, child: back),
+          const Spacer(),
+          for (final Widget action in actions)
+            RoundGround(isOnPicture: isEdgeToEdge, child: action),
+        ],
         star: (double top, double margin) =>
             _starOf(context, event, top: top, margin: margin),
       );
@@ -400,8 +410,8 @@ abstract class QuietViews extends LookViews {
       context,
       draft,
       buttons: <Widget>[
-        close,
-        const SizedBox(width: 2),
+        RoundGround(isOnPicture: isEdgeToEdge, child: close),
+        const SizedBox(width: 8),
         Expanded(
           child: Semantics(
             header: true,
@@ -567,13 +577,20 @@ class _SlimLine extends StatelessWidget {
                   ),
                 ),
                 if (actions case final LookActions actions) ...<Widget>[
-                  IconButton(
-                    tooltip: 'Search',
-                    icon: const Icon(Icons.search_rounded),
-                    color: ink,
-                    onPressed: actions.search,
+                  RoundGround(
+                    isOnPicture: sky != null,
+                    child: IconButton(
+                      tooltip: 'Search',
+                      icon: const Icon(Icons.search_rounded),
+                      color: ink,
+                      onPressed: actions.search,
+                    ),
                   ),
-                  EventMenuButton(onNewFolder: actions.addFolder, color: ink),
+                  RoundGround(
+                    isOnPicture: sky != null,
+                    child: EventMenuButton(
+                        onNewFolder: actions.addFolder, color: ink),
+                  ),
                 ],
               ],
             ),
@@ -795,6 +812,14 @@ class _Cards extends StatelessWidget {
       );
 }
 
+/// The pictures of the pages in the bar.
+const Map<LookPage, String> tabPictures = <LookPage, String>{
+  LookPage.today: 'spiral_calendar',
+  LookPage.habits: 'fire',
+  LookPage.reminders: 'bell',
+  LookPage.settings: 'gear',
+};
+
 /// The pages with their pictures and names, and the round button between them.
 class _NavBar extends StatelessWidget {
   const _NavBar({
@@ -819,62 +844,68 @@ class _NavBar extends StatelessWidget {
     final bool isLow = _isLow(context);
     final EdgeInsets padding = MediaQuery.paddingOf(context);
     final double cutOut = math.max(padding.left, padding.right);
-    return Material(
-      color: style.card,
-      child: DecoratedBox(
-        decoration:
-            BoxDecoration(border: Border(top: BorderSide(color: style.line))),
-        child: SafeArea(
-          top: false,
-          // With the space below, the bar is 82 high.
-          // A cut-out at one side does not move the button either.
-          minimum: EdgeInsets.fromLTRB(cutOut, 0, cutOut, isLow ? 0 : 8),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: SizedBox(
-                  height: isLow ? 58 : 74,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      // Two equal halves keep the button in the middle of the
-                      // screen. The longer word of a half gets more room.
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            _tab(context, LookPage.today, 'Events', 1),
-                            _tab(context, LookPage.habits, 'Habits', 1),
-                          ],
-                        ),
-                      ),
-                      Center(
-                        child: IconButton(
-                          tooltip: page == LookPage.habits
-                              ? 'Add a habit'
-                              : 'Add an event',
-                          onPressed: onAdd,
-                          icon: const Icon(Icons.add_rounded, size: 28),
-                          style: IconButton.styleFrom(
-                            fixedSize: const Size.square(54),
-                            backgroundColor: marks.plus,
-                            foregroundColor: marks.onPlus,
+    final double side = MediaQuery.sizeOf(context).width < 350 ? 8 : 14;
+    final double below = math.max(padding.bottom, isLow ? 6 : 12);
+    return DecoratedBox(
+      // What scrolls below the bar fades out, and is not cut off.
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const <double>[0, 0.35],
+          colors: <Color>[style.ground.withValues(alpha: 0), style.ground],
+        ),
+      ),
+      child: Padding(
+        // A cut-out at one side does not move the button either.
+        padding: EdgeInsets.fromLTRB(
+            side + cutOut, isLow ? 4 : 8, side + cutOut, below),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: DecoratedBox(
+                decoration: style.boxOf(28),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: SizedBox(
+                      height: isLow ? 58 : 76,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          // Two equal halves keep the button in the middle.
+                          // The longer word of a half gets more room.
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                _tab(context, LookPage.today, 'Events', 1),
+                                _tab(context, LookPage.habits, 'Habits', 1),
+                              ],
+                            ),
                           ),
-                        ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Center(child: _plus(context, isLow)),
+                          ),
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                _tab(context, LookPage.reminders, 'Reminders',
+                                    5),
+                                _tab(context, LookPage.settings, 'Settings',
+                                    4),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            _tab(context, LookPage.reminders, 'Reminders', 7),
-                            _tab(context, LookPage.settings, 'Settings', 6),
-                          ],
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -885,6 +916,19 @@ class _NavBar extends StatelessWidget {
     );
   }
 
+  Widget _plus(BuildContext context, bool isLow) => IconButton(
+        tooltip: page == LookPage.habits ? 'Add a habit' : 'Add an event',
+        onPressed: onAdd,
+        icon: const Icon(Icons.add_rounded, size: 28),
+        style: IconButton.styleFrom(
+          fixedSize: Size.square(isLow ? 48 : 56),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20)),
+          backgroundColor: marks.plus,
+          foregroundColor: marks.onPlus,
+        ),
+      );
+
   Widget _tab(BuildContext context, LookPage page, String label, int flex) {
     final bool isOpen = page == this.page;
     final bool isLow = _isLow(context);
@@ -894,26 +938,33 @@ class _NavBar extends StatelessWidget {
         container: true,
         button: true,
         selected: isOpen,
-        child: InkResponse(
+        child: InkWell(
           onTap: () => onPage(page),
-          child: Center(
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            margin: EdgeInsets.symmetric(vertical: isLow ? 3 : 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isOpen ? marks.plus.withValues(alpha: 0.13) : null,
+              borderRadius: BorderRadius.circular(22),
+            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: isLow ? 1 : 4,
+                  spacing: isLow ? 0 : 2,
                   children: <Widget>[
                     // All take the same space, so that nothing moves.
                     AnimatedScale(
-                      scale: isOpen ? 1 : 0.86,
+                      scale: isOpen ? 1 : 0.94,
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
                           : const Duration(milliseconds: 180),
                       curve: Curves.easeOutBack,
-                      child: TabPicture(page,
-                          isOpen: isOpen, size: isLow ? 26 : 34),
+                      child: FluentPicture(
+                          tabPictures[page]!, isLow ? 25 : 32),
                     ),
                     Text(label,
                         style: quietText(context, 12.5,
@@ -939,14 +990,12 @@ class _NavBar extends StatelessWidget {
 /// What a page is about, with its buttons.
 class _PageTop extends StatelessWidget {
   const _PageTop({
-    this.emoji,
     required this.title,
     this.subtitle,
     this.back,
     this.actions = const <Widget>[],
   });
 
-  final String? emoji;
   final String title;
   final String? subtitle;
 
@@ -955,169 +1004,50 @@ class _PageTop extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (back case final Widget back)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
-              child: Row(children: <Widget>[back, const Spacer(), ...actions]),
-            ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-                QuietViews.side, back == null ? 20 : 8, 11, 18),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      if (emoji case final String emoji)
-                        QuietEmoji(emoji, size: 44),
-                      Semantics(
-                        header: true,
-                        child: Text(title,
-                            textScaler: quietScaler(context, 26, 36),
-                            style: quietText(context, 26,
-                                weight: FontWeight.w700, height: 1.2)),
-                      ),
-                      if (subtitle case final String subtitle)
-                        Text(subtitle,
-                            style: quietText(context, 15,
-                                height: 1.4, color: LookStyle.of(context).dim)),
-                    ],
-                  ),
-                ),
-                if (back == null) ...actions else const SizedBox(width: 13),
-              ],
-            ),
-          ),
-        ],
-      );
-}
-
-class _HabitRow extends StatelessWidget {
-  const _HabitRow({
-    required this.habit,
-    required this.today,
-    required this.fiveWeeks,
-    required this.onOpen,
-    required this.onToggle,
-  });
-
-  final HabitModel habit;
-  final DateTime today;
-  final bool fiveWeeks;
-  final VoidCallback onOpen;
-  final VoidCallback onToggle;
-
-  @override
   Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    final bool isDone = habit.isCheckedOn(today);
-    final bool tight = isTight(context);
     final Widget words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        QuietName(habit.title, size: 17),
-        Text(
-            habitStreakText(habit, today),
-            style: quietText(context, 14, height: 1.35, color: style.dim)),
+        Semantics(
+          header: true,
+          child: Text(title,
+              textScaler: quietScaler(context, 25, 36),
+              style: quietText(context, 25,
+                  weight: FontWeight.w700, height: 1.2)),
+        ),
+        if (subtitle case final String subtitle)
+          Text(subtitle,
+              style: quietText(context, 15,
+                  height: 1.35, color: LookStyle.of(context).dim)),
       ],
     );
-    return Semantics(
-      container: true,
-      button: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(QuietViews.side, 12, 11, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    QuietEmoji(habit.emoji, size: 28),
-                    const SizedBox(width: 14),
-                    if (tight) const Spacer() else Expanded(child: words),
-                    const SizedBox(width: 8),
-                    Semantics(
-                      container: true,
-                      button: true,
-                      checked: isDone,
-                      label: '${habit.title}, done today',
-                      child: InkResponse(
-                        onTap: onToggle,
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isDone ? style.done : null,
-                            border: Border.all(
-                                color: isDone ? style.done : style.dim,
-                                width: 2),
-                          ),
-                          child: isDone
-                              ? Icon(Icons.check_rounded, color: style.onDone)
-                              : null,
-                        ),
-                      ),
-                    ),
-                    HabitMenuButton(habit: habit),
-                  ],
-                ),
-                if (tight) words,
-                const SizedBox(height: 10),
-                Container(
-                  // On a tablet the days would be far apart.
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  margin: const EdgeInsets.only(right: 13),
-                  child: fiveWeeks
-                      ? HabitWeeks(
-                          habit: habit, today: today, ground: style.ground)
-                      : _week(context),
-                ),
-              ],
-            ),
+    final List<Widget> buttons = <Widget>[
+      for (final Widget action in actions) RoundGround(child: action),
+    ];
+    // Large words need the whole width.
+    final bool isBelow = back != null && isTight(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(13, 10, 13, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              if (back case final Widget back) ...<Widget>[
+                RoundGround(child: back),
+                const SizedBox(width: 8),
+              ] else
+                const SizedBox(width: 11, height: 48),
+              if (isBelow) const Spacer() else Expanded(child: words),
+              ...buttons,
+            ],
           ),
-        ),
+          if (isBelow)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(11, 8, 11, 0),
+                child: words),
+        ],
       ),
-    );
-  }
-
-  Widget _week(BuildContext context) => ExcludeSemantics(
-        child: Row(
-          children: <Widget>[
-            for (int ago = 6; ago >= 0; ago--)
-              Expanded(
-                child: _day(
-                    context, DateTime(today.year, today.month, today.day - ago),
-                    isToday: ago == 0),
-              ),
-          ],
-        ),
-      );
-
-  Widget _day(BuildContext context, DateTime day, {required bool isToday}) {
-    final LookStyle style = LookStyle.of(context);
-    return Column(
-      children: <Widget>[
-        Container(
-          height: 10,
-          margin: const EdgeInsets.fromLTRB(2, 0, 2, 3),
-          decoration: BoxDecoration(
-            color: habit.isCheckedOn(day) ? style.done : style.soft,
-            borderRadius: BorderRadius.circular(5),
-          ),
-        ),
-        Text('MTWTFSS'[day.weekday - 1],
-            style: quietText(context, 12,
-                weight: isToday ? FontWeight.w700 : FontWeight.w400,
-                color: isToday ? style.ink : style.dim)),
-      ],
     );
   }
 }
@@ -1148,11 +1078,13 @@ class QuietThumbnail extends StatelessWidget {
       SizedBox(
         height: 74,
         width: double.infinity,
-        child: ClipRect(
-          child: CustomPaint(
-            painter: ScenePainter(art, scale: scale, ground: 6),
-            child: number,
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            ScenePicture(art, scale: scale, ground: 6),
+            if (number case final Widget number)
+              Align(alignment: Alignment.topLeft, child: number),
+          ],
         ),
       );
 

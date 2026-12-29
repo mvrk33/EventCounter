@@ -5,6 +5,7 @@ import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../look_views.dart';
 import 'folder_parts.dart';
+import 'look_parts.dart';
 
 /// The folders, to drag into another order.
 class FolderOrderPage extends ConsumerStatefulWidget {
@@ -33,7 +34,7 @@ class _FolderOrderPageState extends ConsumerState<FolderOrderPage> {
     final LookStyle style = LookStyle.of(context);
     final List<Folder> folders = _moved ?? ref.watch(foldersProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Folder order')),
+      appBar: const LookBar(title: 'Folder order'),
       body: ReorderableListView.builder(
         padding:
             EdgeInsets.only(bottom: 16 + MediaQuery.paddingOf(context).bottom),

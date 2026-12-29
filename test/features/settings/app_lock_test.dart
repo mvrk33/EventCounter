@@ -230,7 +230,7 @@ void main() {
     expect(find.byType(AppLockScreen), findsOneWidget);
     expect(find.text('Could not unlock. Try again.'), findsOneWidget);
     // Nothing behind it can be seen or reached.
-    expect(find.text('Backup files'), findsNothing);
+    expect(find.text('Backup and files'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await finish(tester);
   });

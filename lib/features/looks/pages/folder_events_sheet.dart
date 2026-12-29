@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../events/utils/calm.dart';
 import '../../folders/folder_index.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../look_views.dart';
+import '../views/event_row.dart';
 import 'look_parts.dart';
 
 /// All events with a tick for those in the folder. Every tap is saved at once.
@@ -130,9 +132,8 @@ class _FolderEventsState extends ConsumerState<_FolderEvents> {
                         contentPadding: EdgeInsets.only(left: side, right: 12),
                         value: isIn,
                         onChanged: (_) => _toggle(event, isIn: isIn),
-                        secondary: Text(event.emoji,
-                            textScaler: TextScaler.noScaling,
-                            style: const TextStyle(fontSize: 24)),
+                        secondary: PictureTile(shownEmoji(event),
+                            color: shownColour(event), size: 44),
                         title: Text(event.title),
                         subtitle: Text(<String>[
                           // The date it is sorted by.

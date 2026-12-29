@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/widgets/fluent_picture.dart';
 import '../colour_scheme.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
@@ -51,10 +52,7 @@ class LookBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        // Without cards, nothing else ends the page above the button.
-        border: style.box == null ? null : Border(top: style.edge),
-      ),
+      decoration: BoxDecoration(color: style.ground),
       child: SafeArea(
         child: LookWidth(
           child: Padding(
@@ -129,7 +127,7 @@ class _EmojiFieldState extends State<EmojiField> {
   ];
 
   late final TextEditingController _text =
-      TextEditingController(text: widget.emoji);
+      EmojiEditingController(text: widget.emoji);
 
   @override
   void didUpdateWidget(EmojiField old) {
@@ -169,6 +167,7 @@ class _EmojiFieldState extends State<EmojiField> {
       child: Semantics(
         button: true,
         selected: selected,
+        label: emoji,
         child: InkResponse(
           onTap: () {
             _text.text = emoji;
@@ -185,9 +184,7 @@ class _EmojiFieldState extends State<EmojiField> {
                     border: Border.all(color: style.accent, width: 2),
                   )
                 : null,
-            child: Text(emoji,
-                textScaler: TextScaler.noScaling,
-                style: const TextStyle(fontSize: 24)),
+            child: QuietEmoji(emoji, size: 25),
           ),
         ),
       ),

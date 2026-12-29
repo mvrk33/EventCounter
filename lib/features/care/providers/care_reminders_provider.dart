@@ -7,6 +7,8 @@ import '../../../core/pin_security_service.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
+import '../../live/live_provider.dart';
+import '../../widgets/widget_sync.dart';
 import '../care_reminder_plan.dart';
 import '../models/care_task.dart';
 import '../services/care_reminder_sync.dart';
@@ -66,6 +68,10 @@ final Provider<CareReminderSync> careReminderSyncProvider =
   reminders
       .start(
         onInboxChanged: sync.run,
+        onLiveChanged: () => ref.read(liveSyncProvider).run(),
+        onWidgetChanged: () => ref.read(widgetSyncProvider).run(),
+        onNewEvent: (String typed) =>
+            ref.read(newEventTextProvider.notifier).open(typed),
         // The latest tap counts, if there were two while the app was locked.
         onOpenTask: (String id) {
           ref.read(openedEventProvider.notifier).take(evenIfLocked: true);
@@ -106,8 +112,12 @@ class CareRemindersOn extends Notifier<bool> {
 final NotifierProvider<OpenedItem, String?> openedCareTaskProvider =
     NotifierProvider<OpenedItem, String?>(OpenedItem.new);
 
-/// The same for the event whose widget was tapped.
+/// The same for the event whose widget or live notification was tapped.
 final NotifierProvider<OpenedItem, String?> openedEventProvider =
+    NotifierProvider<OpenedItem, String?>(OpenedItem.new);
+
+/// The same for what was typed for a new event outside the app.
+final NotifierProvider<OpenedItem, String?> newEventTextProvider =
     NotifierProvider<OpenedItem, String?>(OpenedItem.new);
 
 class OpenedItem extends Notifier<String?> {

@@ -11,6 +11,7 @@ import '../../care/services/care_reminders.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../look_views.dart';
+import '../views/event_row.dart';
 import '../views/quiet_parts.dart';
 import 'care_actions.dart';
 import 'look_parts.dart';
@@ -56,7 +57,7 @@ class CareRow extends ConsumerWidget {
     final Widget words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        QuietName(task.title, size: 17),
+        RowName(task.title, maxLines: isTight(context) ? null : 2),
         Text.rich(
           TextSpan(
             text: due,
@@ -100,7 +101,7 @@ class CareRow extends ConsumerWidget {
         child: InkWell(
           onTap: onOpen,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 6, 24, 6),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Column(
@@ -109,8 +110,8 @@ class CareRow extends ConsumerWidget {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      QuietEmoji(task.emoji, size: 28),
-                      const SizedBox(width: 14),
+                      PictureTile(task.emoji, color: task.color),
+                      const SizedBox(width: 13),
                       if (tight) const Spacer() else Expanded(child: words),
                       if (button != null) ...<Widget>[
                         const SizedBox(width: 10),
@@ -196,13 +197,15 @@ class DueToday extends StatelessWidget {
           child: QuietGroupTitle('Due today',
               count: due.length, noun: 'reminder'),
         ),
-        for (final DatedCare item in due.take(_shown))
-          CareRow(
-            item,
-            key: ValueKey<String>(item.task.id),
-            showsFolder: true,
-            onOpen: () => actions.openCare(item.task),
-          ),
+        LookCard(children: <Widget>[
+          for (final DatedCare item in due.take(_shown))
+            CareRow(
+              item,
+              key: ValueKey<String>(item.task.id),
+              showsFolder: true,
+              onOpen: () => actions.openCare(item.task),
+            ),
+        ]),
         if (more > 0)
           Align(
             alignment: AlignmentDirectional.centerStart,

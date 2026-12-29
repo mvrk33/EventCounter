@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/widgets/fluent_picture.dart';
 import '../look.dart';
 import '../look_views.dart';
 
@@ -57,17 +59,15 @@ class _EvenHeightState extends State<EvenHeight> {
       child: KeyedSubtree(key: ValueKey<int>(_fonts), child: widget.child));
 }
 
-/// Keeps a part of a page in the middle of a tablet, in a look without cards:
-/// its lines would go from one side to the other.
+/// Keeps a part of a page in the middle of a tablet, where cards would go from
+/// one side to the other.
 class LookWidth extends StatelessWidget {
   const LookWidth({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LookStyle.of(context).box == null
-      ? child
-      : Center(
+  Widget build(BuildContext context) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
             // 640 between the spaces at the sides.
@@ -75,6 +75,265 @@ class LookWidth extends StatelessWidget {
             child: SizedBox(width: double.infinity, child: child),
           ),
         );
+}
+
+/// What belongs together on one card, with thin lines between.
+class LookCard extends StatelessWidget {
+  const LookCard({super.key, required this.children, this.indent = 16});
+
+  /// Left and right of all cards.
+  static const double side = 16;
+
+  final List<Widget> children;
+
+  /// Where the lines begin: below the words.
+  final double indent;
+
+  static Widget line(BuildContext context, double indent) => Divider(
+      height: 1,
+      thickness: 1,
+      indent: indent,
+      endIndent: side,
+      color: LookStyle.of(context).line);
+
+  @override
+  Widget build(BuildContext context) => LookWidth(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: side),
+          decoration: LookStyle.of(context).cardBox,
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final (int i, Widget child) in children.indexed)
+                ...<Widget>[if (i > 0) line(context, indent), child],
+            ],
+          )),
+        ),
+      );
+}
+
+/// The same for a long list: builds only the rows that are seen.
+class LookCardList extends StatelessWidget {
+  const LookCardList({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.indent = 16,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final double indent;
+
+  @override
+  Widget build(BuildContext context) {
+    if (itemCount == 0) return const SliverToBoxAdapter();
+    final LookStyle style = LookStyle.of(context);
+    final Radius round = Radius.circular(style.cardRadius);
+    return SliverLayoutBuilder(
+      builder: (_, SliverConstraints box) => SliverPadding(
+        // As wide as [LookWidth].
+        padding: EdgeInsets.symmetric(
+            horizontal: math.max(
+                LookCard.side, (box.crossAxisExtent - 680) / 2 + LookCard.side)),
+        sliver: DecoratedSliver(
+          decoration: style.cardBox,
+          sliver: SliverList.builder(
+            itemCount: itemCount,
+            itemBuilder: (BuildContext context, int i) {
+              final Widget row = itemBuilder(context, i);
+              return KeyedSubtree(
+                key: row.key,
+                child: ClipRRect(
+                  // A tap must not be seen outside of the corners.
+                  borderRadius: BorderRadius.vertical(
+                    top: i == 0 ? round : Radius.zero,
+                    bottom: i == itemCount - 1 ? round : Radius.zero,
+                  ),
+                  child: i == 0
+                      ? row
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            LookCard.line(context, indent),
+                            row,
+                          ],
+                        ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one main thing of a page, on a coloured card with fine lines like those of
+/// Spendlight. Words on it are white, so [color] must be dark enough for them.
+class WaveCard extends StatelessWidget {
+  const WaveCard({
+    super.key,
+    required this.color,
+    this.onTap,
+    this.radius = 28,
+    this.margin = const EdgeInsets.fromLTRB(LookCard.side, 0, LookCard.side, 16),
+    this.lines = Colors.white,
+    required this.child,
+  });
+
+  final Color color;
+  final VoidCallback? onTap;
+  final double radius;
+  final EdgeInsets margin;
+
+  /// What the lines and the light at the edge are drawn in, faintly.
+  final Color lines;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius corners = BorderRadius.circular(radius);
+    return Padding(
+      padding: margin,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: corners,
+          boxShadow: <BoxShadow>[
+            if (!LookStyle.of(context).isDark)
+              BoxShadow(
+                offset: const Offset(0, 8),
+                blurRadius: 20,
+                color: Color.lerp(color, Colors.black, 0.45)!
+                    .withValues(alpha: 0.26),
+              ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: corners,
+          child: CustomPaint(
+            painter: WavePainter(color, lines),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(onTap: onTap, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class WavePainter extends CustomPainter {
+  const WavePainter(this.color, [this.lines = Colors.white]);
+
+  final Color color;
+  final Color lines;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    drawWaves(canvas, size, lines);
+  }
+
+  /// The lines alone, for another shape.
+  static void drawWaves(Canvas canvas, Size size, [Color lines = Colors.white]) {
+    final Paint line = Paint()
+      ..color = lines.withValues(alpha: 0.1)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final double w = size.width / 380;
+    for (double y = -60; y < size.height + 60; y += 9) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(-20 * w, y + 60)
+            ..cubicTo(80 * w, y + 10, 200 * w, y + 120, 400 * w, y + 30),
+          line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(WavePainter old) =>
+      old.color != color || old.lines != lines;
+}
+
+/// A round white ground for a button at the top of a page.
+class RoundGround extends StatelessWidget {
+  const RoundGround({super.key, required this.child, this.isOnPicture = false});
+
+  final Widget child;
+
+  /// Over the picture of an event, where it lets that shine through.
+  final bool isOnPicture;
+
+  static const double size = 42;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    // Drawn smaller than the 48 that can be tapped.
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: isOnPicture
+                ? style.card.withValues(alpha: style.isDark ? 0.5 : 0.8)
+                : style.card,
+            shape: BoxShape.circle,
+            border: style.isDark && !isOnPicture
+                ? Border.all(color: style.line)
+                : null,
+            boxShadow: isOnPicture ? null : style.softShadow,
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+/// The top of a page that has no picture: the way back and the title in one
+/// line, as in Spendlight.
+class LookBar extends StatelessWidget implements PreferredSizeWidget {
+  const LookBar({super.key, this.title, this.actions = const <Widget>[]});
+
+  final String? title;
+  final List<Widget> actions;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(64);
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    return AppBar(
+      toolbarHeight: 64,
+      titleSpacing: 0,
+      leadingWidth: 72,
+      automaticallyImplyLeading: false,
+      leading: Navigator.canPop(context)
+          ? const Center(child: RoundGround(child: BackButton()))
+          : null,
+      title: title == null
+          ? null
+          : Text(title!,
+              textScaler: MediaQuery.textScalerOf(context)
+                  .clamp(maxScaleFactor: 1.4),
+              style: style.heading(
+                  textStyle: TextStyle(fontSize: 24, color: style.ink))),
+      actions: <Widget>[
+        for (final Widget action in actions) RoundGround(child: action),
+        const SizedBox(width: 13),
+      ],
+    );
+  }
 }
 
 /// Covers what scrolls below the status bar with [LookViews.barColor], if the
@@ -154,10 +413,7 @@ class LookNotice extends StatelessWidget {
                         ExcludeSemantics(
                           child: emoji == null
                               ? Icon(icon, size: 19, color: style.dim)
-                              : Text(emoji!,
-                                  textScaler: TextScaler.noScaling,
-                                  style: const TextStyle(
-                                      fontSize: 17, height: 1.2)),
+                              : QuietEmoji(emoji!, size: 17),
                         ),
                         Expanded(
                           child: Wrap(
@@ -294,7 +550,7 @@ class LookSettingsPage extends ConsumerWidget {
     final Widget scaffold = Scaffold(
       // The colour of a tab is that of the main screen.
       backgroundColor: isTab ? Colors.transparent : null,
-      appBar: isTab || header != null ? null : AppBar(),
+      appBar: isTab || header != null ? null : const LookBar(),
       body: header == null
           ? SafeArea(bottom: false, child: body)
           : StatusBarStrip(color: barColor, child: body),

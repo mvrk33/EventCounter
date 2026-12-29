@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
+import 'package:event_counter/features/looks/pages/look_parts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,15 +46,20 @@ void main() {
           tester, EventWidgetDialog(event: inDays(20, color: colour.$2)));
       // The colour that is really behind the text.
       final Color card = tester
-          .widgetList<DecoratedBox>(find.ancestor(
-              of: find.text('20'), matching: find.byType(DecoratedBox)))
-          .map((DecoratedBox c) => c.decoration)
-          .whereType<BoxDecoration>()
+          .widgetList<CustomPaint>(find.ancestor(
+              of: find.text('20'), matching: find.byType(CustomPaint)))
+          .map((CustomPaint c) => c.painter)
+          .whereType<WavePainter>()
           .first
-          .color!;
+          .color;
       expect(card.a, 1);
       for (final String text in <String>['20', 'days', 'Trip']) {
-        final Color color = tester.widget<Text>(find.text(text)).style!.color!;
+        final Color color = tester
+            .widget<RichText>(find.descendant(
+                of: find.text(text), matching: find.byType(RichText)))
+            .text
+            .style!
+            .color!;
         expect(contrast(color, card), greaterThanOrEqualTo(4.5), reason: text);
       }
       await closeApp(tester);

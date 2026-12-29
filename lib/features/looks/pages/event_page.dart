@@ -4,23 +4,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/date_helpers.dart';
 import '../../../shared/widgets/confirm_delete.dart';
+import '../../../shared/widgets/fluent_picture.dart';
 import '../../events/models/event_model.dart';
 import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
-import '../../events/services/event_actions.dart';
 import '../../events/utils/milestones.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
 import '../../folders/models/folder.dart';
+import '../../live/today_section.dart';
 import '../../money/money_section.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
+import '../../share/share_page.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_form_page.dart';
 import 'folder_page.dart';
 import 'look_parts.dart';
+import 'milestone_parts.dart';
 
 /// "On the day and 1 day before, at 9:00".
 String reminderText(List<int> days) {
@@ -138,7 +141,7 @@ class EventPage extends ConsumerWidget {
     if (event == null) {
       // Deleted meanwhile, for example on another device.
       return Scaffold(
-        appBar: AppBar(),
+        appBar: const LookBar(),
         body: const Center(child: Text('This event is no longer here.')),
       );
     }
@@ -148,9 +151,8 @@ class EventPage extends ConsumerWidget {
     final int done = items.where(event.checklistDone.contains).length;
     final EventCount count = EventCount.of(event);
     final Folder? folder = ref.watch(folderOfProvider(event.id));
-    final List<Milestone> milestones = milestonesOf(
-        event, DateHelpers.normalizeDay(DateTime.now()),
-        count: 3);
+    final DateTime today = DateHelpers.normalizeDay(DateTime.now());
+    final List<Milestone> milestones = milestonesOf(event, today, count: 3);
     // Nothing is left to prepare for what is over and does not come back.
     final bool isOver = count.isPast &&
         !count.isToday &&
@@ -186,7 +188,8 @@ class EventPage extends ConsumerWidget {
                     IconButton(
                       tooltip: 'Share',
                       icon: const Icon(Icons.share_outlined),
-                      onPressed: () => shareEvent(event),
+                      onPressed: () =>
+                          openShare(context, event, openedAs: openedAs),
                     ),
                     IconButton(
                       tooltip: 'Edit',
@@ -211,6 +214,7 @@ class EventPage extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
+                      TodaySection(event: event),
                       LookSection(
                         title: 'Checklist',
                         trailing:
@@ -257,18 +261,11 @@ class EventPage extends ConsumerWidget {
                       if (milestones.isNotEmpty)
                         LookSection(
                           title: 'Milestones',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              for (final Milestone milestone in milestones)
-                                LookDetail(
-                                  label: milestone.label,
-                                  value: DateHelpers.sameDay(
-                                          milestone.day, DateTime.now())
-                                      ? 'Today'
-                                      : longDate(milestone.day),
-                                ),
-                            ],
+                          child: MilestoneList(
+                            event: event,
+                            ahead: milestones,
+                            reached: reachedMilestones(event, today),
+                            today: today,
                           ),
                         ),
                       if (lacksFirstDay(event, DateTime.now()))
@@ -449,22 +446,21 @@ class LookSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final TextTheme text = Theme.of(context).textTheme;
-    final bool isCard = style.box == null;
     return LookWidth(
         // Or a screen reader would read loose words of one part with another.
         child: Semantics(
       container: true,
       child: Container(
-        margin: EdgeInsets.fromLTRB(24, 0, 24, isCard ? 14 : 0),
-        padding: switch ((isCard, title)) {
-          (true, null) =>
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          (true, _) => const EdgeInsets.fromLTRB(16, 12, 16, 14),
-          (false, null) => const EdgeInsets.symmetric(vertical: 9),
-          (false, _) => const EdgeInsets.fromLTRB(0, 15, 0, 16),
-        },
-        decoration: isLast && !isCard ? null : style.cardBox,
-        child: Column(
+        margin: const EdgeInsets.fromLTRB(
+            LookCard.side, 0, LookCard.side, 12),
+        padding: title == null
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 6)
+            : const EdgeInsets.fromLTRB(16, 13, 16, 15),
+        decoration: style.cardBox,
+        // Taps on its rows are seen on the card.
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             if (title case final String title) ...<Widget>[
@@ -477,7 +473,6 @@ class LookSection extends StatelessWidget {
                           style: style.heading(
                               textStyle: TextStyle(
                                   fontSize: 18,
-                                  height: isCard ? null : 1.25,
                                   color: style.ink))),
                     ),
                   ),
@@ -486,7 +481,7 @@ class LookSection extends StatelessWidget {
                         style: text.bodyMedium?.copyWith(color: style.dim)),
                 ],
               ),
-              SizedBox(height: isCard ? 6 : 8),
+              const SizedBox(height: 6),
             ],
             DefaultTextStyle.merge(
               style: text.bodyLarge?.copyWith(height: 1.4),
@@ -494,7 +489,7 @@ class LookSection extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      )),
     ));
   }
 }
@@ -552,7 +547,7 @@ class FolderDetail extends StatelessWidget {
                       spacing: 16,
                       children: <Widget>[
                         Text('Folder', style: TextStyle(color: style.dim)),
-                        Text('${folder.emoji} ${folder.name}',
+                        EmojiText(folder.emoji, folder.name,
                             style: TextStyle(color: style.link)),
                       ],
                     ),
@@ -675,10 +670,6 @@ class _AddItemState extends ConsumerState<_AddItem>
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
           suffixIcon: IconButton(
             tooltip: 'Add',
-            // Without a card, the sign ends near the end of the lines.
-            padding: LookStyle.of(context).box == null
-                ? null
-                : const EdgeInsets.only(left: 24, right: 8),
             icon: const Icon(Icons.add_rounded),
             onPressed: _add,
           ),

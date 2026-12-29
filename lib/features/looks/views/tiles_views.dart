@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
+import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
+import 'event_row.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -11,12 +13,6 @@ import 'scene_art.dart';
 /// Every event is a tile in its colour.
 class TilesViews extends QuietViews {
   const TilesViews();
-
-  static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle,
-          weight: FontWeight.w700, letterSpacing: 0);
-  static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle);
 
   static const LookStyle _light = LookStyle(
     ground: Color(0xFFF4F5F6),
@@ -31,13 +27,10 @@ class TilesViews extends QuietViews {
     done: Color(0xFF1F7A4D),
     onDone: Color(0xFFFFFFFF),
     doneSoft: Color(0xFFD3EADD),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFFDEE0E3), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E858C),
     sideSpace: QuietViews.side,
     error: Color(0xFFB3261E),
@@ -56,13 +49,10 @@ class TilesViews extends QuietViews {
     done: Color(0xFF5CC08A),
     onDone: Color(0xFF0E1A14),
     doneSoft: Color(0xFF1D3B2C),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFF2F3337), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E868E),
     sideSpace: QuietViews.side,
     error: Color(0xFFFFB4A9),
@@ -74,6 +64,9 @@ class TilesViews extends QuietViews {
 
   @override
   LookLayout get usualLayout => LookLayout.cards;
+
+  @override
+  bool get rowsAreOnCard => false;
 
   @override
   QuietMarks marks(BuildContext context, EventModel? event) {
@@ -95,7 +88,10 @@ class TilesViews extends QuietViews {
           borderRadius: BorderRadius.circular(24),
           child: ColoredBox(
             color: shapeColor(
-                context, star.event?.color ?? SceneArt.emptyColor),
+                context, switch (star.event) {
+                  final EventModel event => shownColour(event),
+                  null => SceneArt.emptyColor,
+                }),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -116,7 +112,7 @@ class TilesViews extends QuietViews {
       EventTap(
         event: event,
         onTap: onTap,
-        color: shapeColor(context, event.color),
+        color: shapeColor(context, shownColour(event)),
         radius: 20,
         child: Padding(padding: padding, child: child),
       );
@@ -130,16 +126,11 @@ class TilesViews extends QuietViews {
           context,
           event,
           onTap,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: QuietRow(
+          padding: EdgeInsets.zero,
+          child: EventRow(
             event,
-            lead: SizedBox(
-              width: 84,
-              child: QuietNumber(EventCount.of(event),
-                  size: 38, letterSpacing: -1.5, color: Colors.white),
-            ),
-            details: quietDetails(event, withUnit: true),
-            trail: QuietEmoji(event.emoji, size: 24),
+            number: Colors.white,
+            tile: Colors.white.withValues(alpha: 0.2),
             color: Colors.white,
             dim: Colors.white,
           ),
@@ -151,7 +142,7 @@ class TilesViews extends QuietViews {
           BuildContext context, EventModel event, VoidCallback onTap) =>
       QuietCompactRow(event,
           color: readableOn(
-              LookStyle.of(context).ground, lookColour(context, event.color),
+              LookStyle.of(context).ground, lookColour(context, shownColour(event)),
               contrast: 4.5),
           onTap: onTap);
 
@@ -179,7 +170,7 @@ class TilesViews extends QuietViews {
                       letterSpacing: -2,
                       color: Colors.white),
                 ),
-                QuietEmoji(event.emoji, size: 24),
+                EventEmoji(event, size: 24),
               ],
             ),
             const SizedBox(height: 10),

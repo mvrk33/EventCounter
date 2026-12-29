@@ -37,9 +37,16 @@ class CareReminders {
   /// when a notification was ticked while the app is open; read the inbox at the
   /// start without waiting for it. [onOpenTask] gets the ID of a task whose
   /// notification was tapped, also if that started the app, and [onOpenEvent]
-  /// that of an event whose widget was tapped. Both may have been deleted since.
+  /// that of an event whose widget or live notification was tapped. Both may have
+  /// been deleted since. [onLiveChanged] is called when a button of a live
+  /// notification was pressed while the app is open, and [onWidgetChanged] when a
+  /// widget put something into its inbox. [onNewEvent] gets what was typed for a
+  /// new event outside the app, for the form.
   Future<void> start({
     required VoidCallback onInboxChanged,
+    VoidCallback? onLiveChanged,
+    VoidCallback? onWidgetChanged,
+    ValueChanged<String>? onNewEvent,
     required ValueChanged<String> onOpenTask,
     required ValueChanged<String> onOpenEvent,
   }) async {
@@ -52,13 +59,19 @@ class CareReminders {
     Future<void> openEvent() async {
       final String? id = await _call<String>('takeOpenedEvent');
       if (id != null) onOpenEvent(id);
+      final String? typed = await _call<String>('takeNewEvent');
+      if (typed != null) onNewEvent?.call(typed);
     }
 
-    // The widgets are in here too, as this channel can only have one handler.
+    // The widgets and live notifications are in here too, as this channel can only have one handler.
     _channel.setMethodCallHandler((MethodCall call) async {
       switch (call.method) {
         case 'careInboxChanged':
           onInboxChanged();
+        case 'liveChanged':
+          onLiveChanged?.call();
+        case 'widgetChanged':
+          onWidgetChanged?.call();
         case 'careTaskOpened':
           await openTask();
         case 'eventOpened':

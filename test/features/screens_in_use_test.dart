@@ -11,6 +11,7 @@ import 'package:event_counter/features/looks/pages/folder_form_page.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/look_parts.dart';
+import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,7 +74,12 @@ void main() {
       await show(tester, const EventPage(id: 'b'),
           <EventModel>[event('b', long * 5, 2)],
           look: look);
-      expect(tester.widget<StarWords>(find.byType(StarWords)).maxLines, isNull);
+      expect(
+          tester
+              .widget<QuietName>(find.byWidgetPredicate(
+                  (Widget w) => w is QuietName && w.name == long * 5))
+              .maxLines,
+          isNull);
       await closeApp(tester);
     });
   }
@@ -199,7 +205,27 @@ void main() {
         find.text(longDate(DateTime(
             run.date.year, run.date.month, run.date.day + 100))),
         findsOneWidget);
+    expect(find.text('10\ndays to go', findRichText: true), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator)).value, closeTo(0.9, 0.001));
+    expect(find.text('reached'), findsNothing);
     expect(find.text('On the day of a milestone, at 9:00'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('milestones that were reached are ticked, today is said',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await show(tester, const EventPage(id: 'a'),
+        <EventModel>[event('a', 'No sugar', -500)]);
+    // 500 days today, and before it 1 year and 100 days.
+    expect(find.text('Today'), findsWidgets);
+    expect(find.text('reached'), findsNWidgets(2));
+    for (final String label in <String>['1 year', '100 days']) {
+      expect(find.bySemanticsLabel(RegExp('^$label\n.*\nreached\$')),
+          findsOneWidget);
+    }
+    semantics.dispose();
     await closeApp(tester);
   });
 
@@ -266,7 +292,7 @@ void main() {
     final double before = tester.getSize(find.byKey(words)).height;
     await tester.runAsync(() async {
       final Uint8List font =
-          File('assets/google_fonts/Nunito-Black.ttf').readAsBytesSync();
+          File('test/fonts/Nunito-Black.ttf').readAsBytesSync();
       await (FontLoader('Late')
             ..addFont(Future<ByteData>.value(font.buffer.asByteData())))
           .load();

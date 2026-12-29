@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart';
-import 'look_views.dart';
 import 'pages/look_parts.dart';
 
 /// The looks as small pictures, changed with one tap.
@@ -14,13 +13,10 @@ class LookPicker extends ConsumerWidget {
     final AppLook current = ref.watch(lookProvider);
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final LookStyle style = LookStyle.of(context);
     // Large words need more room than the picture above them.
     final double width = 110 * textScaleOf(context).clamp(1, 1.5);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      // Up to the edge of the screen, if there is no card around it.
-      clipBehavior: style.box == null ? Clip.hardEdge : Clip.none,
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

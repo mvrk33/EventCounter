@@ -127,7 +127,7 @@ class _FolderPageState extends ConsumerState<FolderPage> {
     if (summary == null) {
       // Deleted meanwhile, for example on another device.
       return Scaffold(
-        appBar: AppBar(),
+        appBar: const LookBar(),
         body: const Center(child: Text('This folder is no longer here.')),
       );
     }
@@ -201,15 +201,13 @@ class _FolderPageState extends ConsumerState<FolderPage> {
                         ),
                       ),
                     ),
-                    SliverList.builder(
+                    LookCardList(
                       itemCount: care.length,
-                      itemBuilder: (_, int i) => LookWidth(
+                      itemBuilder: (_, int i) => CareRow(
+                        care[i],
                         // One that is held stays the same if another is done.
                         key: ValueKey<String>(care[i].task.id),
-                        child: CareRow(
-                          care[i],
-                          onOpen: () => _open(CarePage(id: care[i].task.id)),
-                        ),
+                        onOpen: () => _open(CarePage(id: care[i].task.id)),
                       ),
                     ),
                   ]),
@@ -270,7 +268,7 @@ class _FolderPageState extends ConsumerState<FolderPage> {
           ),
         ),
         bottomNavigationBar: ColoredBox(
-          color: style.box == null ? Colors.transparent : style.ground,
+          color: style.ground,
           child: LookBottomBar(
             child: _AddButtons(
               isForCare: care.isNotEmpty || CareSuggestion.fits(folder),

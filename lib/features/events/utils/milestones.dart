@@ -1,5 +1,6 @@
 import '../../../shared/utils/date_helpers.dart';
 import '../models/event_model.dart';
+import 'calm.dart';
 
 /// A round number of days, or of years, since an event began.
 typedef Milestone = ({String label, DateTime day});
@@ -40,10 +41,13 @@ List<Milestone> milestonesOf(EventModel event, DateTime from, {int count = 1}) {
       );
   final int thousands = (passed / 1000).ceil();
   final List<Milestone> found = <Milestone>[
-    if (passed <= 100) inDays(100),
-    if (passed <= 500) inDays(500),
-    for (int i = 0; i < count; i++)
-      inDays((thousands == 0 ? 1 : thousands) * 1000 + i * 1000),
+    // Nobody counts the days since a death to a round number.
+    if (!isLoss(event)) ...<Milestone>[
+      if (passed <= 100) inDays(100),
+      if (passed <= 500) inDays(500),
+      for (int i = 0; i < count; i++)
+        inDays((thousands == 0 ? 1 : thousands) * 1000 + i * 1000),
+    ],
   ];
   // One that repeats is listed every year by itself.
   if (event.recurrence == EventRecurrence.once) {
@@ -63,6 +67,25 @@ List<Milestone> milestonesOf(EventModel event, DateTime from, {int count = 1}) {
   }
   found.sort((Milestone a, Milestone b) => a.day.compareTo(b.day));
   return found.take(count).toList();
+}
+
+/// The last [count] milestones of [event] before [today], the latest first.
+List<Milestone> reachedMilestones(EventModel event, DateTime today,
+    {int count = 2}) {
+  final DateTime start = DateHelpers.normalizeDay(event.date);
+  final int passed = DateHelpers.daysBetween(start, today);
+  if (!hasMilestones(event) || passed <= 0) return const <Milestone>[];
+  // The thousands and years before the last ones are not needed.
+  final DateTime from = DateTime(
+      today.year - count - 1, today.month, today.day - 1000 * count);
+  return milestonesOf(event, from.isAfter(start) ? from : start,
+          // Every one between the two days.
+          count: count * 8 + 12)
+      .where((Milestone m) => m.day.isBefore(today))
+      .toList()
+      .reversed
+      .take(count)
+      .toList();
 }
 
 const String _mark = '#milestone:';
@@ -89,6 +112,12 @@ String savedEventId(String id) {
   return mark < 0 ? id : id.substring(0, mark);
 }
 
+/// "1000 days" if [event] is a [milestoneEvent], or else null.
+String? milestoneLabel(EventModel event) {
+  final int mark = event.id.lastIndexOf(_mark);
+  return mark < 0 ? null : event.id.substring(mark + _mark.length);
+}
+
 /// Whether [event] is a [milestoneEvent].
 bool isMilestone(EventModel event) => event.id.contains(_mark);
 
@@ -104,6 +133,36 @@ List<EventModel> nextMilestones(Iterable<EventModel> events, DateTime today) =>
 final RegExp _yearlyDay =
     RegExp(r'\b(anniversary|birthday|b-?day)\b', caseSensitive: false);
 
+/// Whether the date of [event] is surely the first one. A birthday or an
+/// anniversary is often written down with its last day, or the next one.
+bool knowsFirstDay(EventModel event) =>
+    hasMilestones(event) &&
+    (DateHelpers.daysBetween(event.date, event.createdAt) > 370 ||
+        (!_isBirthday(event) &&
+            (event.recurrence == EventRecurrence.once ||
+                event.mode == EventMode.countup)));
+
+bool _isBirthday(EventModel event) =>
+    event.category == 'Birthday' || _birthday.hasMatch(event.title);
+
+/// "turns 60" for a birthday whose year is known, or else null. A year that is
+/// not known is the one it was written down in.
+String? ageLabel(EventModel event) {
+  if (isMilestone(event) ||
+      event.recurrence != EventRecurrence.yearly ||
+      !DateHelpers.isCountingDown(event) ||
+      !_isBirthday(event) ||
+      isLoss(event) ||
+      !knowsFirstDay(event)) {
+    return null;
+  }
+  final int age = DateHelpers.effectiveDate(event).year - event.date.year;
+  return age > 0 && age < 130 ? 'turns $age' : null;
+}
+
+final RegExp _birthday =
+    RegExp(r'\b(birthday|b-?day)\b', caseSensitive: false);
+
 /// What to say about a birthday or an anniversary that has no milestones, as
 /// only its next day is known and not when it began.
 const String firstDayHint =
@@ -113,6 +172,7 @@ const String firstDayHint =
 /// Whether [firstDayHint] helps with [event].
 bool lacksFirstDay(EventModel event, DateTime today) =>
     event.recurrence == EventRecurrence.yearly &&
+    !isLoss(event) &&
     (event.category == 'Birthday' ||
         event.category == 'Anniversary' ||
         _yearlyDay.hasMatch(event.title)) &&

@@ -188,6 +188,8 @@ tasks.register("splitApk") {
 }
 
 dependencies {
+    // From 1.17 on it has what live notifications need.
+    implementation("androidx.core:core:1.18.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation("junit:junit:4.13.2")
     // Outside a phone, Android's own org.json only throws.

@@ -127,17 +127,6 @@ void main() {
       expect(schemes.first.colourOf(0xFF000000), isNotNull);
     });
 
-    test('are other ones for the two balloons', () {
-      for (final ColourScheme scheme in schemes) {
-        final SceneArt art = SceneArt.empty(Brightness.light,
-            scene: Scene.birthday, scheme: scheme);
-        expect(
-            colourDistance(art.accent, scheme.decor(const Color(0xFFFFCC44))),
-            greaterThan(0.15));
-      }
-      expect(ColourScheme.of(235, 90).decor(Colors.white), Colors.white);
-    });
-
     test('leave the number and the name on a picture readable', () {
       for (final ColourScheme scheme in schemes) {
         for (final Scene scene in Scene.values) {
@@ -151,6 +140,14 @@ void main() {
               expect(contrast(c.onGround, c.ground), greaterThanOrEqualTo(4.5),
                   reason: why);
               expect(contrast(c.onDeep, c.deep), greaterThanOrEqualTo(4.5),
+                  reason: why);
+              expect(
+                  contrast(
+                      SceneArt.empty(night ? Brightness.dark : Brightness.light,
+                              scene: scene, scheme: scheme)
+                          .cardColour,
+                      Colors.white),
+                  greaterThanOrEqualTo(4.5),
                   reason: why);
             }
           }

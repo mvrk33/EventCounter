@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/auth_service.dart';
 import '../../../core/hive_boxes.dart';
 import '../../../core/pin_security_service.dart';
 import '../../../core/sync_service.dart';
-import '../../events/providers/events_provider.dart';
+import '../../auth/change_app_lock.dart';
 import '../../events/services/export_service.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../looks/look_board.dart';
@@ -100,13 +99,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SettingsShortcuts(
           children: <SettingsShortcut>[
             SettingsShortcut(
-              picture: 'contrast',
+              picture: 'artist_palette',
               label: 'Look',
-              spoken: 'Look and colours',
+              spoken: 'Theme and colours',
               onTap: () => open(const LookColoursPage()),
             ),
             SettingsShortcut(
-              picture: 'home',
+              picture: 'house',
               label: 'Folders',
               // There is nothing to order yet.
               onTap: () => open(ref.read(foldersProvider).isEmpty
@@ -125,7 +124,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Events',
           children: <Widget>[
             SettingsTile.toggle(
-              picture: 'calendar',
+              picture: 'spiral_calendar',
               title: 'Count in months',
               subtitle: 'And years, instead of days',
               isOn: ref.watch(countsInMonthsProvider),
@@ -135,7 +134,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 case MoneyState(isThere: true, :final bool shares))
               if (shares)
                 SettingsTile.toggle(
-                  picture: 'wallet',
+                  picture: 'coin',
                   title: 'Spendlight',
                   subtitle: 'Bills, loans and goals among your events',
                   isOn: ref.watch(showsMoneyDatesProvider),
@@ -143,7 +142,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 )
               else
                 SettingsTile(
-                  picture: 'wallet',
+                  picture: 'coin',
                   title: 'Spendlight',
                   subtitle: 'To see bills here, allow it there: More > '
                       'Event Counter',
@@ -157,7 +156,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Privacy and data',
           children: <Widget>[
             SettingsTile.toggle(
-              picture: 'lock',
+              picture: 'locked',
               title: 'App lock',
               subtitle: 'Widgets and notifications can still show event names',
               isOn: pinSecurity.isAppLockEnabled,
@@ -196,9 +195,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             SettingsTile(
-              picture: 'download',
-              title: 'Backup files',
-              subtitle: 'Export and import',
+              picture: 'inbox_tray',
+              title: 'Backup and files',
+              subtitle: 'Save, restore, import and export',
               onTap: () => open(FilesScreen(
                   exportService: widget.exportService,
                   shareFiles: widget.shareFiles)),
@@ -209,7 +208,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: <Widget>[
             if (usesGitHub)
               SettingsTile(
-                picture: 'repeat',
+                picture: 'counterclockwise_arrows_button',
                 title: 'Updates',
                 value: ref.watch(updateFlowProvider
                         .select((UpdateFlow flow) => flow.update != null))
@@ -220,7 +219,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     : () => open(UpdatesScreen(version: version)),
               ),
             SettingsTile(
-              picture: 'info',
+              picture: 'information',
               title: 'About',
               value: usesGitHub ? null : version,
               onTap: () => open(const AboutScreen()),
@@ -257,75 +256,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (_isChangingLock) return;
     _isChangingLock = true;
     try {
-      await _confirmAppLock(enabled);
+      if (!await changeAppLock(context, enabled) || !mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(enabled ? 'App lock is on.' : 'App lock is off.')));
+    } catch (error) {
+      debugPrint('Changing the app lock failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('The app lock could not be changed. Please try '
+                'again.')));
+      }
     } finally {
       _isChangingLock = false;
-    }
-  }
-
-  Future<void> _confirmAppLock(bool enabled) async {
-    final PinSecurityService pinSecurity = ref.read(pinSecurityServiceProvider);
-    // Read up front: this screen can be gone by the time the user has answered.
-    final EventsNotifier events = ref.read(eventsProvider.notifier);
-    final LocalAuthentication localAuth = LocalAuthentication();
-
-    // Without a screen lock there is nothing to confirm with. The app lock must
-    // still be possible to turn off then, or it would lock its owner out.
-    final bool canAuth = (enabled && await localAuth.canCheckBiometrics) ||
-        await localAuth.isDeviceSupported();
-    if (enabled || canAuth) {
-      if (!canAuth) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text(
-                    'Set up a screen lock in the settings of your phone first.')),
-          );
-        }
-        return;
-      }
-      // Also for turning it off: the phone may be in someone else's hands.
-      final StateController<bool> confirming =
-          ref.read(confirmingIdentityProvider.notifier);
-      final StateController<bool> locked = ref.read(appLockedProvider.notifier);
-      bool confirmed = false;
-      confirming.state = true;
-      try {
-        confirmed = await localAuth.authenticate(
-          localizedReason: enabled
-              ? 'Confirm your identity to enable app lock'
-              : 'Confirm your identity to turn off app lock',
-          persistAcrossBackgrounding: true,
-        );
-        if (!confirmed) return;
-      } on LocalAuthException catch (e) {
-        final bool cancelled = e.code == LocalAuthExceptionCode.userCanceled ||
-            e.code == LocalAuthExceptionCode.systemCanceled;
-        if (!cancelled && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text(
-                    'Could not confirm your identity. Check that a screen lock is set up.')),
-          );
-        }
-        return;
-      } finally {
-        confirming.state = false;
-        // Locking was held back meanwhile, so the app may have been left.
-        if (!enabled && !confirmed) locked.state = true;
-      }
-    }
-
-    await pinSecurity.setAppLockEnabled(enabled);
-    // The widget's list of events is only for an app without a lock.
-    events.refreshOutsideViews();
-    if (mounted) {
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content:
-                Text(enabled ? 'App lock is on.' : 'App lock is off.')),
-      );
     }
   }
 }

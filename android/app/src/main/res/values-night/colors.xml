@@ -2,4 +2,10 @@
 <resources>
     <!-- Behind the icon while the app starts. -->
     <color name="splash_background">#0D1117</color>
+    <color name="widget_card">#FF24201D</color>
+    <color name="widget_text">#FFF5F0EA</color>
+    <color name="widget_dim">#FFB9AFA7</color>
+    <color name="quick_sheet">#FF1A1715</color>
+    <color name="quick_field">#FF24201D</color>
+    <color name="widget_line">#FF3A332E</color>
 </resources>

@@ -167,10 +167,12 @@ class SuggestionEngine {
 
   /// The date that [title] names, and the rest of the name if there is one.
   /// Both are null if no date is clear: a wrong one is worse than none.
-  /// [comesBack] is for what happens every year, such as a birthday.
-  static (DateTime?, String?) dateIn(String title, {bool comesBack = false}) {
+  /// [comesBack] is for what happens every year, such as a birthday. With
+  /// [dayFirst], the order in which the phone writes a date, "5/1" is one too.
+  static (DateTime?, String?) dateIn(String title,
+      {bool comesBack = false, bool? dayFirst}) {
     final String line = title.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final _Written? written = _writtenIn(line);
+    final _Written? written = _writtenIn(line, dayFirst);
     if (written != null) {
       final DateTime? date = _dayOf(written, line, comesBack: comesBack);
       return date == null
@@ -276,6 +278,13 @@ class SuggestionEngine {
       r'(?<year>\d{4})(?![\p{L}\p{N}/-])',
       unicode: true);
 
+  /// "5/1", "5/1/27" and "5.1.2027", where the order of day and month is known.
+  static final RegExp _shortNumbers = RegExp(
+      r'(?<![\p{L}\p{N}.,:/-])(?<one>\d{1,2})(?:(?:/(?<two>\d{1,2}))|'
+      r'(?<sign>[/.-])(?<other>\d{1,2})\k<sign>(?<year>\d{4}|\d{2}))'
+      r'(?![\p{L}\p{N}/-])',
+      unicode: true);
+
   /// The number after these belongs to them: "Top 10 Mar", "Room 12 December".
   static final RegExp _counted = RegExp(
       r'(?<![\p{L}\p{N}])(top|room|version|chapter|level|page|gate|platform|'
@@ -329,7 +338,7 @@ class SuggestionEngine {
   ];
 
   /// The first written date in [line], whether there is such a day or not.
-  static _Written? _writtenIn(String line) {
+  static _Written? _writtenIn(String line, [bool? dayFirst]) {
     final List<_Written> all = <_Written>[
       for (final RegExp pattern in <RegExp>[_dayFirst, _monthFirst])
         for (final RegExpMatch m in pattern.allMatches(line))
@@ -354,8 +363,12 @@ class SuggestionEngine {
           month: int.parse(m.namedGroup('month')!),
           day: int.parse(m.namedGroup('day')!),
         ),
-      for (final RegExpMatch m in _numbers.allMatches(line))
-        if (_ofNumbers(m) case final _Written written) written,
+      if (dayFirst == null)
+        for (final RegExpMatch m in _numbers.allMatches(line))
+          if (_ofNumbers(m) case final _Written written) written,
+      if (dayFirst != null)
+        for (final RegExpMatch m in _shortNumbers.allMatches(line))
+          _inOrder(m, dayFirst),
     ]..sort((_Written a, _Written b) => a.start.compareTo(b.start));
     return all.firstOrNull;
   }
@@ -371,6 +384,20 @@ class SuggestionEngine {
       month: one > 12 ? two : one,
       day: one > 12 ? one : two,
     );
+  }
+
+  static _Written _inOrder(RegExpMatch m, bool dayFirst) {
+    final int one = int.parse(m.namedGroup('one')!);
+    final int two = int.parse(m.namedGroup('two') ?? m.namedGroup('other')!);
+    // "25/12" can only be read in one way.
+    final bool isDay = one > 12 || (two <= 12 && dayFirst);
+    int? year = int.tryParse(m.namedGroup('year') ?? '');
+    if (year != null && year < 100) {
+      // "60" was long ago, and "31" is still to come.
+      year += year > DateTime.now().year % 100 + 20 ? 1900 : 2000;
+    }
+    return _Written(m,
+        year: year, month: isDay ? two : one, day: isDay ? one : two);
   }
 
   /// The day of [written], the first one in [line]. Null if it does not exist

@@ -169,9 +169,7 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
     inputDecorationTheme: _fields(style, base),
     // The words of a switch in the form, which have the font of the app in the
     // looks with cards.
-    listTileTheme: style.box == null
-        ? null
-        : base.listTileTheme.copyWith(
+    listTileTheme: base.listTileTheme.copyWith(
             titleTextStyle: style.body(
                 textStyle: TextStyle(
                     fontSize: 16,
@@ -187,7 +185,7 @@ ThemeData buildLookTheme(LookStyle style, Brightness brightness) {
               ? Colors.transparent
               : style.fieldLine ?? Colors.transparent),
       // Ends where the lines end.
-      padding: style.box == null ? null : EdgeInsets.zero,
+      padding: EdgeInsets.zero,
     ),
     dialogTheme: base.dialogTheme.copyWith(
       titleTextStyle:
@@ -247,60 +245,33 @@ InputDecorationThemeData _fields(LookStyle style, ThemeData base) {
   );
 }
 
-/// The fonts of the looks, from assets/google_fonts. Named one by one: looking
-/// them up by name would add the list of all Google fonts, some 25 MB.
-enum LookFontFamily {
-  plusJakartaSans(GoogleFonts.plusJakartaSans),
-  nunito(_nunito),
-  rubik(_rubik);
+/// How large Poppins is beside the sizes the looks give: its letters are wide.
+const double _poppinsSize = 0.94;
 
-  const LookFontFamily(this._load);
-
-  final TextStyle Function({
-    TextStyle? textStyle,
-    FontWeight? fontWeight,
-    double? letterSpacing,
-  }) _load;
-}
-
-/// There are files for three weights. For any other google_fonts would look for
-/// one that is not there.
-TextStyle _rubik(
-    {TextStyle? textStyle, FontWeight? fontWeight, double? letterSpacing}) {
-  final int weight =
-      (fontWeight ?? textStyle?.fontWeight ?? FontWeight.w400).value;
-  return GoogleFonts.rubik(
-    textStyle: textStyle,
-    fontWeight: weight < 500
+/// The font of all looks, the same as in Spendlight. There are files for four
+/// weights in assets/google_fonts; for any other google_fonts would look for one
+/// that is not there. [weight] must be given here: set afterwards, it would only
+/// be imitated.
+TextStyle lookFont(TextStyle? style,
+    {FontWeight? weight, double? letterSpacing}) {
+  final int wanted =
+      (weight ?? style?.fontWeight ?? FontWeight.w400).value;
+  return GoogleFonts.poppins(
+    textStyle: style,
+    fontSize: style?.fontSize == null ? null : style!.fontSize! * _poppinsSize,
+    fontWeight: wanted < 500
         ? FontWeight.w400
-        : weight < 700
+        : wanted < 600
             ? FontWeight.w500
-            : FontWeight.w700,
+            : wanted < 700
+                ? FontWeight.w600
+                : FontWeight.w700,
     letterSpacing: letterSpacing,
   );
 }
 
-/// All its weights are one step bolder than asked for: the thin ones look weak
-/// in its round letters. The four that remain are bundled.
-TextStyle _nunito(
-    {TextStyle? textStyle, FontWeight? fontWeight, double? letterSpacing}) {
-  final int weight =
-      (fontWeight ?? textStyle?.fontWeight ?? FontWeight.w400).value;
-  return GoogleFonts.nunito(
-    textStyle: textStyle,
-    fontWeight: weight < 500
-        ? FontWeight.w600
-        : weight < 600
-            ? FontWeight.w700
-            : weight < 900
-                ? FontWeight.w800
-                : FontWeight.w900,
-    letterSpacing: letterSpacing,
-  );
-}
+/// For titles.
+TextStyle lookHeading({TextStyle? textStyle}) =>
+    lookFont(textStyle, weight: FontWeight.w700, letterSpacing: 0);
 
-/// The weight must be given here: set afterwards, it would only be imitated.
-TextStyle lookFont(LookFontFamily family, TextStyle? style,
-        {FontWeight? weight, double? letterSpacing}) =>
-    family._load(
-        textStyle: style, fontWeight: weight, letterSpacing: letterSpacing);
+TextStyle lookBody({TextStyle? textStyle}) => lookFont(textStyle);

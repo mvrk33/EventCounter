@@ -425,7 +425,7 @@ class CareFiles(folder: File) {
     /** The plan without what is in the inbox. */
     fun readPlan(zone: ZoneId): CarePlan = locked {
         val plan = try {
-            read(planFile)?.let(CarePlan::parse) ?: CarePlan()
+            planFile.readIfThere()?.let(CarePlan::parse) ?: CarePlan()
         } catch (_: JSONException) {
             // Damaged. Only the app can make a new one, so ask the user to open it.
             CarePlan(end = Instant.EPOCH.toString())
@@ -434,7 +434,7 @@ class CareFiles(folder: File) {
     }
 
     fun writePlan(plan: CarePlan) = locked {
-        if (plan != CarePlan() || planFile.exists()) write(planFile, plan.toJson().toString())
+        if (plan != CarePlan() || planFile.exists()) planFile.replaceWith(plan.toJson().toString())
     }
 
     /** Takes over a new [json] from the app. Throws a [JSONException] if it is not a plan. */
@@ -443,7 +443,7 @@ class CareFiles(folder: File) {
     }
 
     fun readInbox(): List<CareTick> = locked {
-        read(inboxFile)?.lines()?.mapNotNull(CareTick::parse) ?: emptyList()
+        inboxFile.readIfThere()?.lines()?.mapNotNull(CareTick::parse) ?: emptyList()
     }
 
     /** Returns whether it is new, and not the second press of the same button. */
@@ -462,21 +462,21 @@ class CareFiles(folder: File) {
     }
 
     private fun writeInbox(ticks: List<CareTick>) =
-        write(inboxFile, ticks.joinToString("") { "${it.toJson()}\n" })
-
-    private fun read(file: File): String? = if (file.exists()) file.readText() else null
-
-    /** A new file takes the place of the old one, so there is always a complete one. */
-    private fun write(file: File, text: String) {
-        val new = File(file.path + ".new")
-        FileOutputStream(new).use {
-            it.write(text.toByteArray())
-            it.fd.sync()
-        }
-        if (!new.renameTo(file)) throw IOException("Could not replace ${file.name}")
-    }
+        inboxFile.replaceWith(ticks.joinToString("") { "${it.toJson()}\n" })
 
     companion object {
         private val lock = Any()
     }
+}
+
+internal fun File.readIfThere(): String? = if (exists()) readText() else null
+
+/** A new file takes the place of the old one, so there is always a complete one. */
+internal fun File.replaceWith(text: String) {
+    val new = File("$path.new")
+    FileOutputStream(new).use {
+        it.write(text.toByteArray())
+        it.fd.sync()
+    }
+    if (!new.renameTo(this)) throw IOException("Could not replace $name")
 }

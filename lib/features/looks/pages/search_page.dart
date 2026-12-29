@@ -11,6 +11,7 @@ import '../../habits/providers/habits_provider.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
+import '../views/event_row.dart';
 import '../views/quiet_parts.dart';
 import 'care_page.dart';
 import 'care_parts.dart';
@@ -276,7 +277,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               SliverSafeArea(
                 top: false,
                 bottom: false,
-                sliver: SliverList.builder(
+                minimum: EdgeInsets.only(bottom: folders.isEmpty ? 0 : 12),
+                sliver: LookCardList(
                   itemCount: folders.length,
                   itemBuilder: (_, int i) => _FolderRow(
                     folder: folders[i],
@@ -290,16 +292,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               SliverSafeArea(
                 top: false,
                 bottom: false,
-                sliver: SliverList.builder(
+                minimum: EdgeInsets.only(bottom: care.isEmpty ? 0 : 12),
+                sliver: LookCardList(
                   itemCount: care.length,
-                  itemBuilder: (_, int i) => LookWidth(
-                    child: CareRow(
-                      care[i],
-                      showsFolder: true,
-                      onOpen: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => CarePage(id: care[i].task.id)),
-                      ),
+                  itemBuilder: (_, int i) => CareRow(
+                    care[i],
+                    showsFolder: true,
+                    onOpen: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => CarePage(id: care[i].task.id)),
                     ),
                   ),
                 ),
@@ -307,10 +308,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               SliverSafeArea(
                 top: false,
                 bottom: false,
-                sliver: SliverList.builder(
+                minimum: EdgeInsets.only(bottom: habits.isEmpty ? 0 : 12),
+                sliver: LookCardList(
                   itemCount: habits.length,
                   itemBuilder: (_, int i) => _ResultRow(
                     emoji: habits[i].emoji,
+                    color: habits[i].color,
                     title: habits[i].title,
                     text: habitStreakText(habits[i], _today),
                     onTap: () => Navigator.of(context).push(
@@ -324,7 +327,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               // letter.
               SliverSafeArea(
                 top: false,
-                sliver: SliverList.builder(
+                minimum: const EdgeInsets.only(bottom: 16),
+                sliver: LookCardList(
                   itemCount: found.length,
                   itemBuilder: (_, int index) {
                     final EventModel event = found[index];
@@ -341,11 +345,22 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     final Widget? row =
                         views.searchRow(context, event, text, open);
                     if (row != null) return row;
-                    return _ResultRow(
-                      emoji: event.emoji,
-                      title: event.title,
-                      text: text,
-                      onTap: open,
+                    // Counting down to the next time, as in the lists.
+                    final EventModel ahead = aheadOf(event, _today) ?? event;
+                    return LookWidth(
+                      child: EventTap(
+                        event: ahead,
+                        onTap: open,
+                        child: EventRow(
+                          ahead,
+                          details: <String>[
+                            quietDetails(ahead),
+                            if (!identical(ahead, event))
+                              EventCount.of(event).sentence,
+                            if (event.category != 'Other') event.category,
+                          ].join(' · '),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -358,16 +373,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 }
 
-/// An event or a habit among the results, as wide as a reminder.
+/// A habit among the results, as wide as a reminder.
 class _ResultRow extends StatelessWidget {
   const _ResultRow({
     required this.emoji,
+    required this.color,
     required this.title,
     required this.text,
     required this.onTap,
   });
 
   final String emoji;
+  final int color;
   final String title;
   final String text;
   final VoidCallback onTap;
@@ -382,19 +399,21 @@ class _ResultRow extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: <Widget>[
-                      QuietEmoji(emoji, size: 28),
-                      const SizedBox(width: 14),
+                      PictureTile(emoji, color: color),
+                      const SizedBox(width: 13),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            QuietName(title, size: 17),
+                            RowName(title,
+                                maxLines: isTight(context) ? null : 2),
                             Text(text,
                                 style: quietText(context, 14,
                                     height: 1.35,
@@ -422,8 +441,7 @@ class _FolderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LookWidth(
         child: Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: LookStyle.of(context).sideSpace ?? 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: FolderButton(
             label: folder.spoken,
             onTap: onTap,

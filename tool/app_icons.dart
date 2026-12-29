@@ -16,6 +16,11 @@ Map<String, String> androidIconFiles() => <String, String>{
           viewport: iconSize,
           body: _parts(icon),
         ),
+        'drawable/${icon.resource}_background.xml': _vector(
+          dp: 108,
+          viewport: iconSize,
+          body: _path('M0 0L108 0L108 108L0 108Z', icon.ground) + _waves(),
+        ),
         // Android 7 shows icons as they are.
         'mipmap/${icon.resource}.xml': _tile(icon, dp: 48, margin: 1.5),
       },
@@ -29,7 +34,6 @@ Map<String, String> androidIconFiles() => <String, String>{
         viewport: 24,
         body: _path(iconNotification, 0xFFFFFFFF),
       ),
-      'values/ic_launcher_colors.xml': _colors(),
       // Behind the icon, the start screen of Android 11 and earlier can be dark.
       'drawable/splash.xml': _tile(AppIcon.classic, dp: 128),
       // From Android 12 on, the system cuts out a circle.
@@ -37,6 +41,7 @@ Map<String, String> androidIconFiles() => <String, String>{
         dp: 108,
         viewport: iconSize,
         body: _path('M0 0L108 0L108 108L0 108Z', AppIcon.classic.ground) +
+            _waves() +
             _parts(AppIcon.classic),
       ),
     };
@@ -64,16 +69,10 @@ String _number(double value) => value == value.roundToDouble()
 
 String _adaptive(AppIcon icon) => '$_head'
     '<adaptive-icon $_android>\n'
-    '    <background android:drawable="@color/${icon.resource}_background" />\n'
+    '    <background android:drawable="@drawable/${icon.resource}_background" />\n'
     '    <foreground android:drawable="@drawable/${icon.resource}_foreground" />\n'
     '    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />\n'
     '</adaptive-icon>\n';
-
-String _colors() => '$_head<resources>\n${<String>[
-      for (final AppIcon icon in AppIcon.values)
-        '    <color name="${icon.resource}_background">${_hex(icon.ground)}'
-            '</color>\n',
-    ].join()}</resources>\n';
 
 String _vector(
         {required int dp, required double viewport, required String body}) =>
@@ -91,6 +90,11 @@ String _path(String data, int color, {String indent = '    '}) =>
     '$indent    android:fillColor="${_hex(color)}"\n'
     '$indent    android:pathData="$data" />\n';
 
+String _waves({String indent = '    '}) => '$indent<path\n'
+    '$indent    android:strokeColor="#${iconWaveColor.toRadixString(16).toUpperCase()}"\n'
+    '$indent    android:strokeWidth="$iconWaveWidth"\n'
+    '$indent    android:pathData="$iconWaves" />\n';
+
 String _parts(AppIcon icon, {String indent = '    '}) => <String>[
       for (final (:String path, :int color) in icon.parts)
         _path(path, color, indent: indent),
@@ -99,13 +103,20 @@ String _parts(AppIcon icon, {String indent = '    '}) => <String>[
 /// The icon in its own shape. [margin] is the empty edge.
 String _tile(AppIcon icon, {required int dp, double margin = 0}) {
   final double move = margin - iconMargin;
+  final String shape =
+      _rounded(iconMargin, iconShown, iconShown * iconCorner);
   return _vector(
     dp: dp,
     viewport: iconShown + 2 * margin,
     body: '    <group\n'
         '        android:translateX="${_number(move)}"\n'
         '        android:translateY="${_number(move)}">\n'
-        '${_path(_rounded(iconMargin, iconShown, iconShown * iconCorner), icon.ground, indent: '        ')}'
+        '${_path(shape, icon.ground, indent: '        ')}'
+        // Only the lines are cut: a cut edge is not smooth on old phones.
+        '        <group>\n'
+        '            <clip-path android:pathData="$shape" />\n'
+        '${_waves(indent: '            ')}'
+        '        </group>\n'
         '${_parts(icon, indent: '        ')}'
         '    </group>\n',
   );

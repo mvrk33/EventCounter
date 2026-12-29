@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- See habit_widget_row.xml. -->
+    <dimen name="ring_by_day">0dp</dimen>
+    <dimen name="ring_at_night">32dp</dimen>
+    <!-- See event_list_row.xml. -->
+    <dimen name="text_by_day">0dp</dimen>
+    <dimen name="text_at_night">400dp</dimen>
+    <dimen name="tile_by_day">0dp</dimen>
+    <dimen name="tile_at_night">44dp</dimen>
+    <dimen name="small_tile_by_day">0dp</dimen>
+    <dimen name="small_tile_at_night">34dp</dimen>
+</resources>

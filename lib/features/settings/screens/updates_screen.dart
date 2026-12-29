@@ -66,7 +66,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
             children: <Widget>[
               if (isOnlyHere && !flow.isBusy)
                 SettingsTile(
-                  picture: 'download',
+                  picture: 'inbox_tray',
                   title: 'Save a backup first',
                   subtitle: 'Everything is only on this phone',
                   onTap: () => Navigator.of(context).push(
@@ -74,7 +74,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                           builder: (_) => const FilesScreen())),
                 ),
               SettingsTile(
-                picture: 'info',
+                picture: 'information',
                 title: 'What is new',
                 onTap: () => showWhatIsNew(context, flow),
               ),
@@ -85,7 +85,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
             ValueListenableBuilder<Box<dynamic>>(
               valueListenable: updates.automaticChanges,
               builder: (_, __, ___) => SettingsTile.toggle(
-                picture: 'calendar',
+                picture: 'spiral_calendar',
                 title: 'Look for updates',
                 subtitle: 'About once a day, while it is open',
                 isOn: updates.isAutomatic,
@@ -95,7 +95,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
             // The card has this button when there is nothing else to do.
             if (update != null)
               SettingsTile(
-                picture: 'repeat',
+                picture: 'counterclockwise_arrows_button',
                 title: 'Check now',
                 subtitle: _lastLook(updates),
                 // It leads to no other page.
@@ -250,11 +250,9 @@ class UpdateHero extends StatelessWidget {
         textStyle: TextStyle(
             fontSize: size, height: 1.35, fontWeight: weight, color: ink));
     return LookWidth(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Material(
+      child: WaveCard(
           color: ground,
-          borderRadius: settingsCorners(style),
+          lines: ink,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
             child: Column(
@@ -300,7 +298,6 @@ class UpdateHero extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }

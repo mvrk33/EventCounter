@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card with the list below it, or only the list. As high as what is in it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/list_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/widget_white_card"
+        android:orientation="vertical">
+
+        <!-- The height is that of EventLayout.CARD_HEIGHT. -->
+        <FrameLayout
+            android:id="@+id/list_card"
+            android:layout_width="match_parent"
+            android:layout_height="128dp" />
+
+        <LinearLayout
+            android:id="@+id/list_rows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/list_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="16dp"
+            android:text="@string/list_empty"
+            android:textColor="@color/widget_dim"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

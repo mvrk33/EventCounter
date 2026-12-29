@@ -98,11 +98,14 @@ void main() {
     await add(tester, 'Rome', 3, category: 'Travel');
     await show(tester);
     expect(find.byType(LookChoice), findsNothing);
-    expect(find.textContaining('3 days to go · Travel'), findsOneWidget);
+    // What it is about below the name, and the number beside it.
+    expect(find.textContaining(RegExp(r'\w · Travel$')), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
     await add(tester, 'Paint', 50);
     await settleApp(tester);
     expect(find.byType(LookChoice), findsNWidgets(3));
-    expect(find.textContaining(RegExp(r'50 days to go$')), findsOneWidget);
+    expect(find.text('50'), findsOneWidget);
+    expect(find.textContaining('Other'), findsOneWidget);
   });
 
   testWidgets('lists a repeating event that counts up once, with both counts',
@@ -114,7 +117,8 @@ void main() {
     await add(tester, 'Oslo', 5);
     await show(tester);
     expect(titles(tester), <String>['Rome', 'Gym', 'Oslo']);
-    expect(find.textContaining('4 days to go · 73 days since'), findsOneWidget);
+    expect(find.textContaining('· 73 days since'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
 
     // By the day it comes again, not by the one it began.
     await tester.tap(find.byTooltip('Sort'));

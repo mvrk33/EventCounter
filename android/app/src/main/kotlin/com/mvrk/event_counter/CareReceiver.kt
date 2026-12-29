@@ -73,7 +73,10 @@ class CareReceiver : BroadcastReceiver() {
         )
         private val BACKUP_DELAY = Duration.ofMinutes(15)
 
-        /** Everything about care runs here, one after the other and in the order it was asked for. */
+        /**
+         * Everything about care and the live notifications runs here, one after the other and in the
+         * order it was asked for.
+         */
         val work: ExecutorService = Executors.newSingleThreadExecutor()
 
         /** Called on another thread while the app is open. */
@@ -130,10 +133,12 @@ class CareReceiver : BroadcastReceiver() {
         fun canBeExact(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-        private fun setAlarm(context: Context, time: Instant?) {
+        private fun setAlarm(context: Context, time: Instant?) =
+            setAlarm(context, time, alarmIntent(context, 0), alarmIntent(context, 1))
+
+        /** Replaces the alarms [exact] and [inexact] by one at [time], or none. */
+        fun setAlarm(context: Context, time: Instant?, exact: PendingIntent, inexact: PendingIntent) {
             val alarms = context.getSystemService(AlarmManager::class.java)
-            val exact = alarmIntent(context, 0)
-            val inexact = alarmIntent(context, 1)
             alarms.cancel(exact)
             alarms.cancel(inexact)
             if (time == null) return
@@ -160,7 +165,7 @@ class CareReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        private fun newId(time: Long) = "$time-" +
+        fun newId(time: Long) = "$time-" +
             (1..4).map { "0123456789abcdefghijklmnopqrstuvwxyz"[Random.nextInt(36)] }.joinToString("")
     }
 }

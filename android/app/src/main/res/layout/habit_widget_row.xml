@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/habit_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="52dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp">
+
+    <ImageView
+        android:id="@+id/habit_picture"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/habit_emoji"
+        android:layout_width="34dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:textColor="@color/widget_text"
+        android:textSize="22dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/habit_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/widget_text"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:layout_width="32dp"
+        android:layout_height="32dp">
+
+        <!-- One for the day and one for the night, of which only one has a width: the home screen
+             changes with the phone, without asking the app to draw again. -->
+        <ImageView
+            android:id="@+id/habit_ring"
+            android:layout_width="@dimen/ring_by_day"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:src="@drawable/habit_ring" />
+
+        <ImageView
+            android:id="@+id/habit_ring_night"
+            android:layout_width="@dimen/ring_at_night"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:src="@drawable/habit_ring" />
+
+        <ImageView
+            android:id="@+id/habit_check"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/habit_check"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

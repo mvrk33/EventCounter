@@ -4,13 +4,14 @@ import 'package:event_counter/core/auth_service.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
+import 'package:event_counter/features/auth/screens/lock_step_screen.dart';
 import 'package:event_counter/features/auth/screens/login_screen.dart';
 import 'package:event_counter/features/auth/screens/restore_data_screen.dart';
 import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
-import 'package:event_counter/features/habits/widgets/habit_sheet.dart';
+import 'package:event_counter/features/habits/widgets/habit_form.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
@@ -216,8 +217,11 @@ void main() {
     'new reminder': CareFormPage.new,
     'open form of a reminder': () => CareFormPage(
         existing: Hive.box<CareTask>(HiveBoxes.care).get('nails')),
-    'habit sheet': () => const Material(child: HabitSheet()),
+    'new habit': HabitForm.new,
+    'edited habit': () => HabitForm(
+        existing: Hive.box<HabitModel>(HiveBoxes.habits).get('h')),
     'lock': () => const AppLockScreen(onUnlocked: _nothing),
+    'lock step': LockStepScreen.new,
     'login': LoginScreen.new,
     'restore': RestoreDataScreen.new,
     'account': AccountScreen.new,

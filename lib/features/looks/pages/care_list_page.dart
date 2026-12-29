@@ -35,7 +35,7 @@ class CareListPage extends ConsumerWidget {
       ),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Reminders in folders')),
+      appBar: const LookBar(title: 'Reminders in folders'),
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
@@ -60,15 +60,13 @@ class CareListPage extends ConsumerWidget {
                     ),
                   ),
                 ),
-                SliverList.builder(
+                LookCardList(
                   itemCount: items.length,
-                  itemBuilder: (_, int i) => LookWidth(
+                  itemBuilder: (_, int i) => CareRow(
+                    items[i],
                     key: ValueKey<String>(items[i].task.id),
-                    child: CareRow(
-                      items[i],
-                      showsFolder: true,
-                      onOpen: () => open(CarePage(id: items[i].task.id)),
-                    ),
+                    showsFolder: true,
+                    onOpen: () => open(CarePage(id: items[i].task.id)),
                   ),
                 ),
               ],

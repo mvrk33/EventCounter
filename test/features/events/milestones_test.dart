@@ -64,6 +64,50 @@ void main() {
     expect(first.day, inDays(10));
   });
 
+  test('knows the last ones that were reached, the latest first', () {
+    const EventRecurrence yearly = EventRecurrence.yearly;
+    List<String> reached(EventModel e, {int count = 2}) => <String>[
+          for (final Milestone m in reachedMilestones(e, today, count: count))
+            m.label,
+        ];
+    expect(reached(event('Us', 50)), isEmpty);
+    // On the day itself it is still the next one.
+    expect(reached(event('Us', 100)), isEmpty);
+    expect(reached(event('Us', 101)), <String>['100 days']);
+    expect(reached(event('Us', 996, recurrence: yearly)),
+        <String>['500 days', '100 days']);
+    expect(reached(event('Us', 996)), <String>['2 years', '500 days']);
+    expect(reached(event('Us', 9999, recurrence: yearly)),
+        <String>['9000 days', '8000 days']);
+    expect(reached(event('Us', 9999)), <String>['27 years', '26 years']);
+    expect(reached(event('Us', -5)), isEmpty);
+    expect(reached(event('Dentist', 500, madeAgo: 600)), isEmpty);
+    for (final Milestone m in reachedMilestones(event('Us', 4321), today,
+        count: 6)) {
+      expect(m.day.isBefore(today), isTrue);
+    }
+  });
+
+  test('a milestone has the card of its event, with a medal', () {
+    for (final (String title, String emoji) in <(String, String)>[
+      ('Our wedding', '💍'), ('Quit smoking', '🚭'), //
+      ('Marathon', '🏅'), ('Something', '🦄'),
+    ]) {
+      final EventModel own = event(title, 990).copyWith(emoji: emoji);
+      final EventModel next =
+          nextMilestones(<EventModel>[own], today).single;
+      for (final Brightness brightness in Brightness.values) {
+        final SceneArt of = SceneArt.of(own, brightness);
+        final SceneArt shown = SceneArt.of(next, brightness);
+        expect(shown.scene, of.scene);
+        expect(shown.cardColour, of.cardColour);
+        expect(shown.pictures.large, of.pictures.large);
+        if (emoji != '🏅') expect(shown.pictures.small1, 'sports_medal');
+        expect(of.hasMedal, isFalse);
+      }
+    }
+  });
+
   test('only what began on its day has milestones', () {
     // Written down in advance, and over now.
     expect(hasMilestones(event('Dentist', 90, madeAgo: 120)), isFalse);

@@ -5,26 +5,23 @@ import 'package:material_ui/material_ui.dart';
 import '../../events/models/event_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/look_parts.dart';
+import 'event_row.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
 import 'scene_art.dart';
+import 'scenery.dart';
 
 /// Soft and friendly: round letters, warm white and one orange.
 class ClassicViews extends QuietViews {
   const ClassicViews();
 
-  static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.nunito, textStyle,
-          weight: FontWeight.w800, letterSpacing: 0);
-  static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.nunito, textStyle);
-
   /// For the round button. Words need the darker one of the style.
   static const Color _orange = Color(0xFFE4572E);
 
   static const LookStyle _light = LookStyle(
-    ground: Color(0xFFFFFDF9),
+    ground: Color(0xFFF8F3EC),
     card: Color(0xFFFFFFFF),
     soft: Color(0xFFF4EFE8),
     ink: Color(0xFF17191C),
@@ -36,13 +33,10 @@ class ClassicViews extends QuietViews {
     done: Color(0xFF1F7A4D),
     onDone: Color(0xFFFFFFFF),
     doneSoft: Color(0xFFD8EEDF),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 18,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFFECE7DF), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF8C857B),
     sideSpace: QuietViews.side,
     error: Color(0xFFB3261E),
@@ -61,13 +55,10 @@ class ClassicViews extends QuietViews {
     done: Color(0xFF6CC794),
     onDone: Color(0xFF0E1A14),
     doneSoft: Color(0xFF223B2D),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 18,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFF3B342E), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF8F8479),
     sideSpace: QuietViews.side,
     error: Color(0xFFFFB4A9),
@@ -92,26 +83,8 @@ class ClassicViews extends QuietViews {
   @override
   (Alignment, double) get dots => (Alignment.bottomCenter, QuietViews.side);
 
-  /// Of the large number.
-  static Color _numberColor(BuildContext context) =>
-      LookStyle.of(context).scheme != null
-          ? LookStyle.of(context).accent
-          : Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFFFF8A5E)
-              : _orange;
-
   @override
-  Widget star(BuildContext context, QuietStar star) => Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          _CentredCount(star, color: _numberColor(context)),
-          StarWords(star,
-              isCentred: true,
-              maxLines: star.maxLines,
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 6)),
-        ],
-      );
+  Widget star(BuildContext context, QuietStar star) => _CountCard(star);
 
   /// White on the page, with a soft edge.
   Widget _card(BuildContext context, EventModel event, VoidCallback onTap,
@@ -121,30 +94,16 @@ class ClassicViews extends QuietViews {
       event: event,
       onTap: onTap,
       color: style.card,
-      radius: 20,
-      edge: BorderSide(color: style.line, width: 1.5),
+      radius: style.cardRadius,
+      edge: style.isDark ? BorderSide(color: style.line) : BorderSide.none,
+      shadow: style.softShadow,
       child: Padding(padding: padding, child: child),
     );
   }
 
   @override
   Widget eventRow(BuildContext context, EventModel event, VoidCallback onTap) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-            QuietViews.shapeSide, 0, QuietViews.shapeSide, 10),
-        child: _card(
-          context,
-          event,
-          onTap,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          child: QuietRow(
-            event,
-            lead: QuietEmoji(event.emoji, size: 30),
-            details: quietDetails(event),
-            trail: QuietCount(EventCount.of(event)),
-          ),
-        ),
-      );
+      EventTap(event: event, onTap: onTap, child: EventRow(event));
 
   @override
   Widget compactRow(
@@ -161,7 +120,7 @@ class ClassicViews extends QuietViews {
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 16),
       child: Column(
         children: <Widget>[
-          QuietEmoji(event.emoji, size: 34),
+          EventEmoji(event, size: 34),
           const SizedBox(height: 2),
           QuietNumber(count,
               size: 44, todaySize: 32, alignment: Alignment.center),
@@ -184,23 +143,36 @@ class ClassicViews extends QuietViews {
   @override
   Widget thumbnail(BuildContext context) => QuietThumbnail(
         ground: _light.ground,
-        top: SizedBox(
-          height: 88,
+        top: Container(
+          height: 92,
+          margin: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
           child: CustomPaint(
-            painter: AroundPainter(
-              QuietThumbnail.art(Brightness.light).withSky(_light.ground),
-              scale: 110 / AroundPainter.width,
-              quiet: const Rect.fromLTRB(146, 60, 266, 218),
-            ),
-            child: Align(
-              alignment: const Alignment(0, -0.35),
-              child: QuietThumbnail.number(_light, 42, _orange),
+            painter:
+                WavePainter(QuietThumbnail.art(Brightness.light).cardColour),
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  right: 4,
+                  top: 14,
+                  child: FluentPicture(
+                      QuietThumbnail.art(Brightness.light).pictures.large, 46),
+                ),
+                Positioned(
+                    left: 9,
+                    top: 6,
+                    child: QuietThumbnail.number(_light, 42, Colors.white)),
+                Positioned(
+                    left: 9,
+                    bottom: 12,
+                    child: QuietThumbnail.line(48, Colors.white)),
+              ],
             ),
           ),
         ),
         rows: <Widget>[
-          Center(child: QuietThumbnail.line(52, _light.ink)),
-          const SizedBox(height: 11),
+          const SizedBox(height: 12),
           for (final String number in <String>['7', '19'])
             Container(
               margin: const EdgeInsets.only(bottom: 5),
@@ -222,121 +194,270 @@ class ClassicViews extends QuietViews {
       );
 }
 
-/// The large number in the middle of the page, with the things of its picture
-/// around it. If no picture fits, the emoji stands above it.
-class _CentredCount extends StatelessWidget {
-  const _CentredCount(this.star, {required this.color});
+/// The large number on a card in the colour of the event, with its name below,
+/// and behind them the scenery with its pictures. Without an event, the words
+/// take the place of the number.
+class _CountCard extends StatelessWidget {
+  const _CountCard(this.star);
 
   final QuietStar star;
-  final Color color;
 
-  /// In the units of the drawing: above the number, and the number itself.
-  static const double _above = 38;
-  static const double _number = 116;
+  /// Around the words.
+  static const double _side = 22;
 
-  /// How large a number of that many digits is, so that things have room beside
-  /// it. A digit is 0.6 as wide.
-  static double _sizeOf(EventCount count) => count.isToday
-      ? 88
-      : const <double>[
-          136,
-          132,
-          120,
-          108,
-          88,
-          74
-        ][math.min(count.numberText.length, 6) - 1];
+  /// How much of the card a number can take, with the space beside it. The rest
+  /// is for the picture.
+  static const double _part = 0.55;
 
   @override
   Widget build(BuildContext context) {
-    // The drawing is as wide as the screen, not as a picture with a margin.
-    final double scale = star.scale * 0.95;
-    final SceneArt art = star.art.withSky(LookStyle.of(context).ground);
-    final EventModel? event = star.event;
-    if (event == null) {
-      return SizedBox(
-        height: 190 * scale,
-        child: CustomPaint(painter: AroundPainter(art, scale: scale)),
-      );
-    }
-    final EventCount count = EventCount.of(event);
-    final bool hasPicture = art.scene != Scene.balloon;
-    final double size = _sizeOf(count);
-    final double width =
-        (count.isToday ? 2.95 : count.numberText.length * 0.6) * size;
-    // The unit is no part of the picture, so it does not shrink with it.
-    final TextScaler scaler =
-        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
-    final double unitSize = scaler.scale(18) / scale;
-    final double unitHeight = count.isToday ? 0 : unitSize * 1.35;
-    final double unitWidth = count.isToday
-        ? 0
-        : math.min(270, count.phrase.length * 0.56 * unitSize);
-    final Widget words = Column(
-      children: <Widget>[
-        SizedBox(
-          height: _number * scale,
-          width: width * scale,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            // A smaller one stays close to its unit.
-            alignment: const Alignment(0, 0.6),
-            child: Text(
-              count.numberText,
-              textScaler: TextScaler.noScaling,
-              style: quietText(context, size * scale,
-                  weight: FontWeight.w900,
-                  height: 0.9,
-                  letterSpacing: -0.02 * size * scale,
-                  color: color),
-            ),
-          ),
-        ),
-        if (!count.isToday)
-          SizedBox(
-            height: unitHeight * scale,
-            width: unitWidth * scale,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                // Without a picture between them, the name goes on with it.
-                hasPicture || count.isPast
-                    ? count.phrase
-                    : '${count.unit} until',
-                textScaler: scaler,
-                style: quietText(context, 18,
-                    weight: FontWeight.w600, height: 1.2),
+    // 1 on a phone of the usual width.
+    final double unit = math.min(1.15, star.scale * 1.08);
+    final BorderRadius corners = BorderRadius.circular(28);
+    final Color color = star.art.cardColour;
+    final List<_Line> lines = _lines(context, unit);
+    final EdgeInsets padding = EdgeInsets.fromLTRB(_side, 24 * unit, _side, 18);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(QuietViews.shapeSide, 6,
+          QuietViews.shapeSide, star.hasDots ? 26 : 14),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: corners,
+          boxShadow: <BoxShadow>[
+            if (!LookStyle.of(context).isDark)
+              BoxShadow(
+                offset: const Offset(0, 8),
+                blurRadius: 20,
+                color: Color.lerp(color, Colors.black, 0.45)!
+                    .withValues(alpha: 0.26),
               ),
-            ),
-          ),
-      ],
-    );
-    if (!hasPicture) {
-      return Padding(
-        padding: EdgeInsets.only(top: 14 * scale),
-        child: Column(
-          children: <Widget>[QuietEmoji(event.emoji, size: 58 * scale), words],
+          ],
         ),
-      );
-    }
-    final double bottom = _above + _number + unitHeight;
-    final double half = math.max(width, unitWidth) / 2 + 8;
-    return SizedBox(
-      height: (bottom + AroundPainter.lowerHeight) * scale,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: AroundPainter(
-            art,
-            scale: scale,
-            quiet: Rect.fromLTRB(AroundPainter.width / 2 - half, _above + 6,
-                AroundPainter.width / 2 + half, bottom),
-          ),
-          child: Padding(
-            padding: EdgeInsets.only(top: _above * scale),
-            child: Align(alignment: Alignment.topCenter, child: words),
+        child: ClipRRect(
+          borderRadius: corners,
+          child: Stack(
+            children: <Widget>[
+              // Made for the size that the words give the card.
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints box) =>
+                      SceneryBackdrop(Scenery(
+                    star.art,
+                    box.biggest,
+                    words: _places(context, lines, padding, box.biggest),
+                  )),
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                constraints: BoxConstraints(minHeight: 254 * unit),
+                padding: padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  // The reel makes all cards as high as the highest.
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    for (final bool isTop in <bool>[true, false])
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          // Room for the picture, also above a long name.
+                          if (!isTop)
+                            SizedBox(
+                                height: star.event == null
+                                    ? (isTight(context) ? 130 * unit : 0)
+                                    : math.max(
+                                        10,
+                                        152 * unit -
+                                            _heightAbove(context, lines))),
+                          for (final _Line line in lines)
+                            if (line.isTop == isTop)
+                              FractionallySizedBox(
+                                widthFactor: line.part,
+                                alignment: Alignment.topLeft,
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  heightFactor: 1,
+                                  child: _shown(line),
+                                ),
+                              ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  /// Of the words at the top, if they need one line each.
+  static double _heightAbove(BuildContext context, List<_Line> lines) {
+    double height = 0;
+    for (final _Line line in lines) {
+      if (line.isTop) {
+        height += line
+            .measure(double.infinity, Directionality.of(context))
+            .height;
+      }
+    }
+    return height;
+  }
+
+  Widget _shown(_Line line) {
+    final Widget text = line.isName
+        ? QuietName(
+            line.text,
+            isPinned: star.event?.isPinned ?? false,
+            size: _Line.nameSize,
+            weight: FontWeight.w700,
+            color: Colors.white,
+            maxLines: line.maxLines,
+          )
+        : Text(line.text,
+            softWrap: !line.isNumber,
+            textScaler: line.scaler,
+            style: line.style);
+    if (!line.isNumber) return text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.topLeft,
+      child: Row(
+        children: <Widget>[
+          text,
+          if (star.art.hasMedal)
+            Padding(
+              padding: EdgeInsets.only(left: line.medal * 0.2),
+              child: FluentPicture(SceneArt.medal, line.medal),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<_Line> _lines(BuildContext context, double unit) {
+    TextStyle white(double size, FontWeight weight, double height) =>
+        quietText(context, size,
+            weight: weight, height: height, color: Colors.white);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool tight = isTight(context);
+    // Without a number, the words stand beside the picture, or above it.
+    final double beside = star.event != null || tight ? 1 : _part;
+    final List<_Line> words = <_Line>[
+      _Line(
+        star.title,
+        white(_Line.nameSize, FontWeight.w700, 1.25),
+        quietScaler(context, _Line.nameSize, 34),
+        isTop: star.event == null,
+        isName: true,
+        part: beside,
+        maxLines: star.maxLines,
+        isPinned: star.event?.isPinned ?? false,
+      ),
+      if (star.text case final String text)
+        _Line(text, white(15, FontWeight.w400, 1.35), scaler,
+            isTop: star.event == null, part: beside),
+    ];
+    final EventModel? event = star.event;
+    if (event == null) return words;
+    final EventCount count = EventCount.of(event);
+    final double size = const <double>[
+          106,
+          106,
+          90,
+          74,
+          62
+        ][math.min(count.numberText.length, 5) - 1] *
+        unit;
+    return <_Line>[
+      _Line(count.numberText, white(size, FontWeight.w700, 1.1),
+          TextScaler.noScaling,
+          isTop: true,
+          isNumber: true,
+          part: _part,
+          medal: star.art.hasMedal ? 46 * unit : 0),
+      if (!count.isToday)
+        _Line(count.phrase, white(18, FontWeight.w600, 1.2),
+            scaler.clamp(maxScaleFactor: 1.6),
+            isTop: true, part: _part),
+      ...words,
+    ];
+  }
+
+  /// Where the [lines] are on a card of this [size].
+  static List<Rect> _places(BuildContext context, List<_Line> lines,
+      EdgeInsets padding, Size size) {
+    final double width = size.width - padding.horizontal;
+    final Map<_Line, Size> sizes = <_Line, Size>{
+      for (final _Line line in lines)
+        line: line.measure(width, Directionality.of(context)),
+    };
+    double top = padding.top;
+    double bottom = size.height - padding.bottom;
+    for (final _Line line in lines) {
+      if (!line.isTop) bottom -= sizes[line]!.height;
+    }
+    return <Rect>[
+      for (final _Line line in lines)
+        if (line.isTop)
+          Offset(padding.left, (top += sizes[line]!.height) -
+                  sizes[line]!.height) &
+              sizes[line]!
+        else
+          Offset(padding.left, (bottom += sizes[line]!.height) -
+                  sizes[line]!.height) &
+              sizes[line]!,
+    ];
+  }
+}
+
+/// Some words on the large card.
+class _Line {
+  const _Line(this.text, this.style, this.scaler,
+      {required this.isTop,
+      this.isNumber = false,
+      this.isName = false,
+      this.isPinned = false,
+      this.part = 1,
+      this.medal = 0,
+      this.maxLines});
+
+  static const double nameSize = 25;
+
+  final String text;
+  final TextStyle style;
+  final TextScaler scaler;
+
+  /// Or at the lower edge.
+  final bool isTop;
+  final bool isNumber;
+  final bool isName;
+  final bool isPinned;
+
+  /// Of the width.
+  final double part;
+
+  /// The size of the medal behind a number, if there is one.
+  final double medal;
+  final int? maxLines;
+
+  /// How large it is on a card with that much [width] for words.
+  Size measure(double width, TextDirection direction) {
+    final TextPainter painter = TextPainter(
+      // The pin is about as wide as this.
+      text: TextSpan(text: isPinned ? '$text mm' : text, style: style),
+      textScaler: scaler,
+      textDirection: direction,
+      maxLines: maxLines,
+      ellipsis: maxLines == null ? null : '\u2026',
+    )..layout(maxWidth: isNumber ? double.infinity : width * part);
+    final Size size = painter.size;
+    painter.dispose();
+    if (!isNumber) return size;
+    final double all = size.width + medal * 1.2;
+    final double scale = math.min(1, width * part / all);
+    return Size(all * scale, math.max(size.height, medal) * scale);
   }
 }

@@ -5,6 +5,7 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../care/care_status.dart';
 import '../../care/providers/care_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../events/utils/calm.dart';
 import '../models/folder.dart';
 import 'folders_provider.dart';
 
@@ -110,9 +111,9 @@ FolderSummary _summaryOf(Folder folder, List<DatedEvent> events,
       events.indexWhere((DatedEvent item) => !item.next.isBefore(today));
   final Set<String> emojis = <String>{
     if (next >= 0)
-      for (final DatedEvent item in events.skip(next)) item.event.emoji,
+      for (final DatedEvent item in events.skip(next)) shownEmoji(item.event),
     for (final DatedEvent item in next < 0 ? events : events.take(next))
-      item.event.emoji,
+      shownEmoji(item.event),
   }..remove(folder.emoji);
   final List<int> days = <int>[
     if (next >= 0) DateHelpers.daysBetween(today, events[next].next),

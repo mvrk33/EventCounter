@@ -1,21 +1,16 @@
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/look_views.dart';
-import 'package:event_counter/features/looks/views/tab_pictures.dart';
+import 'package:event_counter/features/looks/views/quiet_views.dart';
+import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  double contrast(Color a, Color b) {
-    final double x = a.computeLuminance() + 0.05;
-    final double y = b.computeLuminance() + 0.05;
-    return x > y ? x / y : y / x;
-  }
-
   for (final AppLook look in AppLook.values) {
-    testWidgets('the bar has a picture for each page, one in colour: '
-        '${look.name}', (WidgetTester tester) async {
+    testWidgets('the bar has a picture for each page: ${look.name}',
+        (WidgetTester tester) async {
       LookPage? asked;
       Future<void> show(LookPage page, {Tint? accent, Size? size}) async {
         tester.view.devicePixelRatio = 1;
@@ -38,43 +33,33 @@ void main() {
         await tester.runAsync(GoogleFonts.pendingFonts);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        // Always all of them, whatever page is open.
+        expect(
+            <String>[
+              for (final FluentPicture picture in tester
+                  .widgetList<FluentPicture>(find.byType(FluentPicture)))
+                picture.name,
+            ],
+            tabPictures.values.toList());
       }
 
-      TabColors colorsOf(LookPage page) => (tester
-              .widget<CustomPaint>(find.descendant(
-                  of: find.byWidgetPredicate(
-                      (Widget w) => w is TabPicture && w.page == page),
-                  matching: find.byType(CustomPaint)))
-              .painter! as TabPainter)
-          .colors;
+      // Only the word says which page is open.
+      int weightOf(String word) =>
+          tester.widget<Text>(find.text(word)).style!.fontWeight!.value;
 
       await show(LookPage.today);
-      expect(find.byType(TabPicture), findsNWidgets(4));
-      final TabColors open = colorsOf(LookPage.today);
-      final TabColors closed = colorsOf(LookPage.habits);
-      expect(open.main, const Color(0xFFE5562E));
-      expect(closed, colorsOf(LookPage.settings));
-      expect(closed.main, isNot(open.main));
-      // Seen as well as the words.
-      expect(contrast(closed.main, closed.bar), greaterThan(3));
-      expect(contrast(open.main, open.bar), greaterThan(3));
-
+      expect(weightOf('Events'), greaterThan(weightOf('Habits')));
       final Rect word = tester.getRect(find.text('Habits'));
       await tester.tap(find.text('Habits'));
       expect(asked, LookPage.habits);
       await show(LookPage.habits);
-      expect(colorsOf(LookPage.habits).main, open.main);
-      expect(colorsOf(LookPage.today).main, closed.main);
+      expect(weightOf('Habits'), greaterThan(weightOf('Events')));
       // Only its weight changes, nothing moves.
       expect(tester.getCenter(find.text('Habits')),
           within(distance: 2, from: word.center));
 
       await show(LookPage.today, accent: const Tint(230, 80));
-      expect(colorsOf(LookPage.today).main, isNot(open.main));
-      expect(contrast(colorsOf(LookPage.today).main, open.bar), greaterThan(2.5));
-
       await show(LookPage.today, size: const Size(740, 340));
-      expect(find.byType(TabPicture), findsNWidgets(4));
       await show(LookPage.today, size: const Size(320, 640));
     });
   }

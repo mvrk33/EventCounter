@@ -514,15 +514,17 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
 
   Widget _header({required bool isNew}) => LookWidth(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(11, 4, 24, 4),
+          padding: const EdgeInsets.fromLTRB(13, 6, 24, 6),
           child: Row(
             children: <Widget>[
-              IconButton(
-                tooltip: 'Close',
-                icon: const Icon(Icons.close_rounded),
-                onPressed: _close,
+              RoundGround(
+                child: IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: _close,
+                ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 8),
               Expanded(
                 child: Semantics(
                   header: true,
@@ -543,8 +545,9 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
   Widget _wrap(List<Widget> children) =>
       Wrap(spacing: 8, runSpacing: 8, children: children);
 
-  Widget _choice(String label, bool selected, VoidCallback? onTap) =>
-      LookChoice(label: label, selected: selected, onTap: onTap);
+  Widget _choice(String label, bool selected, VoidCallback? onTap,
+          {String? emoji}) =>
+      LookChoice(label: label, emoji: emoji, selected: selected, onTap: onTap);
 
   Widget _nameField() {
     final String name = _title.text.trim();
@@ -568,8 +571,8 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
           _wrap(<Widget>[
             for (final CareSuggestion s
                 in CareSuggestion.of(widget.folder))
-              _choice('${s.emoji} ${s.title}', s.title == name,
-                  () => _suggest(s)),
+              _choice(s.title, s.title == name, () => _suggest(s),
+                  emoji: s.emoji),
           ]),
         ],
       ],
@@ -923,7 +926,7 @@ class _CareFormPageState extends ConsumerState<CareFormPage> {
             for (final Folder folder in folders)
               DropdownMenuItem<String>(
                 value: folder.id,
-                child: Text('${folder.emoji} ${folder.name}',
+                child: EmojiText(folder.emoji, folder.name,
                     overflow: TextOverflow.ellipsis),
               ),
           ],

@@ -8,6 +8,7 @@ import '../look.dart';
 import '../look_colours.dart';
 import '../look_views.dart';
 import '../views/scene_art.dart';
+import '../views/scene_picture.dart';
 import 'colour_parts.dart';
 import 'event_page.dart';
 import 'look_colours_page.dart';
@@ -292,14 +293,11 @@ class ColourPreview extends StatelessWidget {
                             Expanded(
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
-                                child: CustomPaint(
-                                  painter: ScenePainter(
-                                    SceneArt.empty(brightness,
-                                        scene: Scene.birthday,
-                                        scheme: style.scheme),
-                                    scale: 0.34,
-                                  ),
-                                  child: const SizedBox.expand(),
+                                child: ScenePicture(
+                                  SceneArt.empty(brightness,
+                                      scene: Scene.birthday,
+                                      scheme: style.scheme),
+                                  scale: 0.34,
                                 ),
                               ),
                             ),
@@ -333,7 +331,7 @@ class ColourPreview extends StatelessWidget {
                           color: style.card,
                           borderRadius: BorderRadius.circular(style.cardRadius),
                           border: Border.fromBorderSide(style.edge),
-                          boxShadow: style.shadow,
+                          boxShadow: style.softShadow,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
+import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
-import '../pages/look_parts.dart';
+import 'event_row.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -14,14 +15,8 @@ import 'scene_art.dart';
 class ColourViews extends QuietViews {
   const ColourViews();
 
-  static TextStyle _heading({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle,
-          weight: FontWeight.w700, letterSpacing: 0);
-  static TextStyle _body({TextStyle? textStyle}) =>
-      lookFont(LookFontFamily.rubik, textStyle);
-
   static const LookStyle _light = LookStyle(
-    ground: Color(0xFFFFFFFF),
+    ground: Color(0xFFF3F5F7),
     card: Color(0xFFFFFFFF),
     soft: Color(0xFFECEEF0),
     ink: Color(0xFF17191C),
@@ -33,13 +28,10 @@ class ColourViews extends QuietViews {
     done: Color(0xFF1F7A4D),
     onDone: Color(0xFFFFFFFF),
     doneSoft: Color(0xFFD3EADD),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFFE8E9EB), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E858C),
     sideSpace: QuietViews.side,
     error: Color(0xFFB3261E),
@@ -58,13 +50,10 @@ class ColourViews extends QuietViews {
     done: Color(0xFF5CC08A),
     onDone: Color(0xFF0E1A14),
     doneSoft: Color(0xFF1D3B2C),
-    cardRadius: 20,
+    cardRadius: 24,
     buttonRadius: 16,
-    heading: _heading,
-    body: _body,
-    box: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Color(0xFF2A2D31), width: 1.5))),
+    heading: lookHeading,
+    body: lookBody,
     fieldLine: Color(0xFF7E868E),
     sideSpace: QuietViews.side,
     error: Color(0xFFFFB4A9),
@@ -123,38 +112,12 @@ class ColourViews extends QuietViews {
 
   /// The colour of an event for its number.
   static Color _number(BuildContext context, EventModel event) =>
-      readableOn(LookStyle.of(context).card, lookColour(context, event.color),
+      readableOn(LookStyle.of(context).card, lookColour(context, shownColour(event)),
           contrast: 4.5);
 
   @override
   Widget eventRow(BuildContext context, EventModel event, VoidCallback onTap) =>
-      EventTap(
-        event: event,
-        onTap: onTap,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: QuietViews.side),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-              border: Border(
-                  bottom: BorderSide(color: LookStyle.of(context).line))),
-          child: QuietRow(
-            event,
-            lead: QuietEmoji(event.emoji, size: 28),
-            details: quietDetails(event),
-            trail: ConstrainedBox(
-              // On a narrow phone the name needs the room more, unless large
-              // text puts it below.
-              constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width < 360 &&
-                          !isTight(context)
-                      ? 84
-                      : 136),
-              child: QuietCount(EventCount.of(event),
-                  color: _number(context, event)),
-            ),
-          ),
-        ),
-      );
+      EventTap(event: event, onTap: onTap, child: EventRow(event));
 
   @override
   Widget compactRow(
@@ -187,7 +150,7 @@ class ColourViews extends QuietViews {
                       letterSpacing: -1.5,
                       color: _number(context, event)),
                 ),
-                QuietEmoji(event.emoji, size: 24),
+                EventEmoji(event, size: 24),
               ],
             ),
             if (!count.isToday)

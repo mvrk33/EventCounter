@@ -135,6 +135,25 @@ void main() {
     );
   });
 
+  test('has the card of the app, but not that of an event without a name', () {
+    ({int color, String picture}) card(EventModel event) =>
+        (color: 0xB53A80, picture: event.title);
+    final List<EventModel> events = <EventModel>[
+      _event('cake', DateTime(2027, 1, 1)),
+      _event('secret', DateTime(2027, 1, 2)),
+    ];
+    List<dynamic> list({required bool hideNames}) => jsonDecode(
+        EventHomeWidgetService.buildSchedule(events, today,
+            card: card, hideNames: hideNames)) as List<dynamic>;
+    expect(<Object?>[for (final dynamic e in list(hideNames: false)) e['p']],
+        <String>['cake', 'secret']);
+    expect(list(hideNames: false).first['c'], 0xB53A80);
+    final List<dynamic> hidden = list(hideNames: true);
+    expect(hidden.first['p'], 'cake');
+    expect(hidden.last['p'], isNull);
+    expect(hidden.last['c'], isNull);
+  });
+
   test('lists the events to choose from, past ones last', () {
     final List<dynamic> list = jsonDecode(EventHomeWidgetService.buildEventList(
       <EventModel>[
@@ -223,6 +242,13 @@ void main() {
       other.widgetData['w_4_title'] = 'Dentist';
       await EventHomeWidgetService().pushEvents(events);
       expect(other.widgetData, together);
+    });
+
+    test('that are only a list stay one', () async {
+      phone.widgetData['w_1_event_mode'] = 'list';
+      await EventHomeWidgetService().pushEvents(events);
+      expect(phone.widgetData['w_1_event_mode'], 'list');
+      expect(stored(1), hasLength(3));
     });
 
     test('show the next event if that was chosen, whatever an old version had',

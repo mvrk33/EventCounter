@@ -9,6 +9,7 @@ import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
+import '../events/utils/calm.dart';
 import '../events/utils/milestones.dart';
 import '../folders/models/folder.dart';
 import '../folders/providers/folder_offers_provider.dart';
@@ -44,8 +45,6 @@ class LookStyle extends ThemeExtension<LookStyle> {
     required this.heading,
     required this.body,
     this.outline = BorderSide.none,
-    this.shadow = const <BoxShadow>[],
-    this.box,
     this.fieldLine,
     this.sideSpace,
     this.error,
@@ -74,13 +73,8 @@ class LookStyle extends ThemeExtension<LookStyle> {
   final double cardRadius;
   final double buttonRadius;
   final BorderSide outline;
-  final List<BoxShadow> shadow;
   final LookFont heading;
   final LookFont body;
-
-  /// Around the parts of a page, for a look without cards: they then stand on
-  /// [ground] itself, from one side of the page to the other.
-  final BoxDecoration? box;
 
   /// Around fields and switches that are off, if [line] is too weak for that.
   /// It must reach a contrast of 3 to 1.
@@ -105,23 +99,37 @@ class LookStyle extends ThemeExtension<LookStyle> {
 
   /// Around cards, choices and buttons.
   BorderSide get edge => outline == BorderSide.none
-      ? BorderSide(color: line, width: box == null ? 1 : 1.5)
+      ? BorderSide(color: line, width: 1.5)
       : outline;
 
   /// Around fields.
   BorderSide get fieldEdge =>
       fieldLine == null ? edge : BorderSide(color: fieldLine!, width: 1.5);
 
-  /// Around a part of a page. Some looks draw only a line there, see [box].
-  BoxDecoration get cardBox => box ?? floatingBox;
+  /// Around a part of a page: a soft shadow by day, and a thin edge at night,
+  /// where nobody would see one.
+  BoxDecoration get cardBox => boxOf(cardRadius);
 
-  /// For what lies above a page, which must not show through.
-  BoxDecoration get floatingBox => BoxDecoration(
+  BoxDecoration boxOf(double radius) => BoxDecoration(
         color: card,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: Border.fromBorderSide(edge),
-        boxShadow: shadow,
+        borderRadius: BorderRadius.circular(radius),
+        border: isDark || outline != BorderSide.none
+            ? Border.fromBorderSide(
+                outline != BorderSide.none ? outline : BorderSide(color: line))
+            : null,
+        boxShadow: softShadow,
       );
+
+  bool get isDark => ground.computeLuminance() < 0.2;
+
+  List<BoxShadow> get softShadow => isDark
+      ? const <BoxShadow>[]
+      : <BoxShadow>[
+          BoxShadow(
+              color: ink.withValues(alpha: 0.07),
+              blurRadius: 20,
+              offset: const Offset(0, 6)),
+        ];
 
   /// Null keeps what there is. Only what the user can change.
   @override
@@ -140,7 +148,6 @@ class LookStyle extends ThemeExtension<LookStyle> {
     Color? done,
     LookFont? body,
     BorderSide? outline,
-    BoxDecoration? box,
     Color? fieldLine,
     Color? error,
     Color? chosen,
@@ -166,8 +173,6 @@ class LookStyle extends ThemeExtension<LookStyle> {
         heading: heading,
         body: body ?? this.body,
         outline: outline ?? this.outline,
-        shadow: shadow,
-        box: box ?? this.box,
         fieldLine: fieldLine ?? this.fieldLine,
         sideSpace: sideSpace,
         error: error ?? this.error,
@@ -183,7 +188,8 @@ class LookStyle extends ThemeExtension<LookStyle> {
 /// The count of an event, split so that every look can set the number large.
 @immutable
 class EventCount {
-  const EventCount._(this.number, this.unit, this.isPast, this.isToday);
+  const EventCount._(this.number, this.unit, this.isPast, this.isToday,
+      this.ahead);
 
   factory EventCount.of(EventModel event) {
     final EventCountUnit unit = DateHelpers.shownUnit(event);
@@ -193,6 +199,7 @@ class EventCount {
       DateHelpers.unitLabel(unit, value),
       !DateHelpers.isCountingDown(event),
       DateHelpers.sameDay(DateHelpers.effectiveDate(event), DateTime.now()),
+      isLoss(event) ? 'until' : 'to go',
     );
   }
 
@@ -203,11 +210,15 @@ class EventCount {
   final bool isPast;
   final bool isToday;
 
+  /// What follows the unit if it is still ahead: "to go", but "until" for the
+  /// day of a death.
+  final String ahead;
+
   /// What to show large. Without separators, as in "1890".
   String get numberText => isToday ? 'Today' : '$number';
 
   /// "days to go" or "days since"; empty today.
-  String get phrase => isToday ? '' : '$unit ${isPast ? 'since' : 'to go'}';
+  String get phrase => isToday ? '' : '$unit ${isPast ? 'since' : ahead}';
 
   /// The same count to the day, such as "1 year 2 months 3 days", or null if it
   /// says no more than the number does.
@@ -368,12 +379,13 @@ class LookData {
       if (first != null && !isPinned) first,
       ...coming,
     ])) {
-      (DateHelpers.daysBetween(today, eventDate(event)) > 7 ? later : soon)
+      // Today and the six days after it: the next one has the same name.
+      (DateHelpers.daysBetween(today, eventDate(event)) > 6 ? later : soon)
           .add(event);
     }
     return <EventGroup>[
       if (pinned.isNotEmpty) (title: 'Pinned', events: pinned),
-      if (soon.isNotEmpty) (title: 'Next 7 days', events: soon),
+      if (soon.isNotEmpty) (title: 'This week', events: soon),
       if (later.isNotEmpty)
         (title: soon.isEmpty ? 'Coming up' : 'Later', events: later),
       if (past.isNotEmpty) (title: 'Days since', events: past),
@@ -771,8 +783,8 @@ abstract class LookViews {
           bool isOff = false}) =>
       null;
 
-  /// The top of the page of a habit, up to the edges of the screen, status bar
-  /// included. Null for a plain bar with the name below it.
+  /// The buttons at the top of the page of a habit, up to the edges of the
+  /// screen, status bar included. Null for a plain bar.
   Widget? habitHeader(BuildContext context, HabitModel habit,
           {required Widget back, required List<Widget> actions}) =>
       null;

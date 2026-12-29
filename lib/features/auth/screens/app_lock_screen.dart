@@ -1,10 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../looks/app_icon_picture.dart';
 import '../../looks/look_views.dart';
-import '../../looks/pages/look_parts.dart';
+import '../../looks/pages/wave_page.dart';
 
 /// Full-screen lock overlay shown when app lock is enabled.
 /// Calls [onUnlocked] when the user successfully authenticates.
@@ -83,82 +82,36 @@ class _AppLockScreenState extends State<AppLockScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    // Also lies over the page about damaged data, which has no look.
-    final LookStyle? style = theme.extension<LookStyle>();
-    final Color ground = style?.ground ?? theme.scaffoldBackgroundColor;
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: barStyleOn(ground),
-      child: Scaffold(
-        backgroundColor: ground,
-        body: SafeArea(
-          // Centred, and scrolls where the screen is too small.
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: CustomScrollView(
-                slivers: <Widget>[
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24, vertical: 20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            const ExcludeSemantics(
-                              child: Center(
-                                  child: AppIconPicture(AppIcon.classic,
-                                      size: 96)),
-                            ),
-                            const SizedBox(height: 20),
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                'Event Counter is locked',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.headlineSmall?.copyWith(
-                                    color: theme.colorScheme.onSurface),
-                              ),
-                            ),
-                            if (_errorMessage
-                                case final String error) ...<Widget>[
-                              const SizedBox(height: 10),
-                              Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  error,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: readableOn(
-                                          ground, theme.colorScheme.error,
-                                          contrast: 4.5)),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 28),
-                            FilledButton(
-                              onPressed:
-                                  _isAuthenticating ? null : _authenticate,
-                              style: FilledButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(54)),
-                              child: const Text('Unlock'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => WavePage(
+        top: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ExcludeSemantics(
+              child: CalendarPicture(
+                  width: 104,
+                  ground: pageShade(Theme.of(context).extension<LookStyle>())),
             ),
-          ),
+            const SizedBox(height: 24),
+            WaveWords(
+              title: 'Welcome back',
+              text: _errorMessage ?? 'Your phone asks for your finger or face',
+              isAlert: _errorMessage != null,
+            ),
+            const SizedBox(height: 40),
+            FingerSign(size: 110, onTap: _authenticate),
+          ],
         ),
-      ),
-    );
-  }
+        bottom: FilledButton(
+          onPressed: _isAuthenticating ? null : _authenticate,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(56),
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF1F1A17),
+            // While the phone asks. It must still be seen on the colour.
+            disabledBackgroundColor: Colors.white70,
+            disabledForegroundColor: const Color(0xFF1F1A17),
+          ),
+          child: const Text('Unlock'),
+        ),
+      );
 }

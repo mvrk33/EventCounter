@@ -32,12 +32,12 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
         _syncService = syncService,
         _uuid = uuid,
         _onReminderChanged = onReminderChanged,
-        super(_sorted(box)) {
+        super(sorted(box)) {
     _listenBox();
   }
 
   /// In the order they were made: the box has them by their random ids.
-  static List<HabitModel> _sorted(Box<HabitModel> box) =>
+  static List<HabitModel> sorted(Box<HabitModel> box) =>
       box.values.toList(growable: false)
         ..sort((HabitModel a, HabitModel b) {
           final int byAge = a.createdAt.compareTo(b.createdAt);
@@ -63,7 +63,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
           final DateTime now = DateTime.now();
           final (bool, bool) before =
               (state.isEmpty, areHabitsDone(state, now));
-          state = _sorted(_box);
+          state = sorted(_box);
           if ((state.isEmpty, areHabitsDone(state, now)) != before) {
             _onReminderChanged?.call();
           }
@@ -80,7 +80,8 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     super.dispose();
   }
 
-  Future<void> addHabit({
+  /// Returns the new habit.
+  Future<HabitModel> addHabit({
     required String title,
     required int color,
     required String emoji,
@@ -98,6 +99,7 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
       updatedAt: now,
     );
     await _syncService.syncHabit(habit);
+    return habit;
   }
 
   /// The latest copy: a sync may have changed [habit] since it was shown.
@@ -107,6 +109,18 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   Future<void> toggleDay(HabitModel habit, DateTime day) async {
     await _syncService.syncHabit(
         _latest(habit).toggled(day).copyWith(updatedAt: DateTime.now()));
+  }
+
+  /// Saves what was done outside the app, if [change] makes a difference. That
+  /// can be long ago, so it does not count as an edit of now: another phone may
+  /// have renamed or deleted the habit since. Check-ins are combined anyway.
+  Future<void> takeOver(
+      String id, HabitModel Function(HabitModel habit) change) async {
+    final HabitModel? habit = _box.get(id);
+    if (habit == null) return;
+    final HabitModel changed = change(habit);
+    if (identical(changed, habit)) return;
+    await _syncService.syncHabit(changed);
   }
 
   /// Changes what is given and keeps the rest, which a sync may have changed

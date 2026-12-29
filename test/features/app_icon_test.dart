@@ -81,32 +81,16 @@ void main() {
   });
 
   group('can be made out:', () {
-    const Color paper = Color(iconPaper);
     for (final AppIcon icon in AppIcon.values) {
       test(icon.name, () {
         final Color ground = Color(icon.ground);
-        final Color head = Color(icon.head);
-        expect(contrast(const Color(iconInk), paper), greaterThan(4.5));
-        // On a light ground, the page is only seen by its top.
-        expect(contrast(ground, head), greaterThan(2.5));
-        // The owner chose this one to glow.
-        if (icon != AppIcon.night) {
-          expect(contrast(Color(icon.circle), paper), greaterThanOrEqualTo(3));
-        }
+        // The page and the number, which has the colour of the ground.
+        expect(contrast(ground, const Color(iconPaper)),
+            greaterThanOrEqualTo(3));
+        expect(contrast(ground, const Color(iconHead)),
+            greaterThanOrEqualTo(2));
       });
     }
-
-    test('those of the accents, each part', () {
-      for (final AppIcon icon in accentIcons.values) {
-        final Color ground = Color(icon.ground);
-        expect(contrast(ground, paper), greaterThanOrEqualTo(3),
-            reason: icon.name);
-        expect(contrast(ground, Color(icon.rings)), greaterThan(2.5),
-            reason: icon.name);
-        expect(contrast(Color(icon.head), Color(icon.rings)), greaterThan(1.4),
-            reason: icon.name);
-      }
-    });
   });
 
   group('Android', () {
@@ -207,14 +191,15 @@ void main() {
       }
 
       expect(at(18.4, 18.4), 0, reason: 'the corner is cut off');
-      expect(at(22, 54), icon.ground);
-      expect(at(54, 35), icon.head);
-      expect(at(42, 28), icon.rings);
-      expect(at(39.7, 28), icon.ground);
-      expect(at(29, 78), isNot(icon.ground));
-      expect(at(54, 79), iconPaper);
-      expect(at(47, 62), iconInk);
-      expect(at(34, 61), icon.circle);
+      expect(at(54, 45), iconHead);
+      expect(at(44.6, 33), iconPaper, reason: 'a ring');
+      expect(at(54, 72), iconPaper);
+      expect(at(47.5, 62), icon.ground, reason: 'the number');
+      // Between two of the lines, and on one.
+      expect(<int>{for (double y = 80; y < 86; y += 1 / 3) at(54, y)},
+          contains(icon.ground));
+      expect(<int>{for (double y = 80; y < 86; y += 1 / 3) at(54, y)},
+          hasLength(greaterThan(1)));
     }
   });
 
