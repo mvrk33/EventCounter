@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -383,7 +384,10 @@ class SyncService {
       if (encryptionStatus == CloudEncryptionStatus.missing) {
         return _enableEncryption(passphrase);
       }
-      if (!synced || encryptionStatus != CloudEncryptionStatus.off) return false;
+      if (!synced && _tooLargeId == null ||
+          encryptionStatus != CloudEncryptionStatus.off) {
+        return false;
+      }
     }
     try {
       if (await _refreshEncryption() != null) return false;
@@ -393,8 +397,9 @@ class SyncService {
       await _saveKeyRecord(keyId, key, pending: true, converting: true);
       await _uploadWrappedKey(keyId, key, passphrase);
       await _saveKeyRecord(keyId, key, pending: false, converting: true);
-      // A full sync, so that ignored cloud items get encrypted as well.
-      return await _synchronize();
+      // A full sync, so that ignored cloud items get encrypted as well. What is
+      // too large for the cloud is not there, so there is nothing to encrypt.
+      return await _synchronize() || _tooLargeId != null;
     } catch (error) {
       debugPrint('Enabling encryption failed: $error');
       return false;
@@ -625,6 +630,155 @@ class SyncService {
     return false;
   }
 
+  // ── What was changed here ─────────────────────────────────────────────────
+  // Two phones can change different parts of the same event. To keep both, this
+  // one remembers the version that its changes started from until they are in the
+  // cloud: {id: [version, ...]}. After it come the last versions that were sent
+  // without an answer. The cloud may have those too.
+  //
+  // It only helps if that version was in the cloud, as then the others started
+  // from it as well. So the times of all that were are kept too, as {id: time}.
+  // Without them, for example after an update, the later version just wins.
+
+  static const String _syncedName = 'synced_events';
+  static const String _changedName = 'changed_events';
+  static const int _maxUnanswered = 3;
+
+  Map<dynamic, dynamic> get _syncedTimes =>
+      (_syncMetaBox?.get(_syncedName) as Map?) ?? <dynamic, dynamic>{};
+
+  Map<dynamic, dynamic> get _changedFrom =>
+      (_syncMetaBox?.get(_changedName) as Map?) ?? <dynamic, dynamic>{};
+
+  static int _timeOf<T extends Object>(_ItemKind<T> kind, T item) =>
+      kind.updatedAtOf(item).millisecondsSinceEpoch;
+
+  static String _saved<T extends Object>(_ItemKind<T> kind, T item) =>
+      jsonEncode(kind.toJson(item));
+
+  /// Takes note that [before], or a new item if it is null, is about to change.
+  Future<void> _noteChange<T extends Object>(
+      _ItemKind<T> kind, String id, T? before) async {
+    if (kind.withEdits == null) return;
+    final Map<dynamic, dynamic> changed = Map<dynamic, dynamic>.of(_changedFrom);
+    if (before == null) {
+      if (changed.remove(id) == null) return;
+    } else if (_syncedTimes[id] == _timeOf(kind, before)) {
+      changed[id] = <String>[_saved(kind, before)];
+    } else {
+      // Changed before, and that is noted if it can be.
+      return;
+    }
+    await _syncMetaBox?.put(_changedName, changed);
+  }
+
+  /// Takes note that the cloud may soon have what is in [sent]. Returns whether
+  /// there is something to save.
+  bool _noteAttempt<T extends Object>(_ItemKind<T> kind, String id, T sent) {
+    final List<dynamic>? versions = _changedFrom[id] as List?;
+    if (kind.withEdits == null || versions == null) return false;
+    final String version = _saved(kind, sent);
+    if (versions.last == version) return false;
+    final List<dynamic> unanswered = <dynamic>[...versions.skip(1), version];
+    _changedFrom[id] = <dynamic>[
+      versions.first,
+      ...unanswered.skip(math.max(0, unanswered.length - _maxUnanswered)),
+    ];
+    return true;
+  }
+
+  /// Takes note that the cloud now has what is in [uploaded], with the time [at].
+  /// Saved by [_saveNotes], as that is slow for each of many items.
+  void _noteUpload<T extends Object>(
+      _ItemKind<T> kind, String id, T uploaded, DateTime at) {
+    if (kind.withEdits == null || _syncMetaBox == null) return;
+    for (final String name in <String>[_syncedName, _changedName]) {
+      if (_syncMetaBox.get(name) == null) {
+        _syncMetaBox.put(name, <String, dynamic>{}).ignore();
+      }
+    }
+    _syncedTimes[id] = at.millisecondsSinceEpoch;
+    final T? here = kind.box!.get(id);
+    if (here == null || _timeOf(kind, here) == at.millisecondsSinceEpoch) {
+      _changedFrom.remove(id);
+    } else {
+      // Changed again meanwhile.
+      _changedFrom[id] = <String>[_saved(kind, uploaded)];
+    }
+    _hasNotes = true;
+  }
+
+  bool _hasNotes = false;
+
+  Future<void> _saveNotes() async {
+    if (!_hasNotes) return;
+    _hasNotes = false;
+    await Future.wait(<Future<void>>[
+      _syncMetaBox!.put(_syncedName, _syncedTimes),
+      _syncMetaBox.put(_changedName, _changedFrom),
+    ]);
+  }
+
+  /// Takes note of everything that a pull found to be the same here and there.
+  Future<void> _notePull<T extends Object>(
+      _ItemKind<T> kind, QuerySnapshot<Map<String, dynamic>> snapshot) async {
+    if (kind.withEdits == null || _syncMetaBox == null) return;
+    final Map<String, int> synced = <String, int>{
+      for (final doc in snapshot.docs.where(kind.isUsable))
+        if (kind.box!.get(doc.data()['id']) case final T here
+            when _isNotDeleted(doc) &&
+                !_isUnprotected(doc.data()) &&
+                _cloudTime(doc.data())?.millisecondsSinceEpoch ==
+                    _timeOf(kind, here))
+          kind.idOf(here): _timeOf(kind, here),
+    };
+    final Map<dynamic, dynamic> changed = Map<dynamic, dynamic>.of(_changedFrom)
+      ..removeWhere((dynamic id, _) =>
+          synced.containsKey(id) || !kind.box!.containsKey(id));
+    await Future.wait(<Future<void>>[
+      if (!mapEquals<dynamic, dynamic>(synced, _syncedTimes))
+        _syncMetaBox.put(_syncedName, synced),
+      if (changed.length != _changedFrom.length)
+        _syncMetaBox.put(_changedName, changed),
+    ]);
+  }
+
+  /// [newer] with what only [older] has changed. One of them is what was changed
+  /// here, and the other one, [remote], comes from another phone.
+  T _withBothEdits<T extends Object>(
+      _ItemKind<T> kind, T newer, T older, T remote) {
+    final T Function(T, T, T)? withEdits = kind.withEdits;
+    final List<dynamic>? versions = _changedFrom[kind.idOf(remote)] as List?;
+    if (withEdits == null ||
+        versions == null ||
+        _timeOf(kind, newer) == _timeOf(kind, older)) {
+      return newer;
+    }
+    T read(dynamic text) =>
+        kind.fromJson(jsonDecode(text as String) as Map<String, dynamic>, null);
+    final T start = read(versions.first);
+    // An older version can come back after the backup was cleared.
+    if (!_isNewer(kind.updatedAtOf(remote), kind.updatedAtOf(start))) {
+      return newer;
+    }
+    // As it is saved, or a day would differ from the same one with a time. An
+    // older version of the app can lack a part, which it has not removed.
+    T asSaved(T item) => kind.combine(read(_saved(kind, item)), start);
+    // The latest version from here that the other phone knew: it has all that was
+    // changed in it.
+    bool has(T sent) =>
+        !_isNewer(kind.updatedAtOf(sent), kind.updatedAtOf(remote)) &&
+        kind.contentOf(withEdits(asSaved(remote), start, asSaved(sent))) ==
+            kind.contentOf(withEdits(asSaved(remote), start, start));
+    final T before = versions.skip(1).toList().reversed.map(read).firstWhere(has,
+        orElse: () => start);
+    final T merged = kind.combine(
+        kind.combine(
+            withEdits(asSaved(older), asSaved(before), asSaved(newer)), newer),
+        older);
+    return kind.contentOf(merged) == kind.contentOf(newer) ? newer : merged;
+  }
+
   // ── Fresh start ───────────────────────────────────────────────────────────
   // "Start fresh" leaves the cloud backup alone, because other devices may use
   // it, and makes this device ignore cloud items last changed before that time.
@@ -850,6 +1004,8 @@ class SyncService {
         _cloudClearedName,
         _addedMeanwhileName,
         'last_synced_at',
+        _syncedName,
+        _changedName,
       ]),
       _syncMetaBox.put('pending_sync', _hasLocalDeletions),
       _setLocalItems(uid, moved: moved),
@@ -902,7 +1058,8 @@ class SyncService {
       await _syncMetaBox?.put(_missingFlagName, false);
     }
     if (_syncMetaBox != null) {
-      await _syncMetaBox.delete('last_synced_at');
+      await _syncMetaBox.deleteAll(
+          <String>['last_synced_at', _syncedName, _changedName]);
       await _syncMetaBox.put('pending_sync', _hasLocalDeletions);
     }
     unawaited(DamagedBox.deleteCopies());
@@ -1119,6 +1276,8 @@ class SyncService {
       _cloudClearedName,
       'last_synced_at',
       'pending_sync',
+      _syncedName,
+      _changedName,
     ]);
   }
 
@@ -1177,6 +1336,7 @@ class SyncService {
   Future<bool> synchronize() => _exclusive(_synchronize);
 
   Future<bool> _synchronize() async {
+    _tooLargeId = null;
     if (!_canCloudSync()) {
       return false;
     }
@@ -1217,10 +1377,20 @@ class SyncService {
                     : null,
           ),
       ];
+      bool isComplete = true;
+      Future<void> commit(List<_CloudChange> changes) async {
+        try {
+          isComplete &= await _commit(uid, changes, turningOff: turningOff);
+        } on _TooMuchAtOnce {
+          final int half = changes.length ~/ 2;
+          await commit(changes.sublist(0, half));
+          await commit(changes.sublist(half));
+        }
+      }
+
+      _tooLargeId = null;
       for (int i = 0; i < changes.length; i += _maxItemsPerTransaction) {
-        await _commit(
-            uid, changes.skip(i).take(_maxItemsPerTransaction).toList(),
-            turningOff: turningOff);
+        await commit(changes.skip(i).take(_maxItemsPerTransaction).toList());
       }
       _ignoredToRewrite.clear();
       _cloudVersions.clear();
@@ -1233,6 +1403,11 @@ class SyncService {
             <String, dynamic>{...record}..remove('converting'));
       }
       if (!turningOff) await _forgetOldKey();
+      if (!isComplete) {
+        await _enqueuePendingSync();
+        // It is not in the cloud, so it does not keep the encryption on.
+        return turningOff;
+      }
 
       // Something may have changed, or failed to upload, during this push.
       if (_syncRequests == requestsBefore) await _clearPendingSync();
@@ -1270,20 +1445,42 @@ class SyncService {
   /// then another device may have uploaded it, or a marker that it was deleted.
   /// The profile is read as well, as the account may have been deleted or its
   /// encryption changed in the meantime.
-  Future<void> _commit(String uid, List<_CloudChange> changes,
+  ///
+  /// Returns false if an item was left out as the cloud takes none of its size.
+  /// It would otherwise keep all others from being uploaded.
+  Future<bool> _commit(String uid, List<_CloudChange> changes,
       {bool turningOff = false}) async {
     final List<Future<void> Function()> whenDone = <Future<void> Function()>[];
+    bool isComplete = true;
     await _firestore!.runTransaction((Transaction transaction) async {
       // This runs again if another device changed something meanwhile.
       whenDone.clear();
+      isComplete = true;
       await _requireSameEncryption(uid, transaction, turningOff: turningOff);
       final List<DocumentSnapshot<Map<String, dynamic>>> remote =
           await Future.wait(
               changes.map((_CloudChange c) => transaction.get(c.doc)));
-      final List<Map<String, dynamic>?> toWrite = <Map<String, dynamic>?>[
-        for (int i = 0; i < changes.length; i++)
-          await changes[i].resolve(remote[i].data(), whenDone),
-      ];
+      final List<Map<String, dynamic>?> toWrite = <Map<String, dynamic>?>[];
+      int total = 0;
+      for (int i = 0; i < changes.length; i++) {
+        final int actions = whenDone.length;
+        final Map<String, dynamic>? data =
+            await changes[i].resolve(remote[i].data(), whenDone);
+        final int size = data == null ? 0 : _sizeOf(data);
+        if (size > _maxItemSize) {
+          whenDone.length = actions;
+          isComplete = false;
+          _tooLargeId = data!['id'] as String;
+          toWrite.add(null);
+          continue;
+        }
+        total += size;
+        if (total > _maxTransactionSize && changes.length > 1) {
+          throw const _TooMuchAtOnce();
+        }
+        toWrite.add(data);
+      }
+      await _saveNotes();
       _requireSignedInAs(uid);
       for (int i = 0; i < changes.length; i++) {
         final Map<String, dynamic>? data = toWrite[i];
@@ -1293,6 +1490,32 @@ class SyncService {
     for (final Future<void> Function() action in whenDone) {
       await action();
     }
+    await _saveNotes();
+    return isComplete;
+  }
+
+  /// The encrypted contents are nearly all of it. The rest is much less than what
+  /// the limits leave.
+  static int _sizeOf(Map<String, dynamic> data) => data.values
+      .whereType<Map<String, String>>()
+      .expand((Map<String, String> content) => content.values)
+      .fold(0, (int size, String text) => size + text.length);
+
+  // Firestore takes 1 MiB for a document and 10 MiB for a request.
+  static const int _maxItemSize = 1024 * 1024 - 4096;
+  static const int _maxTransactionSize = 8 * 1024 * 1024;
+
+  String? _tooLargeId;
+
+  /// The name of an item that is too large for the cloud, if there was one in the
+  /// last sync. That then failed, although all others were uploaded.
+  String? get tooLargeTitle {
+    final String? id = _tooLargeId;
+    if (id == null) return null;
+    return _eventsBox?.get(id)?.title ??
+        _habitsBox?.get(id)?.title ??
+        _foldersBox?.get(id)?.name ??
+        _careBox?.get(id)?.title;
   }
 
   /// Compares an item with its cloud copy. Returns what to write to the cloud,
@@ -1311,14 +1534,21 @@ class SyncService {
     // Neither here nor deleted here, for example after a fresh start.
     if (changedAt == null) return null;
 
+    // What is here once this is done, unless it is changed again meanwhile.
+    T? held = local;
     void saveHere(T? item) => whenDone.add(() async {
           // If it was changed again meanwhile, that upload is still to come.
           if (!identical(box.get(id), local) ||
               _localDeletions(kind.deletedName)[id] != deletedAt) {
             return;
           }
+          held = item;
           await (item == null ? box.delete(id) : box.put(id, item));
           await _forgetDeletions(kind.deletedName, <String>[id]);
+        });
+
+    void noteUpload(DateTime at) => whenDone.add(() async {
+          if (held case final T uploaded) _noteUpload(kind, id, uploaded, at);
         });
 
     final DateTime? remoteTime = remote == null ? null : _cloudTime(remote);
@@ -1364,6 +1594,7 @@ class SyncService {
     if (remote != null &&
         !isShortHere &&
         _isCurrent(_versionOf(remote), kind, local)) {
+      noteUpload(changedAt);
       return null; // Already there.
     }
     // Newer, but encrypted with a key that this device does not have.
@@ -1376,9 +1607,11 @@ class SyncService {
     final DateTime mergedAt = kind.updatedAtOf(merged);
     // A copy, because it now belongs to this version.
     if (!identical(merged, local)) saveHere(kind.withTime(merged, mergedAt));
-    return identical(merged, remoteItem)
-        ? null
-        : _cloudPayload(kind, id, mergedAt, kind.toJson(merged));
+    noteUpload(mergedAt);
+    if (identical(merged, remoteItem)) return null;
+    // Saved before anything is sent: the app can be closed before the answer.
+    if (_noteAttempt(kind, id, local)) _hasNotes = true;
+    return _cloudPayload(kind, id, mergedAt, kind.toJson(merged));
   }
 
   /// Fires when there is a connection again, which is the time to upload what
@@ -1628,6 +1861,7 @@ class SyncService {
       await box.putAll(toWrite);
       await _forgetDeletions(kind.deletedName, toWrite.keys);
     }
+    await _notePull(kind, snapshot);
     return (
       restored: restored,
       decryptionFailures: decryptionFailures,
@@ -1666,8 +1900,9 @@ class SyncService {
                 !kind.hasNewField(local))
         ? remote
         : local;
+    final T older = identical(newer, local) ? remote : local;
     final T merged =
-        kind.combine(newer, identical(newer, local) ? remote : local);
+        kind.combine(_withBothEdits(kind, newer, older, remote), older);
     return identical(merged, newer)
         ? newer
         // Not the current time: nobody has edited the item now, and that would
@@ -1749,6 +1984,7 @@ class SyncService {
     final List<Future<void>> saving = <Future<void>>[
       _takeOverIfEmpty(),
       _beginItemWrite(),
+      _noteChange(kind, id, item == null ? null : before),
       if (item != null && before == null && hasOtherAccountData)
         _syncMetaBox!.put(_addedMeanwhileName, <String>[...added, id]),
       if (item == null)
@@ -1828,10 +2064,13 @@ class SyncService {
     final Map<String, T> toSave = <String, T>{};
     for (final T read in _withUsableIds(kind, items)) {
       final String id = kind.idOf(read);
-      // A time in the future would win over every edit until then.
+      // A time in the future would win over every edit until then. The cloud takes
+      // none from before the year 1, which 0000-00-00 is.
       final T item = kind.updatedAtOf(read).isAfter(now)
           ? kind.withTimeAsRead(read, now)
-          : read;
+          : kind.updatedAtOf(read).isBefore(DateTime(1970))
+              ? kind.withTimeAsRead(read, DateTime(1970))
+              : read;
       final T? local = toSave[id] ?? box.get(id);
       if (local == null) {
         // Newer than a deletion that has not been uploaded yet, as in
@@ -1989,7 +2228,14 @@ class SyncService {
     final Map<String, dynamic>? json =
         await _readCloudItem(data, kind.contentField);
     if (json == null || !_isAboutItself(data, json)) return null;
-    final T item = kind.fromJson(json, local);
+    final T item;
+    try {
+      item = kind.fromJson(json, local);
+    } catch (error) {
+      // An error would stop the sync of all others, on every phone.
+      debugPrint('A cloud item could not be read: $error');
+      return null;
+    }
     // The document's own timestamp is used for updatedAt. The one inside the
     // payload has no time zone, so other zones would misread it.
     return kind.withTimeAsRead(
@@ -2084,7 +2330,20 @@ class SyncService {
           Map<String, dynamic> data, String contentField) async =>
       (data['encrypted'] as bool?) == true
           ? _decryptCloudPayload(data, contentField)
-          : data;
+          // Without what is about the document, or an item would keep it.
+          : <String, dynamic>{
+              for (final MapEntry<String, dynamic> field in data.entries)
+                if (field.value is! Timestamp || _timeFields.contains(field.key))
+                  if (!_documentFields.contains(field.key))
+                    field.key: field.value,
+            };
+
+  static const Set<String> _timeFields = <String>{
+    'date', 'createdAt', 'updatedAt', //
+  };
+  static const Set<String> _documentFields = <String>{
+    'encrypted', 'encVersion', 'keyId', 'deleted', _fieldsField, //
+  };
 
   /// encVersion 1: key that only existed on the original install.
   /// encVersion 2: UID-derived passphrase, survives reinstall.
@@ -2190,7 +2449,9 @@ class SyncService {
         if (_syncMetaBox?.get(_cloudClearedName) == true) {
           if (!await _synchronize()) return await _failItemWrite();
         } else {
-          await _commit(uid!, <_CloudChange>[_changeOf(kind, id)]);
+          if (!await _commit(uid!, <_CloudChange>[_changeOf(kind, id)])) {
+            return await _failItemWrite();
+          }
           // It works again, so also upload what failed before.
           if (_hasPendingSync &&
               !_pendingForItemsOnly &&
@@ -2309,6 +2570,8 @@ class SyncService {
     toJson: (EventModel e) => e.toJson(),
     fromJson: _eventFromJson,
     combine: _withFolderOf,
+    withEdits: (EventModel e, EventModel before, EventModel after) =>
+        e.withEdits(before, after),
     mergesOlder: false,
     newField: EventFields.folderId,
     hasNewField: (EventModel e) => e.hasFolderField,
@@ -2451,6 +2714,7 @@ class _ItemKind<T extends Object> {
     required this.toJson,
     required this.fromJson,
     required this.combine,
+    this.withEdits,
     required this.mergesOlder,
     this.newField,
     this.hasNewField = _hasNone,
@@ -2497,6 +2761,10 @@ class _ItemKind<T extends Object> {
 
   /// Returns [newer] itself if the other version adds nothing to it.
   final T Function(T newer, T older) combine;
+
+  /// Returns the item with what was changed between the two others, if a kind
+  /// combines edits of different parts. Only for the events so far.
+  final T Function(T, T before, T after)? withEdits;
 
   /// Whether an older version in the cloud can still add something. If not, it
   /// is not even decrypted.
@@ -2547,6 +2815,11 @@ class _CloudChange {
   final DocumentReference<Map<String, dynamic>> doc;
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>? remote,
       List<Future<void> Function()> whenDone) resolve;
+}
+
+/// Says that the changes have to be written in more than one transaction.
+class _TooMuchAtOnce implements Exception {
+  const _TooMuchAtOnce();
 }
 
 /// The state of a cloud document, without its contents.

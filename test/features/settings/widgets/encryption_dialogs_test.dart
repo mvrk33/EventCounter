@@ -48,6 +48,9 @@ class _FakeSync extends Fake implements SyncService {
   int resets = 0;
   bool canSync = true;
 
+  @override
+  String? tooLargeTitle;
+
   /// Thrown when encryption is turned on.
   Object? enableError;
   UnlockResult? unlockResult;
@@ -222,6 +225,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         find.text('Could not sync. Check your connection.'), findsOneWidget);
+  });
+
+  testWidgets('an item that is too large for the cloud is named',
+      (WidgetTester tester) async {
+    final _FakeSync sync = _FakeSync(CloudEncryptionStatus.locked)
+      ..statusInCloud = CloudEncryptionStatus.on
+      ..canSync = false
+      ..tooLargeTitle = 'Diary';
+    await open(tester, (BuildContext c) => showEncryptionDialog(c, sync));
+    await tester.enterText(find.byType(TextField), 'right');
+    await tester.tap(find.widgetWithText(FilledButton, 'Unlock'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"Diary" is too long'), findsOneWidget);
   });
 
   testWidgets('a passphrase that was not stored is not called valid',

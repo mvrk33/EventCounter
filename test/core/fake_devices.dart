@@ -73,6 +73,9 @@ class FakeCloud extends FakeFirebaseFirestore {
   /// those and sends them once there is a connection again.
   bool isDown = false;
 
+  /// Whether the answer to the next transaction gets lost after it has worked.
+  bool Function()? losesAnswer;
+
   /// Runs before each transaction.
   void Function()? onTransaction;
 
@@ -90,6 +93,10 @@ class FakeCloud extends FakeFirebaseFirestore {
       reads += transaction.seen.length;
       if (await transaction.commit()) {
         writes += transaction.writes.length;
+        if (losesAnswer?.call() ?? false) {
+          throw FirebaseException(
+              plugin: 'cloud_firestore', code: 'deadline-exceeded');
+        }
         return result;
       }
     }
@@ -135,6 +142,16 @@ class _FakeTransaction extends Fake implements Transaction {
 
   /// One at a time, as nothing may change between checking and writing.
   Future<bool> commit() async {
+    // What the server refuses.
+    final List<int> sizes = <int>[
+      for (final Object? data in writes.values)
+        data == null ? 0 : utf8.encode('$data').length,
+    ];
+    if (sizes.any((int size) => size > 1024 * 1024) ||
+        sizes.fold(0, (int a, int b) => a + b) > 10 * 1024 * 1024) {
+      throw FirebaseException(
+          plugin: 'cloud_firestore', code: 'invalid-argument');
+    }
     while (_committing != null) {
       await _committing!.future;
     }

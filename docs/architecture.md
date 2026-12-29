@@ -26,7 +26,8 @@ All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
 - **Kinds:** events, habits, folders and care tasks go through the same code. What differs between them is in the list `_kinds`.
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
-- **Conflicts:** the version changed last wins. Check-ins of a habit and ticks of a care task are combined from both versions.
+- **Conflicts:** the version changed last wins. Check-ins of a habit and ticks of a care task are combined from both versions. For events, changes of different parts are combined as well, and the later version wins only where both changed the same. For that, the phone keeps the version that its unsent changes started from, see `_withBothEdits`. Without it, for example right after an update or on a phone with 1.6.3 or before, the later version wins as a whole.
+- **Too large:** the cloud takes at most 1 MB for an item. A larger one is left out and named by `tooLargeTitle`, the others are uploaded, and the sync counts as failed.
 - **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
 - **Deletions:** a deleted item leaves a marker in the cloud. Without it, another device would upload the item again. An edit made after the deletion wins.
 - **Offline:** changes are uploaded by the next full sync once there is a connection. A sync counts as pending from before an item is saved until the server has confirmed it, so closing the app at any point loses nothing.

@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/export_service.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 class _FakePinSecurityService extends PinSecurityService {
   _FakePinSecurityService() : super(settingsBox: null);
@@ -180,9 +182,14 @@ void main() {
       liveNotification: true,
       mood: 'High Energy',
       checklist: const <String>['Cake | candles', 'Call, then "sing"'],
+      checklistDone: const <String>['Cake | candles'],
       requiresTravel: true,
       visualTheme: 'party',
       duration: const Duration(minutes: 90),
+      folderId: 'f1',
+      other: const <String, dynamic>{
+        'place': <String, dynamic>{'name': 'Rome, "old" town'},
+      },
     );
     final EventModel plainEvent = EventModel(
       id: 'e2',
@@ -208,6 +215,7 @@ void main() {
           longestStreak: 5,
           createdAt: DateTime(2020),
           updatedAt: DateTime(2021),
+          other: const <String, dynamic>{'goal': 3},
         );
     final BackupData full = BackupData(
       events: <EventModel>[fullEvent, plainEvent],
@@ -239,6 +247,32 @@ void main() {
         expect(parsed.habits, hasLength(2));
       });
     }
+
+    test('storage on the phone keeps every field as well', () async {
+      Hive.registerAdapter(EventModelAdapter());
+      Hive.registerAdapter(HabitModelAdapter());
+      final Directory dir = Directory.systemTemp.createTempSync('fields_test');
+      Hive.init(dir.path);
+      addTearDown(() async {
+        await Hive.close();
+        dir.deleteSync(recursive: true);
+      });
+      final Box<EventModel> events = await Hive.openBox<EventModel>('events');
+      final Box<HabitModel> habits = await Hive.openBox<HabitModel>('habits');
+      await events.addAll(full.events);
+      await habits.addAll(full.habits);
+      await Hive.close();
+      expect(
+          (await Hive.openBox<EventModel>('events'))
+              .values
+              .map((EventModel e) => e.toJson()),
+          full.events.map((EventModel e) => e.toJson()));
+      expect(
+          (await Hive.openBox<HabitModel>('habits'))
+              .values
+              .map((HabitModel h) => h.toJson()),
+          full.habits.map((HabitModel h) => h.toJson()));
+    });
 
     test('CSV quotes a lone carriage return', () {
       final BackupData data = BackupData(
