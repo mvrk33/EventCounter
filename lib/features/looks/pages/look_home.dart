@@ -10,6 +10,7 @@ import '../../../core/sync_service.dart';
 import '../../care/models/care_task.dart';
 import '../../care/providers/care_reminders_provider.dart';
 import '../../care/providers/care_provider.dart';
+import '../../events/utils/milestones.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../events/providers/events_provider.dart';
@@ -150,7 +151,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           builder: (_) => page, settings: RouteSettings(name: name)));
 
   @override
-  void openEvent(EventModel event) => _openEvent(event.id);
+  void openEvent(EventModel event) => _openEvent(savedEventId(event.id));
 
   void _openEvent(String id) =>
       _open<void>(EventPage(id: id), name: EventPage.routeOf(id));

@@ -9,6 +9,7 @@ import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../events/services/event_actions.dart';
+import '../../events/utils/milestones.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
 import '../../folders/models/folder.dart';
@@ -146,6 +147,9 @@ class EventPage extends ConsumerWidget {
     final int done = items.where(event.checklistDone.contains).length;
     final EventCount count = EventCount.of(event);
     final Folder? folder = ref.watch(folderOfProvider(event.id));
+    final List<Milestone> milestones = milestonesOf(
+        event, DateHelpers.normalizeDay(DateTime.now()),
+        count: 3);
     // Nothing is left to prepare for what is over and does not come back.
     final bool isOver = count.isPast &&
         !count.isToday &&
@@ -249,6 +253,23 @@ class EventPage extends ConsumerWidget {
                                 ),
                               ),
                       ),
+                      if (milestones.isNotEmpty)
+                        LookSection(
+                          title: 'Milestones',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (final Milestone milestone in milestones)
+                                LookDetail(
+                                  label: milestone.label,
+                                  value: DateHelpers.sameDay(
+                                          milestone.day, DateTime.now())
+                                      ? 'Today'
+                                      : longDate(milestone.day),
+                                ),
+                            ],
+                          ),
+                        ),
                       LookSection(
                         title: 'Details',
                         child: Column(
@@ -270,7 +291,9 @@ class EventPage extends ConsumerWidget {
                             Text(<String>[
                               // The days are still set, but nothing comes.
                               if (isOver && event.reminderDays.isNotEmpty)
-                                'None, as the day is over'
+                                milestones.isEmpty
+                                    ? 'None, as the day is over'
+                                    : 'On the day of a milestone, at 9:00'
                               else
                                 reminderText(event.reminderDays),
                               if (event.recurrence != EventRecurrence.once)
@@ -279,7 +302,8 @@ class EventPage extends ConsumerWidget {
                                 'Shown in your notifications',
                             ].join('\n')),
                             if (event.liveNotification ||
-                                (event.reminderDays.isNotEmpty && !isOver))
+                                (event.reminderDays.isNotEmpty &&
+                                    (!isOver || milestones.isNotEmpty)))
                               const NotificationsOff(),
                           ],
                         ),

@@ -114,6 +114,7 @@ void main() {
       // Over, so its reminders are as well.
       await show(tester, <String, dynamic>{
         'date': DateTime(now.year, now.month, now.day - 9).toIso8601String(),
+        'createdAt': DateTime(2020).toIso8601String(),
         'reminderDays': <int>[1],
       });
       expect(notice, findsNothing);

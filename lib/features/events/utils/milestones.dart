@@ -1,0 +1,116 @@
+import '../../../shared/utils/date_helpers.dart';
+import '../models/event_model.dart';
+
+/// A round number of days, or of years, since an event began.
+typedef Milestone = ({String label, DateTime day});
+
+/// How long before its day a milestone is shown among the events.
+const int milestoneDaysAhead = 30;
+
+/// 100, 500, 1000, 2000 and so on.
+bool isRoundDays(int days) =>
+    days == 100 || days == 500 || (days > 0 && days % 1000 == 0);
+
+/// Names of what begins on its day, also if it was written down before.
+final RegExp _begins = RegExp(
+    r'\b(born|birth of|since|started?|quit|stopped|met(?! gala)|married|moved in|'
+    r'engaged|(?<!\w\Ws )wedding(?! of))\b',
+    caseSensitive: false);
+
+/// Whether the date of [event] is the day something began, so that days since
+/// then mean something. "Anniversary 28 Feb" without its year is not, nor is an
+/// appointment that is over.
+bool hasMilestones(EventModel event) {
+  if (event.recurrence != EventRecurrence.once &&
+      event.recurrence != EventRecurrence.yearly) {
+    return false;
+  }
+  // Written down afterwards: somebody wants to know how long ago it was.
+  return DateHelpers.daysBetween(event.date, event.createdAt) > 0 ||
+      (_begins.hasMatch(event.title) &&
+          !event.title.toLowerCase().contains('anniversary'));
+}
+
+/// The first [count] milestones of [event] that are not before [from], soonest
+/// first. None if it is still to come.
+List<Milestone> milestonesOf(EventModel event, DateTime from, {int count = 1}) {
+  final DateTime start = DateHelpers.normalizeDay(event.date);
+  final int passed = DateHelpers.daysBetween(start, from);
+  if (!hasMilestones(event) || passed < 0) return const <Milestone>[];
+  Milestone inDays(int days) => (
+        label: '$days days',
+        day: DateTime(start.year, start.month, start.day + days),
+      );
+  final int thousands = (passed / 1000).ceil();
+  final List<Milestone> found = <Milestone>[
+    if (passed <= 100) inDays(100),
+    if (passed <= 500) inDays(500),
+    for (int i = 0; i < count; i++)
+      inDays((thousands == 0 ? 1 : thousands) * 1000 + i * 1000),
+  ];
+  // One that repeats is listed every year by itself.
+  if (event.recurrence == EventRecurrence.once) {
+    final EventModel yearly =
+        event.copyWith(date: start, recurrence: EventRecurrence.yearly);
+    DateTime day = from.isAfter(start)
+        ? from
+        : DateTime(start.year, start.month, start.day + 1);
+    for (int i = 0; i < count; i++) {
+      day = yearly.occurrenceOnOrAfter(day);
+      found.add((
+        label: DateHelpers.plural(day.year - start.year, 'year'),
+        day: day,
+      ));
+      day = DateTime(day.year, day.month, day.day + 1);
+    }
+  }
+  found.sort((Milestone a, Milestone b) => a.day.compareTo(b.day));
+  return found.take(count).toList();
+}
+
+const String _mark = '#milestone:';
+
+/// [milestone] as an event that counts down to it, for the lists, the widgets
+/// and the reminders. It is never saved; [savedEventId] leads back to [event].
+EventModel milestoneEvent(EventModel event, Milestone milestone) =>
+    event.copyWith(
+      id: '${event.id}$_mark${milestone.label}',
+      title: '${milestone.label}: ${event.title}',
+      date: milestone.day,
+      mode: EventMode.countdown,
+      recurrence: EventRecurrence.once,
+      countUnit: EventCountUnit.days,
+      isPinned: false,
+      liveNotification: false,
+      // On the day itself, for those who want to be reminded of the event.
+      reminderDays: event.reminderDays.isEmpty ? const <int>[] : const <int>[0],
+    );
+
+/// The id of the event that is saved, also for a [milestoneEvent].
+String savedEventId(String id) {
+  final int mark = id.lastIndexOf(_mark);
+  return mark < 0 ? id : id.substring(0, mark);
+}
+
+/// The next milestone of each of [events] that is near enough to be shown.
+List<EventModel> nearMilestones(Iterable<EventModel> events, DateTime today) =>
+    <EventModel>[
+      for (final EventModel event in events)
+        for (final Milestone milestone in milestonesOf(event, today))
+          if (DateHelpers.daysBetween(today, milestone.day) <=
+              milestoneDaysAhead)
+            milestoneEvent(event, milestone),
+    ];
+
+/// The milestones to be reminded of: the next ones, and those of the last week,
+/// whose notification may still be showing.
+List<EventModel> milestonesToRemind(
+        Iterable<EventModel> events, DateTime now) =>
+    <EventModel>[
+      for (final EventModel event in events)
+        if (event.reminderDays.isNotEmpty)
+          for (final Milestone milestone in milestonesOf(
+              event, DateTime(now.year, now.month, now.day - 7),
+              count: 2))
+            milestoneEvent(event, milestone),
+    ];

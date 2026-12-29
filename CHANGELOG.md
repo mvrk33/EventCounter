@@ -4,10 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [1.7.0] - 2026-12-29
 
-New settings, widgets that open their event, and dates you can simply write in the name.
+New settings, milestones such as 1000 days, widgets that open their event, and dates you can simply write in the name.
 
 ### Added
 - A date in the name of a new event is used: "Anniversary 28 Feb" or "Exam 14 March 2027". A line below the name shows the date, and "Do not guess" undoes it.
+- Milestones: 100, 500, 1000, 2000 days and so on since a wedding, a birth or anything else that began. They are listed among your events, also large at the top, from 30 days before. The page of the event names the next three, and if it has reminders, you are reminded on the day.
 - Tapping a widget opens the event it shows.
 - The page of an anniversary also says when it comes next.
 

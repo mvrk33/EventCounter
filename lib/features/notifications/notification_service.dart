@@ -11,6 +11,7 @@ import '../../core/hive_boxes.dart';
 import '../../features/events/models/event_model.dart';
 import '../../features/habits/models/habit_model.dart';
 import '../../shared/utils/date_helpers.dart';
+import '../events/utils/milestones.dart';
 
 // Channel IDs
 const String _kEventChannel = 'event_counter_events';
@@ -202,8 +203,12 @@ class NotificationService {
     _remindersFor = (isAllowed: isAllowed, zone: _zone);
 
     final DateTime now = DateTime.now();
+    final List<EventModel> reminded = <EventModel>[
+      ...events,
+      ...milestonesToRemind(events, now),
+    ];
     List<EventReminder> all({required bool withExtra}) => <EventReminder>[
-          for (final EventModel event in events)
+          for (final EventModel event in reminded)
             for (final int day in event.reminderDays.toSet())
               if (day >= 0 && day <= _maxReminderDays)
                 ...eventReminders(event, day, now.subtract(_deliveryDelay),
@@ -232,7 +237,7 @@ class NotificationService {
         await _plugin.cancel(id: pending.id);
       }
     }
-    await _removeOutdatedReminders(events, now);
+    await _removeOutdatedReminders(reminded, now);
     // Outdated ones were cancelled all the same, as notifications can be allowed
     // again without opening the app.
     if (!isAllowed) return;

@@ -7,6 +7,7 @@ import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../models/event_model.dart';
+import '../utils/milestones.dart';
 import 'filtered_events_provider.dart';
 
 /// In the order in which they are shown.
@@ -167,6 +168,8 @@ Insight? _milestone(List<DatedEvent> events, DateTime today) {
   for (final (:EventModel event, next: _) in events) {
     if (DateHelpers.isCountingDown(event)) continue;
     final int days = DateHelpers.daysBetween(event.date, today);
+    // The large ones are listed among the events.
+    if (isRoundDays(days) && hasMilestones(event)) continue;
     if (days > 0 && (days % 100 == 0 || days == 365 || days == 30)) {
       return Insight(
         InsightKind.milestone,

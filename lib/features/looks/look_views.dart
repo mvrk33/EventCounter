@@ -9,6 +9,7 @@ import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
+import '../events/utils/milestones.dart';
 import '../folders/models/folder.dart';
 import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
@@ -425,6 +426,7 @@ final Provider<LookData> lookDataProvider =
           habits: ref.watch(habitsProvider),
           insights: ref.watch(insightsProvider),
           pinsFirst: false,
+          withMilestones: false,
         ));
 
 int _latestFirst(EventModel a, EventModel b) {
@@ -433,7 +435,7 @@ int _latestFirst(EventModel a, EventModel b) {
 }
 
 /// [all] must be sorted by next occurrence. Only events of [category] are
-/// listed, if it is given.
+/// listed, if it is given. Milestones that are near are listed like events.
 LookData lookDataOf(
   List<DatedEvent> all,
   DateTime today, {
@@ -449,6 +451,7 @@ LookData lookDataOf(
   FolderOffer? offer,
   int birthdaysOver = 0,
   bool pinsFirst = true,
+  bool withMilestones = true,
 }) {
   final List<DatedEvent> listed = category == null
       ? all
@@ -458,7 +461,15 @@ LookData lookDataOf(
   final List<EventModel> pinned = <EventModel>[];
   final List<EventModel> pinnedPast = <EventModel>[];
   EventModel? next;
-  for (final (:EventModel event, next: _) in listed) {
+  final List<DatedEvent> shown = !withMilestones
+      ? listed
+      : (<DatedEvent>[
+          ...listed,
+          for (final EventModel milestone
+              in nearMilestones(listed.map((DatedEvent e) => e.event), today))
+            (event: milestone, next: milestone.date),
+        ]..sort(byNextDate));
+  for (final (:EventModel event, next: _) in shown) {
     final EventModel? ahead = aheadOf(event, today);
     final bool isPinned = pinsFirst && event.isPinned;
     // Counts up, whether or not it comes again.

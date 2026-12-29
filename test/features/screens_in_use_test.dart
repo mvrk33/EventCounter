@@ -172,7 +172,11 @@ void main() {
       (3, 'once', false),
     ]) {
       await show(tester, const EventPage(id: 'a'), <EventModel>[
-        event('a', 'Goa', days, <String, dynamic>{'recurrence': repeat}),
+        event('a', 'Goa', days, <String, dynamic>{
+          'recurrence': repeat,
+          // Planned, not written down afterwards.
+          'createdAt': DateTime(2020).toIso8601String(),
+        }),
       ]);
       expect(find.textContaining(usual), isOver ? findsNothing : findsOneWidget,
           reason: '$days $repeat');
@@ -180,6 +184,20 @@ void main() {
           isOver ? findsOneWidget : findsNothing);
       await closeApp(tester);
     }
+  });
+
+  testWidgets('an event that counts up names its next milestones',
+      (WidgetTester tester) async {
+    final EventModel run = event('a', 'No sugar', -90);
+    await show(tester, const EventPage(id: 'a'), <EventModel>[run]);
+    expect(find.text('Milestones'), findsOneWidget);
+    expect(find.text('100 days'), findsOneWidget);
+    expect(
+        find.text(longDate(DateTime(
+            run.date.year, run.date.month, run.date.day + 100))),
+        findsOneWidget);
+    expect(find.text('On the day of a milestone, at 9:00'), findsOneWidget);
+    await closeApp(tester);
   });
 
   testWidgets('the events for a folder say when they come next, as elsewhere',

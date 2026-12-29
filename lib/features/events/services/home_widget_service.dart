@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../models/event_model.dart';
 import '../providers/filtered_events_provider.dart' show byTitle;
 import '../../../shared/utils/date_helpers.dart';
+import '../utils/milestones.dart';
 
 /// Keys used to communicate between Flutter and the native widget.
 class WidgetKeys {
@@ -193,7 +194,7 @@ class EventHomeWidgetService {
           't': hideNames && i > 0 ? '' : event.title,
           'e': hideNames && i > 0 ? '🔒' : event.emoji,
           'r': (countsUp(event) ? EventRecurrence.once : event.recurrence).name,
-          'i': event.id,
+          'i': savedEventId(event.id),
         },
     ];
   }
@@ -292,12 +293,17 @@ class EventHomeWidgetService {
         await _initCachedConfig();
       }
 
-      final EventModel? target = _nearestUpcoming(events);
+      // The same as in the app, which also lists milestones that are near.
+      final List<EventModel> listed = <EventModel>[
+        ...events,
+        ...nearMilestones(events, _today()),
+      ];
+      final EventModel? target = _nearestUpcoming(listed);
       // Someone else could make the widget move on by changing the date, so
       // while the app is locked it only knows the name of the event it shows.
       final bool hideList = _hideEventList();
       final String schedule =
-          buildSchedule(events, _today(), hideNames: hideList);
+          buildSchedule(listed, _today(), hideNames: hideList);
 
       final String pinnedSchedule = buildOwnSchedule(
           events.where((EventModel e) => e.isPinned).toList(), _today(),
