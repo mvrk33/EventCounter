@@ -46,8 +46,14 @@ class DamagedBox {
     }
   }
 
-  /// Removes all copies, the last exports and the last shared picture, for when
-  /// the user has their data removed.
+  /// The folders in which plugins keep copies of files that were shared or chosen
+  /// for an import, all in the temporary folder.
+  static const List<String> _copyFolders = <String>[
+    'share_plus', 'file_picker', 'file_picker_save', 'flutter_file_picker', //
+  ];
+
+  /// Removes all copies, the last exports, the last shared picture and what was
+  /// imported, for when the user has their data removed.
   static Future<void> deleteCopies() async {
     for (final Future<Directory> Function() folder
         in <Future<Directory> Function()>[
@@ -71,6 +77,19 @@ class DamagedBox {
       } catch (error) {
         debugPrint('Copies of damaged files not removed: $error');
       }
+    }
+    try {
+      final String temporary = (await getTemporaryDirectory()).path;
+      for (final String name in _copyFolders) {
+        final Directory folder = Directory('$temporary/$name');
+        if (!await folder.exists()) continue;
+        await folder.delete(recursive: true).catchError((Object error) {
+          debugPrint('Copies in "$name" not removed: $error');
+          return folder;
+        });
+      }
+    } catch (error) {
+      debugPrint('Copies of shared files not removed: $error');
     }
   }
 
