@@ -7,6 +7,7 @@ import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../look_views.dart';
 import '../pages/look_parts.dart';
+import 'first_that_fits.dart';
 
 /// Text in the font of the look.
 TextStyle quietText(BuildContext context, double size,
@@ -197,19 +198,34 @@ class QuietName extends StatelessWidget {
   final int? maxLines;
   final TextAlign? align;
 
+  static const IconData _pin = Icons.push_pin_rounded;
+
   @override
-  Widget build(BuildContext context) => Text.rich(
+  Widget build(BuildContext context) => isPinned
+      ? FirstThatFits(
+          // The space does not end a line, so the pin is never alone on one.
+          wanted: _text(context, '\u202F'),
+          // Then a last word that only just fits would be torn apart.
+          other: _text(context, ' '),
+        )
+      : _text(context, null);
+
+  /// With the pin after [space], or without one. The pin is a letter here, as a
+  /// line can always end before a widget.
+  Widget _text(BuildContext context, String? space) => Text.rich(
         TextSpan(
-          text: name,
+          text: '$name${space ?? ''}',
           children: <InlineSpan>[
-            if (isPinned)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 5),
-                  child: Icon(Icons.push_pin_rounded,
-                      size: size > 20 ? 18 : 14,
-                      color: color ?? LookStyle.of(context).dim),
+            if (space != null)
+              TextSpan(
+                text: String.fromCharCode(_pin.codePoint),
+                semanticsLabel: '',
+                style: TextStyle(
+                  fontFamily: _pin.fontFamily,
+                  package: _pin.fontPackage,
+                  fontSize: size > 20 ? 18 : 14,
+                  fontWeight: FontWeight.w400,
+                  color: color ?? LookStyle.of(context).dim,
                 ),
               ),
           ],
