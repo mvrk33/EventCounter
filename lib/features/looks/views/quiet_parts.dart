@@ -72,7 +72,7 @@ String quietDetails(EventModel event, {bool withUnit = false}) {
     else if (count.isPast)
       '$unit since $date'.trim()
     else ...<String>[if (withUnit) unit, date],
-    if (event.countUnit != EventCountUnit.days)
+    if (DateHelpers.shownUnit(event) != EventCountUnit.days)
       if (EventCount.exactly(event) case final String exact) exact,
   ].join(', ');
 }
@@ -121,7 +121,8 @@ class EventTap extends StatelessWidget {
       container: true,
       button: true,
       label: spokenEvent(event,
-          withExact: withExact || event.countUnit != EventCountUnit.days),
+          withExact: withExact ||
+              DateHelpers.shownUnit(event) != EventCountUnit.days),
       excludeSemantics: true,
       onTap: onTap,
       child: isOver

@@ -13,6 +13,7 @@ import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/quiet_views.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -149,6 +150,40 @@ void main() {
         await tester.tapAt(tester.getCenter(find.byType(StarReel)));
         await settleApp(tester);
         expect(tester.widget<EventPage>(find.byType(EventPage)).id, 'Exam');
+        await closeApp(tester);
+        semantics.dispose();
+      });
+
+      testWidgets('one switch changes the unit of everything',
+          (WidgetTester tester) async {
+        addTearDown(() => DateHelpers.countsInMonths = false);
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        await show(tester, look, size: const Size(412, 2400), events: <EventModel>[
+          event('Star', 45),
+          event('Goa', 100).copyWith(countUnit: EventCountUnit.months),
+          event('Quit smoking', -800, category: 'Health'),
+        ]);
+        Finder says(String text) => find.bySemanticsLabel(RegExp(text));
+        expect(says('^Star, 45 days to go'), findsWidgets);
+        expect(says('^Goa, 100 days to go'), findsOneWidget);
+        expect(says('^Quit smoking, 800 days since'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Count in months and years'));
+        await settleApp(tester);
+        expect(tester.takeException(), isNull);
+        expect(says('^Star, 1 month to go'), findsWidgets);
+        expect(says('^Star, 45 days'), findsNothing);
+        expect(says('^Goa, 3 months to go'), findsOneWidget);
+        expect(says('^Quit smoking, 2 years since'), findsOneWidget);
+        await closeApp(tester);
+        // It is kept.
+        DateHelpers.countsInMonths = false;
+        await showScreen(tester, const LookHome());
+        expect(says('^Star, 1 month to go'), findsWidgets);
+        await tester.tap(find.byTooltip('Order and view'));
+        await settleApp(tester);
+        await tapText(tester, 'Days');
+        await settleApp(tester);
+        expect(says('^Star, 45 days to go'), findsWidgets);
         await closeApp(tester);
         semantics.dispose();
       });

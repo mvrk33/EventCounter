@@ -376,9 +376,6 @@ void main() {
     expect(section(tester, 'Details'), <String>[
       'Details',
       'Exactly', EventCount.exactly(full)!, //
-      'In days',
-      EventCount.of(full.copyWith(countUnit: EventCountUnit.days)).sentence,
-      'Counts in', 'Years', //
       'Next',
       '${longDate(full.nextOccurrenceDate)}, '
           '${EventCount.of(full.copyWith(mode: EventMode.countdown)).sentence}',
@@ -724,12 +721,8 @@ void main() {
     expect(find.text('Travel, 2 h 30 min, travel needed, high energy'),
         findsOneWidget);
     expect(find.text('3 to do, notes'), findsOneWidget);
-    // Can be seen without opening anything.
-    expect(
-        tester
-            .widget<LookChoice>(find.widgetWithText(LookChoice, 'Years'))
-            .selected,
-        isTrue);
+    // One switch for all events, on the main screen.
+    expect(find.text('Count in'), findsNothing);
     await close(tester);
   });
 

@@ -40,6 +40,36 @@ void main() {
     expect(DateHelpers.eventCountDescription(event), '1 day to go');
   });
 
+  test('all events are shown in one unit, whatever their own is', () {
+    addTearDown(() => DateHelpers.countsInMonths = false);
+    for (final EventCountUnit own in EventCountUnit.values) {
+      final EventModel soon = _event(date: daysFromNow(20), unit: own);
+      final EventModel far = _event(date: daysFromNow(70), unit: own);
+      final EventModel past = _event(date: daysFromNow(-800), unit: own);
+      DateHelpers.countsInMonths = false;
+      for (final EventModel event in <EventModel>[soon, far, past]) {
+        expect(DateHelpers.shownUnit(event), EventCountUnit.days);
+      }
+      expect(DateHelpers.eventCountDescription(past), '800 days since');
+      DateHelpers.countsInMonths = true;
+      expect(DateHelpers.shownUnit(soon), EventCountUnit.days);
+      expect(DateHelpers.shownUnit(far), EventCountUnit.months);
+      expect(DateHelpers.shownUnit(past), EventCountUnit.years);
+      expect(DateHelpers.eventCountDescription(past), startsWith('2 years '));
+    }
+  });
+
+  test('days ahead are said in the same unit', () {
+    addTearDown(() => DateHelpers.countsInMonths = false);
+    String say(int days) =>
+        DateHelpers.daysAhead(days, from: DateTime(2026, 1, 10));
+    expect(<String>[say(1), say(31), say(400)],
+        <String>['1 day', '31 days', '400 days']);
+    DateHelpers.countsInMonths = true;
+    expect(<String>[say(1), say(30), say(31), say(70), say(400), say(800)],
+        <String>['1 day', '30 days', '1 month', '2 months', '1 year', '2 years']);
+  });
+
   test('event today reads as 0 days', () {
     final EventModel event =
         _event(date: daysFromNow(0), unit: EventCountUnit.years);

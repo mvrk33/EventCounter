@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../core/hive_boxes.dart';
+import '../../shared/utils/date_helpers.dart';
 import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
@@ -74,6 +75,19 @@ Future<void> setFiveWeeks(WidgetRef ref, bool on) {
   return Hive.box<dynamic>(HiveBoxes.settings).put(_fiveWeeksKey, on);
 }
 
+const String _inMonthsKey = 'count_in_months';
+
+/// Whether everything is counted in months and years instead of days.
+final StateProvider<bool> countsInMonthsProvider = StateProvider<bool>(
+    (Ref ref) => DateHelpers.countsInMonths = _saved(_inMonthsKey) == true);
+
+Future<void> setCountsInMonths(WidgetRef ref, bool on) {
+  ref.read(countsInMonthsProvider.notifier).state = on;
+  // At once, before anything is drawn.
+  DateHelpers.countsInMonths = on;
+  return Hive.box<dynamic>(HiveBoxes.settings).put(_inMonthsKey, on);
+}
+
 const String _birthdaysKey = 'birthdays_once_refused';
 
 /// Whether the user may still be asked about [birthdaysOverProvider].
@@ -132,6 +146,7 @@ final Provider<LookData> boardDataProvider =
               .select((EventFilters filters) => filters.sort)),
           layout: ref.watch(lookLayoutProvider),
           fiveWeeks: ref.watch(fiveWeeksProvider),
+          countsInMonths: ref.watch(countsInMonthsProvider),
           folders: ref.watch(folderSummariesProvider),
           care: ref.watch(datedCareProvider),
           // One question at a time.

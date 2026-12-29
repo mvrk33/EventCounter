@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.7.2] - 2026-12-29
+
+One switch for days or months, for all events.
+
+### Added
+- A switch beside the first heading of your events: Days, or Months. It changes everything at once: the large card, "Coming up", the folders and reminders, the search and what you share. "Months" shows years too, such as "2 years since", with the exact count in small letters. It is also in the menu at the top right.
+
+### Changed
+- All events are counted in the same way. Before, each had its own "Count in", so that one said "1 month to go" and another "30 days to go". That choice is gone from the form of an event. Widgets keep the unit you chose for them.
+- Counted in days, the large card also says the months from 32 days, such as "3 months 8 days".
+
 ## [1.7.1] - 2026-12-29
 
 Milestones you can always see, folders that are easier to make, and an app icon that no longer changes by itself.

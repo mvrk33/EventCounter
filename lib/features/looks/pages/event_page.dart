@@ -93,16 +93,13 @@ class EventPage extends ConsumerWidget {
     final String? mood = moodText(event.mood);
     return <(String, String)>[
       if (exact != null) ('Exactly', exact),
-      if (DateHelpers.eventDisplayUnit(event) != EventCountUnit.days)
+      if (DateHelpers.shownUnit(event) != EventCountUnit.days)
         (
           'In days',
-          EventCount.of(event.copyWith(countUnit: EventCountUnit.days)).sentence
-        ),
-      // Close to the day, the count itself is in a smaller unit.
-      if (event.countUnit != EventCountUnit.days)
-        (
-          'Counts in',
-          event.countUnit == EventCountUnit.years ? 'Years' : 'Months'
+          DateHelpers.plural(
+              DateHelpers.eventCountValue(event, unit: EventCountUnit.days)
+                  .abs(),
+              'day')
         ),
       // The header shows the first date of these.
       if (event.recurrence != EventRecurrence.once &&

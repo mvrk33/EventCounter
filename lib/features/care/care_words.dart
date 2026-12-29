@@ -91,7 +91,7 @@ String careDue(CareStatus status, DateTime now, CareClock clock) {
     < 0 => 'Yesterday, $time',
     0 => <String>['Today', if (time != null) time].join(', '),
     1 => <String>['Tomorrow', if (time != null) time].join(', '),
-    _ => 'in $days days',
+    _ => 'in ${DateHelpers.daysAhead(days)}',
   };
 }
 

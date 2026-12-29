@@ -41,7 +41,7 @@ class FolderSummary {
   static String _when(int days) => switch (days) {
         0 => 'today',
         1 => 'tomorrow',
-        _ => 'in $days days',
+        _ => 'in ${DateHelpers.daysAhead(days)}',
       };
 
   /// "3 reminders, 1 event".

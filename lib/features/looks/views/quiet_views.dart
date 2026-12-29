@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
 import '../../events/providers/insights_provider.dart';
 import '../../habits/models/habit_model.dart';
@@ -190,7 +191,9 @@ abstract class QuietViews extends LookViews {
           ),
           padding: sides,
         ),
-      ...eventGroups(context, data.groups, data.layout, actions.openEvent),
+      ...eventGroups(context, data.groups, data.layout, actions.openEvent,
+          trailing: CountUnitSwitch(
+              inMonths: data.countsInMonths, onChanged: actions.countInMonths)),
       if (facts.isNotEmpty)
         _box(_Facts(insights: facts, actions: actions), padding: sides),
       const SliverToBoxAdapter(child: SizedBox(height: 28)),
@@ -199,8 +202,8 @@ abstract class QuietViews extends LookViews {
 
   /// The count to the day, where the number alone says little.
   static String? _exactly(EventModel event) =>
-      event.countUnit == EventCountUnit.days &&
-              EventCount.of(event).number < 100
+      DateHelpers.shownUnit(event) == EventCountUnit.days &&
+              EventCount.of(event).number <= 31
           ? null
           : EventCount.exactly(event);
 
@@ -227,12 +230,23 @@ abstract class QuietViews extends LookViews {
 
   @override
   List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
-      LookLayout layout, ValueChanged<EventModel> onOpen) {
+      LookLayout layout, ValueChanged<EventModel> onOpen,
+      {Widget? trailing}) {
     final double margin = _margin(context, layout);
     return <Widget>[
       for (final EventGroup group in groups) ...<Widget>[
         _box(
-          QuietGroupTitle(group.title, count: group.events.length),
+          trailing == null || group != groups.first
+              ? QuietGroupTitle(group.title, count: group.events.length)
+              // Below each other if the text is large.
+              : Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    QuietGroupTitle(group.title, count: group.events.length),
+                    trailing,
+                  ],
+                ),
           padding: EdgeInsets.symmetric(horizontal: margin + side),
         ),
         SliverPadding(

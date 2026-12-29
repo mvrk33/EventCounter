@@ -257,6 +257,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void refuseBirthdays() => stopAskingForBirthdays(ref);
 
   @override
+  void countInMonths(bool on) => setCountsInMonths(ref, on);
+
+  @override
   void toggleFiveWeeks() => setFiveWeeks(ref, !ref.read(fiveWeeksProvider));
 
   @override

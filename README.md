@@ -40,6 +40,7 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 
 - **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
 - **Milestones** such as 100, 500 or 1000 days since a wedding or a birth, listed among your events
+- **One switch for days or months** that changes how all events are counted
 - **Folders** for birthdays, pets, health and more, which events can go into by themselves
 - **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done
 - **Your view** of your events: search, filter by category, sort, pin, and choose a list or cards

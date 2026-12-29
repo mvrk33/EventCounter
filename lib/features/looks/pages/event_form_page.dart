@@ -792,19 +792,6 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         ]),
         const SizedBox(height: 10),
         Text('${longDate(event.date)}, ${EventCount.of(event).sentence}'),
-        const SizedBox(height: 14),
-        const Text('Count in'),
-        const SizedBox(height: 6),
-        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
-          for (final (String label, EventCountUnit unit)
-              in const <(String, EventCountUnit)>[
-            ('Days', EventCountUnit.days),
-            ('Months', EventCountUnit.months),
-            ('Years', EventCountUnit.years),
-          ])
-            _choice(label, event.countUnit == unit,
-                () => _change('unit', _draft.copyWith(countUnit: unit))),
-        ]),
       ],
     );
   }

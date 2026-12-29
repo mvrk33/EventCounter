@@ -186,7 +186,7 @@ class EventCount {
   const EventCount._(this.number, this.unit, this.isPast, this.isToday);
 
   factory EventCount.of(EventModel event) {
-    final EventCountUnit unit = DateHelpers.eventDisplayUnit(event);
+    final EventCountUnit unit = DateHelpers.shownUnit(event);
     final int value = DateHelpers.eventCountValue(event, unit: unit).abs();
     return EventCount._(
       value,
@@ -281,6 +281,7 @@ class LookData {
     this.categories = const <String>[],
     this.layout = LookLayout.list,
     this.fiveWeeks = false,
+    this.countsInMonths = false,
     this.folders = const <FolderSummary>[],
     this.due = const <DatedCare>[],
     this.hasCare = false,
@@ -314,6 +315,9 @@ class LookData {
 
   /// Whether the list of habits shows five weeks of each instead of one.
   final bool fiveWeeks;
+
+  /// Whether everything is counted in months and years instead of days.
+  final bool countsInMonths;
 
   /// In the order of the user. All of them, whatever is chosen above the events.
   final List<FolderSummary> folders;
@@ -456,6 +460,7 @@ LookData lookDataOf(
   EventSort sort = EventSort.nearest,
   LookLayout layout = LookLayout.list,
   bool fiveWeeks = false,
+  bool countsInMonths = false,
   List<FolderSummary> folders = const <FolderSummary>[],
   List<DatedCare> care = const <DatedCare>[],
   FolderOffer? offer,
@@ -513,6 +518,7 @@ LookData lookDataOf(
     categories: categories,
     layout: layout,
     fiveWeeks: fiveWeeks,
+    countsInMonths: countsInMonths,
     habits: habits,
     // The large event is the one that comes up. The others are about all
     // events.
@@ -633,6 +639,9 @@ abstract interface class LookActions {
   /// Never asks for that again.
   void refuseBirthdays();
 
+  /// Counts everything in months and years, or in days.
+  void countInMonths(bool on);
+
   /// Shows five weeks of each habit in the list instead of one, or back.
   void toggleFiveWeeks();
 }
@@ -688,9 +697,11 @@ abstract class LookViews {
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
       {Widget? notice});
 
-  /// Groups of events with their headings, as slivers.
+  /// Groups of events with their headings, as slivers. [trailing] is at the end
+  /// of the first heading.
   List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
-      LookLayout layout, ValueChanged<EventModel> onOpen);
+      LookLayout layout, ValueChanged<EventModel> onOpen,
+      {Widget? trailing});
 
   /// The top of the page of a folder, up to the edges of the screen, status bar
   /// included.

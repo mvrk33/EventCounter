@@ -110,6 +110,29 @@ class DateHelpers {
     return unit;
   }
 
+  /// Whether the app counts in months and years instead of days. One choice for
+  /// all events, so that they can be compared; see countsInMonthsProvider.
+  static bool countsInMonths = false;
+
+  /// The unit in which the app shows [event]: days, or the largest that is not
+  /// zero. The widgets have their own, see [eventDisplayUnit].
+  static EventCountUnit shownUnit(EventModel event) => countsInMonths
+      ? eventDisplayUnit(event.copyWith(countUnit: EventCountUnit.years))
+      : EventCountUnit.days;
+
+  /// "12 days", or "2 months" if the app counts in months and years. [from] is
+  /// today.
+  static String daysAhead(int days, {DateTime? from}) {
+    if (countsInMonths) {
+      final DateTime start = normalizeDay(from ?? DateTime.now());
+      final int months = monthsBetween(
+          start, DateTime(start.year, start.month, start.day + days));
+      if (months >= 12) return plural(months ~/ 12, 'year');
+      if (months > 0) return plural(months, 'month');
+    }
+    return plural(days, 'day');
+  }
+
   static String unitLabel(EventCountUnit unit, int value) {
     final bool singular = value.abs() == 1;
     switch (unit) {
@@ -128,7 +151,8 @@ class DateHelpers {
   }
 
   static String eventCountDescription(EventModel event) {
-    final String phrase = eventCountPhrase(event);
+    final String phrase = eventCountPhrase(event.copyWith(
+        countUnit: countsInMonths ? EventCountUnit.years : EventCountUnit.days));
     final String suffix = isCountingDown(event) ? 'to go' : 'since';
     return '$phrase $suffix';
   }

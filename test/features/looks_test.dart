@@ -25,6 +25,7 @@ import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/views/classic_views.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -520,7 +521,8 @@ void main() {
         if (item.checked) (item.child! as Text).data!,
     ], <String>[
       'Nearest',
-      'List'
+      'List',
+      'Days',
     ]);
     await tapOn(
         tester, find.widgetWithText(CheckedPopupMenuItem<void>, 'Name A–Z'));
@@ -894,19 +896,19 @@ void main() {
       await open(tester, EventPage(id: event.id));
     }
 
-    await show(made('far', 800).copyWith(countUnit: EventCountUnit.years));
-    expect(find.text('Counts in'), findsOneWidget);
-    expect(find.text('Years'), findsOneWidget);
+    addTearDown(() => DateHelpers.countsInMonths = false);
+    DateHelpers.countsInMonths = true;
+    await show(made('far', 800));
     expect(find.text('In days'), findsOneWidget);
-    expect(find.text('800 days to go'), findsOneWidget);
+    expect(find.text('800 days'), findsOneWidget);
 
-    // Shown in days anyway, so only the unit is new.
-    await show(made('far', 5).copyWith(countUnit: EventCountUnit.months));
-    expect(find.text('Months'), findsOneWidget);
+    // Less than a month, so it is in days already.
+    await show(made('far', 5));
     expect(find.text('In days'), findsNothing);
 
-    await show(made('far', 800));
-    expect(find.text('Counts in'), findsNothing);
+    // What an older version has chosen for one event no longer counts.
+    DateHelpers.countsInMonths = false;
+    await show(made('far', 800).copyWith(countUnit: EventCountUnit.years));
     expect(find.text('In days'), findsNothing);
     await close(tester);
   });

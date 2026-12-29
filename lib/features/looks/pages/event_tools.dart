@@ -22,6 +22,7 @@ class EventMenuButton extends ConsumerWidget {
     final EventSort sort = ref.watch(
         eventFiltersProvider.select((EventFilters filters) => filters.sort));
     final LookLayout layout = ref.watch(lookLayoutProvider);
+    final bool inMonths = ref.watch(countsInMonthsProvider);
     // Another order than usual should not be forgotten.
     final bool isChanged = sort != EventSort.nearest;
     PopupMenuEntry<void> heading(String text) => PopupMenuItem<void>(
@@ -58,6 +59,17 @@ class EventMenuButton extends ConsumerWidget {
             child: Text(option.label),
           ),
         const PopupMenuDivider(),
+        heading('Count in'),
+        for (final (String label, bool isMonths) in const <(String, bool)>[
+          ('Days', false),
+          ('Months and years', true),
+        ])
+          CheckedPopupMenuItem<void>(
+            checked: isMonths == inMonths,
+            onTap: () => setCountsInMonths(ref, isMonths),
+            child: Text(label),
+          ),
+        const PopupMenuDivider(),
         PopupMenuItem<void>(
           onTap: onNewFolder,
           // As the options above, with their ticks.
@@ -72,6 +84,68 @@ class EventMenuButton extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Switches between days, and months and years, for everything that is counted.
+class CountUnitSwitch extends StatelessWidget {
+  const CountUnitSwitch(
+      {super.key, required this.inMonths, required this.onChanged});
+
+  final bool inMonths;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    Widget half(String label, String spoken, bool isMonths) {
+      final bool selected = isMonths == inMonths;
+      return Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        label: spoken,
+        excludeSemantics: true,
+        onTap: () => onChanged(isMonths),
+        child: InkWell(
+          onTap: () => onChanged(isMonths),
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(
+                  color: selected ? style.ink.withValues(alpha: 0.1) : null,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(label,
+                    style: style.body(
+                        textStyle: TextStyle(
+                            fontSize: 14,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected ? style.ink : style.dim))),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          half('Days', 'Count in days', false),
+          half('Months', 'Count in months and years', true),
+        ],
+      ),
     );
   }
 }
