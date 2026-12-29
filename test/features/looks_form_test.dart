@@ -379,7 +379,9 @@ void main() {
       'In days',
       EventCount.of(full.copyWith(countUnit: EventCountUnit.days)).sentence,
       'Counts in', 'Years', //
-      'Next', longDate(full.nextOccurrenceDate), //
+      'Next',
+      '${longDate(full.nextOccurrenceDate)}, '
+          '${EventCount.of(full.copyWith(mode: EventMode.countdown)).sentence}',
       'Category', 'Travel', //
       'Duration', '2 h 30 min', //
       'Travel', 'Needed', //

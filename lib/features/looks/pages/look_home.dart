@@ -221,6 +221,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       content: Text(ids.length == 1
           ? 'The birthday comes back every year.'
           : 'The birthdays come back every year.'),
+      persist: false,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () => events.setRecurrence(ids, EventRecurrence.once),

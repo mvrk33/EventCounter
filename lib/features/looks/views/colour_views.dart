@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../events/models/event_model.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../pages/look_parts.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -141,9 +142,13 @@ class ColourViews extends QuietViews {
             lead: QuietEmoji(event.emoji, size: 28),
             details: quietDetails(event),
             trail: ConstrainedBox(
-              // On a narrow phone the name needs the room more.
+              // On a narrow phone the name needs the room more, unless large
+              // text puts it below.
               constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width < 360 ? 84 : 136),
+                  maxWidth: MediaQuery.sizeOf(context).width < 360 &&
+                          !isTight(context)
+                      ? 84
+                      : 136),
               child: QuietCount(EventCount.of(event),
                   color: _number(context, event)),
             ),

@@ -366,16 +366,23 @@ class LookData {
 
   /// Everything there is to look forward to, for browsing: by date, as there are
   /// no headings that would explain another order.
-  late final List<EventModel> ahead = <EventModel>[
-    if (next case final EventModel next) next,
-    ...<EventModel>[
-      ...pinned.where((EventModel e) => aheadOf(e, today) == e),
-      ...coming,
-    ]..sort((EventModel a, EventModel b) {
-        final int byDate = eventDate(a).compareTo(eventDate(b));
-        return byDate != 0 ? byDate : byTitle(a, b);
-      }),
-  ];
+  late final List<EventModel> ahead = _ahead();
+
+  List<EventModel> _ahead() {
+    // Each date is worked out once, not for every comparison.
+    final List<DatedEvent> others = <DatedEvent>[
+      for (final EventModel event in <EventModel>[
+        ...pinned.where((EventModel e) => aheadOf(e, today) == e),
+        ...coming,
+      ])
+        (event: event, next: eventDate(event)),
+    ]..sort(byNextDate);
+    return <EventModel>[
+      if (next case final EventModel next) next,
+      for (final DatedEvent item in others) item.event,
+    ];
+  }
+
   final List<HabitModel> habits;
 
   /// Without the next event, which is already shown large.

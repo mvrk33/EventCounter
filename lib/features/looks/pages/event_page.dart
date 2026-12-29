@@ -103,7 +103,16 @@ class EventPage extends ConsumerWidget {
       if (event.recurrence != EventRecurrence.once &&
           !DateHelpers.isCountingDown(event) &&
           !DateHelpers.sameDay(event.date, DateTime.now()))
-        ('Next', event.isToday ? 'Today' : longDate(event.nextOccurrenceDate)),
+        (
+          'Next',
+          // The lists count down to it.
+          switch (aheadOf(event, DateHelpers.normalizeDay(DateTime.now()))!) {
+            final EventModel ahead => event.isToday
+                ? 'Today'
+                : '${longDate(eventDate(ahead))}, '
+                    '${EventCount.of(ahead).sentence}',
+          }
+        ),
       if (event.category != 'Other') ('Category', event.category),
       if (duration != null) ('Duration', duration),
       if (event.requiresTravel) ('Travel', 'Needed'),

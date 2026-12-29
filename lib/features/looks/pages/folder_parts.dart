@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folder_summaries_provider.dart';
 import '../look_views.dart';
+import '../views/quiet_parts.dart';
 import 'look_parts.dart';
 
 /// [color] of a folder where white text stands on it: it can be read, and the
@@ -370,6 +371,7 @@ class FolderHeader extends StatelessWidget {
                           Semantics(
                             header: true,
                             child: Text(folder.folder.name,
+                                textScaler: quietScaler(context, 26, 34),
                                 style: style.heading(
                                     textStyle: const TextStyle(
                                         fontSize: 26,
