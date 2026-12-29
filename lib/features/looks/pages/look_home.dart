@@ -18,6 +18,8 @@ import '../../folders/models/folder.dart';
 import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/widgets/habit_sheet.dart';
+import '../../money/money_link.dart';
+import '../../money/money_provider.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../../settings/widgets/encryption_dialogs.dart';
 import '../../settings/screens/settings_screen.dart';
@@ -77,8 +79,11 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           ..ensureVisualUpdate();
       }, fireImmediately: true);
     }
+    _lifecycle = AppLifecycleListener(
+        onResume: () => ref.read(moneyProvider.notifier).refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      ref.read(moneyProvider.notifier).refresh();
       _forgetUnusedCategory(ref.read(lookCategoryProvider));
       _firstSync();
     });
@@ -91,6 +96,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       showCategory(null);
     }
   }
+
+  /// Something may have changed in Spendlight meanwhile.
+  late final AppLifecycleListener _lifecycle;
 
   /// Whether changes from other devices are on their way.
   bool _isSyncing = false;
@@ -112,6 +120,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   @override
   void dispose() {
     _syncMeta.removeListener(_checkPaused);
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -152,7 +161,17 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           builder: (_) => page, settings: RouteSettings(name: name)));
 
   @override
-  void openEvent(EventModel event) => _openEvent(savedEventId(event.id));
+  void openEvent(EventModel event) {
+    if (moneyIdIn(event.id) case final String id) {
+      askSpendlight(context, (MoneyLink link) => link.open(id));
+      return;
+    }
+    if (careIdIn(event.id) case final String id) {
+      _openCare(id);
+      return;
+    }
+    _openEvent(savedEventId(event.id));
+  }
 
   void _openEvent(String id) =>
       _open<void>(EventPage(id: id), name: EventPage.routeOf(id));

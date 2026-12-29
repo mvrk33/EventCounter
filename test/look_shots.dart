@@ -36,8 +36,13 @@ import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
+import 'package:event_counter/features/money/money_link.dart';
+import 'package:event_counter/features/money/money_provider.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
+import 'package:event_counter/features/settings/screens/files_screen.dart';
+import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,6 +57,16 @@ import 'core/fake_devices.dart';
 import 'features/classic_app.dart' show TestAuth, TestSync, TestUser;
 
 void _nothing() {}
+
+/// Shares the same as Spendlight would.
+class _Money extends MoneyLink {
+  const _Money(this.state);
+
+  final MoneyState state;
+
+  @override
+  Future<MoneyState> read() async => state;
+}
 
 /// Nobody confirms who they are.
 class _NoPrompt extends LocalAuthPlatform {
@@ -256,6 +271,16 @@ void main() {
         }
       }
 
+      // Images are only read outside of the test's clock.
+      await tester.runAsync(() async {
+        for (final FileSystemEntity f
+            in Directory('assets/pictures').listSync()) {
+          if (!f.path.endsWith('.webp')) continue;
+          await precacheImage(
+              AssetImage('assets/pictures/${f.uri.pathSegments.last}'),
+              key.currentContext!);
+        }
+      });
       await settle();
       if (before != null) {
         await before();
@@ -416,6 +441,40 @@ void main() {
       await events.delete('m');
       await events.put('e0', first);
     });
+    // With what Spendlight shares.
+    final EventModel trip = events.values.firstWhere(
+        (EventModel e) => e.category == 'Travel' && !e.date.isBefore(now));
+    final List<Override> withMoney = <Override>[
+      moneyLinkProvider.overrideWithValue(_Money(MoneyState(
+        isThere: true,
+        shares: true,
+        dates: <MoneyDate>[
+          MoneyDate(
+              id: 'bill:1',
+              kind: MoneyKind.bill,
+              name: 'Rent',
+              day: DateTime(now.year, now.month, now.day + 3),
+              amount: '₹12,000'),
+          MoneyDate(
+              id: 'loan:1',
+              kind: MoneyKind.loan,
+              name: 'Car loan',
+              day: DateTime(now.year, now.month, now.day + 38)),
+        ],
+        budgets: <MoneyBudget>[
+          MoneyBudget(
+              id: 'occasion:1',
+              eventId: moneyIdOf(trip),
+              planned: '₹50,000',
+              spent: '₹18,000',
+              part: 0.36),
+        ],
+      ))),
+    ];
+    await shoot('money', light, const LookHome(),
+        overrides: withMoney,
+        before: () =>
+            tester.drag(find.byType(StarReel), const Offset(0, -330)));
     await shoot('form-date', light, const EventFormPage(),
         before: () => tester.enterText(
             find.byType(TextField).first, 'Anniversary 28 Feb'));
@@ -559,6 +618,11 @@ void main() {
       await shoot('${name}lock', b, const AppLockScreen(onUnlocked: _nothing));
       await open('account', as(owner), const AccountScreen());
       await open('account-guest', as(guest), const AccountScreen());
+      await open('files', as(owner), const FilesScreen());
+      await open('about', as(owner), AboutScreen(updates: UpdateService()));
+      await shoot('${name}settings-guest', b, const LookHome(),
+          overrides: as(guest),
+          before: () => tester.tap(find.text('Settings').last));
       await shoot('${name}settings', b, const LookHome(),
           overrides: as(owner),
           before: () => tester.tap(find.text('Settings').last));

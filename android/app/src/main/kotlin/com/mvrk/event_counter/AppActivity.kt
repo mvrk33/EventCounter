@@ -146,6 +146,11 @@ class AppActivity : FlutterFragmentActivity() {
                     result.success(openedEvent)
                     openedEvent = null
                 }
+                "readSpendlight" -> thread {
+                    val answer = SpendlightLink.read(applicationContext)
+                    runOnUiThread { result.success(answer) }
+                }
+                "askSpendlight" -> askSpendlight(call.arguments()!!, result)
                 "skipDaily" -> {
                     EventReminders.skip(
                         this, call.argument<Int>("id")!!, LocalDate.parse(call.argument<String>("day")!!)
@@ -166,6 +171,26 @@ class AppActivity : FlutterFragmentActivity() {
         openedEvent = event
         // While the app starts, nobody listens yet. It asks for them when it is ready.
         channel?.invokeMethod(if (task != null) "careTaskOpened" else "eventOpened", null)
+    }
+
+    /**
+     * Hands over what to open, and opens Spendlight. Without a wish it only opens. In a thread of its
+     * own: Spendlight may have to start first, and reminders should not wait for that.
+     */
+    private fun askSpendlight(wish: Map<String, String?>, result: MethodChannel.Result) {
+        thread {
+            val isTaken = wish.isEmpty() || SpendlightLink.ask(this, wish)
+            val intent = if (isTaken) SpendlightLink.intent(this) else null
+            runOnUiThread {
+                val isOpen = intent != null && try {
+                    startActivity(intent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    false
+                }
+                result.success(isOpen)
+            }
+        }
     }
 
     /** Runs [action] in the background, as it reads or writes files. */

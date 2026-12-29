@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/hive_boxes.dart';
 import '../../shared/utils/date_helpers.dart';
 import '../care/providers/care_provider.dart';
+import '../care/care_status.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
@@ -12,6 +13,7 @@ import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
 import '../folders/providers/folders_provider.dart';
 import '../habits/providers/habits_provider.dart';
+import '../money/money_provider.dart';
 import 'look.dart';
 import 'look_views.dart';
 
@@ -133,6 +135,43 @@ final Provider<String?> lookCategoryProvider = Provider<String?>((Ref ref) {
   return used.length > 1 && used.contains(category) ? category : null;
 });
 
+const String _careMark = '#care:';
+
+/// The ID of the reminder if [eventId] is one of [othersAheadProvider].
+String? careIdIn(String eventId) => eventId.startsWith(_careMark)
+    ? eventId.substring(_careMark.length)
+    : null;
+
+/// What else comes up, as events that are never saved: the next time of
+/// reminders, and dates from Spendlight. By date.
+final Provider<List<EventModel>> othersAheadProvider =
+    Provider<List<EventModel>>((Ref ref) {
+  final DateTime today = ref.watch(todayProvider);
+  return <EventModel>[
+    ...ref.watch(moneyEventsProvider),
+    for (final DatedCare item in ref.watch(datedCareProvider))
+      // What is due stands above the events already, and what comes every day
+      // would only fill the list.
+      if (item.status.state == CareState.upcoming && item.task.isSeldom)
+        if (item.status.slot case final CareSlot slot
+            when !DateHelpers.normalizeDay(slot.at).isBefore(today))
+          EventModel(
+            id: '$_careMark${item.task.id}',
+            title: item.task.title,
+            date: DateHelpers.normalizeDay(slot.at),
+            category: 'Other',
+            color: item.task.color,
+            emoji: item.task.emoji,
+            notes: '',
+            mode: EventMode.countdown,
+            reminderDays: const <int>[],
+            countUnit: EventCountUnit.days,
+            createdAt: item.task.createdAt,
+            updatedAt: item.task.createdAt,
+          ),
+  ]..sort((EventModel a, EventModel b) => a.date.compareTo(b.date));
+});
+
 /// What the main screen shows: the events and habits as the user wants them.
 final Provider<LookData> boardDataProvider =
     Provider<LookData>((Ref ref) => lookDataOf(
@@ -147,6 +186,7 @@ final Provider<LookData> boardDataProvider =
           layout: ref.watch(lookLayoutProvider),
           fiveWeeks: ref.watch(fiveWeeksProvider),
           countsInMonths: ref.watch(countsInMonthsProvider),
+          others: ref.watch(othersAheadProvider),
           folders: ref.watch(folderSummariesProvider),
           care: ref.watch(datedCareProvider),
           // One question at a time.

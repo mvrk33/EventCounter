@@ -282,6 +282,7 @@ class LookData {
     this.layout = LookLayout.list,
     this.fiveWeeks = false,
     this.countsInMonths = false,
+    this.others = const <EventModel>[],
     this.folders = const <FolderSummary>[],
     this.due = const <DatedCare>[],
     this.hasCare = false,
@@ -316,6 +317,11 @@ class LookData {
   /// Whether the list of habits shows five weeks of each instead of one.
   final bool fiveWeeks;
 
+  /// The next time of reminders, and dates from Spendlight, by date. They are
+  /// only in the lists: a bill should not take the place of an event in the
+  /// large card.
+  final List<EventModel> others;
+
   /// Whether everything is counted in months and years instead of days.
   final bool countsInMonths;
 
@@ -339,7 +345,12 @@ class LookData {
         if (sorted.isNotEmpty) (title: sort.label, events: sorted),
       ];
     }
-    final bool isOnly = <EventModel>[...this.pinned, ...coming, ...past]
+    final bool isOnly = <EventModel>[
+      ...this.pinned,
+      ...coming,
+      ...past,
+      ...others,
+    ]
         .every((EventModel e) => e.id == next?.id);
     final EventModel? first = isOnly ? null : next;
     // One that counts up as well is among the pinned with its days since, and
@@ -353,10 +364,10 @@ class LookData {
     ];
     final List<EventModel> soon = <EventModel>[];
     final List<EventModel> later = <EventModel>[];
-    for (final EventModel event in <EventModel>[
+    for (final EventModel event in _byDate(<EventModel>[
       if (first != null && !isPinned) first,
       ...coming,
-    ]) {
+    ])) {
       (DateHelpers.daysBetween(today, eventDate(event)) > 7 ? later : soon)
           .add(event);
     }
@@ -367,6 +378,22 @@ class LookData {
         (title: soon.isEmpty ? 'Coming up' : 'Later', events: later),
       if (past.isNotEmpty) (title: 'Days since', events: past),
     ];
+  }
+
+  /// [events], which are sorted already, with [others] between them. After the
+  /// events of the same day.
+  List<EventModel> _byDate(List<EventModel> events) {
+    if (others.isEmpty) return events;
+    final List<EventModel> all = <EventModel>[];
+    int next = 0;
+    for (final EventModel event in events) {
+      final DateTime day = DateHelpers.normalizeDay(eventDate(event));
+      while (next < others.length && others[next].date.isBefore(day)) {
+        all.add(others[next++]);
+      }
+      all.add(event);
+    }
+    return all..addAll(others.skip(next));
   }
 
   /// Everything there is to look forward to, for browsing: by date, as there are
@@ -461,6 +488,7 @@ LookData lookDataOf(
   LookLayout layout = LookLayout.list,
   bool fiveWeeks = false,
   bool countsInMonths = false,
+  List<EventModel> others = const <EventModel>[],
   List<FolderSummary> folders = const <FolderSummary>[],
   List<DatedCare> care = const <DatedCare>[],
   FolderOffer? offer,
@@ -519,6 +547,13 @@ LookData lookDataOf(
     layout: layout,
     fiveWeeks: fiveWeeks,
     countsInMonths: countsInMonths,
+    others: category == null
+        ? others
+        : <EventModel>[
+            // Reminders have no category.
+            for (final EventModel e in others)
+              if (e.category == category && category != 'Other') e,
+          ],
     habits: habits,
     // The large event is the one that comes up. The others are about all
     // events.

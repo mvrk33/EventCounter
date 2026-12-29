@@ -296,4 +296,9 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
+
+    <!-- To see whether Spendlight is there, see SpendlightLink.kt. -->
+    <queries>
+        <package android:name="io.github.mvrk33.spendlight" />
+    </queries>
 </manifest>

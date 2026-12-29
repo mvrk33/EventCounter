@@ -13,6 +13,7 @@ import '../../events/utils/milestones.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
 import '../../folders/models/folder.dart';
+import '../../money/money_section.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
 import '../look.dart';
@@ -283,6 +284,7 @@ class EventPage extends ConsumerWidget {
                             ],
                           ),
                         ),
+                      MoneySection(event: event, isOver: isOver),
                       LookSection(
                         title: 'Details',
                         child: Column(

@@ -11,6 +11,8 @@ import '../../care/models/care_task.dart';
 import '../../care/providers/care_provider.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
+import '../../money/money_link.dart';
+import '../../money/money_provider.dart';
 import '../look.dart';
 import '../look_views.dart';
 import '../views/quiet_parts.dart';
@@ -100,6 +102,12 @@ class _CarePageState extends ConsumerState<CarePage> {
                     PopupMenuButton<void>(
                       tooltip: 'More',
                       itemBuilder: (_) => <PopupMenuEntry<void>>[
+                        if (ref.read(moneyProvider).isThere)
+                          PopupMenuItem<void>(
+                            onTap: () => askSpendlight(context,
+                                (MoneyLink link) => link.addExpense(task.title)),
+                            child: const Text('Add an expense'),
+                          ),
                         PopupMenuItem<void>(
                           onTap: () => _delete(task),
                           child: const Text('Delete'),

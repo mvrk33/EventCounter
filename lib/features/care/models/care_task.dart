@@ -243,6 +243,13 @@ class CareTask {
   CareAgain get again =>
       CareAgain.values.asNameMap()[againName] ?? CareAgain.off;
 
+  /// Whether it comes once a week at most.
+  bool get isSeldom => switch (unitName) {
+        'days' => every >= 7,
+        'weeks' || 'months' || 'years' => true,
+        _ => false,
+      };
+
   /// Whether this version can tell when the task is due. If not, it counts as
   /// paused and cannot be ticked.
   bool get isUnderstood =>

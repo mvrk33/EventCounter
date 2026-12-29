@@ -8,6 +8,8 @@ import '../../care/care_status.dart';
 import '../../care/care_words.dart';
 import '../../care/models/care_task.dart';
 import '../../care/providers/care_provider.dart';
+import '../../money/money_link.dart';
+import '../../money/money_provider.dart';
 
 /// Times of day as the phone shows them.
 CareClock careClock(BuildContext context) {
@@ -29,6 +31,30 @@ final Provider<Map<String, Timer>> _justTickedProvider =
   });
   return ticked;
 });
+
+/// [text], and a button to note in Spendlight what [task] has cost.
+Widget _withExpense(CareTask? task, String text) => task == null
+    ? Text(text)
+    : Builder(
+        builder: (BuildContext context) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(text),
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                foregroundColor:
+                    Theme.of(context).snackBarTheme.actionTextColor ??
+                        Theme.of(context).colorScheme.inversePrimary,
+              ),
+              onPressed: () => askSpendlight(
+                  context, (MoneyLink link) => link.addExpense(task.title)),
+              child: const Text('Add the expense'),
+            ),
+          ],
+        ),
+      );
 
 /// Ticks [slot] of [task] as done, or as skipped, and offers to undo that.
 Future<void> tickCare(BuildContext context, CareTask task, CareSlot slot,
@@ -55,10 +81,15 @@ Future<void> tickCare(BuildContext context, CareTask task, CareSlot slot,
       task.withEntry(isSkipped ? CareAction.skipped : CareAction.done, ticked,
           now: now),
       now);
+  // Nobody notes a cost for a pill.
+  final bool mayCost = !isSkipped &&
+      container.read(moneyProvider).isThere &&
+      task.isSeldom;
   messenger
     ..clearSnackBars()
     ..showSnackBar(SnackBar(
-      content: Text(<String>[
+      duration: Duration(seconds: mayCost ? 8 : 4),
+      content: _withExpense(mayCost ? task : null, <String>[
         '${isSkipped ? 'Skipped' : 'Done'}: ${task.title}.',
         next.slot == null
             ? 'That was the last time.'
