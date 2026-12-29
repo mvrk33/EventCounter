@@ -75,13 +75,20 @@ final Provider<List<DatedEvent>> datedEventsProvider =
 });
 
 /// [events] must be sorted by next occurrence, which is [EventSort.nearest].
+/// What is equal is in the order of the names, whichever comes first.
 List<DatedEvent> sortEvents(List<DatedEvent> events, EventSort sort) =>
     switch (sort) {
       EventSort.nearest => events,
-      EventSort.farthest => events.reversed.toList(),
+      EventSort.farthest => events.toList()
+        ..sort((DatedEvent a, DatedEvent b) {
+          final int byDate = b.next.compareTo(a.next);
+          return byDate != 0 ? byDate : byTitle(a.event, b.event);
+        }),
       EventSort.recentlyUpdated => events.toList()
-        ..sort((DatedEvent a, DatedEvent b) =>
-            b.event.updatedAt.compareTo(a.event.updatedAt)),
+        ..sort((DatedEvent a, DatedEvent b) {
+          final int byAge = b.event.updatedAt.compareTo(a.event.updatedAt);
+          return byAge != 0 ? byAge : byTitle(a.event, b.event);
+        }),
       EventSort.titleAz => events.toList()
         ..sort((DatedEvent a, DatedEvent b) => byTitle(a.event, b.event)),
     };

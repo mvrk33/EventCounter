@@ -70,36 +70,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _scroll.jumpTo(0);
   }
 
-  void _sortEvents(List<EventModel> events) {
-    switch (_sort) {
-      case EventSort.nearest:
-        // The order of the main screen, which they have already.
-        break;
-      case EventSort.farthest:
-        final Map<String, DateTime> dates = <String, DateTime>{
-          for (final EventModel event in events)
-            event.id: eventDate(aheadOf(event, _today) ?? event),
-        };
-        events.sort((EventModel a, EventModel b) =>
-            dates[b.id]!.compareTo(dates[a.id]!));
-      case EventSort.recentlyUpdated:
-        events.sort(
-            (EventModel a, EventModel b) => b.updatedAt.compareTo(a.updatedAt));
-      case EventSort.titleAz:
-        events.sort((EventModel a, EventModel b) =>
-            a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+  /// In the order of the main screen, whichever is chosen.
+  List<EventModel> _sorted(LookData data, List<DatedEvent> dated) {
+    if (_sort != EventSort.nearest) {
+      return <EventModel>[
+        for (final DatedEvent item in sortEvents(dated, _sort)) item.event,
+      ];
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final LookData data = ref.watch(lookDataProvider);
     // Those that repeat are listed once, as they were saved.
     final Map<String, EventModel> saved = <String, EventModel>{
-      for (final (:EventModel event, next: _) in ref.watch(datedEventsProvider))
-        event.id: event,
+      for (final (:EventModel event, next: _) in dated) event.id: event,
     };
-    final List<EventModel> all = <EventModel>[
+    return <EventModel>[
       for (final String id in <String>{
         for (final EventModel event in <EventModel>[
           if (data.next case final EventModel next) next,
@@ -111,6 +93,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       })
         saved[id]!,
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<EventModel> all =
+        _sorted(ref.watch(lookDataProvider), ref.watch(datedEventsProvider));
     final List<String> categories = ref.watch(usedCategoriesProvider);
     // The last event of the chosen one may be gone by now.
     final String? category =
@@ -126,7 +114,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 .contains(query))
           event,
     ];
-    _sortEvents(found);
     // A folder has no category, and all of them are on the main screen.
     final List<FolderSummary> folders = <FolderSummary>[
       if (query.isNotEmpty && category == null)
