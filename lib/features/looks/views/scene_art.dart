@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
+import '../../events/utils/milestones.dart';
 import '../colour_scheme.dart';
 import '../look_views.dart' show readableOn;
 
@@ -458,7 +459,7 @@ class SceneArt {
     final int done = event.checklist.where(event.checklistDone.contains).length;
     // hashCode may differ between versions of Dart, and with it the picture.
     int seed = 7;
-    for (final int unit in event.id.codeUnits) {
+    for (final int unit in savedEventId(event.id).codeUnits) {
       seed = (seed * 31 + unit) & 0xFFFFFF;
     }
     return SceneArt._(

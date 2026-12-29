@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Brightness;
 
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
@@ -7,6 +8,7 @@ import 'package:event_counter/features/events/services/home_widget_service.dart'
 import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -92,6 +94,9 @@ void main() {
     expect(shown.id, isNot(us.id));
     expect(savedEventId(shown.id), us.id);
     expect(savedEventId(us.id), us.id);
+    // The same people in its picture.
+    expect(SceneArt.of(shown, Brightness.light).seed,
+        SceneArt.of(us, Brightness.light).seed);
     expect(data.eventCount, 3);
 
     expect(board(<EventModel>[event('Us', 1000)]).next?.title, '1000 days: Us');
