@@ -91,10 +91,12 @@ void main() {
     expect(list, <Map<String, String>>[
       // The first date, or a 31st would be lost after a shorter month.
       <String, String>{
-        'd': '2020-01-31', 't': 'monthly', 'e': '🎉', 'r': 'monthly', //
+        'd': '2020-01-31', 't': 'monthly', 'e': '🎉', 'r': 'monthly',
+        'i': 'monthly', //
       },
       <String, String>{
-        'd': '2027-06-01', 't': 'once', 'e': '🎉', 'r': 'once', //
+        'd': '2027-06-01', 't': 'once', 'e': '🎉', 'r': 'once',
+        'i': 'once', //
       },
     ]);
   });
@@ -221,6 +223,21 @@ void main() {
       other.widgetData['w_4_title'] = 'Dentist';
       await EventHomeWidgetService().pushEvents(events);
       expect(other.widgetData, together);
+    });
+
+    test('show the next event if that was chosen, whatever an old version had',
+        () async {
+      // Versions up to 1.2.0 had one choice for all widgets.
+      phone.widgetData['wcfg_event_mode'] = 'pinned';
+      await EventHomeWidgetService().pushEvents(events);
+      expect(stored(1).first['i'], 'Dentist 2');
+      expect(phone.widgetData['w_1_event_mode'], 'nearest');
+      expect(stored(2).single['i'], 'job');
+      // Not set up by itself.
+      expect(stored(5).single['i'], 'job');
+      expect(phone.widgetData['w_5_event_mode'], 'pinned');
+      // What "Next event" shows until the app runs again.
+      expect(jsonDecode(phone.widgetData['w_schedule']! as String), hasLength(3));
     });
 
     test('only know the name of the current event while the app is locked',

@@ -37,6 +37,9 @@ class AppActivity : FlutterFragmentActivity() {
 
     /** The care task whose notification was tapped, until the app asks for it. */
     private var openedCareTask: String? = null
+
+    /** The same for the event whose widget was tapped. */
+    private var openedEvent: String? = null
     private val tellInboxChanged: () -> Unit = {
         runOnUiThread { channel?.invokeMethod("careInboxChanged", null) }
     }
@@ -48,13 +51,13 @@ class AppActivity : FlutterFragmentActivity() {
         if (savedInstanceState == null &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         ) {
-            openCareTask(intent)
+            openTapped(intent)
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openCareTask(intent)
+        openTapped(intent)
     }
 
     override fun onStop() {
@@ -137,15 +140,24 @@ class AppActivity : FlutterFragmentActivity() {
                     result.success(openedCareTask)
                     openedCareTask = null
                 }
+                "takeOpenedEvent" -> {
+                    result.success(openedEvent)
+                    openedEvent = null
+                }
                 else -> result.notImplemented()
             }
         }
     }
 
-    private fun openCareTask(intent: Intent) {
-        openedCareTask = intent.getStringExtra(CareNotifications.EXTRA_TASK) ?: return
-        // While the app starts, nobody listens yet. It asks for the task when it is ready.
-        channel?.invokeMethod("careTaskOpened", null)
+    /** Only the latest tap counts, if the app has not asked for the one before it. */
+    private fun openTapped(intent: Intent) {
+        val task = intent.getStringExtra(CareNotifications.EXTRA_TASK)
+        val event = intent.getStringExtra(EventCounterWidgetProvider.EXTRA_EVENT)
+        if (task == null && event == null) return
+        openedCareTask = task
+        openedEvent = event
+        // While the app starts, nobody listens yet. It asks for them when it is ready.
+        channel?.invokeMethod(if (task != null) "careTaskOpened" else "eventOpened", null)
     }
 
     /** Runs [action] in the background, as it reads or writes files. */

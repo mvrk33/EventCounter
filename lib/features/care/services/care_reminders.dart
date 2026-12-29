@@ -36,11 +36,12 @@ class CareReminders {
   /// Call this once, when the app can show a task. [onInboxChanged] is called
   /// when a notification was ticked while the app is open; read the inbox at the
   /// start without waiting for it. [onOpenTask] gets the ID of a task whose
-  /// notification was tapped, also if that started the app. The task may have
-  /// been deleted since.
+  /// notification was tapped, also if that started the app, and [onOpenEvent]
+  /// that of an event whose widget was tapped. Both may have been deleted since.
   Future<void> start({
     required VoidCallback onInboxChanged,
     required ValueChanged<String> onOpenTask,
+    required ValueChanged<String> onOpenEvent,
   }) async {
     if (!isSupported) return;
     Future<void> openTask() async {
@@ -48,17 +49,24 @@ class CareReminders {
       if (id != null) onOpenTask(id);
     }
 
-    // Nothing else in the app listens to this channel, which can only have one
-    // handler.
+    Future<void> openEvent() async {
+      final String? id = await _call<String>('takeOpenedEvent');
+      if (id != null) onOpenEvent(id);
+    }
+
+    // The widgets are in here too, as this channel can only have one handler.
     _channel.setMethodCallHandler((MethodCall call) async {
       switch (call.method) {
         case 'careInboxChanged':
           onInboxChanged();
         case 'careTaskOpened':
           await openTask();
+        case 'eventOpened':
+          await openEvent();
       }
     });
     await openTask();
+    await openEvent();
   }
 
   /// What was ticked in notifications and not confirmed yet, oldest first. They

@@ -63,12 +63,18 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     super.initState();
     _syncMeta.addListener(_checkPaused);
     // Also the tap that started the app.
-    ref.listenManual<String?>(openedCareTaskProvider, (_, String? id) {
-      if (id == null) return;
-      WidgetsBinding.instance
-        ..addPostFrameCallback((_) => _openTapped())
-        ..ensureVisualUpdate();
-    }, fireImmediately: true);
+    for (final NotifierProvider<OpenedItem, String?> opened
+        in <NotifierProvider<OpenedItem, String?>>[
+      openedCareTaskProvider,
+      openedEventProvider,
+    ]) {
+      ref.listenManual<String?>(opened, (_, String? id) {
+        if (id == null) return;
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) => _openTapped())
+          ..ensureVisualUpdate();
+      }, fireImmediately: true);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _forgetUnusedCategory(ref.read(lookCategoryProvider));
@@ -144,7 +150,12 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
           builder: (_) => page, settings: RouteSettings(name: name)));
 
   @override
-  void openEvent(EventModel event) => _open<void>(EventPage(id: event.id));
+  void openEvent(EventModel event) => _openEvent(event.id);
+
+  void _openEvent(String id) =>
+      _open<void>(EventPage(id: id), name: _eventRoute(id));
+
+  static String _eventRoute(String id) => 'event/$id';
 
   @override
   Future<void> addEvent() async {
@@ -183,19 +194,32 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   @override
   void showAllCare() => _open<void>(const CareListPage());
 
-  /// Opens the reminder whose notification was tapped, unless it is gone.
+  /// Opens the reminder whose notification was tapped, or the event whose widget
+  /// was, unless it is gone.
   void _openTapped() {
     if (!mounted) return;
-    final String? id = ref.read(openedCareTaskProvider.notifier).take();
-    if (id == null) return;
-    if (!ref.read(careProvider).any((CareTask task) => task.id == id)) return;
-    // Not once more if it is what the user sees already.
+    final String? care = ref.read(openedCareTaskProvider.notifier).take();
+    if (care != null &&
+        ref.read(careProvider).any((CareTask task) => task.id == care) &&
+        !_isOnTop(_careRoute(care))) {
+      _openCare(care);
+    }
+    final String? event = ref.read(openedEventProvider.notifier).take();
+    if (event != null &&
+        ref.read(eventsProvider).any((EventModel e) => e.id == event) &&
+        !_isOnTop(_eventRoute(event))) {
+      _openEvent(event);
+    }
+  }
+
+  /// Whether the user sees the page with this [route] already.
+  bool _isOnTop(String route) {
     bool isOpen = false;
     Navigator.of(context).popUntil((Route<dynamic> top) {
-      isOpen = top.settings.name == _careRoute(id);
+      isOpen = top.settings.name == route;
       return true;
     });
-    if (!isOpen) _openCare(id);
+    return isOpen;
   }
 
   @override

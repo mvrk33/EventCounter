@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /** Works out what a widget shows today from the events the app stored for it. */
 object WidgetSchedule {
@@ -17,11 +18,13 @@ object WidgetSchedule {
         val unit: String,
         val direction: String,
         val isToday: Boolean,
+        /** Of the event, for opening it. Null if the list is from version 1.6.3 or older. */
+        val id: String?,
     )
 
     /**
-     * [json] is a list of {d: first date as yyyy-MM-dd, t: title, e: emoji, r: recurrence}. Counts
-     * to the first day that has not passed, or from the last one. Returns null if there is nothing
+     * [json] is a list of {d: first date as yyyy-MM-dd, t: title, e: emoji, r: recurrence, i: id}.
+     * Counts to the first day that has not passed, or from the last one. Returns null if there is nothing
      * to count.
      */
     fun countFor(json: String?, unit: String, today: LocalDate): Count? {
@@ -48,6 +51,7 @@ object WidgetSchedule {
                 unit = if (number == 1) shownUnit.removeSuffix("s") else shownUnit,
                 direction = if (isPast) "since" else "left",
                 isToday = day == today,
+                id = entries[index].optString("i").ifEmpty { null },
             )
         } catch (_: JSONException) {
         } catch (_: DateTimeException) {
@@ -60,10 +64,29 @@ object WidgetSchedule {
      * wide, at most [usual]. The smallest widget has room for two in the usual size only.
      */
     fun numberSize(digits: Int, usual: Float, width: Int, fontScale: Float): Float {
-        // The padding of 12 dp on both sides; a bold digit is 0.58 as wide as the text is high.
-        val fitting = (width - 24) / (digits * 0.6f) / fontScale
-        return fitting.coerceIn(minOf(8f, usual), usual)
+        // A bold digit is 0.58 as wide as the text is high.
+        val fitting = (width - PADDING) / (digits * 0.6f) / fontScale
+        // However small: without room for all digits, the last ones would be missing.
+        return fitting.coerceAtMost(usual)
     }
+
+    /**
+     * The size in sp in which the longest word of a [label], shown in capitals, fits in one line. Broken
+     * into pieces, it would push the number out of a small widget.
+     */
+    fun labelSize(label: String, usual: Float, width: Int, fontScale: Float): Float {
+        val word = label.uppercase(Locale.ROOT).split(" ").maxOf { word ->
+            word.sumOf { if (it == 'I') 0.3 else if (it in "MW") 0.9 else 0.68 }
+        }
+        return ((width - PADDING) / word.toFloat() / fontScale).coerceAtMost(usual)
+    }
+
+    /** As how high a widget of [height] dp counts if its text is larger than usual. */
+    fun usualHeight(height: Int, fontScale: Float): Float =
+        PADDING + (height - PADDING) / fontScale.coerceAtLeast(1f)
+
+    /** On both sides together, in dp. */
+    private const val PADDING = 24
 
     /** The same as EventModel.occurrenceOnOrAfter in the app. */
     private fun nextDay(first: LocalDate, recurrence: String, today: LocalDate): LocalDate {

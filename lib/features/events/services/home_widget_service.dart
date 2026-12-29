@@ -135,8 +135,9 @@ class EventHomeWidgetService {
   static const int _maxScheduleEntries = 500;
 
   /// The events the widget will count down to, soonest first, as a JSON list of
-  /// {d: first date, t: title, e: emoji, r: recurrence}. The widget works out
-  /// from it which comes next, so it stays correct while the app is not opened.
+  /// {d: first date, t: title, e: emoji, r: recurrence, i: id}. The widget works
+  /// out from it which comes next, so it stays correct while the app is not
+  /// opened. The id is for opening the event.
   /// If everything has passed, the list holds the most recent event to count up
   /// from. With [hideNames], only the first event has a name.
   static String buildSchedule(List<EventModel> events, DateTime today,
@@ -192,6 +193,7 @@ class EventHomeWidgetService {
           't': hideNames && i > 0 ? '' : event.title,
           'e': hideNames && i > 0 ? '🔒' : event.emoji,
           'r': (countsUp(event) ? EventRecurrence.once : event.recurrence).name,
+          'i': event.id,
         },
     ];
   }
@@ -290,19 +292,12 @@ class EventHomeWidgetService {
         await _initCachedConfig();
       }
 
-      // Select the event to display
-      EventModel? target;
-      if (_cachedEventMode == 'pinned') {
-        target = events.where((EventModel e) => e.isPinned).firstOrNull;
-      }
-      final EventModel? pinned = target;
+      final EventModel? target = _nearestUpcoming(events);
       // Someone else could make the widget move on by changing the date, so
       // while the app is locked it only knows the name of the event it shows.
       final bool hideList = _hideEventList();
-      target ??= _nearestUpcoming(events);
-      final String schedule = pinned != null
-          ? buildOwnSchedule(<EventModel>[pinned], _today())
-          : buildSchedule(events, _today(), hideNames: hideList);
+      final String schedule =
+          buildSchedule(events, _today(), hideNames: hideList);
 
       final String pinnedSchedule = buildOwnSchedule(
           events.where((EventModel e) => e.isPinned).toList(), _today(),
@@ -358,10 +353,11 @@ class EventHomeWidgetService {
           if (own.length == 1) values['w_${id}_event_id'] = own.single.id;
           continue;
         }
-        final bool showsPinned = mode == 'pinned';
+        // The old choice was for all widgets. One that has its own keeps it.
+        final bool showsPinned =
+            (mode.isEmpty ? _cachedEventMode : mode) == 'pinned';
         values['w_${id}_schedule'] = showsPinned ? pinnedSchedule : schedule;
-        values['w_${id}_event_mode'] =
-            showsPinned ? 'pinned' : _cachedEventMode;
+        values['w_${id}_event_mode'] = showsPinned ? 'pinned' : 'nearest';
         for (final MapEntry<String, Object?> entry in look.entries) {
           values['w_${id}_${entry.key}'] = entry.value;
         }
