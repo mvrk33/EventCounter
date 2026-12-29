@@ -24,6 +24,8 @@ Every kind of event gets a card of its own, and so does a milestone. The zeros o
   <img src="docs/screenshots/card-baby.png" width="155" alt="Card: Aarav is 100 days old">
 </p>
 
+<img src="docs/screenshots/share.png" width="240" alt="Choosing a card: the preview, four styles, names, and post or story">
+
 The names are examples. Sad days, such as a death anniversary, get a calm card with a candle.
 
 ## Screenshots
@@ -40,9 +42,23 @@ The names are examples. Sad days, such as a death anniversary, get a calm card w
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/habits.png" width="240" alt="Habits as cards, filled with colour when done today"> | <img src="docs/screenshots/new-habit.png" width="240" alt="Morning yoga typed, with picture and colour chosen from the name"> | <img src="docs/screenshots/new-event.png" width="240" alt="The form for a new event, which guessed the category from the name"> |
 
-| Theme and colours | Settings | Welcome |
+| Theme and colours | Settings | Welcome | Locked |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/look-and-colours.png" width="240" alt="The page to choose a look, light or dark, an accent and a background"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings with a card for the backup, three tiles and short rows"> | <img src="docs/screenshots/welcome.png" width="240" alt="The first page: continue with Google or email, or start without an account"> | <img src="docs/screenshots/lock.png" width="240" alt="The lock page, which opens with a finger, face or the lock of the phone"> |
+
+### On your home screen
+
+| Your event, and what comes next | Habits to tick, and a plus | A new event in one line |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/look-and-colours.png" width="240" alt="The page to choose a look, light or dark, an accent and a background"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings with a card for the backup, three tiles and short rows"> | <img src="docs/screenshots/welcome.png" width="240" alt="The first page: continue with Google or email, or start without an account"> |
+| <img src="docs/screenshots/widget-event.png" width="240" alt="Widget: 1000 days since our wedding, with the next events below"> | <img src="docs/screenshots/widget-habits.png" width="240" alt="Widgets: three habits, two of them done, and a plus for a new event"> | <img src="docs/screenshots/new-event-sheet.png" width="240" alt="A small sheet over the home screen: dinner with Priya friday becomes an event on Friday 1 January"> |
+
+### In view on the day
+
+A notification shows what is next on the checklist. "Done" ticks it without opening the app.
+
+<img src="docs/screenshots/in-view.png" width="360" alt="Notification: Our wedding, 1000 days today, next: book a table, with the buttons Done and End">
+
+### Five looks
 
 The app comes in five looks. Above is Classic; these are the others. You can give each an accent and a background of your own.
 
