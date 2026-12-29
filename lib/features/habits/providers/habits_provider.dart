@@ -17,7 +17,7 @@ final StateNotifierProvider<HabitsNotifier, List<HabitModel>> habitsProvider =
     box: Hive.box<HabitModel>(HiveBoxes.habits),
     syncService: ref.read(syncServiceProvider),
     uuid: ref.read(uuidProvider),
-    onAnyOrNone: () =>
+    onReminderChanged: () =>
         ref.read(notificationServiceProvider).refreshHabitReminder().ignore(),
   );
 });
@@ -27,11 +27,11 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     required Box<HabitModel> box,
     required SyncService syncService,
     required Uuid uuid,
-    VoidCallback? onAnyOrNone,
+    VoidCallback? onReminderChanged,
   })  : _box = box,
         _syncService = syncService,
         _uuid = uuid,
-        _onAnyOrNone = onAnyOrNone,
+        _onReminderChanged = onReminderChanged,
         super(_sorted(box)) {
     _listenBox();
   }
@@ -48,8 +48,9 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
   final SyncService _syncService;
   final Uuid _uuid;
 
-  /// Called after the first habit was made or the last one is gone.
-  final VoidCallback? _onAnyOrNone;
+  /// Called when there is something to remind of today, or no longer: the first
+  /// habit was made or the last one is gone, or all are checked now.
+  final VoidCallback? _onReminderChanged;
   late final ValueListenable<Box<HabitModel>> _boxListenable =
       _box.listenable();
   Timer? _refresh;
@@ -59,9 +60,13 @@ class HabitsNotifier extends StateNotifier<List<HabitModel>> {
     // A bulk write reports every item separately; rebuild the list once.
     _boxListener = () => _refresh ??= Timer(Duration.zero, () {
           _refresh = null;
-          final bool hadNone = state.isEmpty;
+          final DateTime now = DateTime.now();
+          final (bool, bool) before =
+              (state.isEmpty, areHabitsDone(state, now));
           state = _sorted(_box);
-          if (state.isEmpty != hadNone) _onAnyOrNone?.call();
+          if ((state.isEmpty, areHabitsDone(state, now)) != before) {
+            _onReminderChanged?.call();
+          }
         });
     _boxListenable.addListener(_boxListener!);
   }

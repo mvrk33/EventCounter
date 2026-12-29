@@ -58,6 +58,33 @@ object ScheduledList {
         return Result(kept.toString(), dropped)
     }
 
+    class Later(val json: String, val time: Instant, val isExact: Boolean)
+
+    /**
+     * [json] with the daily reminder [id] a day later, if its next time is on [day]. Null if it is not,
+     * or if there is none. The plugin itself always takes the very next time.
+     *
+     * Throws a [JSONException] if [json] is not a list.
+     */
+    fun without(json: String, id: Int, day: LocalDate, zone: ZoneId): Later? {
+        val list = JSONArray(json)
+        val item = (0 until list.length()).mapNotNull(list::optJSONObject)
+            .firstOrNull { it.optInt("id") == id && it.has("matchDateTimeComponents") } ?: return null
+        return try {
+            val clock = LocalDateTime.parse(item.getString("scheduledDateTime"))
+            val place = ZoneId.of(item.getString("timeZoneName"))
+            if (clock.atZone(place).withZoneSameInstant(zone).toLocalDate() != day) return null
+            val later = clock.plusDays(1)
+            item.put("scheduledDateTime", DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(later))
+            Later(
+                list.toString(), later.atZone(place).toInstant(),
+                item.optString("scheduleMode") == "exactAllowWhileIdle"
+            )
+        } catch (_: DateTimeException) {
+            null
+        }
+    }
+
     /** Returns false if [item] is not needed any more. */
     private fun correct(item: JSONObject, now: Instant, zone: ZoneId, canBeExact: Boolean): Boolean {
         if (item.optString("scheduleMode") in listOf("exactAllowWhileIdle", "inexactAllowWhileIdle")) {
@@ -114,7 +141,36 @@ class EventReminders : BroadcastReceiver() {
         /** Of flutter_local_notifications, for both the file and the entry in it. */
         const val LIST = "scheduled_notifications"
 
-        /** The same while the app runs. In the background, because there can be hundreds. */
+        /**
+         * Leaves out the daily reminder [id] on [day]. It goes on the day after, also if the app is not
+         * opened. Must run on the main thread, where the plugin changes its list.
+         */
+        fun skip(context: Context, id: Int, day: LocalDate) {
+            val later = try {
+                ScheduledList.without(stored(context) ?: return, id, day, ZoneId.systemDefault()) ?: return
+            } catch (e: JSONException) {
+                Log.w(TAG, "The list of reminders cannot be read", e)
+                return
+            }
+            // The alarm that the plugin has set, so this one takes its place.
+            val alarm = alarmOf(context, id) ?: return
+            list(context).edit().putString(LIST, later.json).apply()
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            val millis = later.time.toEpochMilli()
+            if (later.isExact && CareReceiver.canBeExact(context)) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, alarm)
+            } else {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, alarm)
+            }
+        }
+
+        /** The one of the plugin for the reminder [id], or null if it has set none. */
+        private fun alarmOf(context: Context, id: Int): PendingIntent? = PendingIntent.getBroadcast(
+            context, id, Intent(context, ScheduledNotificationReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        /** What [onReceive] does, while the app runs. In the background, because there can be hundreds. */
         fun refresh(context: Context, done: () -> Unit) {
             val main = Handler(Looper.getMainLooper())
             thread {
@@ -157,12 +213,7 @@ class EventReminders : BroadcastReceiver() {
         private fun save(context: Context, before: String?, after: ScheduledList.Result?) {
             if (after == null || stored(context) != before) return
             val alarms = context.getSystemService(AlarmManager::class.java)
-            for (id in after.dropped) {
-                PendingIntent.getBroadcast(
-                    context, id, Intent(context, ScheduledNotificationReceiver::class.java),
-                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-                )?.let(alarms::cancel)
-            }
+            for (id in after.dropped) alarmOf(context, id)?.let(alarms::cancel)
             list(context).edit().putString(LIST, after.json).apply()
         }
 

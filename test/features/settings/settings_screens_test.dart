@@ -143,7 +143,7 @@ void main() {
       (tester) async {
     await addItemOfAnotherAccount();
     await showScreen(tester, const SettingsScreen());
-    await tapText(tester, 'Turn on');
+    await tapText(tester, 'End-to-end encryption');
     expect(find.text('Items from another account'), findsOneWidget);
     await tapText(tester, 'Not now');
     expect(find.byType(SettingsScreen), findsOneWidget);
@@ -308,7 +308,7 @@ void main() {
     sync = locked;
     await showScreen(tester, const SettingsScreen());
     expect(find.text('Not synced yet'), findsOneWidget);
-    expect(find.text('Manage'), findsOneWidget);
+    expect(find.text('Only you can read your cloud backup'), findsOneWidget);
     // As when the first sync ends, or after one on the page of the account.
     locked.encryptionStatus = CloudEncryptionStatus.locked;
     await Hive.box<dynamic>(HiveBoxes.syncMeta)
@@ -319,12 +319,36 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('without an account, what needs one leads to signing in',
+      (tester) async {
+    for (final String row in <String>[
+      'Not signed in',
+      'Cloud backup',
+      'End-to-end encryption',
+    ]) {
+      await showScreen(tester, SettingsScreen(key: UniqueKey()));
+      await tapText(tester, row);
+      expect(find.byType(AccountScreen), findsOneWidget, reason: row);
+      await closeApp(tester);
+    }
+  });
+
+  testWidgets('the row of the cloud backup syncs', (tester) async {
+    auth.user = TestUser();
+    await sync.markRestoreScreenCompleted();
+    await showScreen(tester, const SettingsScreen());
+    expect(find.text('Not synced yet'), findsOneWidget);
+    await tapText(tester, 'Cloud backup');
+    expect(find.textContaining('Last synced today'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('two taps on export open one sheet', (tester) async {
     await eventsBox.put('a', event('a'));
     final _TestExport export = _TestExport();
     await showScreen(tester, SettingsScreen(exportService: export));
-    await tester.tap(find.text('Export').first);
-    await tester.tap(find.text('Export').first);
+    await tester.tap(find.text('Export a backup'));
+    await tester.tap(find.text('Export a backup'));
     export.exported.complete(File('/x/backup.json'));
     await settleApp(tester);
     expect(export.calls, 1);
@@ -336,7 +360,7 @@ void main() {
     await eventsBox.put('a', event('a'));
     final _TestExport export = _TestExport();
     await showScreen(tester, SettingsScreen(exportService: export));
-    await tester.tap(find.text('Export').first);
+    await tester.tap(find.text('Export a backup'));
     export.exported.completeError(const FileSystemException('No space left'));
     await settleApp(tester);
     expect(find.textContaining('Could not export.'), findsOneWidget);

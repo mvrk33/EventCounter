@@ -160,6 +160,9 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
         const val DEFAULT_COLOR = "#CC5E6AD2"
 
+        /** The id of the event whose widget was tapped. */
+        const val EXTRA_EVENT = "widget_event"
+
         private fun allWidgetIds(context: Context): IntArray {
             val manager = AppWidgetManager.getInstance(context)
             return manager.getAppWidgetIds(
@@ -302,8 +305,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
 
             val number = if (isEmpty) "🗓️" else if (isToday) "🎉" else "$countNum"
             views.setTextViewText(R.id.widget_count_number, number)
-            views.setTextViewText(
-                R.id.widget_count_label,
+            val label =
                 if (isOutdated) context.getString(R.string.widget_open_app)
                 else if (isEmpty) context.getString(
                     // There can be others.
@@ -315,7 +317,7 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 )
                 else if (isToday) context.getString(R.string.widget_today)
                 else "$countUnit $countDir"
-            )
+            views.setTextViewText(R.id.widget_count_label, label)
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_emoji, emoji)
 
@@ -328,7 +330,10 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
             // In portrait a widget has the minimum width and the maximum height.
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
+            val fontScale = context.resources.configuration.fontScale
+            val height = WidgetSchedule.usualHeight(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), fontScale
+            )
             val hasTitle = showTitleCfg && !isEmpty && width >= 100 && height >= 100
             // The title tells more, so the emoji gives way first.
             val hasEmoji = showEmojiCfg && !isEmpty && width >= 100 &&
@@ -346,10 +351,13 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 R.id.widget_count_number, TypedValue.COMPLEX_UNIT_SP,
                 WidgetSchedule.numberSize(
                     if (isEmpty || isToday) 2 else number.length, if (isLarge) 54f else 38f,
-                    width, context.resources.configuration.fontScale
+                    width, fontScale
                 )
             )
-            size(R.id.widget_count_label, 11f, 13f)
+            views.setTextViewTextSize(
+                R.id.widget_count_label, TypedValue.COMPLEX_UNIT_SP,
+                WidgetSchedule.labelSize(label, if (isLarge) 13f else 11f, width, fontScale)
+            )
             size(R.id.widget_title, 11f, 15f)
 
             if (transparent) {
@@ -359,9 +367,15 @@ open class EventCounterWidgetProvider : AppWidgetProvider() {
                 views.setInt(R.id.widget_card, "setBackgroundColor", bgColor)
             }
 
+            // Without an event, the tap only opens the app.
+            val eventId = if (isEmpty) null
+                else count?.id ?: data.getString(perKey(idStr, "event_id"), null)
             val intent = Intent(context, AppActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (eventId != null) putExtra(EXTRA_EVENT, eventId)
             }
+            // The number of the widget keeps it apart from the others. The event may not be part of the
+            // action, or the taps of a widget that is not drawn again would keep opening the old one.
             val pendingIntent = PendingIntent.getActivity(
                 context, appWidgetId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

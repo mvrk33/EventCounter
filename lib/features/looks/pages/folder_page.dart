@@ -42,8 +42,9 @@ class _FolderPageState extends ConsumerState<FolderPage> {
   /// The categories that were just turned off, to turn the same ones on again.
   List<String> _turnedOff = const <String>[];
 
-  void _open(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  void _open(Widget page, {String? name}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+          settings: RouteSettings(name: name), builder: (_) => page));
 
   /// The categories that the switch is about, without those that another folder
   /// has. Empty if there is nothing to switch.
@@ -223,7 +224,8 @@ class _FolderPageState extends ConsumerState<FolderPage> {
                     context,
                     groups,
                     ref.watch(lookLayoutProvider),
-                    (EventModel event) => _open(EventPage(id: event.id)),
+                    (EventModel event) => _open(EventPage(id: event.id),
+                        name: EventPage.routeOf(event.id)),
                   ),
                 ),
               ),

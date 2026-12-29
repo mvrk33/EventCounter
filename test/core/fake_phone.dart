@@ -111,6 +111,22 @@ class FakePhone {
 
   Future<Object?> _app(MethodCall call) async {
     if (call.method == 'timeZone') return timeZone;
+    if (call.method == 'skipDaily') {
+      // As ScheduledList.without.
+      final Map<dynamic, dynamic>? daily = scheduled[call.arguments['id']];
+      final String at = daily?['scheduledDateTime'] as String? ?? '';
+      if (at.startsWith(call.arguments['day'] as String)) {
+        final DateTime time = DateTime.parse('${at}Z');
+        scheduled[daily!['id'] as int] = <dynamic, dynamic>{
+          ...daily,
+          'scheduledDateTime': time
+              .add(const Duration(days: 1))
+              .toIso8601String()
+              .substring(0, 19),
+        };
+      }
+      return null;
+    }
     if (call.method != 'saveWidgetData') return null;
     if (!canSaveTogether) throw MissingPluginException();
     _save(call.arguments as Map<dynamic, dynamic>);

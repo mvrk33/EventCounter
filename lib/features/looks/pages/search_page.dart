@@ -334,6 +334,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ].join(' · ');
                     void open() => Navigator.of(context).push(
                           MaterialPageRoute<void>(
+                              settings: RouteSettings(
+                                  name: EventPage.routeOf(event.id)),
                               builder: (_) => EventPage(id: event.id)),
                         );
                     final Widget? row =

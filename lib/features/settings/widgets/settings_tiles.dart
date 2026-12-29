@@ -131,8 +131,10 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final bool? isOn = this.isOn;
-    // With large text the value stands below the words.
-    final bool isBelow = value != null && isTight(context);
+    // With large text the value or the switch stands below the words.
+    final bool isBelow =
+        (value != null || isOn != null) && isTight(context);
+    Widget toggle() => Switch(value: isOn!, onChanged: onChanged);
     final TextStyle quiet = style.body(
         textStyle: TextStyle(fontSize: 14, height: 1.3, color: style.dim));
     final Widget words = Column(
@@ -149,7 +151,7 @@ class SettingsTile extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: style.ink))),
         if (subtitle case final String subtitle) Text(subtitle, style: quiet),
-        if (isBelow) Text(value!, style: quiet),
+        if (isBelow) value == null ? toggle() : Text(value!, style: quiet),
       ],
     );
     return MergeSemantics(
@@ -189,9 +191,9 @@ class SettingsTile extends StatelessWidget {
                             style: quiet.copyWith(fontSize: 15)),
                       ),
                     ],
-                    if (isOn != null) ...<Widget>[
+                    if (isOn != null && !isBelow) ...<Widget>[
                       const SizedBox(width: 10),
-                      Switch(value: isOn, onChanged: onChanged),
+                      toggle(),
                     ] else if (onTap != null) ...<Widget>[
                       const SizedBox(width: 6),
                       Icon(

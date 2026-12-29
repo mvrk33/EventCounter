@@ -66,8 +66,15 @@ final Provider<CareReminderSync> careReminderSyncProvider =
   reminders
       .start(
         onInboxChanged: sync.run,
-        onOpenTask: (String id) =>
-            ref.read(openedCareTaskProvider.notifier).open(id),
+        // The latest tap counts, if there were two while the app was locked.
+        onOpenTask: (String id) {
+          ref.read(openedEventProvider.notifier).take(evenIfLocked: true);
+          ref.read(openedCareTaskProvider.notifier).open(id);
+        },
+        onOpenEvent: (String id) {
+          ref.read(openedCareTaskProvider.notifier).take(evenIfLocked: true);
+          ref.read(openedEventProvider.notifier).open(id);
+        },
       )
       .ignore();
   sync.run();
@@ -96,10 +103,14 @@ class CareRemindersOn extends Notifier<bool> {
 /// The id of the care task whose notification was tapped, to be shown once. Null
 /// while the app is locked; it comes when the app is unlocked. The task may have
 /// been deleted since.
-final NotifierProvider<OpenedCareTask, String?> openedCareTaskProvider =
-    NotifierProvider<OpenedCareTask, String?>(OpenedCareTask.new);
+final NotifierProvider<OpenedItem, String?> openedCareTaskProvider =
+    NotifierProvider<OpenedItem, String?>(OpenedItem.new);
 
-class OpenedCareTask extends Notifier<String?> {
+/// The same for the event whose widget was tapped.
+final NotifierProvider<OpenedItem, String?> openedEventProvider =
+    NotifierProvider<OpenedItem, String?>(OpenedItem.new);
+
+class OpenedItem extends Notifier<String?> {
   String? _id;
 
   @override
@@ -110,10 +121,11 @@ class OpenedCareTask extends Notifier<String?> {
     state = ref.read(appLockedProvider) ? null : id;
   }
 
-  /// Returns the id and forgets it, so that the task opens only once. Not while
-  /// widgets are built.
-  String? take() {
-    final String? id = state;
+  /// Returns the id and forgets it, so that it opens only once. Not while
+  /// widgets are built. While the app is locked, it stays, unless
+  /// [evenIfLocked] is true.
+  String? take({bool evenIfLocked = false}) {
+    final String? id = evenIfLocked ? _id : state;
     if (id != null) state = _id = null;
     return id;
   }

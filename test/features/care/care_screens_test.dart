@@ -12,6 +12,7 @@ import 'package:event_counter/features/looks/pages/care_list_page.dart';
 import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/care_parts.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
+import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
@@ -849,6 +850,27 @@ void main() {
       Navigator.of(tester.element(find.byType(CarePage))).pop();
       await settleApp(tester);
       expect(find.byType(CarePage, skipOffstage: false), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('a tapped widget opens its event, if it is there',
+        (WidgetTester tester) async {
+      await addEvent(tester, 'Trip', 9);
+      await show(tester, const LookHome());
+      final OpenedItem opened = containerOf(tester, LookShell)
+          .read(openedEventProvider.notifier);
+      opened.open('gone');
+      await settleApp(tester);
+      expect(find.byType(EventPage), findsNothing);
+      // Twice, but one step leads back.
+      for (int i = 0; i < 2; i++) {
+        opened.open('Trip');
+        await settleApp(tester);
+        expect(find.byType(EventPage), findsOneWidget);
+      }
+      Navigator.of(tester.element(find.byType(EventPage))).pop();
+      await settleApp(tester);
+      expect(find.byType(EventPage, skipOffstage: false), findsNothing);
       await closeApp(tester);
     });
 

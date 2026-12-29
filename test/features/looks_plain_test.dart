@@ -488,8 +488,8 @@ void main() {
       expect(
           tester.getSemantics(find.byType(Switch)),
           isSemantics(
-              label: 'App lock\nLocks the app. Widgets and notifications '
-                  'can still show event names',
+              label: 'App lock\nWidgets and notifications can still show '
+                  'event names',
               hasToggledState: true,
               hasTapAction: true));
       await closeApp(tester);

@@ -32,6 +32,7 @@ class _Android {
   final Map<String, FutureOr<void> Function()> during =
       <String, FutureOr<void> Function()>{};
   String? openedTask;
+  String? openedEvent;
   bool canBeExact = true;
   int running = 0;
 
@@ -52,6 +53,10 @@ class _Android {
       case 'takeOpenedCareTask':
         final String? id = openedTask;
         openedTask = null;
+        return id;
+      case 'takeOpenedEvent':
+        final String? id = openedEvent;
+        openedEvent = null;
         return id;
       case 'canSetExactAlarms':
         return canBeExact;
@@ -422,7 +427,7 @@ void main() {
     container.listen(
         openedCareTaskProvider, (_, String? id) => seen.add(id));
     await start();
-    final OpenedCareTask opened =
+    final OpenedItem opened =
         container.read(openedCareTaskProvider.notifier);
     expect(container.read(openedCareTaskProvider), isNull);
     expect(opened.take(), isNull);
@@ -440,6 +445,30 @@ void main() {
     container.read(appLockedProvider.notifier).state = true;
     container.read(appLockedProvider.notifier).state = false;
     expect(container.read(openedCareTaskProvider), isNull);
+  });
+
+  test('of a notification and a widget, the one tapped last opens', () async {
+    await container.read(pinSecurityServiceProvider).setAppLockEnabled(true);
+    android.openedEvent = 'birthday';
+    await start();
+    expect(container.read(openedEventProvider), isNull);
+    final StateController<bool> locked =
+        container.read(appLockedProvider.notifier);
+    locked.state = false;
+    expect(container.read(openedEventProvider), 'birthday');
+    locked.state = true;
+    // Still locked, the user goes back and taps a notification.
+    android.openedTask = 'a';
+    await tell('careTaskOpened');
+    locked.state = false;
+    expect(container.read(openedEventProvider), isNull);
+    expect(container.read(openedCareTaskProvider), 'a');
+
+    android.openedEvent = 'trip';
+    await tell('eventOpened');
+    expect(container.read(openedCareTaskProvider), isNull);
+    expect(container.read(openedEventProvider.notifier).take(), 'trip');
+    expect(container.read(openedEventProvider), isNull);
   });
 
   test('exact alarms are asked about again on the return to the front',

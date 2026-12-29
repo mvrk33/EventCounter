@@ -57,6 +57,10 @@ class EventPage extends ConsumerWidget {
 
   final String id;
 
+  /// The name of its route, so that a tap on a widget does not open the page
+  /// a second time.
+  static String routeOf(String id) => 'event/$id';
+
   Future<void> _delete(
       BuildContext context, WidgetRef ref, EventModel event) async {
     final EventsNotifier events = ref.read(eventsProvider.notifier);

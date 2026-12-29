@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:cryptography/cryptography.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
-import 'package:event_counter/features/looks/pages/look_parts.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:event_counter/features/updates/release_notes.dart';
 import 'package:event_counter/features/updates/update_dialog.dart';
 import 'package:event_counter/features/updates/update_service.dart';
@@ -705,7 +705,7 @@ void main() {
         ),
       );
       final Finder row = find.ancestor(
-          of: find.text('Look for updates'), matching: find.byType(LookRow));
+          of: find.text('Look for updates'), matching: find.byType(SettingsTile));
       bool isOn() => tester
           .widget<Switch>(
               find.descendant(of: row, matching: find.byType(Switch)))

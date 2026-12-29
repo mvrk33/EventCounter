@@ -51,13 +51,41 @@ class WidgetScheduleTest {
     fun `a number fits next to each other, however small the widget`() {
         // Roboto Bold: a digit is 0.58 as wide as the text is high.
         fun width(digits: Int, size: Float, scale: Float) = digits * 0.58f * size * scale
-        for (width in listOf(57, 80, 110, 172)) for (scale in listOf(1f, 1.3f)) for (digits in 1..5) {
+        for (width in listOf(40, 57, 80, 110, 172)) for (scale in listOf(1f, 1.3f, 2f)) for (digits in 1..5) {
             val size = WidgetSchedule.numberSize(digits, if (width >= 140) 54f else 38f, width, scale)
             assertTrue("$digits in $width at $scale", width(digits, size, scale) <= width - 24)
         }
         // As before where there is room.
         assertEquals(38f, WidgetSchedule.numberSize(2, 38f, 80, 1f))
         assertEquals(54f, WidgetSchedule.numberSize(3, 54f, 172, 1f))
+    }
+
+    @Test
+    fun `a word of the label is not broken, however large the text`() {
+        // Roboto Bold, the width of a capital letter in parts of the height.
+        val words = mapOf("days since" to 2.84f, "months since" to 4.2f, "Nothing pinned" to 4.4f, "Today!" to 3.5f)
+        for (width in listOf(57, 80, 110, 172)) for (scale in listOf(1f, 1.3f, 2f)) for ((label, word) in words) {
+            val size = WidgetSchedule.labelSize(label, 11f, width, scale)
+            assertTrue("$label in $width at $scale", word * size * scale <= (width - 24) * 1.01f)
+        }
+        assertEquals(11f, WidgetSchedule.labelSize("days since", 11f, 70, 1f))
+    }
+
+    @Test
+    fun `with larger text, a widget has room for less`() {
+        assertEquals(150f, WidgetSchedule.usualHeight(150, 1f))
+        assertEquals(150f, WidgetSchedule.usualHeight(150, 0.85f))
+        assertEquals(100f, WidgetSchedule.usualHeight(176, 2f))
+    }
+
+    @Test
+    fun `the event that is shown can be opened, unless the list is an old one`() {
+        val trip = entry("2027-01-05", "trip").put("i", "id of trip")
+        val birthday = entry("1990-12-30", "birthday", "yearly").put("i", "id of birthday")
+        assertEquals("id of birthday", shown(trip, birthday)?.id)
+        val later = JSONArray(listOf(trip, birthday)).toString()
+        assertEquals("id of trip", WidgetSchedule.countFor(later, "days", LocalDate.of(2026, 12, 31))?.id)
+        assertNull(shown(entry("2027-01-05", "trip"))?.id)
     }
 
     @Test

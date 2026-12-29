@@ -173,7 +173,12 @@ void main() {
     final List<String> opened = <String>[];
     int changes = 0;
     answers['takeOpenedCareTask'] = 'nails';
-    await care.start(onInboxChanged: () => changes++, onOpenTask: opened.add);
+    final List<String> openedEvents = <String>[];
+    answers['takeOpenedEvent'] = 'birthday';
+    await care.start(
+        onInboxChanged: () => changes++,
+        onOpenTask: opened.add,
+        onOpenEvent: openedEvents.add);
     expect(opened, <String>['nails']);
 
     answers['takeOpenedCareTask'] = 'drops';
@@ -182,6 +187,12 @@ void main() {
     answers['takeOpenedCareTask'] = null;
     await tell('careTaskOpened');
     expect(opened, hasLength(2));
+
+    // The same for the widget of an event.
+    expect(openedEvents, <String>['birthday']);
+    answers['takeOpenedEvent'] = 'trip';
+    await tell('eventOpened');
+    expect(openedEvents, <String>['birthday', 'trip']);
 
     expect(changes, 0);
     await tell('careInboxChanged');
@@ -198,7 +209,8 @@ void main() {
 
   test('nothing happens on other phones', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    await care.start(onInboxChanged: () {}, onOpenTask: (_) {});
+    await care.start(
+        onInboxChanged: () {}, onOpenTask: (_) {}, onOpenEvent: (_) {});
     expect(care.isSupported, isFalse);
     expect(await care.readInbox(), isNull);
     expect(await care.sendPlan(const CareReminderPlan()), isFalse);

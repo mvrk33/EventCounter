@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -78,6 +79,30 @@ class ScheduledListTest {
         assertEquals("2027-01-02T20:00:00", next("2027-01-02T21:59:00"))
         assertEquals("2027-01-05T20:00:00", next("2027-01-05T07:00:00"))
         assertEquals("2027-01-06T20:00:00", next("2027-01-05T20:01:00"))
+    }
+
+    @Test
+    fun `a day can be left out, and the days after it stay`() {
+        val daily = item("2027-01-02T20:00:00", "Asia/Kolkata", "daily", isDaily = true)
+        val other = item("2027-01-02T08:00:00", "Asia/Kolkata", "daily", isDaily = true, id = 2)
+        val day = LocalDate.of(2027, 1, 2)
+        fun without(day: LocalDate, id: Int = 1) = ScheduledList.without("[$saturday,$daily,$other]", id, day, india)
+        // Not the reminder of an event, whatever its number.
+        val result = without(day)!!
+        val list = JSONArray(result.json)
+        assertEquals(saturday.toString(), list.get(0).toString())
+        assertEquals("2027-01-03T20:00:00", list.getJSONObject(1).getString("scheduledDateTime"))
+        assertEquals(other.toString(), list.get(2).toString())
+        assertEquals(time("2027-01-03T20:00:00"), result.time)
+        assertEquals(true, result.isExact)
+        // Its time that day is over, or it was left out already.
+        assertEquals(null, without(LocalDate.of(2027, 1, 1)))
+        assertEquals(null, ScheduledList.without(result.json, 1, day, india))
+        assertEquals(null, without(day, id = 3))
+        // A restart does not bring it back.
+        val restarted = ScheduledList.corrected(result.json, time("2027-01-02T12:00:00"), india, true)
+        assertEquals("2027-01-03T20:00:00",
+            JSONArray(restarted.json).getJSONObject(1).getString("scheduledDateTime"))
     }
 
     @Test

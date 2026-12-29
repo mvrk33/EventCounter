@@ -95,7 +95,7 @@ Tick through `tickCare`: it names the slot the user saw, ignores a second tap wi
 
 ## Reminders
 
-[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. All notifications of events show a date and not a number of days, as nothing updates them while the app is closed. The daily one for habits is only scheduled while there are any. The one that stays visible is gone after a restart of the phone until the app is opened.
+[notification_service.dart](../lib/features/notifications/notification_service.dart) compares the reminders that should exist with those already scheduled, and changes only what differs. Event reminders come at 9:00. Phones limit how many can be scheduled, so only the soonest are, and later ones follow when the app runs. All notifications of events show a date and not a number of days, as nothing updates them while the app is closed. The daily one for habits is only scheduled while there are any, and `EventReminders.skip` moves it to the next day once all are checked. The one that stays visible is gone after a restart of the phone until the app is opened.
 
 `EventReminders.kt` takes the place of the plugin's receiver for restarts and updates. Before the plugin sets its alarms again, it corrects the list the plugin keeps: times follow the clock to another time zone, what is about a day that has passed is dropped, and alarms are exact only if that is allowed. It reads the payload, which begins with the day of the event or is `daily`; keep both sides the same. The correction itself, `ScheduledList`, has no Android code and is tested.
 
@@ -120,6 +120,8 @@ Widgets exist on Android only. [home_widget_service.dart](../lib/features/events
 Each widget keeps its settings under its number. On a new phone Android gives it another one, and `WidgetMove.kt` moves the settings there.
 
 While the app lock is on, the list of events to choose from is not shared with the home screen, and widgets only know the name of the event they show, not of those that follow.
+
+A tap opens the event. `AppActivity` keeps its ID until the app asks for it, as with the notification of a care task, and `LookHome` opens the page once the app is unlocked and past the sign-in. A widget that shows no event only opens the app.
 
 ## Updates
 
