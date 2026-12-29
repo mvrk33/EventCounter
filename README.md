@@ -22,6 +22,10 @@ To check a file before installing it, compare its signing certificate, for examp
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/reminders.png" width="240" alt="Main screen with reminders that are due, such as cutting nails and watering plants"> | <img src="docs/screenshots/habits.png" width="240" alt="Habits with their streaks and the last seven days"> | <img src="docs/screenshots/look-and-colours.png" width="240" alt="The page to choose a look, light or dark, an accent and a background"> |
 
+| A milestone | A new event | Settings |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/milestone.png" width="240" alt="Main screen with 1000 days since a wedding as the next event"> | <img src="docs/screenshots/new-event.png" width="240" alt="The form for a new event, which took the date from its name"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings in groups, with a small picture and the value of each"> |
+
 The app comes in five looks. Above is Classic; these are the others. You can give each an accent and a background of your own.
 
 | Tiles | Full colour |
@@ -35,6 +39,7 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 ## Features
 
 - **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
+- **Milestones** such as 100, 500 or 1000 days since a wedding or a birth, listed among your events when they are near
 - **Folders** for birthdays, pets, health and more, which events can go into by themselves
 - **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done
 - **Your view** of your events: search, filter by category, sort, pin, and choose a list or cards
@@ -53,7 +58,11 @@ A phone can hold back notifications, for example to save battery, so do not rely
 
 Everything is saved on the phone first, so the app never waits for the network. If you sign in, changes are also sent to the cloud, and those made offline follow once you are connected.
 
-When two devices change the same event, the latest change wins. Habit check-ins and ticked reminders from both devices are combined.
+![Animated: a change is saved on the phone and shown at once. Widgets and reminders follow. With an account it is uploaded, and your other phones receive it.](docs/diagrams/overview.svg)
+
+When two devices change different parts of the same event, both changes are kept. Only where they changed the same part, the later one wins. Habit check-ins and ticked reminders from both devices are combined.
+
+![Animated: one phone renames an event, another ticks an item, both without a connection. In the end both changes are on every phone.](docs/diagrams/two-phones.svg)
 
 ## Building the app
 
@@ -101,7 +110,7 @@ The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/
 | `lib/shared` | Theme, date helpers and common widgets |
 | `test` | Unit and widget tests |
 
-[How the app works](docs/architecture.md) explains sync, encryption, dates, looks and widgets, and the rules to keep when changing them.
+[How the app works](docs/architecture.md) explains sync, encryption, dates, looks and widgets with diagrams, and the rules to keep when changing them.
 
 Before you open a pull request, run the checks that also run on GitHub:
 

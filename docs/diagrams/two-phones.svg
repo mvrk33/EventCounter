@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 360" role="img" aria-labelledby="t d">
+<title id="t">Two phones change the same event without a connection</title>
+<desc id="d">Phone A changes the name of an event and phone B ticks an item of its checklist, both offline. A uploads first. B compares the new version with the one it started from, keeps its tick and uploads both. In the end every phone has the new name and the tick.</desc>
+<style>
+  svg { --ground:#FFFDF8; --area:#F5F0E8; --card:#FFFFFF; --edge:#DDD5C8; --ink:#17181C; --dim:#5F5B54; --move:#D9481F; --back:#0B7A6B; --on:#FFFFFF;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    svg { --ground:#1A1714; --area:#241F1B; --card:#2F2924; --edge:#4A423A; --ink:#F7F2EA; --dim:#BDB4A8; --move:#FF8A5C; --back:#4CC9B0; --on:#1A1714; }
+  }
+  .ground { fill: var(--ground); } .area { fill: var(--area); } .card { fill: var(--card); stroke: var(--edge); stroke-width: 1.5; }
+  .h { fill: var(--ink); font-size: 20px; font-weight: 700; } .s { fill: var(--dim); font-size: 15.5px; }
+  .t { fill: var(--ink); font-size: 17px; } .label { fill: var(--dim); font-size: 16px; font-weight: 600; }
+  .line { fill: none; stroke: var(--dim); stroke-width: 2; } .tip { fill: var(--dim); }
+  .move { fill: var(--move); } .back { fill: var(--back); } .num { fill: var(--on); font-size: 15px; font-weight: 700; text-anchor: middle; }
+  .dot { opacity: 0; }
+  @keyframes aold { 0% { opacity: 1; } 12% { opacity: 1; } 13.5% { opacity: 0; } 100% { opacity: 0; } }
+  .aold { animation: aold 18s linear infinite; }
+  @keyframes anew { 0% { opacity: 0; } 12% { opacity: 0; } 13.5% { opacity: 1; } 100% { opacity: 1; } }
+  .anew { animation: anew 18s linear infinite; }
+  @keyframes atick { 0% { opacity: 0; } 86% { opacity: 0; } 87.5% { opacity: 1; } 100% { opacity: 1; } }
+  .atick { animation: atick 18s linear infinite; }
+  @keyframes cold { 0% { opacity: 1; } 42% { opacity: 1; } 43.5% { opacity: 0; } 100% { opacity: 0; } }
+  .cold { animation: cold 18s linear infinite; }
+  @keyframes cnew { 0% { opacity: 0; } 42% { opacity: 0; } 43.5% { opacity: 1; } 100% { opacity: 1; } }
+  .cnew { animation: cnew 18s linear infinite; }
+  @keyframes ctick { 0% { opacity: 0; } 72% { opacity: 0; } 73.5% { opacity: 1; } 100% { opacity: 1; } }
+  .ctick { animation: ctick 18s linear infinite; }
+  @keyframes bold { 0% { opacity: 1; } 56% { opacity: 1; } 57.5% { opacity: 0; } 100% { opacity: 0; } }
+  .bold { animation: bold 18s linear infinite; }
+  @keyframes bnew { 0% { opacity: 0; } 56% { opacity: 0; } 57.5% { opacity: 1; } 100% { opacity: 1; } }
+  .bnew { animation: bnew 18s linear infinite; }
+  @keyframes btick { 0% { opacity: 0; } 20% { opacity: 0; } 21.5% { opacity: 1; } 100% { opacity: 1; } }
+  .btick { animation: btick 18s linear infinite; }
+  .gone { opacity: 0; }
+  @keyframes offa { 0% { opacity: 1; } 28% { opacity: 1; } 29.5% { opacity: 0; } 100% { opacity: 0; } }
+  .offa { animation: offa 18s linear infinite; }
+  @keyframes offb { 0% { opacity: 1; } 44% { opacity: 1; } 45.5% { opacity: 0; } 100% { opacity: 0; } }
+  .offb { animation: offb 18s linear infinite; }
+  @keyframes m1 { 0% { transform: translate(256px,189px); opacity: 0; } 30% { transform: translate(256px,189px); opacity: 0; } 30.6% { transform: translate(256px,189px); opacity: 1; } 41.8% { transform: translate(324px,189px); opacity: 1; } 43% { transform: translate(324px,189px); opacity: 0; } 100% { transform: translate(324px,189px); opacity: 0; } }
+  .m1 { animation: m1 18s linear infinite; }
+  @keyframes m2 { 0% { transform: translate(556px,189px); opacity: 0; } 46% { transform: translate(556px,189px); opacity: 0; } 46.6% { transform: translate(556px,189px); opacity: 1; } 55.8% { transform: translate(624px,189px); opacity: 1; } 57% { transform: translate(624px,189px); opacity: 0; } 100% { transform: translate(624px,189px); opacity: 0; } }
+  .m2 { animation: m2 18s linear infinite; }
+  @keyframes m3 { 0% { transform: translate(624px,189px); opacity: 0; } 61% { transform: translate(624px,189px); opacity: 0; } 61.6% { transform: translate(624px,189px); opacity: 1; } 71.8% { transform: translate(556px,189px); opacity: 1; } 73% { transform: translate(556px,189px); opacity: 0; } 100% { transform: translate(556px,189px); opacity: 0; } }
+  .m3 { animation: m3 18s linear infinite; }
+  @keyframes m4 { 0% { transform: translate(324px,189px); opacity: 0; } 75% { transform: translate(324px,189px); opacity: 0; } 75.6% { transform: translate(324px,189px); opacity: 1; } 85.8% { transform: translate(256px,189px); opacity: 1; } 87% { transform: translate(256px,189px); opacity: 0; } 100% { transform: translate(256px,189px); opacity: 0; } }
+  .m4 { animation: m4 18s linear infinite; }
+  @keyframes cap0 { 0% { opacity: 1; } 27.6% { opacity: 1; } 28.6% { opacity: 0; } 100% { opacity: 0; } }
+  .cap0 { animation: cap0 18s linear infinite; }
+  @keyframes cap1 { 0% { opacity: 0; } 28.8% { opacity: 0; } 29.8% { opacity: 1; } 43.6% { opacity: 1; } 44.6% { opacity: 0; } 100% { opacity: 0; } }
+  .cap1 { animation: cap1 18s linear infinite; }
+  @keyframes cap2 { 0% { opacity: 0; } 44.8% { opacity: 0; } 45.8% { opacity: 1; } 59.6% { opacity: 1; } 60.6% { opacity: 0; } 100% { opacity: 0; } }
+  .cap2 { animation: cap2 18s linear infinite; }
+  @keyframes cap3 { 0% { opacity: 0; } 60.8% { opacity: 0; } 61.8% { opacity: 1; } 73.6% { opacity: 1; } 74.6% { opacity: 0; } 100% { opacity: 0; } }
+  .cap3 { animation: cap3 18s linear infinite; }
+  @keyframes cap4 { 0% { opacity: 0; } 74.8% { opacity: 0; } 75.8% { opacity: 1; } 89.6% { opacity: 1; } 90.6% { opacity: 0; } 100% { opacity: 0; } }
+  .cap4 { animation: cap4 18s linear infinite; }
+  @keyframes cap5 { 0% { opacity: 0; } 90.8% { opacity: 0; } 91.8% { opacity: 1; } 100% { opacity: 1; } }
+  .cap5 { animation: cap5 18s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip" d="M0 0 10 5 0 10z"/></marker></defs>
+<rect class="ground" width="100%" height="100%" rx="20"/>
+<path class="line" d="M254 189H326" marker-end="url(#a)" marker-start="url(#a)"/>
+<path class="line" d="M554 189H626" marker-end="url(#a)" marker-start="url(#a)"/>
+<text class="h" x="140" y="56" text-anchor="middle">Phone A</text>
+<rect class="card" x="32" y="104" width="216" height="170" rx="16"/>
+<text class="h aold gone" x="52" y="142">Trip to Rome</text><text class="h anew" x="52" y="142">Rome with Anna</text>
+<rect x="52" y="168" width="26" height="26" rx="7" fill="none" stroke="var(--dim)" stroke-width="2"/><text class="t" x="92" y="187">Passport</text>
+<rect x="52" y="214" width="26" height="26" rx="7" fill="none" stroke="var(--dim)" stroke-width="2"/><text class="t" x="92" y="233">Tickets</text>
+<g class="atick"><rect class="back" x="52" y="168" width="26" height="26" rx="7"/><path d="M58 181l5 6 9-11" fill="none" stroke="var(--on)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text class="h" x="440" y="56" text-anchor="middle">Cloud</text>
+<rect class="card" x="332" y="104" width="216" height="170" rx="16"/>
+<text class="h cold gone" x="352" y="142">Trip to Rome</text><text class="h cnew" x="352" y="142">Rome with Anna</text>
+<rect x="352" y="168" width="26" height="26" rx="7" fill="none" stroke="var(--dim)" stroke-width="2"/><text class="t" x="392" y="187">Passport</text>
+<rect x="352" y="214" width="26" height="26" rx="7" fill="none" stroke="var(--dim)" stroke-width="2"/><text class="t" x="392" y="233">Tickets</text>
+<g class="ctick"><rect class="back" x="352" y="168" width="26" height="26" rx="7"/><path d="M358 181l5 6 9-11" fill="none" stroke="var(--on)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text class="h" x="740" y="56" text-anchor="middle">Phone B</text>
+<rect class="card" x="632" y="104" width="216" height="170" rx="16"/>
+<text class="h bold gone" x="652" y="142">Trip to Rome</text><text class="h bnew" x="652" y="142">Rome with Anna</text>
+<rect x="652" y="168" width="26" height="26" rx="7" fill="none" stroke="var(--dim)" stroke-width="2"/><text class="t" x="692" y="187">Passport</text>
+<rect x="652" y="214" width="26" height="26" rx="7" fill="none" stroke="var(--dim)" stroke-width="2"/><text class="t" x="692" y="233">Tickets</text>
+<g class="btick"><rect class="back" x="652" y="168" width="26" height="26" rx="7"/><path d="M658 181l5 6 9-11" fill="none" stroke="var(--on)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="gone offa"><text class="label" x="140" y="84" text-anchor="middle">No connection</text></g>
+<g class="gone offb"><text class="label" x="740" y="84" text-anchor="middle">No connection</text></g>
+<circle class="dot move m1" r="9"/>
+<circle class="dot move m2" r="9"/>
+<circle class="dot back m3" r="9"/>
+<circle class="dot back m4" r="9"/>
+<text class="t cap0 gone" x="440" y="326" text-anchor="middle">Both phones are offline. A changes the name, B ticks an item.</text>
+<text class="t cap1 gone" x="440" y="326" text-anchor="middle">A is connected again and uploads the new name.</text>
+<text class="t cap2 gone" x="440" y="326" text-anchor="middle">B gets it, and compares it with the version it started from.</text>
+<text class="t cap3 gone" x="440" y="326" text-anchor="middle">Only the name differs there, so B keeps its tick and uploads both.</text>
+<text class="t cap4 gone" x="440" y="326" text-anchor="middle">A gets the tick.</text>
+<text class="t cap5" x="440" y="326" text-anchor="middle">Both changes are kept, on every phone.</text>
+</svg>

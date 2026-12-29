@@ -6,6 +6,8 @@ For anyone changing the code. The details are in comments next to the code; this
 
 The phone holds the data, and the cloud holds a copy. Every change is saved in [Hive](https://pub.dev/packages/hive) first and shown right away. Uploading comes after that and may fail or wait without the user noticing. Without an account, nothing is uploaded.
 
+![Animated: a change goes from the screens to the state and the storage on the phone, and comes back to the screens at once. Widgets and reminders follow. With an account, sync uploads it to Firestore, where other phones get it.](diagrams/overview.svg)
+
 The screens read their data from [Riverpod](https://riverpod.dev) providers. Events, habits, folders and care tasks each have one: `events_provider.dart`, `habits_provider.dart`, `folders_provider.dart` and `care_provider.dart`.
 
 | Hive box | What is in it |
@@ -24,9 +26,28 @@ An event or check-in belongs to a calendar day, not to a moment. Always go throu
 
 All of it is in [sync_service.dart](../lib/core/sync_service.dart).
 
+```mermaid
+flowchart TD
+    start([A full sync begins]) --> other{Does the phone hold items<br/>of another account?}
+    other -- yes --> ask[Sync nothing until<br/>the user has decided]
+    other -- no --> down[Download the changes<br/>and combine them with what is here]
+    down -- failed --> later[Upload nothing<br/>and try again later]
+    down -- done --> read
+    subgraph transaction [One transaction for some items at a time]
+        read[Read the cloud copy again] --> compare{Does the phone<br/>add something?}
+        compare -- yes --> write[Write the combined version]
+        compare -- no --> keep[Leave the cloud as it is]
+    end
+    write --> done([Nothing is pending any more])
+    keep --> done
+```
+
 - **Kinds:** events, habits, folders and care tasks go through the same code. What differs between them is in the list `_kinds`.
 - **Order:** a full sync downloads first and uploads second. If the download fails, nothing is uploaded, because that could replace newer data. Full syncs run one at a time.
 - **Conflicts:** the version changed last wins. Check-ins of a habit and ticks of a care task are combined from both versions. For events, changes of different parts are combined as well, and the later version wins only where both changed the same. For that, the phone keeps the version that its unsent changes started from, see `_withBothEdits`. Without it, for example right after an update or on a phone with 1.6.3 or before, the later version wins as a whole.
+
+  ![Animated: phone A renames an event and phone B ticks an item, both without a connection. A uploads first. B compares, keeps its tick and uploads both. In the end every phone has both changes.](diagrams/two-phones.svg)
+
 - **Too large:** the cloud takes at most 1 MB for an item. A larger one is left out and named by `tooLargeTitle`, the others are uploaded, and the sync counts as failed.
 - **Uploads:** every upload reads the cloud copy, compares or merges, and writes in one transaction. So it never replaces something newer, and without a connection it fails instead of being sent late. Uploads and full syncs take turns.
 - **Deletions:** a deleted item leaves a marker in the cloud. Without it, another device would upload the item again. An edit made after the deletion wins.
@@ -42,6 +63,23 @@ Cloud data is always stored encrypted with AES-256-GCM, but there are two very d
 
 - **By default**, the key is derived from the user's account ID, which is also part of the storage path. This hides the content from a casual look and nothing more. What protects the data is [firestore.rules](../firestore.rules).
 - **With end-to-end encryption**, a random key encrypts the data. The cloud only stores that key locked with the user's passphrase, using PBKDF2 with 600,000 rounds. The passphrase never leaves the phone and cannot be recovered. Item IDs and times of change stay readable.
+
+```mermaid
+flowchart LR
+    subgraph phone [Only on the phone]
+        pass[Passphrase] -- PBKDF2,<br/>600,000 rounds --> lock[Key that locks]
+        key[Random data key]
+        items[Events, habits,<br/>folders, reminders]
+    end
+    subgraph cloud [Firestore]
+        lockedKey[(Locked data key)]
+        encrypted[(Encrypted items)]
+    end
+    key -- encrypts,<br/>AES-256-GCM --> encrypted
+    items --> encrypted
+    lock -- locks --> lockedKey
+    key -- is stored<br/>only locked --> lockedKey
+```
 
 While the key is on a phone, it takes nothing from the cloud that is not encrypted with it, as anyone with the password of the account could have written that. `_isUnprotected` decides. Such an item stays in the cloud and is counted, a phone that has it uploads it again with the key, and otherwise the user is asked. Only a phone that is itself turning encryption on or off still reads the old form, until everything is converted.
 
@@ -72,6 +110,18 @@ Each icon is an alias of `AppActivity` in the manifest, and exactly one is on. `
 ## Folders
 
 A folder holds events. What is in one is not stored in the folder but worked out by [folder_index.dart](../lib/features/folders/folder_index.dart): an event is in the folder the user chose for it, or else in the one that collects its category. `EventModel.folderId` therefore has three meanings: an ID is a choice, `EventModel.noFolder` keeps the event out of every folder, and null follows the category. When the user takes out an event that its category put there, save `noFolder`, or it would be back at once.
+
+```mermaid
+flowchart LR
+    event([An event]) --> id{folderId?}
+    id -- an ID --> exists{Is there such<br/>a folder?}
+    exists -- yes --> chosen[In the folder<br/>the user chose]
+    exists -- no --> none
+    id -- noFolder --> none[In no folder]
+    id -- null --> collects{Does a folder collect<br/>its category?}
+    collects -- yes --> byCategory[In that folder]
+    collects -- no --> none
+```
 
 All events stay on the main screen, whether they are in a folder or not. The folders there come from `folderSummariesProvider`; they do not follow the category or order chosen above the events. Each look draws them with `folderRow` and the top of their page with `folderHeader`. The pages themselves, `folder_page.dart` and those next to it, are the same for all looks and use `eventGroups` of the look for the events.
 
@@ -104,6 +154,24 @@ Tick through `tickCare`: it names the slot the user saw, ignores a second tap wi
 
 These do not use the plugin: medicine must not fall silent if the app is not opened for weeks, and "Done" has to work without starting Flutter. The app works out in advance what to show when, and the Kotlin code delivers it, as with the widgets.
 
+```mermaid
+sequenceDiagram
+    actor You
+    participant App as App (Dart)
+    participant Android as Android (Kotlin)
+    Note over App,Android: When the app starts or returns,<br/>on a new day and after a change
+    App->>Android: What is in the inbox?
+    Android-->>App: What was ticked in notifications
+    App->>App: Save it
+    App->>Android: Saved, the inbox can be emptied
+    App->>Android: The new plan
+    Android->>Android: Set the alarm for the next reminder
+    Note over You,Android: From here on, the app can stay closed
+    Android->>You: Notification
+    You->>Android: Done
+    Android->>Android: Put it in the inbox, set the next alarm
+```
+
 - [care_reminders.dart](../lib/features/care/services/care_reminders.dart) hands over the plan and reads the inbox, which holds what was ticked in notifications. The inbox must be read, saved and confirmed before a new plan is sent.
 - [care_reminder_plan.dart](../lib/features/care/care_reminder_plan.dart) works out the plan, and [care_reminder_sync.dart](../lib/features/care/services/care_reminder_sync.dart) alone does these steps, one round at a time. `careReminderSyncProvider` starts a round at the start of the app, on its return to the front, on a new day and after a change. If a step fails, Android keeps the old plan and the next round begins with the inbox again.
 - `CarePlan.kt` alone owns the files of both and decides what is due. It has no Android code, so `./gradlew :app:testDebugUnitTest` can test it.
@@ -127,6 +195,18 @@ A tap opens the event. `AppActivity` keeps its ID until the app asks for it, as 
 ## Updates
 
 [update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. If the connection breaks, the next try goes on from what has come, and a finished file stays until it is installed or put off. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
+
+```mermaid
+flowchart TD
+    ask[Read latest.json,<br/>or ask GitHub's API] --> newer{Newer than<br/>this version?}
+    newer -- no --> nothing([Nothing to do])
+    newer -- yes --> offer[Offer it with<br/>its notes] --> load[Download the file<br/>for this processor]
+    load --> check{Size and<br/>checksum right?}
+    check -- no --> away[Throw it away]
+    check -- yes --> android{Android: same<br/>signature?}
+    android -- no --> refused[Refused]
+    android -- yes --> installed([Installed,<br/>data is kept])
+```
 
 | Asset | For |
 |---|---|
