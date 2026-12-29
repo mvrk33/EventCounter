@@ -137,6 +137,10 @@ class UpdateService {
   /// agreed: GitHub then sees the address of the phone.
   bool get isAutomatic => _settings.get(_automaticKey) == true;
 
+  /// Tells when [isAutomatic] changes: the app also asks by itself.
+  ValueListenable<Box<dynamic>> get automaticChanges =>
+      _settings.listenable(keys: <String>[_automaticKey]);
+
   Future<void> setAutomatic(bool on) => _settings.put(_automaticKey, on);
 
   /// Whether the user still has to be asked.
@@ -287,8 +291,9 @@ class UpdateService {
     final Map<String?, UpdateFile> apks = <String?, UpdateFile>{};
     final dynamic assets = release['assets'];
     for (final dynamic asset in assets is List ? assets : const <dynamic>[]) {
+      // Parsing resolves "..", which would lead to another repository.
       final String link =
-          asset is Map ? asset['browser_download_url'].toString() : '';
+          '${Uri.tryParse(asset is Map ? asset['browser_download_url'].toString() : '')}';
       // Nothing from anywhere else.
       final dynamic size = asset is Map ? asset['size'] : null;
       if (link.startsWith('$_releases/download/') &&

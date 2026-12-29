@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:cryptography/cryptography.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
+import 'package:event_counter/features/looks/pages/look_parts.dart';
+import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:event_counter/features/updates/release_notes.dart';
 import 'package:event_counter/features/updates/update_dialog.dart';
 import 'package:event_counter/features/updates/update_service.dart';
@@ -101,6 +103,12 @@ void main() {
     final AppUpdate update = read(<Object>[
       asset('https://github.com/other/EventCounter/releases/download/a.apk'),
       asset('$_download/v1.4.0/notes.txt'),
+      // The same as other/EventCounter/a.apk.
+      for (final String up in <String>['..', '%2e%2E'])
+        asset('$_download/$up/$up/$up/$up/other/EventCounter/a.apk',
+            digest: 'sha256:${'b' * 64}'),
+      asset('http${_download.substring(5)}/v1.4.0/a.apk',
+          digest: 'sha256:${'b' * 64}'),
       'nonsense',
       asset('$_download/v1.4.0/app.apk', digest: 'sha256:${'a' * 64}'),
     ])!;
@@ -673,6 +681,38 @@ void main() {
         await closeApp(tester);
       });
     }
+
+    testWidgets('shows its answer in the settings behind it', (tester) async {
+      await tester.runAsync(() => eventsBox.put('e', event('e')));
+      await showScreen(
+        tester,
+        ProviderScope(
+          overrides: <Override>[
+            updateServiceProvider.overrideWithValue(_FakeUpdates()),
+            usesGitHubUpdatesProvider.overrideWith((_) => true),
+          ],
+          child: const UpdateNotice(child: SettingsScreen()),
+        ),
+      );
+      final Finder row = find.ancestor(
+          of: find.text('Look for updates'), matching: find.byType(LookRow));
+      bool isOn() => tester
+          .widget<Switch>(
+              find.descendant(of: row, matching: find.byType(Switch)))
+          .value;
+      expect(isOn(), isFalse);
+      await tester.tap(find.text('Yes'));
+      await settleApp(tester);
+      await tester.tap(find.text('Later'));
+      await settleApp(tester);
+      expect(isOn(), isTrue);
+
+      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await settleApp(tester);
+      expect(isOn(), isFalse);
+      expect(Hive.box<dynamic>(HiveBoxes.settings).get('update_check'), isFalse);
+      await closeApp(tester);
+    });
   });
 
   group('the dialog', () {

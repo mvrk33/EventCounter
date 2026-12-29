@@ -62,10 +62,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   bool _isLookingForUpdate = false;
 
+  UpdateService get _updates => ref.read(updateServiceProvider);
+
   Future<void> _lookForUpdate() async {
     setState(() => _isLookingForUpdate = true);
     try {
-      await checkForUpdate(context, ref.read(updateServiceProvider));
+      await checkForUpdate(context, _updates);
     } finally {
       if (mounted) setState(() => _isLookingForUpdate = false);
     }
@@ -222,12 +224,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               icon: Icons.system_update_alt_rounded,
               title: 'Look for updates',
               subtitle: 'Asks GitHub about once a day',
-              trailing: Switch(
-                value: ref.read(updateServiceProvider).isAutomatic,
-                onChanged: (bool on) async {
-                  await ref.read(updateServiceProvider).setAutomatic(on);
-                  if (mounted) setState(() {});
-                },
+              trailing: ValueListenableBuilder<Box<dynamic>>(
+                valueListenable: _updates.automaticChanges,
+                builder: (_, __, ___) => Switch(
+                  value: _updates.isAutomatic,
+                  onChanged: (bool on) => _updates.setAutomatic(on),
+                ),
               ),
             ),
           _SettingsRow(
