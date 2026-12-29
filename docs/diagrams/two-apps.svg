@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 684" role="img" aria-labelledby="t d">
+<title id="t">Event Counter and Spendlight on one phone</title>
+<desc id="d">Tapping “Plan the money” for a trip to Goa sends its name and day through a door that checks both apps. Spendlight asks for its PIN, if one is set, and shows a budget with both filled in, and the user adds the amount and saves. The other way, only when switched on in Spendlight, Event Counter shows that the rent is due in 3 days and, with a second switch, that ₹18,000 of ₹50,000 are spent.</desc>
+<style>
+  svg { --ground:#FFFDF8; --area:#F5F0E8; --card:#FFFFFF; --edge:#DDD5C8; --ink:#17181C; --dim:#5F5B54; --move:#D9481F; --back:#0B7A6B; --on:#FFFFFF;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    svg { --ground:#1A1714; --area:#241F1B; --card:#2F2924; --edge:#4A423A; --ink:#F7F2EA; --dim:#BDB4A8; --move:#FF8A5C; --back:#4CC9B0; --on:#1A1714; }
+  }
+  .ground { fill: var(--ground); } .area { fill: var(--area); } .card { fill: var(--card); stroke: var(--edge); stroke-width: 1.5; }
+  .h { fill: var(--ink); font-size: 20px; font-weight: 700; } .s { fill: var(--dim); font-size: 15.5px; }
+  .t { fill: var(--ink); font-size: 17px; } .label { fill: var(--dim); font-size: 16px; font-weight: 600; }
+  .line { fill: none; stroke: var(--dim); stroke-width: 2; } .tip { fill: var(--dim); }
+  .move { fill: var(--move); } .back { fill: var(--back); } .num { fill: var(--on); font-size: 15px; font-weight: 700; text-anchor: middle; }
+  .dot { opacity: 0; }
+  @keyframes m1 { 0% { transform: translate(300px,202px); opacity: 0; } 14% { transform: translate(300px,202px); opacity: 0; } 14.5% { transform: translate(300px,202px); opacity: 1; } 19.5% { transform: translate(350px,202px); opacity: 1; } 20% { transform: translate(350px,202px); opacity: 0; } 100% { transform: translate(350px,202px); opacity: 0; } }
+  .m1 { animation: m1 22s linear infinite; }
+  @keyframes m2 { 0% { transform: translate(474px,202px); opacity: 0; } 23% { transform: translate(474px,202px); opacity: 0; } 23.5% { transform: translate(474px,202px); opacity: 1; } 28.5% { transform: translate(520px,202px); opacity: 1; } 29% { transform: translate(520px,202px); opacity: 0; } 100% { transform: translate(520px,202px); opacity: 0; } }
+  .m2 { animation: m2 22s linear infinite; }
+  @keyframes m3 { 0% { transform: translate(626px,202px); opacity: 0; } 42% { transform: translate(626px,202px); opacity: 0; } 42.5% { transform: translate(626px,202px); opacity: 1; } 46.5% { transform: translate(668px,202px); opacity: 1; } 47% { transform: translate(668px,202px); opacity: 0; } 100% { transform: translate(668px,202px); opacity: 0; } }
+  .m3 { animation: m3 22s linear infinite; }
+  @keyframes q1 { 0% { transform: translate(300px,430px); opacity: 0; } 64% { transform: translate(300px,430px); opacity: 0; } 64.5% { transform: translate(300px,430px); opacity: 1; } 66.5% { transform: translate(350px,430px); opacity: 1; } 67% { transform: translate(350px,430px); opacity: 0; } 100% { transform: translate(350px,430px); opacity: 0; } }
+  .q1 { animation: q1 22s linear infinite; }
+  @keyframes q2 { 0% { transform: translate(474px,430px); opacity: 0; } 68% { transform: translate(474px,430px); opacity: 0; } 68.5% { transform: translate(474px,430px); opacity: 1; } 70.5% { transform: translate(518px,430px); opacity: 1; } 71% { transform: translate(518px,430px); opacity: 0; } 100% { transform: translate(518px,430px); opacity: 0; } }
+  .q2 { animation: q2 22s linear infinite; }
+  @keyframes r1 { 0% { transform: translate(520px,460px); opacity: 0; } 72% { transform: translate(520px,460px); opacity: 0; } 72.5% { transform: translate(520px,460px); opacity: 1; } 74.5% { transform: translate(474px,460px); opacity: 1; } 75% { transform: translate(474px,460px); opacity: 0; } 100% { transform: translate(474px,460px); opacity: 0; } }
+  .r1 { animation: r1 22s linear infinite; }
+  @keyframes r2 { 0% { transform: translate(350px,460px); opacity: 0; } 76% { transform: translate(350px,460px); opacity: 0; } 76.5% { transform: translate(350px,460px); opacity: 1; } 78.5% { transform: translate(302px,460px); opacity: 1; } 79% { transform: translate(302px,460px); opacity: 0; } 100% { transform: translate(302px,460px); opacity: 0; } }
+  .r2 { animation: r2 22s linear infinite; }
+  @keyframes q3 { 0% { transform: translate(300px,430px); opacity: 0; } 84% { transform: translate(300px,430px); opacity: 0; } 84.5% { transform: translate(300px,430px); opacity: 1; } 85.5% { transform: translate(350px,430px); opacity: 1; } 86% { transform: translate(350px,430px); opacity: 0; } 100% { transform: translate(350px,430px); opacity: 0; } }
+  .q3 { animation: q3 22s linear infinite; }
+  @keyframes q4 { 0% { transform: translate(474px,430px); opacity: 0; } 86.5% { transform: translate(474px,430px); opacity: 0; } 87% { transform: translate(474px,430px); opacity: 1; } 88% { transform: translate(518px,430px); opacity: 1; } 88.5% { transform: translate(518px,430px); opacity: 0; } 100% { transform: translate(518px,430px); opacity: 0; } }
+  .q4 { animation: q4 22s linear infinite; }
+  @keyframes r3 { 0% { transform: translate(520px,460px); opacity: 0; } 89% { transform: translate(520px,460px); opacity: 0; } 89.5% { transform: translate(520px,460px); opacity: 1; } 90.5% { transform: translate(474px,460px); opacity: 1; } 91% { transform: translate(474px,460px); opacity: 0; } 100% { transform: translate(474px,460px); opacity: 0; } }
+  .r3 { animation: r3 22s linear infinite; }
+  @keyframes r4 { 0% { transform: translate(350px,460px); opacity: 0; } 91.5% { transform: translate(350px,460px); opacity: 0; } 92% { transform: translate(350px,460px); opacity: 1; } 93% { transform: translate(302px,460px); opacity: 1; } 93.5% { transform: translate(302px,460px); opacity: 0; } 100% { transform: translate(302px,460px); opacity: 0; } }
+  .r4 { animation: r4 22s linear infinite; }
+  @keyframes tap { 0% { opacity: 0; } 4% { opacity: 0; } 6% { opacity: 1; } 11% { opacity: 1; } 13% { opacity: 0; } 100% { opacity: 0; } }
+  .tap { animation: tap 22s linear infinite; }
+  @keyframes door1 { 0% { opacity: .35; } 19.5% { opacity: .35; } 21% { opacity: 1; } 100% { opacity: 1; } }
+  .door1 { animation: door1 22s linear infinite; }
+  @keyframes p0 { 0% { opacity: 0; } 31% { opacity: 0; } 32% { opacity: 1; } 100% { opacity: 1; } }
+  .p0 { animation: p0 22s linear infinite; }
+  @keyframes p1 { 0% { opacity: 0; } 33.4% { opacity: 0; } 34.4% { opacity: 1; } 100% { opacity: 1; } }
+  .p1 { animation: p1 22s linear infinite; }
+  @keyframes p2 { 0% { opacity: 0; } 35.8% { opacity: 0; } 36.8% { opacity: 1; } 100% { opacity: 1; } }
+  .p2 { animation: p2 22s linear infinite; }
+  @keyframes p3 { 0% { opacity: 0; } 38.2% { opacity: 0; } 39.2% { opacity: 1; } 100% { opacity: 1; } }
+  .p3 { animation: p3 22s linear infinite; }
+  @keyframes fill { 0% { opacity: 0; } 47% { opacity: 0; } 48% { opacity: 1; } 100% { opacity: 1; } }
+  .fill { animation: fill 22s linear infinite; }
+  @keyframes amt { 0% { opacity: 0; } 52% { opacity: 0; } 53% { opacity: 1; } 100% { opacity: 1; } }
+  .amt { animation: amt 22s linear infinite; }
+  @keyframes saved { 0% { opacity: 0; } 57% { opacity: 0; } 58% { opacity: 1; } 100% { opacity: 1; } }
+  .saved { animation: saved 22s linear infinite; }
+  @keyframes rent { 0% { opacity: 0; } 79% { opacity: 0; } 80% { opacity: 1; } 100% { opacity: 1; } }
+  .rent { animation: rent 22s linear infinite; }
+  @keyframes spent { 0% { opacity: 0; } 93.5% { opacity: 0; } 94.5% { opacity: 1; } 100% { opacity: 1; } }
+  .spent { animation: spent 22s linear infinite; }
+  @keyframes door2 { 0% { opacity: .35; } 66.5% { opacity: .35; } 68% { opacity: 1; } 100% { opacity: 1; } }
+  .door2 { animation: door2 22s linear infinite; }
+  @keyframes dates { 0% { opacity: 0; } 61.5% { opacity: 0; } 62.5% { opacity: 1; } 100% { opacity: 1; } }
+  .dates { animation: dates 22s linear infinite; }
+  @keyframes amounts { 0% { opacity: 0; } 81.5% { opacity: 0; } 82.5% { opacity: 1; } 100% { opacity: 1; } }
+  .amounts { animation: amounts 22s linear infinite; }
+  @keyframes step1 { 0% { opacity: 1; } 14% { opacity: 1; } 15% { opacity: .65; } 100% { opacity: .65; } }
+  .step1 { animation: step1 22s linear infinite; }
+  @keyframes step2 { 0% { opacity: 0.65; } 14% { opacity: .65; } 15% { opacity: 1; } 30% { opacity: 1; } 31% { opacity: .65; } 100% { opacity: .65; } }
+  .step2 { animation: step2 22s linear infinite; }
+  @keyframes step3 { 0% { opacity: 0.65; } 30% { opacity: .65; } 31% { opacity: 1; } 46% { opacity: 1; } 47% { opacity: .65; } 100% { opacity: .65; } }
+  .step3 { animation: step3 22s linear infinite; }
+  @keyframes step4 { 0% { opacity: 0.65; } 46% { opacity: .65; } 47% { opacity: 1; } 60% { opacity: 1; } 61% { opacity: .65; } 100% { opacity: .65; } }
+  .step4 { animation: step4 22s linear infinite; }
+  @keyframes step5 { 0% { opacity: 0.65; } 60% { opacity: .65; } 61% { opacity: 1; } 80% { opacity: 1; } 81% { opacity: .65; } 100% { opacity: .65; } }
+  .step5 { animation: step5 22s linear infinite; }
+  @keyframes step6 { 0% { opacity: 0.65; } 80% { opacity: .65; } 81% { opacity: 1; } 100% { opacity: 1; } }
+  .step6 { animation: step6 22s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip" d="M0 0 10 5 0 10z"/></marker></defs>
+<rect class="ground" width="100%" height="100%" rx="20"/>
+<text class="h" x="168" y="52" text-anchor="middle">Event Counter</text>
+<text class="h" x="412" y="52" text-anchor="middle">Checked door</text>
+<text class="h" x="680" y="52" text-anchor="middle">Spendlight</text>
+<rect class="area" x="20" y="76" width="840" height="222" rx="18"/>
+<text class="label" x="44" y="106">You ask for something. Nothing has to be switched on for that.</text>
+<rect class="area" x="20" y="314" width="840" height="222" rx="18"/>
+<text class="label" x="44" y="344">Event Counter asks for dates. Only when switched on in Spendlight.</text>
+<path class="line" d="M300 202H348" marker-end="url(#a)"/>
+<path class="line" d="M472 202H516" marker-end="url(#a)"/>
+<path class="line" d="M624 202H664" marker-end="url(#a)"/>
+<path class="line" d="M300 430H348" marker-end="url(#a)"/>
+<path class="line" d="M472 430H516" marker-end="url(#a)"/>
+<path class="line" d="M520 460H476" marker-end="url(#a)"/>
+<path class="line" d="M352 460H304" marker-end="url(#a)"/>
+<circle class="dot move m1" r="9"/>
+<circle class="dot move m2" r="9"/>
+<circle class="dot move m3" r="9"/>
+<circle class="dot move q1" r="9"/>
+<circle class="dot move q2" r="9"/>
+<circle class="dot back r1" r="9"/>
+<circle class="dot back r2" r="9"/>
+<circle class="dot move q3" r="9"/>
+<circle class="dot move q4" r="9"/>
+<circle class="dot back r3" r="9"/>
+<circle class="dot back r4" r="9"/>
+<rect class="card" x="36" y="122" width="264" height="160" rx="16"/>
+<text class="h" x="56" y="158">Goa trip</text>
+<text class="s" x="56" y="182">12 March</text>
+<rect class="move" x="56" y="210" width="172" height="46" rx="23"/>
+<text x="142" y="239" text-anchor="middle" fill="var(--on)" font-size="17" font-weight="700">Plan the money</text>
+<rect class="dot tap" x="50" y="204" width="184" height="58" rx="29" fill="none" stroke="var(--move)" stroke-width="3"/>
+<rect class="card" x="352" y="122" width="120" height="160" rx="16"/>
+<g class="door1"><path class="back" d="M412 142l22 8v18c0 14-9 23-22 29-13-6-22-15-22-29v-18z"/><path d="M402 170l7 7 13-15" fill="none" stroke="var(--on)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text class="s" x="412" y="230" text-anchor="middle">Right app,</text>
+<text class="s" x="412" y="251" text-anchor="middle">right signature</text>
+<rect class="card" x="520" y="122" width="104" height="160" rx="16"/>
+<text class="h" x="572" y="170" text-anchor="middle">PIN</text>
+<circle cx="542" cy="202" r="6" fill="none" stroke="var(--dim)" stroke-width="2"/>
+<circle class="p0" cx="542" cy="202" r="7" fill="var(--ink)"/>
+<circle cx="562" cy="202" r="6" fill="none" stroke="var(--dim)" stroke-width="2"/>
+<circle class="p1" cx="562" cy="202" r="7" fill="var(--ink)"/>
+<circle cx="582" cy="202" r="6" fill="none" stroke="var(--dim)" stroke-width="2"/>
+<circle class="p2" cx="582" cy="202" r="7" fill="var(--ink)"/>
+<circle cx="602" cy="202" r="6" fill="none" stroke="var(--dim)" stroke-width="2"/>
+<circle class="p3" cx="602" cy="202" r="7" fill="var(--ink)"/>
+<text class="s" x="572" y="242" text-anchor="middle">If you set one</text>
+<rect class="card" x="668" y="122" width="172" height="160" rx="16"/>
+<g class="fill">
+<text class="h" x="688" y="158">Goa trip</text>
+<text class="s" x="688" y="182">12 March, trip</text>
+</g>
+<g class="amt">
+<text class="t" x="688" y="220">Budget ₹50,000</text>
+</g>
+<g class="saved">
+<circle class="back" cx="699" cy="250" r="11"/><path d="M694 250l4 4 7-8" fill="none" stroke="var(--on)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="t" x="718" y="256">Saved</text>
+</g>
+<rect class="card" x="36" y="360" width="264" height="160" rx="16"/>
+<text class="s" x="56" y="387">Coming up</text>
+<text class="h rent" x="56" y="413">Rent, in 3 days</text>
+<path d="M56 430H280" stroke="var(--edge)" stroke-width="1.5"/>
+<text class="s" x="56" y="456">Goa trip</text>
+<g class="spent">
+<text class="t" x="56" y="481">₹18,000 of ₹50,000 spent</text>
+<rect x="56" y="495" width="224" height="8" rx="4" fill="var(--edge)"/><rect class="back" x="56" y="495" width="81" height="8" rx="4"/></g>
+<rect class="card" x="352" y="360" width="120" height="160" rx="16"/>
+<g class="door2"><path class="back" d="M412 380l22 8v18c0 14-9 23-22 29-13-6-22-15-22-29v-18z"/><path d="M402 408l7 7 13-15" fill="none" stroke="var(--on)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text class="s" x="412" y="468" text-anchor="middle">Right app,</text>
+<text class="s" x="412" y="489" text-anchor="middle">right signature</text>
+<rect class="card" x="520" y="360" width="320" height="160" rx="16"/>
+<text class="h" x="540" y="398">You decide what is shared</text>
+<text class="t" x="540" y="438">Share dates</text>
+<rect x="768" y="418" width="52" height="28" rx="14" fill="none" stroke="var(--dim)" stroke-width="2"/><circle cx="782" cy="432" r="7" fill="var(--dim)"/>
+<g class="dates"><rect class="back" x="767" y="417" width="54" height="30" rx="15"/><circle cx="805" cy="432" r="9" fill="var(--on)"/></g>
+<text class="t" x="540" y="484">With amounts</text>
+<rect x="768" y="464" width="52" height="28" rx="14" fill="none" stroke="var(--dim)" stroke-width="2"/><circle cx="782" cy="478" r="7" fill="var(--dim)"/>
+<g class="amounts"><rect class="back" x="767" y="463" width="54" height="30" rx="15"/><circle cx="805" cy="478" r="9" fill="var(--on)"/></g>
+<circle class="move" cx="58" cy="574" r="14"/><text class="num" x="58" y="579">1</text><text class="t step1" x="84" y="580">Tap “Plan the money” in an event.</text>
+<circle class="move" cx="478" cy="574" r="14"/><text class="num" x="478" y="579">2</text><text class="t step2" x="504" y="580">Its name and day go to Spendlight.</text>
+<circle class="move" cx="58" cy="614" r="14"/><text class="num" x="58" y="619">3</text><text class="t step3" x="84" y="620">Spendlight opens and asks for its PIN.</text>
+<circle class="move" cx="478" cy="614" r="14"/><text class="num" x="478" y="619">4</text><text class="t step4" x="504" y="620">You add the amount and save.</text>
+<circle class="back" cx="58" cy="654" r="14"/><text class="num" x="58" y="659">5</text><text class="t step5" x="84" y="660">Switch on dates, and bills come up.</text>
+<circle class="back" cx="478" cy="654" r="14"/><text class="num" x="478" y="659">6</text><text class="t step6" x="504" y="660">Switch on amounts, and they show too.</text>
+</svg>

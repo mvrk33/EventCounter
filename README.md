@@ -24,7 +24,7 @@ To check a file before installing it, compare its signing certificate, for examp
 
 | A milestone | A new event | Settings |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/milestone.png" width="240" alt="Main screen with 1000 days since a wedding as the next event"> | <img src="docs/screenshots/new-event.png" width="240" alt="The form for a new event, which took the date from its name"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings in groups, with a small picture and the value of each"> |
+| <img src="docs/screenshots/milestone.png" width="240" alt="Main screen with 1000 days since a wedding as the next event"> | <img src="docs/screenshots/new-event.png" width="240" alt="The form for a new event, which took the date from its name"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings with a card for the backup, three tiles and short rows"> |
 
 The app comes in five looks. Above is Classic; these are the others. You can give each an accent and a background of your own.
 
@@ -42,7 +42,7 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 - **Milestones** such as 100, 500 or 1000 days since a wedding or a birth, listed among your events
 - **One switch for days or months** that changes how all events are counted
 - **Folders** for birthdays, pets, health and more, which events can go into by themselves
-- **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done
+- **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done. Those that come weekly or less often are also listed in Coming up
 - **Your view** of your events: search, filter by category, sort, pin, and choose a list or cards
 - **Habits** with daily check-ins, streaks and a reminder
 - **Home-screen widgets** on Android, in two sizes, that show the next event, a pinned one or one you choose
@@ -51,6 +51,8 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 - **App lock** with your fingerprint, face or screen lock
 - **Export and import** as JSON or CSV, and events shared as pictures
 - **Five looks** with light and dark mode, and an accent and background of your choice
+- **Money for your events**, on Android together with [Spendlight](https://github.com/mvrk33/spendlight), a money planner by the same developer: plan the money for an event, save for a gift, note what a reminder has cost, and see bills, ends of loans and goals in Coming up
+- **Short settings**, with the backup at the top, tiles for looks, folders and reminders, and pages of their own for backup files and about the app
 - **Updates** from GitHub, found and installed in the app on Android
 
 A phone can hold back notifications, for example to save battery, so do not rely on this app alone for important medicine.
@@ -64,6 +66,12 @@ Everything is saved on the phone first, so the app never waits for the network. 
 When two devices change different parts of the same event, both changes are kept. Only where they changed the same part, the later one wins. Habit check-ins and ticked reminders from both devices are combined.
 
 ![Animated: one phone renames an event, another ticks an item, both without a connection. In the end both changes are on every phone.](docs/diagrams/two-phones.svg)
+
+If [Spendlight](https://github.com/mvrk33/spendlight) is on the same Android phone, the two apps can work together. "Plan the money" opens a budget there with the name and day filled in, after the PIN if you have set one. Spendlight shares its dates only once you switch that on there, and amounts need a second switch. Nothing of this goes over the internet, and Event Counter shows what Spendlight shares without saving or syncing it.
+
+![Animated: "Plan the money" for a trip opens a budget in Spendlight that is filled in. With a switch in Spendlight, Event Counter shows when the rent is due, and with a second one how much of the budget is spent.](docs/diagrams/two-apps.svg)
+
+<img src="docs/screenshots/money.png" width="240" alt="Coming up with the rent from Spendlight between the events">
 
 ## Building the app
 
@@ -107,11 +115,11 @@ The app uses [Riverpod](https://riverpod.dev) for state, [Hive](https://pub.dev/
 | --- | --- |
 | `lib/app` | App setup and navigation |
 | `lib/core` | Accounts, sync, encryption and local storage |
-| `lib/features` | Events, folders, reminders, habits, looks, notifications, sign-in, settings and updates |
+| `lib/features` | Events, folders, reminders, habits, looks, notifications, the link to Spendlight, sign-in, settings and updates |
 | `lib/shared` | Theme, date helpers and common widgets |
 | `test` | Unit and widget tests |
 
-[How the app works](docs/architecture.md) explains sync, encryption, dates, looks and widgets with diagrams, and the rules to keep when changing them.
+[How the app works](docs/architecture.md) explains sync, encryption, dates, looks, widgets and the link to Spendlight with diagrams, and the rules to keep when changing them.
 
 Before you open a pull request, run the checks that also run on GitHub:
 

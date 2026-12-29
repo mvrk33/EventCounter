@@ -89,7 +89,7 @@ The constants for the default key must never change, or existing backups could n
 
 ## Looks
 
-A look changes how the app is drawn, not what it can do. All five share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). Colours, fonts and shapes are in its `LookStyle`, from which the theme of the whole app is made, the settings and dialogs included. The members of `LookViews` that have a default are for a look that wants to draw more itself. What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks. Which events it lists, in which order and layout, is worked out in [look_board.dart](../lib/features/looks/look_board.dart); the views only draw it.
+A look changes how the app is drawn, not what it can do. All five share the pages in `lib/features/looks/pages`, and each implements `LookViews` from [look_views.dart](../lib/features/looks/look_views.dart). Colours, fonts and shapes are in its `LookStyle`, from which the theme of the whole app is made, the settings and dialogs included. The members of `LookViews` that have a default are for a look that wants to draw more itself. What the main screen says about the events and habits comes from [insights_provider.dart](../lib/features/events/providers/insights_provider.dart) for all looks. What it lists, in which order and layout, is worked out in [look_board.dart](../lib/features/looks/look_board.dart), see [The main screen](#the-main-screen); the views only draw it.
 
 All looks extend `QuietViews` from [quiet_views.dart](../lib/features/looks/views/quiet_views.dart), whose comment lists what a look can override. The rule for all of them: the event and its number are the largest things on the screen, and little stands above the list. The pictures are painted by [scene_art.dart](../lib/features/looks/views/scene_art.dart), and those of Classic, which stand around the number, by [scene_around.dart](../lib/features/looks/views/scene_around.dart).
 
@@ -106,6 +106,29 @@ Each icon is an alias of `AppActivity` in the manifest, and exactly one is on. `
 - Never remove or rename an alias that was released. A phone that shows it would lose the icon until Android tells the app about the update.
 - `.MainActivity` is the alias of Classic, as home screens of older versions point to it.
 - Open the app through `AppActivity`, never through an alias, which may be off. `getLaunchIntentForPackage` does so too, because of the category `INFO` in the manifest.
+
+## The main screen
+
+Events, their next milestones, reminders and the dates from Spendlight are kept apart and only come together here. `lookDataOf` in [look_views.dart](../lib/features/looks/look_views.dart) sorts events and milestones, and `LookData.groups` puts the others between them by date.
+
+```mermaid
+flowchart LR
+    events[Events] --> card[Large card]
+    milestones[Next milestones] --> card
+    events --> list[Lists by date:<br/>Next 7 days,<br/>Coming up]
+    milestones --> list
+    reminders[Reminders] --> isDue{Due or late?}
+    isDue -- yes --> due[Above the events,<br/>with Done]
+    isDue -- no --> seldom{Weekly or<br/>less often?}
+    seldom -- yes --> list
+    seldom -- no --> page[Only on the page<br/>of all reminders]
+    money[Dates from Spendlight] --> list
+```
+
+- **Never saved:** a milestone, the next time of a reminder and a date from Spendlight are turned into an `EventModel` only to be drawn. Their IDs contain `#milestone:`, `#care:` or `#money:`, and `openEvent` in `look_home.dart` opens what they stand for. Never pass one on to be saved.
+- **Large card:** it is for events and their milestones. A bill must not take their place. Reminders and Spendlight dates are not in widgets or folders as events either.
+- **Headings:** "Later" takes the place of "Coming up" when there is something in the next 7 days. Pinned events and days since have groups of their own.
+- **Category and order:** with a category chosen, reminders are left out of the lists, and dates from Spendlight count as Finance. In any order but the usual one, only events are listed.
 
 ## Folders
 
@@ -140,7 +163,7 @@ A care task is something to do again and again, such as taking a medicine. It is
 
 A task in a folder that was deleted keeps the ID and is shown as being in no folder.
 
-The user only ever reads "reminders". All words for a rhythm and for when something is due come from [care_words.dart](../lib/features/care/care_words.dart), and what the form suggests from [care_suggestions.dart](../lib/features/care/care_suggestions.dart). The pages, `care_page.dart` and those next to it in `looks/pages`, and the row with "Done" are the same for all looks. The main screen lists only what is due or late, three at most; `CareListPage` lists all, also those in no folder.
+The user only ever reads "reminders". All words for a rhythm and for when something is due come from [care_words.dart](../lib/features/care/care_words.dart), and what the form suggests from [care_suggestions.dart](../lib/features/care/care_suggestions.dart). The pages, `care_page.dart` and those next to it in `looks/pages`, and the row with "Done" are the same for all looks. Above the events, the main screen lists only what is due or late, three at most. The next time of those that come weekly or less often is in Coming up, see [The main screen](#the-main-screen). `CareListPage` lists all, also those in no folder.
 
 Tick through `tickCare`: it names the slot the user saw, ignores a second tap within a second, which would tick the time after that one, and offers to undo it. The form shows the next time with `withRhythm` and `careStatus` themselves, so it cannot differ from what is saved.
 
@@ -192,6 +215,78 @@ While the app lock is on, the list of events to choose from is not shared with t
 
 A tap opens the event. `AppActivity` keeps its ID until the app asks for it, as with the notification of a care task, and `LookHome` opens the page once the app is unlocked and past the sign-in. A widget that shows no event only opens the app.
 
+## Spendlight
+
+[Spendlight](https://github.com/mvrk33/spendlight) is a money planner by the same developer. If both apps are on one Android phone, Event Counter can open a form there that is filled in already, and list the dates that Spendlight shares. Without Spendlight, nothing of this is shown. Nothing goes over the internet.
+
+![Animated: tapping "Plan the money" for a trip to Goa sends its name and day to Spendlight, which checks the app that asks, asks for its PIN and shows a budget that is filled in. Once the user has switched it on in Spendlight, Event Counter shows that the rent is due in 3 days, and with a second switch how much of the budget is spent.](diagrams/two-apps.svg)
+
+Event Counter always starts, and Spendlight never contacts it. [SpendlightLink.kt](../android/app/src/main/kotlin/com/mvrk/event_counter/SpendlightLink.kt) calls the one content provider of Spendlight, `AppActivity.kt` passes the answer on, and [money_link.dart](../lib/features/money/money_link.dart) reads it.
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant EC as Event Counter
+    participant SL as Spendlight
+    Note over EC,SL: When Event Counter starts or returns
+    EC->>EC: Is it the real Spendlight?
+    EC->>SL: hello
+    SL->>SL: Is it the real Event Counter?
+    SL-->>EC: Version, and whether dates are shared
+    opt Dates are shared
+        EC->>SL: dates
+        SL-->>EC: Dates, budgets of events,<br/>amounts only if allowed
+    end
+    Note over You,SL: When you want to plan something
+    You->>EC: Plan the money
+    EC->>SL: ask, with name and day
+    SL-->>EC: ok, kept in memory for 60 seconds
+    EC->>SL: Open, as its icon does
+    SL->>You: PIN, if one is set
+    SL->>You: The form, filled in
+    You->>SL: Amount and Save
+```
+
+Both checks are done again for every call.
+
+### Who checks whom
+
+Each side checks the package name of the other and the SHA-256 of its signing certificate. It has to be the certificate of the releases, or the same one as its own, so that two builds signed with the same debug key work together. Spendlight takes the caller from Android (`Binder.getCallingUid()`), never from what is in the call, and refuses everyone else. Event Counter checks before it calls, as another app could have taken the name.
+
+What arrives counts as untrusted all the same. Spendlight shortens the texts and ignores a day or kind it does not know. Event Counter leaves out rows it cannot read.
+
+### What is shared
+
+| What | When | Where it shows |
+| --- | --- | --- |
+| Name, day, kind and ID of an event, or the name of a reminder | Only when you tap one of the buttons below | In a form in Spendlight |
+| Name and day of bills, ends of loans and goals | "Share dates" is on in Spendlight | Coming up |
+| That an event has a budget | "Share dates" is on | "Open the budget" on the page of the event |
+| Amounts of bills and goals, and what is planned and spent | "With amounts" is on as well | Coming up, and the page of the event |
+
+Both switches are off at first. The buttons need neither, because they only fill in a form, and nothing is saved until the user does so there:
+
+- **Plan the money**, on the page of an event that is not over. If it has a budget already, Spendlight opens that one. An event that repeats has a budget for each time, so its ID is sent with the day, see `moneyIdOf`.
+- **Save for a gift**, for a birthday or an anniversary. Starts a goal.
+- **Add the expense**, for some seconds after ticking off a reminder that comes weekly or less often. The menu of every reminder has "Add an expense" too.
+
+Spendlight asks for its PIN, if one is set, before it opens anything. Shared dates and amounts do not need it: Event Counter can show them without the PIN of Spendlight, which says so where they are switched on.
+
+### Why nothing is stored
+
+`moneyProvider` keeps the answer in memory only and asks again when the app starts or returns. So nothing remains here after sharing is switched off, and what belongs to Spendlight cannot end up in the sync, in a backup file or on another phone. Only the switch for listing the dates is saved, in `settings_box`. Do not add a cache, and do not log what comes back.
+
+### Changing the contract
+
+The two apps are updated separately, so any version of one can meet any version of the other.
+
+- Add fields and kinds freely. Readers ignore those they do not know, and nothing may depend on a new one being there.
+- Never change what a method, a field or an ID means, and never remove one. Add a new one beside it. `hello` gives the version number of the contract, now 1, and Event Counter 1.8.0 goes on with any number from 1 up. So a higher number tells a new reader what it can use, but does not stop an old one.
+- A `what` that Spendlight does not know gives `ok = false`, and the app says that Spendlight could not be opened. Look at the version in `hello` before offering something new.
+- Something new that is shared needs a switch that is off at first, or has to be covered by what an existing switch says.
+- A new signing certificate has to be known to the other app before it is used.
+- Change both sides and their tests together. `MoneyState.fromPhone` is tested in [money_test.dart](../test/features/money/money_test.dart).
+
 ## Updates
 
 [update_service.dart](../lib/features/updates/update_service.dart) asks GitHub for the latest release, compares its version with the installed one, and downloads the APK. It only takes files of this repository and checks size and checksum. If the connection breaks, the next try goes on from what has come, and a finished file stays until it is installed or put off. Android then installs the file, and refuses one with another signature. So a release needs a tag like `v1.4.0`, a higher build number and these assets:
@@ -235,7 +330,7 @@ gh release upload v1.4.3 latest.json
 
 The body of the release is what users read in the app, in [release_notes.dart](../lib/features/updates/release_notes.dart): headings, lists, paragraphs, bold text and code. It leaves out a section "Which file", a sentence that begins "If you have 1.4.0", and a last paragraph about installing the APK, so these can stay for readers of the page.
 
-An offer never comes up by itself more than once a day, unless the app ended while the user was installing it. "Later" means not again for this version; it waits behind "Check now" in the settings. "Not today" means from tomorrow on. The notes are saved when an update is offered, so the first start of the new version can show them once without asking GitHub.
+An offer never comes up by itself more than once a day, unless the app ended while the user was installing it. "Later" means not again for this version; it waits behind "Updates" in the settings. The daily check is switched on or off on the page "About". "Not today" means from tomorrow on. The notes are saved when an update is offered, so the first start of the new version can show them once without asking GitHub.
 
 Google Play does not allow apps to update themselves. For a version there, remove `REQUEST_INSTALL_PACKAGES` from the manifest.
 
