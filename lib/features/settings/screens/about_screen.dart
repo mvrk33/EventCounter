@@ -1,20 +1,15 @@
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/links.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/look_parts.dart';
-import '../../updates/update_service.dart';
 import '../widgets/settings_tiles.dart';
 
 const String _developerUrl = 'https://github.com/mvrk33';
 const String _sourceUrl = '$_developerUrl/EventCounter';
 
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key, this.updates});
-
-  /// Null where something else brings the updates.
-  final UpdateService? updates;
+  const AboutScreen({super.key});
 
   @override
   Widget build(BuildContext context) => LookSettingsPage(
@@ -22,21 +17,6 @@ class AboutScreen extends StatelessWidget {
         title: 'About',
         subtitle: 'Event Counter is free and open source',
         children: <Widget>[
-          if (updates case final UpdateService updates)
-            SettingsGroup(
-              children: <Widget>[
-                ValueListenableBuilder<Box<dynamic>>(
-                  valueListenable: updates.automaticChanges,
-                  builder: (_, __, ___) => SettingsTile.toggle(
-                    picture: 'repeat',
-                    title: 'Look for updates',
-                    subtitle: 'Asks GitHub about once a day',
-                    isOn: updates.isAutomatic,
-                    onChanged: updates.setAutomatic,
-                  ),
-                ),
-              ],
-            ),
           SettingsGroup(
             children: <Widget>[
               SettingsTile(

@@ -42,6 +42,8 @@ import 'package:event_counter/features/notifications/screens/notifications_scree
 import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:event_counter/features/settings/screens/files_screen.dart';
+import 'package:event_counter/features/settings/screens/updates_screen.dart';
+import 'package:event_counter/features/updates/update_flow.dart';
 import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -67,6 +69,14 @@ class _Money extends MoneyLink {
   @override
   Future<MoneyState> read() async => state;
 }
+
+const AppUpdate _update = AppUpdate(
+  version: '1.9.0',
+  installed: '1.8.0',
+  notes: '',
+  page: '',
+  apk: UpdateFile(url: '', size: 14000000),
+);
 
 /// Nobody confirms who they are.
 class _NoPrompt extends LocalAuthPlatform {
@@ -619,7 +629,18 @@ void main() {
       await open('account', as(owner), const AccountScreen());
       await open('account-guest', as(guest), const AccountScreen());
       await open('files', as(owner), const FilesScreen());
-      await open('about', as(owner), AboutScreen(updates: UpdateService()));
+      await open('about', as(owner), const AboutScreen());
+      for (final (String state, bool isNew) in const <(String, bool)>[
+        ('updates', false),
+        ('updates-found', true),
+      ]) {
+        final UpdateFlow flow = UpdateFlow(UpdateService());
+        if (isNew) flow.found(_update);
+        await open(state, <Override>[
+          ...as(owner),
+          updateFlowProvider.overrideWith((_) => flow),
+        ], const UpdatesScreen(version: '1.8.0'));
+      }
       await shoot('${name}settings-guest', b, const LookHome(),
           overrides: as(guest),
           before: () => tester.tap(find.text('Settings').last));

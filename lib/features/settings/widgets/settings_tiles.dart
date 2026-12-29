@@ -41,6 +41,21 @@ BoxDecoration settingsBox(BuildContext context) {
   );
 }
 
+BorderRadius settingsCorners(LookStyle style) =>
+    BorderRadius.circular(_radiusOf(style));
+
+/// Of a card in the accent: those of a button, which can be read in every look
+/// and accent.
+({Color ground, Color ink}) settingsCardColours(BuildContext context) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
+  final ButtonStyle? button = Theme.of(context).filledButtonTheme.style;
+  return (
+    ground:
+        button?.backgroundColor?.resolve(<WidgetState>{}) ?? colors.primary,
+    ink: button?.foregroundColor?.resolve(<WidgetState>{}) ?? colors.onPrimary,
+  );
+}
+
 double _radiusOf(LookStyle style) => style.cardRadius.clamp(16, 24).toDouble();
 
 /// The first thing on the page: whether everything would be safe if the phone
@@ -66,14 +81,8 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
-    // Those of a button, which can be read in every look and accent.
-    final ColorScheme colors = Theme.of(context).colorScheme;
-    final ButtonStyle? button = Theme.of(context).filledButtonTheme.style;
-    final Color ground =
-        button?.backgroundColor?.resolve(<WidgetState>{}) ?? colors.primary;
-    final Color ink =
-        button?.foregroundColor?.resolve(<WidgetState>{}) ?? colors.onPrimary;
-    final BorderRadius corners = BorderRadius.circular(_radiusOf(style));
+    final (:Color ground, :Color ink) = settingsCardColours(context);
+    final BorderRadius corners = settingsCorners(style);
     return LookWidth(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -308,6 +317,7 @@ class SettingsTile extends StatelessWidget {
     this.value,
     this.onTap,
     this.leavesApp = false,
+    this.hasArrow = true,
   })  : isOn = null,
         onChanged = null;
 
@@ -321,7 +331,8 @@ class SettingsTile extends StatelessWidget {
     required ValueChanged<bool> this.onChanged,
   })  : value = null,
         onTap = null,
-        leavesApp = false;
+        leavesApp = false,
+        hasArrow = false;
 
   /// See [SettingsPicture].
   final String picture;
@@ -336,6 +347,9 @@ class SettingsTile extends StatelessWidget {
 
   /// Whether a tap opens the browser.
   final bool leavesApp;
+
+  /// False if a tap does something here and opens nothing.
+  final bool hasArrow;
   final bool? isOn;
   final ValueChanged<bool>? onChanged;
 
@@ -402,7 +416,7 @@ class SettingsTile extends StatelessWidget {
                     if (isOn != null && !isBelow) ...<Widget>[
                       const SizedBox(width: 10),
                       toggle(),
-                    ] else if (onTap != null) ...<Widget>[
+                    ] else if (onTap != null && hasArrow) ...<Widget>[
                       const SizedBox(width: 6),
                       Icon(
                           leavesApp

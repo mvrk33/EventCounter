@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.1] - 2026-12-29
+
+A page of its own for updates, and money planned for the right day of a milestone.
+
+### Changed
+- "Updates" in the settings opens a page, the same as in Spendlight. It says which version you have and when the app looked last, has "Check now", what is new, and the switch to look by itself. A download goes on while you use the app, and a version you skipped can still be had there.
+
+### Fixed
+- "Plan the money" and "Save for a gift" for a milestone, such as the 1000 days of a wedding, take its own name and date. They took those of the next anniversary. If both are near, the page of the event offers both, each with its day.
+
 ## [1.8.0] - 2026-12-29
 
 Works together with Spendlight, the money planner by the same developer, and has new settings.

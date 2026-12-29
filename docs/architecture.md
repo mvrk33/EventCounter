@@ -330,7 +330,7 @@ gh release upload v1.4.3 latest.json
 
 The body of the release is what users read in the app, in [release_notes.dart](../lib/features/updates/release_notes.dart): headings, lists, paragraphs, bold text and code. It leaves out a section "Which file", a sentence that begins "If you have 1.4.0", and a last paragraph about installing the APK, so these can stay for readers of the page.
 
-An offer never comes up by itself more than once a day, unless the app ended while the user was installing it. "Later" means not again for this version; it waits behind "Updates" in the settings. The daily check is switched on or off on the page "About". "Not today" means from tomorrow on. The notes are saved when an update is offered, so the first start of the new version can show them once without asking GitHub.
+An offer never comes up by itself more than once a day, unless the app ended while the user was installing it. "Skip this version" means not again for this version; it waits on the page "Updates" in the settings, where the daily check is switched on or off as well. "Not now" means from tomorrow on. That page and the card share one [UpdateFlow](../lib/features/updates/update_flow.dart), so a download goes on when the page is left. The notes are saved when an update is offered, so the first start of the new version can show them once without asking GitHub.
 
 Google Play does not allow apps to update themselves. For a version there, remove `REQUEST_INSTALL_PACKAGES` from the manifest.
 

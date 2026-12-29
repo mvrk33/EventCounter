@@ -15,7 +15,6 @@ import 'package:event_counter/features/settings/screens/files_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:event_counter/features/settings/widgets/sync_paused_banner.dart';
-import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -157,7 +156,7 @@ void main() {
       return const FilesScreen();
     },
     'files with nothing to export': (_) async => const FilesScreen(),
-    'about': (_) async => AboutScreen(updates: UpdateService()),
+    'about': (_) async => const AboutScreen(),
     'widget dialog': (_) async => EventWidgetDialog(
         event: event('e', title: 'A long summer weekend in Copenhagen')
             .copyWith(date: DateTime.now().add(const Duration(days: 20)))),

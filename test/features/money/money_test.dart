@@ -290,6 +290,52 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a milestone is planned for its own day, not the anniversary',
+      (WidgetTester tester) async {
+    answer = <String, Object?>{'shares': false};
+    // Its 1000 days are tomorrow, and the anniversary much later.
+    final EventModel wedding = event('Our wedding', -999,
+        category: 'Anniversary', recurrence: EventRecurrence.yearly);
+    await show(tester, const LookHome(), events: <EventModel>[wedding]);
+    await tapText(tester, '1000 days: Our wedding');
+    expect(find.byType(EventPage), findsOneWidget);
+    await tester.tap(find.text('Plan the money').first);
+    await settleApp(tester);
+    expect(asked.last, <String, String>{
+      'what': 'occasion',
+      'name': '1000 days: Our wedding',
+      'day': text(inDays(1)),
+      'kind': 'wedding',
+      'eventId': 'Our wedding#milestone:1000 days',
+    });
+    await tester.tap(find.text('Save for a gift').first);
+    await settleApp(tester);
+    expect(asked.last['day'], text(inDays(1)));
+    // The anniversary stands below it, with its own day.
+    await tester.tap(find.text('Plan the money').last);
+    await settleApp(tester);
+    expect(asked.last['name'], 'Our wedding');
+    expect(asked.last['day'], text(moneyDayOf(wedding)));
+    await closeApp(tester);
+  });
+
+  testWidgets('a far milestone is only offered if it was tapped',
+      (WidgetTester tester) async {
+    answer = <String, Object?>{'shares': false};
+    final EventModel once = event('Married', -902, category: 'Anniversary');
+    await show(tester, const EventPage(id: 'Married'),
+        events: <EventModel>[once]);
+    expect(find.text('Money'), findsNothing);
+    await closeApp(tester);
+    await show(
+        tester,
+        const EventPage(
+            id: 'Married', openedAs: 'Married#milestone:1000 days'));
+    await tapText(tester, 'Plan the money');
+    expect(asked.single['day'], text(inDays(98)));
+    await closeApp(tester);
+  });
+
   CareTask task(String id, String unit, int every, DateTime start) =>
       fake.careTask(id).copyWith(
         title: id,

@@ -23,7 +23,7 @@ import '../../looks/pages/look_colours_page.dart';
 import '../../looks/pages/look_parts.dart';
 import '../../money/money_link.dart';
 import '../../money/money_provider.dart';
-import '../../updates/update_dialog.dart';
+import '../../updates/update_flow.dart';
 import '../../updates/update_service.dart';
 import '../last_synced.dart';
 import '../widgets/encryption_dialogs.dart';
@@ -32,6 +32,7 @@ import '../widgets/sync_paused_banner.dart';
 import 'about_screen.dart';
 import 'account_screen.dart';
 import 'files_screen.dart';
+import 'updates_screen.dart';
 
 final FutureProvider<String> _appVersionProvider =
     FutureProvider<String>((Ref ref) async {
@@ -53,19 +54,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-
-  bool _isLookingForUpdate = false;
-
-  UpdateService get _updates => ref.read(updateServiceProvider);
-
-  Future<void> _lookForUpdate() async {
-    setState(() => _isLookingForUpdate = true);
-    try {
-      await checkForUpdate(context, _updates);
-    } finally {
-      if (mounted) setState(() => _isLookingForUpdate = false);
-    }
-  }
 
   /// A second prompt would fail and lock the app behind the first one.
   bool _isChangingLock = false;
@@ -223,17 +211,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               SettingsTile(
                 picture: 'repeat',
                 title: 'Updates',
-                subtitle: _isLookingForUpdate
-                    ? 'Looking for an update…'
-                    : 'Check now',
-                value: version,
-                onTap: _isLookingForUpdate ? null : _lookForUpdate,
+                value: ref.watch(updateFlowProvider
+                        .select((UpdateFlow flow) => flow.update != null))
+                    ? 'New version'
+                    : version,
+                onTap: version == null
+                    ? null
+                    : () => open(UpdatesScreen(version: version)),
               ),
             SettingsTile(
               picture: 'info',
               title: 'About',
               value: usesGitHub ? null : version,
-              onTap: () => open(AboutScreen(updates: usesGitHub ? _updates : null)),
+              onTap: () => open(const AboutScreen()),
             ),
           ],
         ),

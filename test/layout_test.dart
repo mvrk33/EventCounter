@@ -32,7 +32,6 @@ import 'package:event_counter/features/notifications/screens/notifications_scree
 import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:event_counter/features/settings/screens/files_screen.dart';
-import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -223,7 +222,7 @@ void main() {
     'restore': RestoreDataScreen.new,
     'account': AccountScreen.new,
     'files': FilesScreen.new,
-    'about': () => AboutScreen(updates: UpdateService()),
+    'about': () => const AboutScreen(),
   };
 
   /// What the user or the phone has set for one of the [screens].

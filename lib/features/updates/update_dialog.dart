@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +11,12 @@ import '../habits/providers/habits_provider.dart';
 import '../looks/look_views.dart';
 import 'release_notes.dart';
 import 'update_card.dart';
+import 'update_flow.dart';
 import 'update_service.dart';
+
+/// Says what is new in the update of [flow], from the page about updates.
+Future<void> showWhatIsNew(BuildContext context, UpdateFlow flow) =>
+    _showCard<void>(context, UpdateDialog(flow: flow, isFromPage: true));
 
 /// What the user says to an update they do not install now.
 enum UpdateAnswer {
@@ -41,12 +45,13 @@ bool _isInFront(BuildContext context) =>
 /// [isUnasked] if the user has not just looked for updates.
 Future<void> showUpdateDialog(
     BuildContext context, UpdateService updates, AppUpdate update,
-    {bool isUnasked = false}) async {
+    {bool isUnasked = false, UpdateFlow? flow}) async {
   if (!_isInFront(context)) return;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   updates.markOffered(update).ignore();
-  final UpdateAnswer? answer = await _showCard<UpdateAnswer>(
-      context, UpdateDialog(updates: updates, update: update));
+  final UpdateFlow way = (flow ?? UpdateFlow(updates))..found(update);
+  final UpdateAnswer? answer =
+      await _showCard<UpdateAnswer>(context, UpdateDialog(flow: way));
   if (answer == UpdateAnswer.notToday) {
     await updates.remindTomorrow();
     return;
@@ -54,136 +59,73 @@ Future<void> showUpdateDialog(
   await updates.markShown(update);
   if (isUnasked) {
     messenger.showSnackBar(const SnackBar(
-        content: Text('To update later, tap Check now in the settings.')));
+        content: Text('It waits for you in the settings, under Updates.')));
   }
 }
 
-enum _Step { offer, downloading, ready, downloadFailed, installFailed }
-
 class UpdateDialog extends StatefulWidget {
-  const UpdateDialog({super.key, required this.updates, required this.update});
+  const UpdateDialog({super.key, required this.flow, this.isFromPage = false});
 
-  final UpdateService updates;
-  final AppUpdate update;
+  /// Has an update.
+  final UpdateFlow flow;
+
+  /// Whether the page about updates is behind it. It has the other answers, and
+  /// closing the card then changes nothing.
+  final bool isFromPage;
 
   @override
   State<UpdateDialog> createState() => _UpdateDialogState();
 }
 
 class _UpdateDialogState extends State<UpdateDialog> {
-  _Step _step = _Step.offer;
-  int _bytes = 0;
-  File? _file;
-
-  /// What went wrong, or what to do before the update can be installed.
-  String? _message;
-  bool _isInstalling = false;
-
+  UpdateFlow get _flow => widget.flow;
+  late final AppUpdate _update = _flow.update!;
   late final List<NoteBlock> _notes =
-      readReleaseNotes(widget.update.notes, version: widget.update.version);
+      readReleaseNotes(_update.notes, version: _update.version);
 
-  UpdateFile? get _apk => widget.update.apk;
+  UpdateFile? get _apk => _update.apk;
 
-  static String _millions(int bytes) => (bytes / 1000000).toStringAsFixed(0);
-
-  /// Kept on one line with its unit.
-  String get _size => '${_millions(_apk!.size)}\u00A0MB';
-
-  void _show(_Step step, [String? message]) => setState(() {
-        _step = step;
-        _message = message;
-      });
-
-  Future<void> _download() async {
-    final UpdateFile apk = _apk!;
-    widget.updates.markStarted(widget.update).ignore();
-    _bytes = 0;
-    _show(_Step.downloading);
-    try {
-      final File file = await widget.updates.download(
-        apk,
-        isCancelled: () => !mounted,
-        onProgress: (int bytes) {
-          // One step for every percent is enough to look at.
-          if (mounted && (bytes - _bytes) * 100 >= apk.size) {
-            setState(() => _bytes = bytes);
-          }
-        },
-      );
-      if (!mounted) return;
-      _file = file;
-      _show(_Step.ready);
-      await _install();
-    } catch (e) {
-      debugPrint('Downloading the update failed: $e');
-      if (!mounted) return;
-      _show(
-          _Step.downloadFailed,
-          'Check your connection and that the phone has free storage, then '
-          'try again.');
-    }
-  }
-
-  Future<void> _install() async {
-    // A second tap would open Android's screen twice.
-    if (_isInstalling) return;
-    _isInstalling = true;
-    _Step step = _Step.ready;
-    String? message;
-    try {
-      final InstallStart start = await widget.updates.install(_file!);
-      switch (start) {
-        case InstallStart.started:
-          break;
-        case InstallStart.needsPermission:
-          message = 'Allow Event Counter to install updates, come back and tap '
-              'Install.';
-        case InstallStart.refused:
-          // For example because Android has cleared it away. Then load it again.
-          _file = null;
-          step = _Step.installFailed;
-          message = 'This file cannot be installed as an update. Try again to '
-              'download it once more.';
-      }
-    } catch (e) {
-      debugPrint('Installing the update failed: $e');
-      step = _Step.installFailed;
-      message = 'Android could not open the update.';
-    }
-    _isInstalling = false;
-    if (mounted) _show(step, message);
+  @override
+  void dispose() {
+    // Not while the page is being taken down.
+    if (!widget.isFromPage) scheduleMicrotask(_flow.cancel);
+    super.dispose();
   }
 
   void _close([UpdateAnswer? answer]) => Navigator.of(context).pop(answer);
 
   @override
-  Widget build(BuildContext context) {
-    final AppUpdate update = widget.update;
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: _flow, builder: _card);
+
+  Widget _card(BuildContext context, Widget? _) {
+    final UpdateStep step = _flow.step;
     return UpdateCard(
-      state: switch (_step) {
-        _Step.offer => 'New version',
-        _Step.downloading => 'Downloading',
-        _Step.ready => 'Ready to install',
-        _Step.downloadFailed => 'The download failed',
-        _Step.installFailed => 'The installation failed',
+      state: switch (step) {
+        UpdateStep.offer => 'New version',
+        UpdateStep.downloading => 'Downloading',
+        UpdateStep.ready => 'Ready to install',
+        UpdateStep.downloadFailed => 'The download failed',
+        UpdateStep.installFailed => 'The installation failed',
       },
-      isProblem: _step == _Step.downloadFailed || _step == _Step.installFailed,
-      title: 'Event Counter ${update.version}',
+      isProblem: step == UpdateStep.downloadFailed ||
+          step == UpdateStep.installFailed,
+      title: 'Event Counter ${_update.version}',
       detail: <String>[
-        if (update.installed != null) 'You have ${update.installed}',
-        if (_apk != null) _size,
+        if (_update.installed != null) 'You have ${_update.installed}',
+        if (_apk case final UpdateFile apk) megabytes(apk.size),
       ].join(' · '),
       text: _notes.isEmpty ? null : ReleaseNotes(_notes),
       footnote: 'Your events, habits and settings are kept.',
       lowerHeight: 158,
-      step: (_step, _message),
+      step: (step, _flow.message),
       lower: (bool isLow) => _FadeIn(
-        key: ValueKey<_Step>(_step),
-        child: switch (_step) {
-          _Step.offer => _offer(isLow),
-          _Step.downloading => _progress(),
-          _Step.ready => _ready(isLow),
-          _Step.downloadFailed || _Step.installFailed => _failure(),
+        key: ValueKey<UpdateStep>(step),
+        child: switch (step) {
+          UpdateStep.offer => _offer(isLow),
+          UpdateStep.downloading => _progress(),
+          UpdateStep.ready => _ready(isLow),
+          UpdateStep.downloadFailed || UpdateStep.installFailed => _failure(),
         },
       ),
     );
@@ -191,16 +133,20 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   Widget _browserButton() => _QuietButton(
         'Open in the browser',
-        () => openLink(context, widget.update.page),
+        () => openLink(context, _update.page),
         isAside: true,
       );
 
   Widget _offer(bool isLow) {
     final Widget answers = _ButtonRow(<Widget>[
-      _QuietButton('Later', () => _close(UpdateAnswer.later)),
+      if (widget.isFromPage)
+        _QuietButton('Close', _close)
       // Nothing comes up by itself otherwise.
-      if (widget.updates.isAutomatic)
-        _QuietButton('Not today', () => _close(UpdateAnswer.notToday)),
+      else if (_flow.updates.isAutomatic) ...<Widget>[
+        _QuietButton('Not now', () => _close(UpdateAnswer.notToday)),
+        _QuietButton('Skip this version', () => _close(UpdateAnswer.later)),
+      ] else
+        _QuietButton('Not now', () => _close(UpdateAnswer.later)),
       if (isLow && _apk != null) _browserButton(),
     ]);
     return _apk == null
@@ -208,41 +154,40 @@ class _UpdateDialogState extends State<UpdateDialog> {
             const _Hint('This version has no file that the app can install on '
                 'this phone.'),
             _MainButton('Open in the browser',
-                () => openLink(context, widget.update.page)),
+                () => openLink(context, _update.page)),
             answers,
           ])
         : _Lower(<Widget>[
-            _MainButton('Update now', _download),
+            _MainButton('Update now', _flow.download),
             answers,
             if (!isLow) _browserButton(),
           ]);
   }
 
   Widget _progress() => _Lower(<Widget>[
-        _Progress(
-          value: _bytes / _apk!.size,
-          amount: '${_millions(_bytes)} of $_size',
-        ),
-        // Closing the card also ends the download.
-        _QuietButton('Cancel', _close),
+        UpdateProgress(bytes: _flow.bytes, size: _apk!.size),
+        widget.isFromPage
+            ? _QuietButton('Cancel', _flow.cancel)
+            // Closing the card also ends the download.
+            : _QuietButton('Cancel', _close),
       ]);
 
   Widget _ready(bool isLow) => _Lower(<Widget>[
-        _MainButton('Install', _install),
+        _MainButton('Install', _flow.install),
         _Hint(
-          _message ??
+          _flow.message ??
               'Android asks you to confirm. If you have to allow updates '
                   'first, do so and come back.',
-          isImportant: _message != null,
+          isImportant: _flow.message != null,
           above: isLow ? 6 : 10,
           below: isLow ? 2 : 10,
         ),
-        _QuietButton('Later', () => _close(UpdateAnswer.later)),
+        _QuietButton('Not now', () => _close(UpdateAnswer.later)),
       ]);
 
   Widget _failure() => _Lower(<Widget>[
-        _Hint(_message!, isImportant: true),
-        _MainButton('Try again', _file == null ? _download : _install),
+        _Hint(_flow.message!, isImportant: true),
+        _MainButton('Try again', _flow.tryAgain),
         _ButtonRow(<Widget>[
           _QuietButton('Close', _close),
           _browserButton(),
@@ -373,20 +318,33 @@ class _Hint extends StatelessWidget {
   }
 }
 
-class _Progress extends StatelessWidget {
-  const _Progress({required this.value, required this.amount});
+/// "14 MB", kept on one line with its unit.
+String megabytes(int bytes) => '${_millions(bytes)}\u00A0MB';
 
-  /// From 0 to 1.
-  final double value;
-  final String amount;
+String _millions(int bytes) => (bytes / 1000000).toStringAsFixed(0);
+
+/// How much of an update has come.
+class UpdateProgress extends StatelessWidget {
+  const UpdateProgress(
+      {super.key, required this.bytes, required this.size, this.color});
+
+  final int bytes;
+  final int size;
+
+  /// Of the bar and the words, on a coloured card.
+  final Color? color;
+
+  double get value => (bytes / size).clamp(0, 1).toDouble();
+  String get amount => '${_millions(bytes)} of ${megabytes(size)}';
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final LookStyle? style = theme.extension<LookStyle>();
-    final BorderSide outline = style?.outline ?? BorderSide.none;
+    final BorderSide outline =
+        color == null ? style?.outline ?? BorderSide.none : BorderSide.none;
     final TextStyle text = theme.textTheme.bodyMedium!.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+        color: color ?? theme.colorScheme.onSurfaceVariant,
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()]);
     final int quarter = (value * 4).floor() * 25;
     return Padding(
@@ -410,8 +368,9 @@ class _Progress extends StatelessWidget {
                 value: value,
                 minHeight: outline == BorderSide.none ? 8 : 16,
                 borderRadius: BorderRadius.circular(8),
-                color: style?.button ?? theme.colorScheme.primary,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                color: color ?? style?.button ?? theme.colorScheme.primary,
+                backgroundColor: color?.withValues(alpha: 0.3) ??
+                    theme.colorScheme.surfaceContainerHighest,
               ),
             ),
           ),
@@ -480,27 +439,6 @@ class _ConsentDialog extends StatelessWidget {
       );
 }
 
-/// Checks because the user asked for it, so it always says how that went.
-Future<void> checkForUpdate(BuildContext context, UpdateService updates) async {
-  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-  AppUpdate? update;
-  try {
-    update = await updates.check();
-  } catch (e) {
-    debugPrint('Looking for an update failed: $e');
-    messenger.showSnackBar(const SnackBar(
-        content: Text('Could not look for updates. Check your connection and '
-            'try again.')));
-    return;
-  }
-  if (update == null) {
-    messenger.showSnackBar(
-        const SnackBar(content: Text('You have the latest version.')));
-    return;
-  }
-  if (context.mounted) await showUpdateDialog(context, updates, update);
-}
-
 /// Says what is new after an update. Asks once whether the app may look for
 /// updates, and if so, tells the user about a new version. All that when the app
 /// is opened, one thing at a time, and not while the user is in the middle of
@@ -566,9 +504,13 @@ class _UpdateNoticeState extends ConsumerState<UpdateNotice> {
         if (!mounted || !_canShow) return;
         await _askForConsent(context, updates);
       }
+      final UpdateFlow flow = ref.read(updateFlowProvider);
+      // On its way already, from the page about updates.
+      if (flow.isBusy || flow.step == UpdateStep.ready) return;
       final AppUpdate? update = await updates.checkQuietly();
       if (update == null || !mounted || !_canShow) return;
-      await showUpdateDialog(context, updates, update, isUnasked: true);
+      await showUpdateDialog(context, updates, update,
+          isUnasked: true, flow: flow);
     } finally {
       _isChecking = false;
     }

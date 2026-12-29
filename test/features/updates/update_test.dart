@@ -7,6 +7,7 @@ import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/settings/screens/updates_screen.dart';
 import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:event_counter/features/updates/release_notes.dart';
 import 'package:event_counter/features/updates/update_dialog.dart';
@@ -717,13 +718,12 @@ void main() {
         expect(find.text('Updates'), usesGitHub ? findsOneWidget : findsNothing);
         if (usesGitHub) {
           await tapText(tester, 'Updates');
-          expect(find.text('Event Counter 9.0.0'), findsOneWidget);
-          await tapText(tester, 'Later');
+          expect(find.byType(UpdatesScreen), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await settleApp(tester);
         }
         await tapText(tester, 'About');
         expect(find.byType(AboutScreen), findsOneWidget);
-        expect(find.text('Look for updates'),
-            usesGitHub ? findsOneWidget : findsNothing);
         await closeApp(tester);
       });
     }
@@ -737,7 +737,7 @@ void main() {
           overrides: <Override>[
             updateServiceProvider.overrideWithValue(updates),
           ],
-          child: UpdateNotice(child: AboutScreen(updates: updates)),
+          child: const UpdateNotice(child: UpdatesScreen(version: '1.3.1')),
         ),
       );
       final Finder row = find.ancestor(
@@ -749,7 +749,7 @@ void main() {
       expect(isOn(), isFalse);
       await tester.tap(find.text('Yes'));
       await settleApp(tester);
-      await tester.tap(find.text('Later'));
+      await tester.tap(find.text('Not now'));
       await settleApp(tester);
       expect(isOn(), isTrue);
 
@@ -757,6 +757,93 @@ void main() {
       await settleApp(tester);
       expect(isOn(), isFalse);
       expect(Hive.box<dynamic>(HiveBoxes.settings).get('update_check'), isFalse);
+      await closeApp(tester);
+    });
+  });
+
+  group('the page', () {
+    Future<_FakeUpdates> open(WidgetTester tester,
+        {_FakeUpdates? service, Size size = const Size(412, 1600)}) async {
+      final _FakeUpdates updates = service ?? _FakeUpdates();
+      await showScreen(
+          tester,
+          ProviderScope(
+            overrides: <Override>[
+              updateServiceProvider.overrideWithValue(updates),
+            ],
+            child: const UpdatesScreen(version: '1.3.1'),
+          ),
+          size: size);
+      return updates;
+    }
+
+    testWidgets('asks only after a tap, and leads to the update',
+        (tester) async {
+      final _FakeUpdates updates = await open(tester);
+      expect(find.text('Version 1.3.1'), findsOneWidget);
+      expect(find.textContaining('has not looked'), findsOneWidget);
+      expect(find.text('What is new'), findsNothing);
+      await tapText(tester, 'Check now');
+      expect(find.text('Event Counter 9.0.0'), findsOneWidget);
+      expect(find.textContaining('Last looked: today'), findsOneWidget);
+
+      await tapText(tester, 'What is new');
+      expect(find.byType(UpdateDialog), findsOneWidget);
+      expect(find.text('Skip this version'), findsOneWidget);
+      await tapText(tester, 'Close');
+      expect(find.byType(UpdateDialog), findsNothing);
+
+      // Goes on while something else is open.
+      await tester.ensureVisible(find.text('Update now'));
+      await tester.tap(find.text('Update now'));
+      await tester.pump();
+      expect(find.byType(UpdateProgress), findsOneWidget);
+      await tester.tap(find.text('What is new'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Downloading'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(updates.isCancelled(), isFalse);
+      await tapText(tester, 'Cancel');
+      expect(updates.isCancelled(), isTrue);
+      expect(find.text('Update now'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await closeApp(tester);
+    });
+
+    testWidgets('a version that was skipped can still be had', (tester) async {
+      await open(tester);
+      await tapText(tester, 'Check now');
+      await tapText(tester, 'Skip this version');
+      expect(find.textContaining('You skipped this version'), findsOneWidget);
+      expect(find.text('Skip this version'), findsNothing);
+      expect(find.text('Update now'), findsOneWidget);
+      expect(
+          Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), '9.0.0');
+      await closeApp(tester);
+      // After a start, it does not claim that there is nothing newer.
+      await open(tester);
+      expect(find.text('Version 9.0.0 is here'), findsOneWidget);
+      expect(find.text('You have the newest version'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('says how a look went', (tester) async {
+      await Hive.box<dynamic>(HiveBoxes.settings).putAll(<String, dynamic>{
+        'update_looked_at': DateTime.now().millisecondsSinceEpoch,
+        'update_newest': '1.3.1',
+      });
+      await open(tester);
+      expect(find.text('You have the newest version'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('fits a small phone with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await open(tester, size: const Size(320, 568));
+      await tapText(tester, 'Check now');
+      expect(tester.takeException(), isNull);
       await closeApp(tester);
     });
   });
@@ -839,7 +926,7 @@ void main() {
     testWidgets('opens only once', (tester) async {
       final _FakeUpdates updates = await open(tester);
       final BuildContext context = tester.element(find.text('home'));
-      unawaited(checkForUpdate(context, updates));
+      unawaited(showUpdateDialog(context, updates, (await updates.check())!));
       await settleApp(tester);
       expect(find.byType(UpdateDialog), findsOneWidget);
       await closeApp(tester);
@@ -877,19 +964,19 @@ void main() {
       await closeApp(tester);
     });
 
-    testWidgets('"Later" says where the update waits', (tester) async {
+    testWidgets('"Skip this version" says where the update waits', (tester) async {
       await open(tester);
-      await tester.tap(find.text('Later'));
+      await tester.tap(find.text('Skip this version'));
       await settleApp(tester);
-      expect(find.textContaining('Check now in the settings'), findsOneWidget);
+      expect(find.textContaining('in the settings, under Updates'), findsOneWidget);
       expect(
           Hive.box<dynamic>(HiveBoxes.settings).get('update_shown'), '9.0.0');
       await closeApp(tester);
     });
 
-    testWidgets('"Not today" does not end the notices', (tester) async {
+    testWidgets('"Not now" does not end the notices', (tester) async {
       await open(tester);
-      await tester.tap(find.text('Not today'));
+      await tester.tap(find.text('Not now'));
       await settleApp(tester);
       expect(find.byType(UpdateDialog), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
@@ -925,12 +1012,15 @@ void main() {
       final _FakeUpdates updates = _FakeUpdates();
       await updates.setAutomatic(false);
       await showScreen(tester, const Scaffold(body: Text('home')));
-      unawaited(checkForUpdate(tester.element(find.text('home')), updates));
+      final AppUpdate? found =
+          await tester.runAsync<AppUpdate?>(updates.check);
+      unawaited(showUpdateDialog(
+          tester.element(find.text('home')), updates, found!));
       await settleApp(tester);
       expect(find.text('Event Counter 9.0.0'), findsOneWidget);
       expect(find.text('You have 1.3.1 · 0\u00A0MB'), findsOneWidget);
-      expect(find.text('Not today'), findsNothing);
-      await tester.tap(find.text('Later'));
+      expect(find.text('Skip this version'), findsNothing);
+      await tester.tap(find.text('Not now'));
       await settleApp(tester);
       expect(find.byType(SnackBar), findsNothing);
       await closeApp(tester);
@@ -940,7 +1030,10 @@ void main() {
         (tester) async {
       final _FakeUpdates updates = _FakeUpdates(assets: <Object>[]);
       await showScreen(tester, const Scaffold(body: Text('home')));
-      unawaited(checkForUpdate(tester.element(find.text('home')), updates));
+      final AppUpdate? found =
+          await tester.runAsync<AppUpdate?>(updates.check);
+      unawaited(showUpdateDialog(
+          tester.element(find.text('home')), updates, found!));
       await settleApp(tester);
       expect(find.widgetWithText(FilledButton, 'Open in the browser'),
           findsOneWidget);

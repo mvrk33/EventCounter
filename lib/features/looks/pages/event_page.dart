@@ -55,9 +55,12 @@ String? moodText(String? mood) => switch (mood) {
     };
 
 class EventPage extends ConsumerWidget {
-  const EventPage({super.key, required this.id});
+  const EventPage({super.key, required this.id, this.openedAs});
 
   final String id;
+
+  /// The ID of the [milestoneEvent] that was tapped, if it was one.
+  final String? openedAs;
 
   /// The name of its route, so that a tap on a widget does not open the page
   /// a second time.
@@ -284,7 +287,7 @@ class EventPage extends ConsumerWidget {
                             ],
                           ),
                         ),
-                      MoneySection(event: event, isOver: isOver),
+                      MoneySection(event: event, isOver: isOver, openedAs: openedAs),
                       LookSection(
                         title: 'Details',
                         child: Column(

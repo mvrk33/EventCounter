@@ -170,11 +170,12 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       _openCare(id);
       return;
     }
-    _openEvent(savedEventId(event.id));
+    _openEvent(savedEventId(event.id), openedAs: event.id);
   }
 
-  void _openEvent(String id) =>
-      _open<void>(EventPage(id: id), name: EventPage.routeOf(id));
+  void _openEvent(String id, {String? openedAs}) =>
+      _open<void>(EventPage(id: id, openedAs: openedAs),
+          name: EventPage.routeOf(id));
 
   @override
   Future<void> addEvent() async {

@@ -68,7 +68,8 @@ enum InstallStart {
 }
 
 final Provider<UpdateService> updateServiceProvider =
-    Provider<UpdateService>((Ref ref) => UpdateService());
+    Provider<UpdateService>((Ref ref) => UpdateService(),
+        dependencies: const <ProviderOrFamily>[]);
 
 /// What a server sends of a file.
 typedef FilePart = ({Stream<List<int>> bytes, int from});
@@ -124,6 +125,10 @@ class UpdateService {
   /// The version that was offered last, and its notes.
   static const String _offeredKey = 'update_offered';
 
+  /// When GitHub answered last, and the latest version then.
+  static const String _lookedKey = 'update_looked_at';
+  static const String _newestKey = 'update_newest';
+
   Box<dynamic> get _settings => Hive.box<dynamic>(HiveBoxes.settings);
 
   /// Google Play does its own updates, and there are only releases for Android.
@@ -151,8 +156,27 @@ class UpdateService {
   Future<AppUpdate?> check() async {
     final String installed = (await PackageInfo.fromPlatform()).version;
     final AppUpdate latest = await _fetchLatest(installed);
+    await _settings.putAll(<String, dynamic>{
+      _lookedKey: _now().millisecondsSinceEpoch,
+      _newestKey: latest.version,
+    });
     return isNewer(latest.version, installed) ? latest : null;
   }
+
+  /// When GitHub answered last, or null if it was never asked.
+  DateTime? get lookedAt => switch (_settings.get(_lookedKey)) {
+        final int at => DateTime.fromMillisecondsSinceEpoch(at),
+        _ => null,
+      };
+
+  /// The latest version at [lookedAt], if it is newer than [installed].
+  String? newerThan(String installed) => switch (_settings.get(_newestKey)) {
+        final String version when isNewer(version, installed) => version,
+        _ => null,
+      };
+
+  /// Whether the user has said that [update] should not come up by itself.
+  bool isSkipped(AppUpdate update) => _settings.get(_shownKey) == update.version;
 
   Future<AppUpdate> _fetchLatest(String installed) async {
     Future<AppUpdate> from(String url) async =>
@@ -228,7 +252,10 @@ class UpdateService {
   Future<void> markStarted(AppUpdate update) =>
       _settings.put(_startedKey, update.version);
 
-  /// "Later": this version is not offered again by itself, only in the settings.
+  /// Call this when the user has cancelled the download.
+  Future<void> markStopped() => _settings.delete(_startedKey);
+
+  /// "Skip this version": this version is not offered again by itself, only in the settings.
   /// A newer one is.
   Future<void> markShown(AppUpdate update) async {
     await _settings.putAll(<String, dynamic>{
@@ -238,7 +265,7 @@ class UpdateService {
     await _settings.delete(_startedKey);
   }
 
-  /// "Not today": the latest version is offered again from tomorrow on.
+  /// "Not now": the latest version is offered again from tomorrow on.
   Future<void> remindTomorrow() async {
     await _settings.put(_dayKey, _today);
     // Tomorrow can be less than a day away.
