@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data' show Endian;
 
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/auth/screens/app_lock_screen.dart';
@@ -8,6 +7,7 @@ import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/main.dart' as app;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -450,6 +450,13 @@ void main() {
     await tester.pump();
     expect(find.text('Some data was damaged'), findsOneWidget);
     expect(copies().length, 1);
+    // However often it was started.
+    final List<LicenseEntry> licences = (await tester.runAsync(() =>
+        LicenseRegistry.licenses
+            .where((LicenseEntry l) => l.packages.contains('Fluent Emoji'))
+            .toList()))!;
+    expect(licences.single.paragraphs.map((LicenseParagraph p) => p.text),
+        contains(contains('Microsoft')));
     await stop(tester);
   });
 

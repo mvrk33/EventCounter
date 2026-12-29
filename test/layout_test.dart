@@ -29,7 +29,10 @@ import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
+import 'package:event_counter/features/settings/screens/files_screen.dart';
+import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -219,6 +222,8 @@ void main() {
     'login': LoginScreen.new,
     'restore': RestoreDataScreen.new,
     'account': AccountScreen.new,
+    'files': FilesScreen.new,
+    'about': () => AboutScreen(updates: UpdateService()),
   };
 
   /// What the user or the phone has set for one of the [screens].

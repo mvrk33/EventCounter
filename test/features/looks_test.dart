@@ -973,9 +973,9 @@ void main() {
     expect(find.text('Events'), findsOneWidget);
     await tester.tap(find.text('Settings').last);
     await settle();
-    await tester.ensureVisible(find.text('Look and colours'));
+    await tester.ensureVisible(find.text('Look'));
     await settle();
-    await tester.tap(find.text('Look and colours'));
+    await tester.tap(find.text('Look'));
     await settle();
     for (final AppLook look in <AppLook>[
       ...AppLook.values.skip(1),

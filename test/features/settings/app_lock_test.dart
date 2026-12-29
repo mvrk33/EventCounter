@@ -12,6 +12,7 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,8 +114,13 @@ void main() {
     return security;
   }
 
+  final Finder lockSwitch = find.descendant(
+      of: find.ancestor(
+          of: find.text('App lock'), matching: find.byType(SettingsTile)),
+      matching: find.byType(Switch));
+
   Future<void> tapSwitch(WidgetTester tester) async {
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(lockSwitch);
     await tester.pump();
     await tester.pump();
   }
@@ -149,8 +155,8 @@ void main() {
 
   testWidgets('a double tap asks only once', (tester) async {
     final PinSecurityService security = await openSettings(tester);
-    await tester.tap(find.byType(Switch).first);
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(lockSwitch);
+    await tester.tap(lockSwitch);
     await tester.pump();
     await tester.pump();
     expect(prompt.asked, hasLength(2));
@@ -224,7 +230,7 @@ void main() {
     expect(find.byType(AppLockScreen), findsOneWidget);
     expect(find.text('Could not unlock. Try again.'), findsOneWidget);
     // Nothing behind it can be seen or reached.
-    expect(find.text('Your data'), findsNothing);
+    expect(find.text('Backup files'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await finish(tester);
   });

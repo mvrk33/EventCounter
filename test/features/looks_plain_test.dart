@@ -13,7 +13,10 @@ import 'package:event_counter/features/looks/pages/look_parts.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/classic_views.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/about_screen.dart';
+import 'package:event_counter/features/settings/screens/files_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -301,7 +304,7 @@ void main() {
     expect(find.text('[3]'), findsOneWidget);
     // They have a tab already.
     expect(find.text('Daily reminders', skipOffstage: false), findsNothing);
-    await tester.fling(find.text('Cloud backup'), const Offset(300, 0), 1200);
+    await tester.fling(find.text('Keep your events safe'), const Offset(300, 0), 1200);
     await settleApp(tester);
     expect(find.byType(NotificationsScreen), findsOneWidget);
     expect(isSettingsOpen(tester), isFalse);
@@ -474,8 +477,12 @@ void main() {
   testWidgets('a setting has its switch beside it, or below large words',
       (WidgetTester tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
+    final Finder toggle = find.descendant(
+        of: find.ancestor(
+            of: find.text('App lock'), matching: find.byType(SettingsTile)),
+        matching: find.byType(Switch));
     bool isBeside() =>
-        tester.getTopLeft(find.byType(Switch)).dx >
+        tester.getTopLeft(toggle).dx >
         tester.getTopRight(find.text('App lock')).dx;
     for (final (double scale, bool beside) in <(double, bool)>[
       (1, true),
@@ -486,7 +493,7 @@ void main() {
       expect(isBeside(), beside);
       // The words name the switch.
       expect(
-          tester.getSemantics(find.byType(Switch)),
+          tester.getSemantics(toggle),
           isSemantics(
               label: 'App lock\nWidgets and notifications can still show '
                   'event names',
@@ -510,6 +517,8 @@ void main() {
       await tester.runAsync(() => habitsBox.put('h', habit('h')));
       for (final Widget page in <Widget>[
         const SettingsScreen(),
+        const FilesScreen(),
+        const AboutScreen(),
         const NotificationsScreen(),
         const HabitPage(id: 'h'),
         const EventPage(id: 'Rome'),

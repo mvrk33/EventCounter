@@ -697,15 +697,15 @@ void main() {
       await show(tester, const LookHome(), look: look);
       await tester.tap(find.text('Settings').last);
       await settleApp(tester);
-      final double top = tester.getTopLeft(find.text('Not signed in')).dy;
-      await tester.tap(find.text('Not signed in'));
+      final double top = tester.getTopLeft(find.text('Keep your events safe')).dy;
+      await tester.tap(find.text('Keep your events safe'));
       await settleApp(tester);
       // Draws the settings again.
       await add(tester, 'Rome', 3);
       await settleApp(tester);
       Navigator.of(tester.element(find.byType(AccountScreen))).pop();
       await settleApp(tester);
-      expect(tester.getTopLeft(find.text('Not signed in')).dy, top);
+      expect(tester.getTopLeft(find.text('Keep your events safe')).dy, top);
       await closeApp(tester);
     });
   }

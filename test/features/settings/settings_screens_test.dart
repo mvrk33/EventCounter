@@ -7,9 +7,13 @@ import 'package:event_counter/core/pin_security_service.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/export_service.dart';
+import 'package:event_counter/features/looks/pages/folder_form_page.dart';
+import 'package:event_counter/features/looks/pages/folder_order_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
+import 'package:event_counter/features/settings/screens/files_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:event_counter/features/settings/widgets/sync_paused_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +22,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/fake_devices.dart' show event;
+import '../../core/fake_devices.dart' show event, folder;
 import '../classic_app.dart';
 
 class _TestExport extends ExportService {
@@ -217,7 +221,7 @@ void main() {
     addTearDown(tester.view.reset);
     await showApp(tester, const EventCounterApp());
     await tapText(tester, 'Settings');
-    await tapText(tester, 'Alexandria');
+    await tapText(tester, 'Cloud backup');
     await tapText(tester, 'Sign out');
     expect(find.byType(AccountScreen), findsNothing);
     auth.googleSignOut.complete();
@@ -286,7 +290,7 @@ void main() {
 
   testWidgets('a name can start with an emoji', (tester) async {
     auth.user = TestUser(displayName: '😀 Raj');
-    await showScreen(tester, const SettingsScreen());
+    await showScreen(tester, const AccountScreen());
     expect(find.text('😀'), findsOneWidget);
     await closeApp(tester);
   });
@@ -294,7 +298,7 @@ void main() {
   testWidgets('the first letter stands for a photo that does not load',
       (tester) async {
     auth.user = _UserWithPhoto();
-    await showScreen(tester, const SettingsScreen());
+    await showScreen(tester, const AccountScreen());
     expect(find.text('A'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await closeApp(tester);
@@ -308,22 +312,27 @@ void main() {
     sync = locked;
     await showScreen(tester, const SettingsScreen());
     expect(find.text('Not synced yet'), findsOneWidget);
-    expect(find.text('Only you can read your cloud backup'), findsOneWidget);
+    expect(find.text('On'), findsOneWidget);
     // As when the first sync ends, or after one on the page of the account.
     locked.encryptionStatus = CloudEncryptionStatus.locked;
     await Hive.box<dynamic>(HiveBoxes.syncMeta)
         .put('last_synced_at', DateTime.now().toUtc().toIso8601String());
     await settleApp(tester);
-    expect(find.textContaining('Last synced today'), findsOneWidget);
+    expect(find.text('Paused. It needs your passphrase'), findsOneWidget);
     expect(find.text('Unlock'), findsOneWidget);
+    // And that it works again.
+    locked.encryptionStatus = CloudEncryptionStatus.on;
+    await Hive.box<dynamic>(HiveBoxes.syncMeta).put('any', 1);
+    await settleApp(tester);
+    expect(find.textContaining('Last synced today'), findsOneWidget);
+    expect(find.text('Unlock'), findsNothing);
     await closeApp(tester);
   });
 
   testWidgets('without an account, what needs one leads to signing in',
       (tester) async {
     for (final String row in <String>[
-      'Not signed in',
-      'Cloud backup',
+      'Keep your events safe',
       'End-to-end encryption',
     ]) {
       await showScreen(tester, SettingsScreen(key: UniqueKey()));
@@ -333,20 +342,79 @@ void main() {
     }
   });
 
-  testWidgets('the row of the cloud backup syncs', (tester) async {
+  testWidgets('the card on top leads to syncing, and then says when',
+      (tester) async {
     auth.user = TestUser();
     await sync.markRestoreScreenCompleted();
     await showScreen(tester, const SettingsScreen());
     expect(find.text('Not synced yet'), findsOneWidget);
+    // Nothing is safe yet.
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
     await tapText(tester, 'Cloud backup');
+    await tapText(tester, 'Sync now');
+    Navigator.of(tester.element(find.byType(AccountScreen))).pop();
+    await settleApp(tester);
+    expect(find.byType(AccountScreen), findsNothing);
     expect(find.textContaining('Last synced today'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('the card on top says why the backup is paused', (tester) async {
+    auth.user = TestUser();
+    final _LockedSync locked = _LockedSync(auth);
+    sync = locked;
+    final Box<dynamic> meta = Hive.box<dynamic>(HiveBoxes.syncMeta);
+    await meta.put('last_synced_at', DateTime.now().toUtc().toIso8601String());
+    Future<void> expectPaused(String why) async {
+      await showScreen(tester, SettingsScreen(key: UniqueKey()));
+      expect(
+          find.descendant(
+              of: find.byType(SettingsCard), matching: find.text(why)),
+          findsOneWidget);
+      expect(find.textContaining('Last synced'), findsNothing);
+      expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+      await closeApp(tester);
+    }
+
+    await expectPaused('Paused. It needs your passphrase');
+    locked.encryptionStatus = CloudEncryptionStatus.missing;
+    await expectPaused('Paused. Its key is gone from your account');
+    locked.encryptionStatus = CloudEncryptionStatus.off;
+    await addItemOfAnotherAccount();
+    await expectPaused('Paused. This phone has items from another account');
+  });
+
+  testWidgets('folders are ordered, or the first one is made', (tester) async {
+    await showScreen(tester, const SettingsScreen());
+    await tapText(tester, 'Folders');
+    expect(find.byType(FolderFormPage), findsOneWidget);
+    expect(find.byType(FolderOrderPage), findsNothing);
+    await closeApp(tester);
+
+    await foldersBox.put('f', folder('f', name: 'Trips'));
+    await showScreen(tester, SettingsScreen(key: UniqueKey()));
+    await tapText(tester, 'Folders');
+    expect(find.byType(FolderOrderPage), findsOneWidget);
+    expect(find.byType(FolderFormPage), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('the files are a page of the settings', (tester) async {
+    await eventsBox.put('a', event('a'));
+    final _TestExport export = _TestExport();
+    await showScreen(tester, SettingsScreen(exportService: export));
+    await tapText(tester, 'Backup files');
+    expect(find.text('1 event and 0 habits'), findsOneWidget);
+    await tester.tap(find.text('Export a backup'));
+    expect(export.calls, 1);
     await closeApp(tester);
   });
 
   testWidgets('two taps on export open one sheet', (tester) async {
     await eventsBox.put('a', event('a'));
     final _TestExport export = _TestExport();
-    await showScreen(tester, SettingsScreen(exportService: export));
+    await showScreen(tester, FilesScreen(exportService: export));
     await tester.tap(find.text('Export a backup'));
     await tester.tap(find.text('Export a backup'));
     export.exported.complete(File('/x/backup.json'));
@@ -359,7 +427,7 @@ void main() {
   testWidgets('any failure of an export or import is told', (tester) async {
     await eventsBox.put('a', event('a'));
     final _TestExport export = _TestExport();
-    await showScreen(tester, SettingsScreen(exportService: export));
+    await showScreen(tester, FilesScreen(exportService: export));
     await tester.tap(find.text('Export a backup'));
     export.exported.completeError(const FileSystemException('No space left'));
     await settleApp(tester);
@@ -380,7 +448,7 @@ void main() {
     Future<void> import(BackupData? data) async {
       final _TestExport export = _TestExport();
       await showScreen(
-          tester, SettingsScreen(key: UniqueKey(), exportService: export));
+          tester, FilesScreen(key: UniqueKey(), exportService: export));
       await tester.tap(find.text('Import'));
       export.imported.complete(data);
       await settleApp(tester);
@@ -418,7 +486,7 @@ void main() {
       if (hasChosen) await sync.markRestoreScreenCompleted();
       final _TestExport export = _TestExport();
       await showScreen(
-          tester, SettingsScreen(key: UniqueKey(), exportService: export));
+          tester, FilesScreen(key: UniqueKey(), exportService: export));
       await tester.tap(find.text('Import'));
       export.imported
           .complete(BackupData(events: <EventModel>[event('a$hasChosen')]));
@@ -461,7 +529,7 @@ void main() {
     LocalAuthPlatform.instance = prompt;
     await showScreen(tester, const LookHome());
     await tapText(tester, 'Settings');
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.text('App lock'));
     await settleApp(tester);
     await tapText(tester, 'Events');
     prompt.answer.complete(true);

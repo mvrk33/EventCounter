@@ -9,9 +9,13 @@ import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/settings/last_synced.dart';
+import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
+import 'package:event_counter/features/settings/screens/files_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:event_counter/features/settings/widgets/sync_paused_banner.dart';
+import 'package:event_counter/features/updates/update_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -137,6 +141,23 @@ void main() {
       });
       return const RestoreDataScreen();
     },
+    'settings': (WidgetTester tester) async {
+      auth.user = TestUser();
+      await tester.runAsync(sync.synchronize);
+      return const SettingsScreen();
+    },
+    'settings of a guest': (_) async => const SettingsScreen(),
+    'settings with a paused backup': (_) async {
+      auth.user = TestUser();
+      sync = _Cloud(auth, _full)..isLocked = true;
+      return const SettingsScreen();
+    },
+    'files': (WidgetTester tester) async {
+      await tester.runAsync(() => eventsBox.put('a', event('a')));
+      return const FilesScreen();
+    },
+    'files with nothing to export': (_) async => const FilesScreen(),
+    'about': (_) async => AboutScreen(updates: UpdateService()),
     'widget dialog': (_) async => EventWidgetDialog(
         event: event('e', title: 'A long summer weekend in Copenhagen')
             .copyWith(date: DateTime.now().add(const Duration(days: 20)))),
@@ -232,8 +253,9 @@ void main() {
             }
             checkFits(tester);
             // Everything can be reached.
-            final Finder last = find.byWidgetPredicate(
-                (Widget w) => w is ButtonStyleButton && w.enabled);
+            final Finder last = find.byWidgetPredicate((Widget w) =>
+                w is ButtonStyleButton && w.enabled ||
+                w is SettingsTile && w.onTap != null);
             await tester.ensureVisible(last.last);
             await settleApp(tester);
             checkFits(tester);
@@ -279,6 +301,51 @@ void main() {
     semantics.dispose();
     await closeApp(tester);
   });
+
+  testWidgets('what the settings offer is named for screen readers',
+      (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await show(tester, const SettingsScreen(), size: const Size(390, 2800));
+    for (final Pattern label in <Pattern>[
+      RegExp('^Keep your events safe\n'),
+      'Look and colours',
+      'Folders',
+      'All reminders',
+      RegExp('^End-to-end encryption\n'),
+      RegExp('^Backup files\n'),
+      RegExp('^About'),
+    ]) {
+      expect(tester.getSemantics(find.bySemanticsLabel(label)),
+          isSemantics(isButton: true, hasTapAction: true),
+          reason: '$label');
+    }
+    semantics.dispose();
+    await closeApp(tester);
+  });
+
+  for (final AppLook look in AppLook.values) {
+    testWidgets('no name is broken in its tile: ${look.name}',
+        (WidgetTester tester) async {
+      for (final double width in <double>[320, 360, 412]) {
+        for (final double scale in <double>[1, 1.15, 1.3, 1.5, 2]) {
+          await show(tester, const SettingsScreen(),
+              look: look, size: Size(width, 3000), scale: scale);
+          for (final String name in <String>['Look', 'Folders', 'Reminders']) {
+            final RenderParagraph text = tester.renderObject<RenderParagraph>(
+                find.descendant(
+                    of: find.descendant(
+                        of: find.byType(SettingsShortcuts),
+                        matching: find.text(name)),
+                    matching: find.byType(RichText)));
+            expect(text.getMaxIntrinsicWidth(double.infinity),
+                lessThanOrEqualTo(text.constraints.maxWidth),
+                reason: '$name, $width x $scale');
+          }
+          await closeApp(tester);
+        }
+      }
+    });
+  }
 
   testWidgets('starting fresh is only offered with a backup, and asks first',
       (WidgetTester tester) async {
@@ -355,7 +422,7 @@ void main() {
 
   testWidgets('nothing is hidden behind the name of the developer',
       (WidgetTester tester) async {
-    await show(tester, const SettingsScreen(), size: const Size(390, 2800));
+    await show(tester, const AboutScreen(), size: const Size(390, 2800));
     for (int i = 0; i < 8; i++) {
       await tester.tap(find.text('Developer'));
       await tester.pump();

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:cryptography/cryptography.dart';
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/pin_security_service.dart';
+import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
 import 'package:event_counter/features/settings/widgets/settings_tiles.dart';
 import 'package:event_counter/features/updates/release_notes.dart';
@@ -692,16 +693,51 @@ void main() {
       });
     }
 
+    for (final bool usesGitHub in <bool>[true, false]) {
+      testWidgets(
+          'the settings ${usesGitHub ? '' : 'do not '}look for updates',
+          (tester) async {
+        await showScreen(
+          tester,
+          ProviderScope(
+            overrides: <Override>[
+              updateServiceProvider.overrideWithValue(_FakeUpdates()),
+              usesGitHubUpdatesProvider.overrideWith((_) => usesGitHub),
+            ],
+            child: const SettingsScreen(),
+          ),
+        );
+        // The version stands beside one of the two.
+        expect(
+            find.descendant(
+                of: find.widgetWithText(
+                    SettingsTile, usesGitHub ? 'Updates' : 'About'),
+                matching: find.text('1.3.1')),
+            findsOneWidget);
+        expect(find.text('Updates'), usesGitHub ? findsOneWidget : findsNothing);
+        if (usesGitHub) {
+          await tapText(tester, 'Updates');
+          expect(find.text('Event Counter 9.0.0'), findsOneWidget);
+          await tapText(tester, 'Later');
+        }
+        await tapText(tester, 'About');
+        expect(find.byType(AboutScreen), findsOneWidget);
+        expect(find.text('Look for updates'),
+            usesGitHub ? findsOneWidget : findsNothing);
+        await closeApp(tester);
+      });
+    }
+
     testWidgets('shows its answer in the settings behind it', (tester) async {
       await tester.runAsync(() => eventsBox.put('e', event('e')));
+      final _FakeUpdates updates = _FakeUpdates();
       await showScreen(
         tester,
         ProviderScope(
           overrides: <Override>[
-            updateServiceProvider.overrideWithValue(_FakeUpdates()),
-            usesGitHubUpdatesProvider.overrideWith((_) => true),
+            updateServiceProvider.overrideWithValue(updates),
           ],
-          child: const UpdateNotice(child: SettingsScreen()),
+          child: UpdateNotice(child: AboutScreen(updates: updates)),
         ),
       );
       final Finder row = find.ancestor(

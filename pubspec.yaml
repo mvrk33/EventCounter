@@ -1,7 +1,7 @@
 name: event_counter
 description: Event Counter - Day Counter & Tracker
 publish_to: "none"
-version: 1.7.2+20
+version: 1.8.0+21
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -53,6 +53,8 @@ flutter:
   assets:
     # Picked up by google_fonts by file name, instead of downloading them.
     - assets/google_fonts/
+    # Fluent Emoji by Microsoft, for the settings.
+    - assets/pictures/
 
 # Not for Android, whose icons are drawn by tool/app_icons.dart: see docs/setup.md.
 flutter_launcher_icons:

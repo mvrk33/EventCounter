@@ -334,7 +334,7 @@ void main() {
         LookStyle.of(tester.element(find.byType(Scaffold).last));
 
     expect(find.byType(LookColoursPage), findsNothing);
-    await tapText(tester, 'Look and colours');
+    await tapText(tester, 'Look');
     expect(find.byType(LookColoursPage), findsOneWidget);
     expect(find.text('Original colours'), findsNothing);
 

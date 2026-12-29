@@ -1,4 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -31,6 +33,7 @@ Future<void> _start() async {
   // All fonts are in the app. One that is not must never be asked for on the
   // internet without the user knowing.
   GoogleFonts.config.allowRuntimeFetching = false;
+  _addLicences();
 
   StorageException? startupError;
   try {
@@ -81,6 +84,20 @@ Future<void> _start() async {
       }
     });
   }
+}
+
+bool _hasLicences = false;
+
+/// Of what is in the app without being a package. Read when the page with the
+/// licences is opened.
+void _addLicences() {
+  // The app can be started again after a failure.
+  if (_hasLicences) return;
+  _hasLicences = true;
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(<String>['Fluent Emoji'],
+        await rootBundle.loadString('assets/pictures/LICENSE.txt'));
+  });
 }
 
 Future<void> _initializeLocalStorage() async {

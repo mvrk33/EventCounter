@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.0] - 2026-12-29
+
+Works together with Spendlight, the money planner by the same developer, and has new settings.
+
+### Added
+- Together with Spendlight 1.6.0 or later, on the same phone. Nothing goes over the internet, and Event Counter saves nothing of it. If Spendlight is locked, it opens only after its PIN:
+  - "Plan the money" on the page of an event opens a new budget with its name and date.
+  - The page of an event shows its budget, such as "₹18,000 of ₹50,000 spent".
+  - Bills, loans that end and goals are listed under "Coming up". You allow that in Spendlight, under More > Event Counter, and amounts separately.
+  - "Save for a gift" on the page of a birthday or an anniversary.
+  - "Add the expense" after you tick off a reminder that comes once a week or less often, such as the vet.
+- "Coming up" also lists the next time of reminders that come once a week or less often.
+
+### Changed
+- New settings: your backup on a card at the top, large tiles for look, folders and reminders, and short rows below. Files for export and import have a page of their own, and so has everything about the app.
+
 ## [1.7.2] - 2026-12-29
 
 One switch for days or months, for all events.
