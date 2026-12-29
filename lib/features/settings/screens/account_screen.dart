@@ -435,10 +435,9 @@ class _ActionRowState extends State<_ActionRow> with _OneAtATime {
 
 /// When it was synced last, and a button to do it now.
 class SyncRow extends StatefulWidget {
-  const SyncRow({super.key, required this.sync, this.isSignedIn = true});
+  const SyncRow({super.key, required this.sync});
 
   final SyncService sync;
-  final bool isSignedIn;
 
   @override
   State<SyncRow> createState() => _SyncRowState();
@@ -479,13 +478,11 @@ class _SyncRowState extends State<SyncRow> with SingleTickerProviderStateMixin {
               size: 22, color: LookStyle.of(context).dim),
         ),
         title: 'Sync',
-        subtitle: widget.isSignedIn
-            ? lastSyncedText(context, widget.sync.lastSyncedAt)
-            : 'Sign in to back up what is on this phone',
+        subtitle: lastSyncedText(context, widget.sync.lastSyncedAt),
         trailing: <Widget>[
           LookRowButton(
             label: _isSyncing ? 'Syncing…' : 'Sync now',
-            onPressed: widget.isSignedIn && !_isSyncing ? _start : null,
+            onPressed: _isSyncing ? null : _start,
           ),
         ],
       );

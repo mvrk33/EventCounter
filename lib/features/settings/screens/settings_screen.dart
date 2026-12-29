@@ -22,13 +22,15 @@ import '../../events/providers/events_provider.dart';
 import '../../events/services/export_service.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../habits/providers/habits_provider.dart';
+import '../../looks/look.dart';
 import '../../looks/look_views.dart';
-import '../../looks/pages/event_page.dart';
 import '../../looks/pages/look_colours_page.dart';
 import '../../looks/pages/look_parts.dart';
 import '../../updates/update_dialog.dart';
 import '../../updates/update_service.dart';
+import '../last_synced.dart';
 import '../widgets/encryption_dialogs.dart';
+import '../widgets/settings_tiles.dart';
 import '../widgets/sync_paused_banner.dart';
 import 'account_screen.dart';
 
@@ -105,163 +107,197 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final user = authState.value;
     final bool isSignedIn = user != null;
 
-    final List<Widget> groups = <Widget>[
-      _ProfileCard(user: user),
-      _SettingsGroup(
-        title: 'Cloud backup',
-        children: <Widget>[
-          _whenSyncChanges(
-              () => SyncRow(sync: syncService, isSignedIn: isSignedIn)),
-        ],
-      ),
-      const LookColoursRow(),
-      _SettingsGroup(
-        title: 'Your data',
-        children: <Widget>[
-          _SettingsRow(
-            icon: Icons.download_rounded,
-            title: 'Export as JSON',
-            subtitle: _describeBackup(backup.events.length,
-                backup.habits.length, backup.folders.length, backup.care.length),
-            trailing: LookRowButton(
-              label: 'Export',
-              onPressed: backup.isEmpty
-                  ? null
-                  : () => _export(() =>
-                      _exportService.exportJson(backup, security: pinSecurity)),
+    void openAccount() => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
+    return LookSettingsPage(
+      page: LookPage.settings,
+      title: 'Settings',
+      subtitle: 'Account, backup and safety',
+      children: <Widget>[
+        SettingsGroup(
+          title: 'Account and backup',
+          children: <Widget>[
+            SettingsTile(
+              emoji: '👤',
+              leading: user == null ? null : AccountPicture(user, radius: 16),
+              title: user?.displayName ?? user?.email ?? 'Not signed in',
+              subtitle: user == null
+                  ? 'Everything is only on this phone'
+                  : user.displayName == null
+                      ? 'Signed in'
+                      : user.email ?? 'Signed in',
+              value: user == null ? 'Sign in' : null,
+              onTap: openAccount,
             ),
-          ),
-          _SettingsRow(
-            icon: Icons.table_chart_outlined,
-            title: 'Export as CSV',
-            subtitle: 'For spreadsheets',
-            trailing: LookRowButton(
-              label: 'Export',
-              onPressed: backup.isEmpty
-                  ? null
-                  : () => _export(() => _exportService.exportCsv(backup)),
+            _whenSyncChanges(
+              () => SettingsTile(
+                emoji: '☁️',
+                title: 'Cloud backup',
+                subtitle: isSignedIn
+                    ? lastSyncedText(context, syncService.lastSyncedAt)
+                    : 'Sign in to back up what is on this phone',
+                value: !isSignedIn
+                    ? 'Off'
+                    : _isSyncing
+                        ? 'Syncing…'
+                        : 'Sync now',
+                onTap: !isSignedIn
+                    ? openAccount
+                    : _isSyncing
+                        ? null
+                        : () => _sync(syncService),
+              ),
             ),
-          ),
-          _SettingsRow(
-            icon: Icons.upload_rounded,
-            title: 'Import backup',
-            subtitle: 'JSON or CSV files',
-            trailing: LookRowButton(
-              label: 'Import',
-              onPressed: () => _import(syncService, pinSecurity),
-            ),
-          ),
-        ],
-      ),
-      _SettingsGroup(
-        title: 'Security',
-        children: <Widget>[
-          _whenSyncChanges(
-            () => _SettingsRow(
-              icon: Icons.lock_outline_rounded,
-              title: 'End-to-end encryption',
-              subtitle: !isSignedIn
-                  ? 'Sign in to encrypt your cloud backup'
-                  : switch (syncService.encryptionStatus) {
-                      CloudEncryptionStatus.off =>
-                        'Lock your cloud backup with a passphrase',
-                      CloudEncryptionStatus.on =>
-                        'On. Only you can read your cloud backup',
-                      CloudEncryptionStatus.locked =>
-                        'Enter your passphrase to sync',
-                      CloudEncryptionStatus.missing =>
-                        'Removed from your account. Sync is paused',
-                    },
-              trailing: !isSignedIn
-                  ? null
-                  : LookRowButton(
-                      label: switch (syncService.encryptionStatus) {
-                        CloudEncryptionStatus.off => 'Turn on',
-                        CloudEncryptionStatus.on => 'Manage',
+            _whenSyncChanges(
+              () => SettingsTile(
+                emoji: '🔐',
+                title: 'End-to-end encryption',
+                subtitle: !isSignedIn
+                    ? 'Sign in to encrypt your cloud backup'
+                    : switch (syncService.encryptionStatus) {
+                        CloudEncryptionStatus.off =>
+                          'Lock your cloud backup with a passphrase',
+                        CloudEncryptionStatus.on =>
+                          'Only you can read your cloud backup',
+                        CloudEncryptionStatus.locked =>
+                          'Enter your passphrase to sync',
+                        CloudEncryptionStatus.missing =>
+                          'Removed from your account. Sync is paused',
+                      },
+                value: !isSignedIn
+                    ? 'Off'
+                    : switch (syncService.encryptionStatus) {
+                        CloudEncryptionStatus.off => 'Off',
+                        CloudEncryptionStatus.on => 'On',
                         CloudEncryptionStatus.locked => 'Unlock',
                         CloudEncryptionStatus.missing => 'Decide',
                       },
-                      onPressed: () async {
+                onTap: !isSignedIn
+                    ? openAccount
+                    : () async {
                         if (await resolveOtherAccount(context, syncService) &&
                             context.mounted) {
                           await showEncryptionDialog(context, syncService);
                         }
                         if (mounted) setState(() {});
                       },
-                    ),
+              ),
             ),
-          ),
-          _SettingsRow(
-            icon: Icons.fingerprint_rounded,
-            title: 'App lock',
-            subtitle: 'Locks the app. Widgets and notifications '
-                'can still show event names',
-            trailing: Switch(
-              value: pinSecurity.isAppLockEnabled,
-              onChanged: (bool value) => _setAppLock(value),
+          ],
+        ),
+        SettingsGroup(
+          children: <Widget>[
+            SettingsTile(
+              emoji: '🎨',
+              title: 'Look and colours',
+              value: ref.watch(lookProvider).title,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const LookColoursPage())),
             ),
-          ),
-        ],
-      ),
-      _SettingsGroup(
-        title: 'About',
-        isLast: true,
-        children: <Widget>[
-          _SettingsRow(
-            icon: Icons.info_outline_rounded,
-            title: 'Version',
-            subtitle:
-                version == null ? 'Event Counter' : 'Event Counter v$version',
-            trailing: !usesGitHub
-                ? null
-                : LookRowButton(
-                    label: 'Check now',
-                    onPressed: _isLookingForUpdate ? null : _lookForUpdate,
-                  ),
-          ),
-          if (usesGitHub)
-            _SettingsRow(
-              icon: Icons.system_update_alt_rounded,
-              title: 'Look for updates',
-              subtitle: 'Asks GitHub about once a day',
-              trailing: ValueListenableBuilder<Box<dynamic>>(
+          ],
+        ),
+        SettingsGroup(
+          title: 'Privacy and data',
+          children: <Widget>[
+            SettingsTile.toggle(
+              emoji: '🔒',
+              title: 'App lock',
+              subtitle: 'Widgets and notifications can still show event names',
+              isOn: pinSecurity.isAppLockEnabled,
+              onChanged: _setAppLock,
+            ),
+            SettingsTile(
+              emoji: '📤',
+              title: 'Export a backup',
+              subtitle: backup.isEmpty
+                  ? 'Nothing to export yet'
+                  : _describeBackup(backup.events.length, backup.habits.length,
+                      backup.folders.length, backup.care.length),
+              value: 'JSON',
+              onTap: backup.isEmpty
+                  ? null
+                  : () => _export(() =>
+                      _exportService.exportJson(backup, security: pinSecurity)),
+            ),
+            SettingsTile(
+              emoji: '📊',
+              title: 'Export a table',
+              subtitle: 'For spreadsheets',
+              value: 'CSV',
+              onTap: backup.isEmpty
+                  ? null
+                  : () => _export(() => _exportService.exportCsv(backup)),
+            ),
+            SettingsTile(
+              emoji: '📥',
+              title: 'Import',
+              subtitle: 'A backup or a table',
+              onTap: () => _import(syncService, pinSecurity),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'About',
+          children: <Widget>[
+            SettingsTile(
+              emoji: '📱',
+              title: 'Version',
+              subtitle: !usesGitHub
+                  ? null
+                  : _isLookingForUpdate
+                      ? 'Looking for an update…'
+                      : 'Check now for an update',
+              value: version,
+              onTap: usesGitHub && !_isLookingForUpdate ? _lookForUpdate : null,
+            ),
+            if (usesGitHub)
+              ValueListenableBuilder<Box<dynamic>>(
                 valueListenable: _updates.automaticChanges,
-                builder: (_, __, ___) => Switch(
-                  value: _updates.isAutomatic,
+                builder: (_, __, ___) => SettingsTile.toggle(
+                  emoji: '🆕',
+                  title: 'Look for updates',
+                  subtitle: 'Asks GitHub about once a day',
+                  isOn: _updates.isAutomatic,
                   onChanged: (bool on) => _updates.setAutomatic(on),
                 ),
               ),
+            SettingsTile(
+              emoji: '📄',
+              title: 'Privacy policy',
+              subtitle: 'What data the app uses',
+              leavesApp: true,
+              onTap: () => openLink(context, privacyPolicyUrl),
             ),
-          _SettingsRow(
-            icon: Icons.privacy_tip_outlined,
-            title: 'Privacy policy',
-            subtitle: 'What data the app uses',
-            sign: const Icon(Icons.chevron_right_rounded, size: 22),
-            onTap: () => openLink(context, privacyPolicyUrl),
-          ),
-          _SettingsRow(
-            icon: Icons.code_rounded,
-            title: 'Source code',
-            subtitle: 'View on GitHub',
-            sign: const Icon(Icons.arrow_outward_rounded, size: 18),
-            onTap: () => openLink(context, _sourceUrl),
-          ),
-          _SettingsRow(
-            icon: Icons.person_outline_rounded,
-            title: 'Developer',
-            subtitle: 'Venkata Rajesh Murala',
-            sign: const Icon(Icons.arrow_outward_rounded, size: 18),
-            onTap: () => openLink(context, _developerUrl),
-          ),
-        ],
-      ),
-    ];
-    return LookSettingsPage(
-      page: LookPage.settings,
-      title: 'Settings',
-      subtitle: 'Account, backup and safety',
-      children: groups,
+            SettingsTile(
+              emoji: '🧩',
+              title: 'Source code',
+              subtitle: 'View on GitHub',
+              leavesApp: true,
+              onTap: () => openLink(context, _sourceUrl),
+            ),
+            SettingsTile(
+              emoji: '👋',
+              title: 'Developer',
+              subtitle: 'Venkata Rajesh Murala',
+              leavesApp: true,
+              onTap: () => openLink(context, _developerUrl),
+            ),
+          ],
+        ),
+      ],
     );
+  }
+
+  bool _isSyncing = false;
+
+  Future<void> _sync(SyncService sync) async {
+    if (_isSyncing) return;
+    setState(() => _isSyncing = true);
+    try {
+      await syncNow(context, sync);
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
   }
 
   /// A sync can end, or stop for want of the passphrase, while this is open.
@@ -503,95 +539,5 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'another place.')));
       }
     }
-  }
-}
-
-// ── Helper widgets ──────────────────────────────────────────────────────────
-
-/// Who is signed in, and the way to the account.
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.user});
-
-  final User? user;
-
-  @override
-  Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
-    final User? user = this.user;
-    return LookSection(
-      child: LookRow(
-        leading: user == null
-            ? Icon(Icons.person_outline_rounded, size: 22, color: style.dim)
-            : AccountPicture(user, radius: 20),
-        title: user?.displayName ?? user?.email ?? 'Not signed in',
-        titleStyle: style.heading(
-            textStyle: TextStyle(fontSize: 18, height: 1.2, color: style.ink)),
-        subtitle: user == null
-            ? 'Everything is only on this phone. Tap to sign in'
-            : user.displayName == null ? 'Signed in' : user.email ?? 'Signed in',
-        sign: Icon(Icons.chevron_right_rounded, size: 24, color: style.ink),
-        onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const AccountScreen())),
-      ),
-    );
-  }
-}
-
-/// A titled part of the settings.
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({
-    required this.title,
-    required this.children,
-    this.isLast = false,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    return LookSection(
-      title: title,
-      isLast: isLast,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    );
-  }
-}
-
-/// A [LookRow] with one button or switch.
-class _SettingsRow extends StatelessWidget {
-  const _SettingsRow({
-    this.icon,
-    required this.title,
-    this.subtitle,
-    this.trailing,
-    this.sign,
-    this.onTap,
-  });
-
-  final IconData? icon;
-
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-
-  /// Says what a tap on the row does.
-  final Icon? sign;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return LookRow(
-      icon: icon,
-      title: title,
-      subtitle: subtitle,
-      trailing: <Widget>[if (trailing case final Widget trailing) trailing],
-      sign: sign,
-      onTap: onTap,
-    );
   }
 }

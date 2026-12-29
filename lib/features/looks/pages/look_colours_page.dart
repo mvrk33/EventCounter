@@ -14,51 +14,6 @@ import 'event_page.dart';
 import 'look_parts.dart';
 import 'own_colour_page.dart';
 
-/// The way to [LookColoursPage] in the settings.
-class LookColoursRow extends ConsumerWidget {
-  const LookColoursRow({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final LookStyle style = LookStyle.of(context);
-    return LookSection(
-      child: LookRow(
-        icon: Icons.palette_outlined,
-        title: 'Look and colours',
-        subtitle: ref.watch(lookProvider).title,
-        trailing: <Widget>[
-          ExcludeSemantics(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
-              children: <Widget>[
-                for (final Color color in <Color>[
-                  style.button ?? style.accent,
-                  style.soft,
-                  style.ground,
-                ])
-                  Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: color,
-                      border: Border.all(color: style.dim),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-        sign: const Icon(Icons.chevron_right_rounded, size: 22),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const LookColoursPage()),
-        ),
-      ),
-    );
-  }
-}
-
 /// The look, light or dark, and the colours. Everything applies at once.
 class LookColoursPage extends ConsumerWidget {
   const LookColoursPage({super.key});
