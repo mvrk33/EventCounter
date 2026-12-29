@@ -270,6 +270,22 @@ class EventPage extends ConsumerWidget {
                             ],
                           ),
                         ),
+                      if (lacksFirstDay(event, DateTime.now()))
+                        LookSection(
+                          title: 'Milestones',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const Text(firstDayHint),
+                              TextButton.icon(
+                                style: _inLine,
+                                onPressed: () => _edit(context, event),
+                                icon: const Icon(Icons.edit_calendar_outlined),
+                                label: const Text('Change the date'),
+                              ),
+                            ],
+                          ),
+                        ),
                       LookSection(
                         title: 'Details',
                         child: Column(

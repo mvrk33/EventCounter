@@ -84,7 +84,8 @@ void main() {
           find.byType(CategoryLine),
           find.bySemanticsLabel('Pinned, 1 event'),
           find.bySemanticsLabel('Next 7 days, 2 events'),
-          find.bySemanticsLabel('Later, 1 event'),
+          // With the 500 days of the one below.
+          find.bySemanticsLabel('Later, 2 events'),
           find.bySemanticsLabel('Days since, 1 event'),
           // 400 days on this very day.
           find.bySemanticsLabel('Good to know'),
@@ -181,8 +182,9 @@ void main() {
                 isSemantics(isButton: true, hasTapAction: true),
                 reason: layout.name);
           }
+          // The last one is in the list, below its milestone.
           await tester.tap(
-              find.textContaining('Quit smoking', findRichText: true).first);
+              find.textContaining('Quit smoking', findRichText: true).last);
           await settleApp(tester);
           expect(find.byType(EventPage), findsOneWidget, reason: layout.name);
           await closeApp(tester);
@@ -190,7 +192,7 @@ void main() {
         semantics.dispose();
       });
 
-      testWidgets('without events there is a picture and one button',
+      testWidgets('without events there is a picture, a button and a place for folders',
           (WidgetTester tester) async {
         await show(tester, look, events: <EventModel>[]);
         expect(find.text('What are you looking forward to?'), findsOneWidget);
@@ -200,10 +202,14 @@ void main() {
                 (w.painter is ScenePainter || w.painter is AroundPainter)),
             findsOneWidget);
         expect(find.text('Add an event'), findsOneWidget);
+        expect(find.text('New folder'), findsOneWidget);
         expect(find.byType(EventMenuButton), findsNothing);
         expect(find.byType(CategoryLine), findsNothing);
         await closeApp(tester);
-        await show(tester, look, events: <EventModel>[usual.last]);
+        // Planned, and over: it has no milestones.
+        await show(tester, look, events: <EventModel>[
+          event('Dentist', -400).copyWith(createdAt: DateTime(2020)),
+        ]);
         expect(find.text('Nothing coming up'), findsOneWidget);
         expect(find.text('Add an event'), findsNothing);
         await closeApp(tester);

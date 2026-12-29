@@ -79,7 +79,11 @@ void main() {
       (WidgetTester tester) async {
     for (final int days in <int>[0, 7, 44, 400, 12345]) {
       await show(tester, AppLook.blocks,
-          <EventModel>[event('Star', days), event('Past', -12345)]);
+          <EventModel>[
+            event('Star', days),
+            // Over, so that it has no milestones.
+            event('Past', -12345).copyWith(createdAt: DateTime(1980)),
+          ]);
       await showScreen(tester, const LookHome(), size: const Size(320, 1200));
       final Rect picture = tester.getRect(find.byType(StarPicture));
       final Rect number = tester.getRect(find

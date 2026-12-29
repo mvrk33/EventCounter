@@ -402,6 +402,16 @@ void main() {
               date: DateTime(now.year, now.month, now.day - 996)));
     });
     await shoot('milestone', light, const LookHome());
+    // Nothing in a folder yet, and a milestone that is far away.
+    final Box<Folder> folderBox = Hive.box<Folder>(HiveBoxes.folders);
+    final Map<dynamic, Folder> kept = folderBox.toMap();
+    await keep(() async {
+      await folderBox.clear();
+      await events.put('m', events.get('m')!.copyWith(
+          date: DateTime(now.year, now.month, now.day - 860)));
+    });
+    await shoot('no-folders', light, const LookHome());
+    await keep(() => folderBox.putAll(kept));
     await keep(() async {
       await events.delete('m');
       await events.put('e0', first);

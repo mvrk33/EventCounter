@@ -4,9 +4,6 @@ import '../models/event_model.dart';
 /// A round number of days, or of years, since an event began.
 typedef Milestone = ({String label, DateTime day});
 
-/// How long before its day a milestone is shown among the events.
-const int milestoneDaysAhead = 30;
-
 /// 100, 500, 1000, 2000 and so on.
 bool isRoundDays(int days) =>
     days == 100 || days == 500 || (days > 0 && days % 1000 == 0);
@@ -92,15 +89,34 @@ String savedEventId(String id) {
   return mark < 0 ? id : id.substring(0, mark);
 }
 
-/// The next milestone of each of [events] that is near enough to be shown.
-List<EventModel> nearMilestones(Iterable<EventModel> events, DateTime today) =>
+/// Whether [event] is a [milestoneEvent].
+bool isMilestone(EventModel event) => event.id.contains(_mark);
+
+/// The next milestone of each of [events], however far away: who waits for the
+/// 1000 days of a wedding should find them among the events.
+List<EventModel> nextMilestones(Iterable<EventModel> events, DateTime today) =>
     <EventModel>[
       for (final EventModel event in events)
         for (final Milestone milestone in milestonesOf(event, today))
-          if (DateHelpers.daysBetween(today, milestone.day) <=
-              milestoneDaysAhead)
-            milestoneEvent(event, milestone),
+          milestoneEvent(event, milestone),
     ];
+
+final RegExp _yearlyDay =
+    RegExp(r'\b(anniversary|birthday|b-?day)\b', caseSensitive: false);
+
+/// What to say about a birthday or an anniversary that has no milestones, as
+/// only its next day is known and not when it began.
+const String firstDayHint =
+    'Choose the date with the year it began, and 100, 500, 1000 days and so on '
+    'are listed too.';
+
+/// Whether [firstDayHint] helps with [event].
+bool lacksFirstDay(EventModel event, DateTime today) =>
+    event.recurrence == EventRecurrence.yearly &&
+    (event.category == 'Birthday' ||
+        event.category == 'Anniversary' ||
+        _yearlyDay.hasMatch(event.title)) &&
+    milestonesOf(event, today).isEmpty;
 
 /// The milestones to be reminded of: the next ones, and those of the last week,
 /// whose notification may still be showing.

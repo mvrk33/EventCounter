@@ -9,6 +9,7 @@ import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../../events/utils/event_emoji_bank.dart';
+import '../../events/utils/milestones.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/custom_day_dialog.dart';
 import '../../folders/folder_index.dart';
@@ -837,6 +838,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
             _choice('Days since the first one', _countUp,
                 () => _showSinceFirst(true)),
           ]),
+        ],
+        if (lacksFirstDay(event, DateTime.now())) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(firstDayHint,
+              style: TextStyle(color: LookStyle.of(context).dim)),
         ],
       ],
     );

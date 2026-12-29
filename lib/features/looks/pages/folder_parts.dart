@@ -76,8 +76,8 @@ class _PicturePainter extends CustomPainter {
       old.color != color || old.card != card;
 }
 
-/// Folders side by side, with a last small one that adds another. As high as
-/// the highest.
+/// Folders side by side, with the outline of one at the end that adds another.
+/// As high as the highest.
 class FolderRow extends StatelessWidget {
   const FolderRow({
     super.key,
@@ -305,21 +305,71 @@ class _AddFolder extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => FolderButton(
-        label: newFolderLabel,
-        onTap: onTap,
+  Widget build(BuildContext context) {
+    final LookStyle style = LookStyle.of(context);
+    return FolderButton(
+      label: newFolderLabel,
+      onTap: onTap,
+      child: CustomPaint(
+        painter: _OutlinePainter(style.dim.withValues(alpha: 0.45)),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(13),
-            child: SizedBox(
-              width: 48,
-              child: Icon(Icons.add_rounded, color: LookStyle.of(context).dim),
+            child: Container(
+              width: 106 * math.max(1, textScaleOf(context)),
+              constraints: const BoxConstraints(minHeight: 90),
+              padding: const EdgeInsets.fromLTRB(8, 17, 8, 8),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(Icons.add_rounded, color: style.ink),
+                  const SizedBox(height: 2),
+                  Text(newFolderLabel,
+                      textAlign: TextAlign.center,
+                      style: style.body(
+                          textStyle: TextStyle(
+                              fontSize: 14,
+                              height: 1.25,
+                              fontWeight: FontWeight.w600,
+                              color: style.ink))),
+                ],
+              ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
+}
+
+/// The outline of a folder with its tab, as [_FolderPainter] fills it.
+class _OutlinePainter extends CustomPainter {
+  const _OutlinePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const Radius radius = Radius.circular(14);
+    final double w = size.width;
+    final Path tab = Path()
+      ..addRRect(
+          RRect.fromLTRBR(0.75, 0.75, w * 0.42, size.height - 0.75, radius));
+    final Path body = Path()
+      ..addRRect(
+          RRect.fromLTRBR(0.75, 9, w - 0.75, size.height - 0.75, radius));
+    canvas.drawPath(
+        Path.combine(PathOperation.union, tab, body),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5);
+  }
+
+  @override
+  bool shouldRepaint(_OutlinePainter old) => old.color != color;
 }
 
 /// The page of a folder begins with the folder itself, over the whole width.

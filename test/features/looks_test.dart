@@ -208,6 +208,8 @@ void main() {
       insights: insights,
       category: category,
       sort: sort,
+      // They have their own tests, in milestones_test.dart.
+      withMilestones: false,
     );
   }
 

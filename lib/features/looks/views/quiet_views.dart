@@ -103,7 +103,7 @@ abstract class QuietViews extends LookViews {
   @override
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
       {Widget? notice}) {
-    final List<EventModel> ahead = data.ahead.take(8).toList();
+    final List<EventModel> ahead = data.large;
     final double margin = _margin(context, data.layout);
     final EdgeInsets sides = EdgeInsets.symmetric(horizontal: margin);
     final double top = isEdgeToEdge ? _SlimLine.heightOf(context) : 0;
@@ -156,14 +156,12 @@ abstract class QuietViews extends LookViews {
       if (data.due.isNotEmpty)
         _box(DueToday(due: data.due, actions: actions),
             padding: sides + const EdgeInsets.only(top: 6)),
-      if (data.folders.isNotEmpty)
-        _box(
-          FolderRow(
-              folders: data.folders,
-              actions: actions,
-              side: margin + shapeSide),
-          padding: const EdgeInsets.only(top: 14),
-        ),
+      // Also without folders, or nobody would find out how to make one.
+      _box(
+        FolderRow(
+            folders: data.folders, actions: actions, side: margin + shapeSide),
+        padding: const EdgeInsets.only(top: 14),
+      ),
       if (data.categories.length > 1)
         _box(
           _Shown(

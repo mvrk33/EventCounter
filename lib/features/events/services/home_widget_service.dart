@@ -293,10 +293,10 @@ class EventHomeWidgetService {
         await _initCachedConfig();
       }
 
-      // The same as in the app, which also lists milestones that are near.
+      // The same as in the app, which also lists the next milestones.
       final List<EventModel> listed = <EventModel>[
         ...events,
-        ...nearMilestones(events, _today()),
+        ...nextMilestones(events, _today()),
       ];
       final EventModel? target = _nearestUpcoming(listed);
       // Someone else could make the widget move on by changing the date, so

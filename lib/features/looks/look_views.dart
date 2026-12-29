@@ -369,6 +369,16 @@ class LookData {
   /// no headings that would explain another order.
   late final List<EventModel> ahead = _ahead();
 
+  /// Those to leaf through in the large card: the first of [ahead], and the next
+  /// milestone if it comes later than all of them.
+  late final List<EventModel> large = <EventModel>[
+    ...ahead.take(_largeCount),
+    if (!ahead.take(_largeCount).any(isMilestone))
+      ...ahead.skip(_largeCount).where(isMilestone).take(1),
+  ];
+
+  static const int _largeCount = 8;
+
   List<EventModel> _ahead() {
     // Each date is worked out once, not for every comparison.
     final List<DatedEvent> others = <DatedEvent>[
@@ -435,7 +445,7 @@ int _latestFirst(EventModel a, EventModel b) {
 }
 
 /// [all] must be sorted by next occurrence. Only events of [category] are
-/// listed, if it is given. Milestones that are near are listed like events.
+/// listed, if it is given. The next milestones are listed like events.
 LookData lookDataOf(
   List<DatedEvent> all,
   DateTime today, {
@@ -466,7 +476,7 @@ LookData lookDataOf(
       : (<DatedEvent>[
           ...listed,
           for (final EventModel milestone
-              in nearMilestones(listed.map((DatedEvent e) => e.event), today))
+              in nextMilestones(listed.map((DatedEvent e) => e.event), today))
             (event: milestone, next: milestone.date),
         ]..sort(byNextDate));
   for (final (:EventModel event, next: _) in shown) {

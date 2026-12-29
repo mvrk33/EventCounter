@@ -80,7 +80,7 @@ void main() {
     expect(milestonesOf(event('Our wedding', -5), today), isEmpty);
   });
 
-  test('a near one is listed by date, large too, and leads to its event', () {
+  test('the next one is listed by date, large too, and leads to its event', () {
     final EventModel us =
         event('Us', 990, recurrence: EventRecurrence.yearly).copyWith(
             isPinned: true);
@@ -100,10 +100,38 @@ void main() {
     expect(data.eventCount, 3);
 
     expect(board(<EventModel>[event('Us', 1000)]).next?.title, '1000 days: Us');
-    // Too far away, and not for the search.
-    expect(
-        board(<EventModel>[event('Us', 60)]).ahead, isEmpty);
+    // However far away.
+    expect(board(<EventModel>[event('Us', 60)]).next?.title, '100 days: Us');
+    final LookData far = board(<EventModel>[
+      event('Us', 2100, recurrence: EventRecurrence.yearly),
+    ]);
+    expect(<String>[for (final EventModel e in far.ahead) e.title],
+        <String>['Us', '3000 days: Us']);
+    expect(<String>[for (final EventModel e in far.groups.first.events) e.title],
+        contains('3000 days: Us'));
+    // Not for the search.
     expect(board(<EventModel>[us], withMilestones: false).coming, isEmpty);
+  });
+
+  test('the large card has a milestone also after many events', () {
+    final LookData data = board(<EventModel>[
+      for (int i = 1; i <= 12; i++) event('Trip $i', -i),
+      event('Us', 700, recurrence: EventRecurrence.yearly)
+          .copyWith(title: 'Us'),
+    ]);
+    expect(data.large, hasLength(9));
+    expect(data.large.last.title, '1000 days: Us');
+    expect(data.large.where(isMilestone), hasLength(1));
+  });
+
+  test('says when only the next day of an anniversary is known', () {
+    EventModel yearly(String title, int ago, {int madeAgo = 0}) =>
+        event(title, ago, madeAgo: madeAgo, recurrence: EventRecurrence.yearly);
+    expect(lacksFirstDay(yearly('Anniversary', -60), today), isTrue);
+    expect(lacksFirstDay(yearly('Anniversary', 10, madeAgo: 40), today), isTrue);
+    expect(lacksFirstDay(yearly('Anniversary', 800), today), isFalse);
+    expect(lacksFirstDay(yearly('Christmas', -60), today), isFalse);
+    expect(lacksFirstDay(event('Birthday party', -5), today), isFalse);
   });
 
   test('those that want reminders are reminded on the day', () {
@@ -123,7 +151,7 @@ void main() {
   test('a widget with the next event shows it and opens the event', () {
     final List<EventModel> events = <EventModel>[event('Us', 95)];
     final List<dynamic> entries = jsonDecode(EventHomeWidgetService.buildSchedule(
-        <EventModel>[...events, ...nearMilestones(events, today)],
+        <EventModel>[...events, ...nextMilestones(events, today)],
         today)) as List<dynamic>;
     expect((entries.first as Map<String, dynamic>)['t'], '100 days: Us');
     expect((entries.first as Map<String, dynamic>)['i'], events.single.id);

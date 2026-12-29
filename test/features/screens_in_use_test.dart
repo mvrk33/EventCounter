@@ -81,7 +81,10 @@ void main() {
   testWidgets('a block says days, and the words beside it since when',
       (WidgetTester tester) async {
     await show(tester, const LookHome(),
-        <EventModel>[event('old', 'Quit smoking', -400)],
+        <EventModel>[
+          // Planned, so that it has no milestones.
+          event('old', 'Dentist', -400).copyWith(createdAt: DateTime(2020)),
+        ],
         look: AppLook.blocks, layout: LookLayout.list);
     expect(find.text('since'), findsNothing);
     expect(find.text('days'), findsOneWidget);

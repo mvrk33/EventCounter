@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.7.1] - 2026-12-29
+
+Milestones you can always see, and folders that are easier to make.
+
+### Changed
+- The next milestone of a wedding, a birth or anything else that began is always listed among your events, however far away it is. Before, it only appeared 30 days ahead. The large card has the next one too, also if many other events come first.
+- "New folder" is on the main screen from the start, where your folders will be. At the end of the folders it now says what it is, instead of only a plus.
+- A birthday or an anniversary whose first year is not known says so on its page, and how to get its milestones.
+
 ## [1.7.0] - 2026-12-29
 
 New settings, milestones such as 1000 days, widgets that open their event, and dates you can simply write in the name.

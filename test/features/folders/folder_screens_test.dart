@@ -1,6 +1,7 @@
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
+import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:event_counter/features/folders/models/folder.dart';
 import 'package:event_counter/features/folders/providers/folder_summaries_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
@@ -95,8 +96,8 @@ void main() {
         await add(tester, 'Vet', 9, category: 'Pet');
         await add(tester, 'Puppy day', -4, category: 'Pet');
         await show(tester, const LookHome(), look: look);
-        expect(find.byType(FolderRow), findsNothing);
-        expect(spoken('New folder'), findsNothing);
+        // Without folders too, there is a place to make the first one.
+        expect(spoken('New folder'), findsOneWidget);
 
         await addFolder(tester, 'Dog', categories: <String>['Pet']);
         await addFolder(tester, 'Cycling');
@@ -197,7 +198,10 @@ void main() {
             ProviderScope.containerOf(tester.element(find.byType(LookHome)))
                 .read(boardDataProvider);
         // In a folder, and still in the list by date.
-        expect(data.ahead.map((EventModel e) => e.title),
+        expect(
+            data.ahead
+                .where((EventModel e) => !isMilestone(e))
+                .map((EventModel e) => e.title),
             <String>['Trip', 'Amma']);
         expect(data.past.map((EventModel e) => e.title), <String>['Vet']);
         await tester.runAsync(() => tester.tap(find.text('Undo')));
