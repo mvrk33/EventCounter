@@ -70,8 +70,8 @@ class SuggestionEngine {
     }
     secondary.remove(top.categoryId);
 
-    final DateTime? suggestedDate = _extractDate(t);
-    final String? cleanedTitle = _cleanTitle(t, suggestedDate != null);
+    final (DateTime?, String?) named =
+        dateIn(t, comesBack: finalRecurrence == EventRecurrence.yearly);
 
     bool hasAny(List<String> keywords) =>
         keywords.any((String k) => _hasWord(words, k));
@@ -129,9 +129,9 @@ class SuggestionEngine {
       primaryColor: top.primaryColor,
       suggestedRecurrence: finalRecurrence,
       suggestedReminderDays: finalReminders,
-      suggestedDate: suggestedDate,
+      suggestedDate: named.$1,
       suggestedMood: mood,
-      cleanedTitle: cleanedTitle,
+      cleanedTitle: named.$2,
       suggestedChecklist: checklist,
       requiresTravel: requiresTravel,
       suggestedVisualTheme: visualTheme,
@@ -141,10 +141,29 @@ class SuggestionEngine {
     );
   }
 
-  /// Strips temporal metadata from the title if a date was extracted.
-  static String? _cleanTitle(String title, bool dateExtracted) {
-    if (!dateExtracted) return null;
+  /// The date that [title] names, and the rest of the name if there is one.
+  /// Both are null if no date is clear: a wrong one is worse than none.
+  /// [comesBack] is for what happens every year, such as a birthday.
+  static (DateTime?, String?) dateIn(String title, {bool comesBack = false}) {
+    final String line = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final _Written? written = _writtenIn(line);
+    if (written != null) {
+      final DateTime? date = _dayOf(written, line, comesBack: comesBack);
+      return date == null
+          ? (null, null)
+          : (
+              date,
+              _cleanTitle(line.substring(0, written.start)
+                      .replaceFirst(_ledToDate, '') +
+                  line.substring(written.end))
+            );
+    }
+    final DateTime? date = _extractDate(line);
+    return date == null ? (null, null) : (date, _cleanTitle(line));
+  }
 
+  /// Strips temporal metadata from the title.
+  static String? _cleanTitle(String title) {
     String cleaned = title;
     final List<String> patterns = [
       r'\b(the )?day after tomorrow\b',
@@ -173,6 +192,11 @@ class SuggestionEngine {
   static const String _weekday =
       '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
 
+  static const List<String> _weekdays = <String>[
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', //
+    'saturday', 'sunday',
+  ];
+
   /// Up to four digits: more would lead beyond the years that DateTime knows.
   static final RegExp _dateWords = RegExp(
       '\\b(?:(?<after>(?:the )?day after tomorrow)|(?<tomorrow>tomorrow)|'
@@ -189,12 +213,223 @@ class SuggestionEngine {
       r'\b(good|black|easter|ash|palm|cyber|shrove|fat|maundy|holy|whit|giving|'
       r'first|second|third|fourth|other) $');
 
+  static const String _ordinal = '(?:st|nd|rd|th)';
+
+  /// What follows a number that is no day: "June 2 weeks", "May 5 pm".
+  static const String _measure = '(?:k?m|miles?|mi|kg|days?|weeks?|months?|'
+      'years?|yrs?|nights?|hours?|hrs?|h|min(?:ute)?s?|people|guests?|%|[ap]m)';
+
+  /// "28 Feb", "28th of February 2027", "5-8 March". Not "2.5 Mar" nor
+  /// "Covid-19 March".
+  static final RegExp _dayFirst = RegExp(
+      '(?<![\\p{L}\\p{N}.,:/#\$£€-])(?<day>\\d{1,2})$_ordinal?'
+      '(?<more>(?: ?(?:[-–/&+]| to | until | till | and ) ?\\d{1,2}$_ordinal?)*)'
+      '(?: of |[ -]?)(?<month>$_month)(?![\\p{L}\\p{N}])\\.?'
+      '(?:[ ,-] ?(?<year>\\d{4})(?![\\p{L}\\p{N}]))?',
+      caseSensitive: false,
+      unicode: true);
+
+  /// "Feb 28", "February 28th, 2027", "March 5-8".
+  static final RegExp _monthFirst = RegExp(
+      '(?<![\\p{L}\\p{N}])(?<month>$_month)\\.? (?:the )?(?<day>\\d{1,2})'
+      '$_ordinal?(?! ?$_month(?![\\p{L}\\p{N}]))'
+      '(?<more>(?: ?(?:[-–/&+]| to | until | till | and ) ?'
+      '\\d{1,2}$_ordinal?(?! ?$_month(?![\\p{L}\\p{N}])))*)'
+      '(?![\\p{L}\\p{N}]|[:.]\\d| ?$_measure(?![\\p{L}\\p{N}]))'
+      '(?:,? (?<year>\\d{4})(?![\\p{L}\\p{N}]))?',
+      caseSensitive: false,
+      unicode: true);
+
+  /// "2027-03-14".
+  static final RegExp _yearFirst = RegExp(
+      r'(?<![\p{L}\p{N}.,:/-])(?<year>\d{4})-(?<month>\d{1,2})-(?<day>\d{1,2})'
+      r'(?![\p{L}\p{N}-])',
+      unicode: true);
+
+  /// "25/12/2027". Without a year it may be a score or a fraction.
+  static final RegExp _numbers = RegExp(
+      r'(?<![\p{L}\p{N}.,:/-])(?<one>\d{1,2})([/.-])(?<two>\d{1,2})\2'
+      r'(?<year>\d{4})(?![\p{L}\p{N}/-])',
+      unicode: true);
+
+  /// The number after these belongs to them: "Top 10 Mar", "Room 12 December".
+  static final RegExp _counted = RegExp(
+      r'(?<![\p{L}\p{N}])(top|room|version|chapter|level|page|gate|platform|'
+      r'number|no\.?|suite|unit|apt|grade|season|episode|highway|route|seat) $',
+      caseSensitive: false,
+      unicode: true);
+
+  /// "Room 12 December Ave".
+  static final RegExp _street = RegExp(
+      r'^ ((ave|avenue|street|lane|boulevard)(?![\p{L}\p{N}])|'
+      r'(st|rd|road|drive|court|close|square)\.?($|,))',
+      caseSensitive: false,
+      unicode: true);
+
+  /// "Plan 2 may change".
+  static final RegExp _maybe = RegExp(
+      r'^ (be|not|have|change|need|come|go|still|get|take|happen)'
+      r'(?![\p{L}\p{N}])',
+      caseSensitive: false,
+      unicode: true);
+
+  /// "April 30th birthday" may be the 30th birthday of April.
+  static final RegExp _personsBirthday = RegExp(
+      r'^(april|may|june|august) \d+(st|nd|rd|th) (birthday|bday|anniversary)',
+      caseSensitive: false);
+
+  /// "After 5 March" is another day. "Until 5 March" is the one to count to.
+  static final RegExp _notThatDay = RegExp(
+      r'(?<![\p{L}\p{N}])(after|before|not|except|last)( the)? $',
+      caseSensitive: false,
+      unicode: true);
+
+  /// The words before a date that go with it: "on Sat, the".
+  static final RegExp _ledToDate = RegExp(
+      r'(?<![\p{L}\p{N}])((on|by) )?((mon|tues?|wed|thu(rs?)?|fri|sat|sun)\.?,? )?'
+      r'(the )?$',
+      caseSensitive: false,
+      unicode: true);
+
+  /// What a name in the past tense says is over.
+  static final RegExp _isOver = RegExp(
+      r'(?<![\p{L}\p{N}])(since|born|was|were|started|quit|stopped|engaged|met|'
+      r'died|joined|bought|passed|moved in|sober|(?<!getting |get |be )married|'
+      r'smoke free|last (cigarette|drink))(?![\p{L}\p{N}])',
+      caseSensitive: false,
+      unicode: true);
+
+  static const List<String> _months = <String>[
+    'jan', 'feb', 'mar', 'apr', 'may', 'jun', //
+    'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+  ];
+
+  /// The first written date in [line], whether there is such a day or not.
+  static _Written? _writtenIn(String line) {
+    final List<_Written> all = <_Written>[
+      for (final RegExp pattern in <RegExp>[_dayFirst, _monthFirst])
+        for (final RegExpMatch m in pattern.allMatches(line))
+          if (!_counted.hasMatch(line.substring(0, m.start)) &&
+              !_street.hasMatch(line.substring(m.end)) &&
+              !_personsBirthday.hasMatch(line.substring(m.start)) &&
+              !(m.namedGroup('month')!.toLowerCase() == 'may' &&
+                  _maybe.hasMatch(line.substring(m.end))))
+            _Written(
+              m,
+              year: int.tryParse(m.namedGroup('year') ?? ''),
+              month: 1 +
+                  _months.indexOf(
+                      m.namedGroup('month')!.toLowerCase().substring(0, 3)),
+              day: int.parse(m.namedGroup('day')!),
+              more: m.namedGroup('more')!,
+            ),
+      for (final RegExpMatch m in _yearFirst.allMatches(line))
+        _Written(
+          m,
+          year: int.parse(m.namedGroup('year')!),
+          month: int.parse(m.namedGroup('month')!),
+          day: int.parse(m.namedGroup('day')!),
+        ),
+      for (final RegExpMatch m in _numbers.allMatches(line))
+        if (_ofNumbers(m) case final _Written written) written,
+    ]..sort((_Written a, _Written b) => a.start.compareTo(b.start));
+    return all.firstOrNull;
+  }
+
+  /// Null for "3/4/2027": who wrote it may mean March or April.
+  static _Written? _ofNumbers(RegExpMatch m) {
+    final int one = int.parse(m.namedGroup('one')!);
+    final int two = int.parse(m.namedGroup('two')!);
+    if (one <= 12 && two <= 12 && one != two) return null;
+    return _Written(
+      m,
+      year: int.parse(m.namedGroup('year')!),
+      month: one > 12 ? two : one,
+      day: one > 12 ? one : two,
+    );
+  }
+
+  /// The day of [written], the first one in [line]. Null if it does not exist
+  /// or if something else in the name speaks against it.
+  static DateTime? _dayOf(_Written written, String line,
+      {required bool comesBack}) {
+    final String before = line.substring(0, written.start);
+    final String after = line.substring(written.end);
+    if (_notThatDay.hasMatch(before) ||
+        // "3 or 5 March", "5, 6 and 7 March", and "5 March or Friday".
+        RegExp(r'\d(st|nd|rd|th)? or $', caseSensitive: false)
+            .hasMatch(before) ||
+        written.more.isNotEmpty && RegExp(r'\d, ?$').hasMatch(before) ||
+        RegExp(r'^ or (\d|the \d)', caseSensitive: false).hasMatch(after) ||
+        RegExp(r'^.*\bor\b', caseSensitive: false).hasMatch(after) &&
+            mentionsDate(after) ||
+        // "5 March 19", or the year is still being typed.
+        written.year == null && RegExp(r"^,? ['’]?\d{1,3}$").hasMatch(after)) {
+      return null;
+    }
+    // "28 to 3 March" begins in another month.
+    final int? last = int.tryParse(
+        RegExp(r'\d+').allMatches(written.more).lastOrNull?[0] ?? '');
+    if (last != null && last <= written.day) return null;
+
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    DateTime? inYear(int year) {
+      final DateTime date = DateTime(year, written.month, written.day);
+      return date.month == written.month && date.day == written.day
+          ? date
+          : null;
+    }
+
+    final DateTime? date;
+    if (written.year case final int year) {
+      date = year < 1900 || year > 2100 ? null : inYear(year);
+    } else {
+      // A birthday on February 29 has its next time in every year, so it begins
+      // with one that there was. Anything else waits for the next such day.
+      final bool isPast = _isOver.hasMatch(line) ||
+          comesBack && written.month == 2 && written.day == 29;
+      date = <DateTime?>[
+        for (int i = 0; i <= 8; i++) inYear(now.year + (isPast ? -i : i)),
+      ].nonNulls.where((DateTime d) {
+        return isPast ? !d.isAfter(today) : !d.isBefore(today);
+      }).firstOrNull;
+      // "World Cup 2030 on 8 June".
+      final RegExpMatch? year =
+          RegExp(r'(?<!\d)(19|20)\d\d(?!\d)').firstMatch(before + after);
+      if (date != null && year != null && int.parse(year[0]!) != date.year) {
+        return null;
+      }
+    }
+    if (date == null) return null;
+
+    // "Friday 15 January" and "tomorrow, 5 March" have to agree.
+    final String rest = _oneLine('$before $after');
+    final List<RegExpMatch> others = _dateWords.allMatches(rest).toList();
+    final List<int> weekdays = <int>[
+      for (final RegExpMatch m in others)
+        if (m.namedGroup('weekday') case final String day)
+          1 + _weekdays.indexOf(day),
+      // "Sat 5 March".
+      if (_ledToDate.firstMatch(before)?[4] case final String day)
+        1 +
+            _weekdays.indexWhere(
+                (String d) => d.startsWith(day.toLowerCase().substring(0, 3))),
+    ];
+    if (weekdays.isNotEmpty && !weekdays.contains(date.weekday)) return null;
+    if (others.any((RegExpMatch m) => m.namedGroup('weekday') == null) &&
+        _extractDate(rest) != date) {
+      return null;
+    }
+    return date;
+  }
+
   static const String _month = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|'
       'apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|'
       'nov(?:ember)?|dec(?:ember)?)';
 
-  /// "Friday 15 January", "15.1.", "Friday the 13th" and "Friday next week":
-  /// dates that are not worked out here.
+  /// "15.1.", "Friday the 13th" and "Friday next week": dates that are not
+  /// worked out from the words for a day alone.
   static final RegExp _fullDate = RegExp(
       '\\b\\d{1,2}(st|nd|rd|th)?( of)? $_month\\b|\\b$_month \\d|'
       r'\b\d{1,2}/\d{1,2}\b|\b\d{1,2}\.\d{1,2}\.|\b\d{4}-\d{1,2}-\d|'
@@ -205,14 +440,16 @@ class SuggestionEngine {
   /// Whether [title] speaks of a day, although it may not be clear which one.
   static bool mentionsDate(String title) {
     final String text = _oneLine(title);
-    return _dateWords.hasMatch(text) || _fullDate.hasMatch(text);
+    return _dateWords.hasMatch(text) ||
+        _fullDate.hasMatch(text) ||
+        _writtenIn(text) != null;
   }
 
   static String _oneLine(String text) =>
       text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
-  /// The first day that [title] names, from today on. Null if it is not clear:
-  /// a wrong date is worse than none.
+  /// The first day that the words of [title] such as "tomorrow" and "Friday"
+  /// name, from today on. Null if it is not clear.
   static DateTime? _extractDate(String title) {
     final String text = _oneLine(title);
     final List<RegExpMatch> found = _dateWords.allMatches(text).toList();
@@ -246,11 +483,7 @@ class SuggestionEngine {
       return DateTime(now.year, now.month + count,
           now.day > lastDay ? lastDay : now.day);
     }
-    const List<String> weekdays = <String>[
-      'monday', 'tuesday', 'wednesday', 'thursday', 'friday', //
-      'saturday', 'sunday',
-    ];
-    final int days = (weekdays.indexOf(first.namedGroup('weekday')!) +
+    final int days = (_weekdays.indexOf(first.namedGroup('weekday')!) +
             1 -
             now.weekday) %
         7;
@@ -303,4 +536,26 @@ class _Hit {
   final CategoryRule rule;
   final double score;
   final bool isWhole;
+}
+
+/// A date as it stands in a name, which may not exist.
+class _Written {
+  _Written(RegExpMatch match,
+      {required this.year,
+      required this.month,
+      required this.day,
+      this.more = ''})
+      : start = match.start,
+        end = match.end;
+
+  final int start;
+  final int end;
+
+  /// Null if none is written.
+  final int? year;
+  final int month;
+
+  /// The first one of "5-8 March", and "-8" as [more].
+  final int day;
+  final String more;
 }

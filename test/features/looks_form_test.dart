@@ -848,7 +848,7 @@ void main() {
     await type('Dentist with Mum');
     expect(shownDate(inDays(3)), findsOneWidget);
     // It says another day now, although not one that is worked out.
-    await type('Dentist 5 January');
+    await type('Dentist 5/1');
     expect(shownDate(inDays(7)), findsOneWidget);
     await type('Dentist in 3 days');
     expect(shownDate(inDays(3)), findsOneWidget);
@@ -867,6 +867,120 @@ void main() {
     await close(tester);
   });
 
+  DateTime nextDay(int month, int day) {
+    final DateTime date = DateTime(now.year, month, day);
+    return date.isBefore(DateTime(now.year, now.month, now.day))
+        ? DateTime(now.year + 1, month, day)
+        : date;
+  }
+
+  testWidgets('a date that is written in the name fills the date',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    final Finder name = find.byType(TextField).first;
+    Future<void> type(String text) async {
+      await tester.enterText(name, text);
+      await wait(tester);
+    }
+
+    final DateTime date = nextDay(2, 28);
+    final Finder said = find.text('Date from the name: ${longDate(date)}');
+    // As it is typed.
+    for (final (String text, Matcher shown) in <(String, Matcher)>[
+      ('Anniversary 28', findsNothing),
+      ('Anniversary 28 F', findsNothing),
+      ('Anniversary 28 Feb', findsOneWidget),
+      ('Anniversary 28 February', findsOneWidget),
+    ]) {
+      await type(text);
+      expect(said, shown, reason: text);
+      expect(shownDate(date), shown, reason: text);
+    }
+    expect(isOn(tester, 'Yearly'), isTrue);
+    expect(find.text('Use "Anniversary" as the name'), findsOneWidget);
+    // A year that is still typed is not this one.
+    await type('Anniversary 28 February 20');
+    expect(find.textContaining('Date from the name'), findsNothing);
+    await type('Anniversary 28 February 2019');
+    expect(shownDate(DateTime(2019, 2, 28)), findsOneWidget);
+    // As typed.
+    await type('Anniversary 28 Feb');
+    final EventModel saved = await save(tester);
+    expect(saved.title, 'Anniversary 28 Feb');
+    expect(saved.date, date);
+    expect(saved.recurrence, EventRecurrence.yearly);
+    await close(tester);
+  });
+
+  testWidgets('a date in a name without a category can be refused',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Zork 28 Feb');
+    await wait(tester);
+    expect(shownDate(nextDay(2, 28)), findsOneWidget);
+    await tap(tester, find.text('Do not guess'));
+    final DateTime usual = DateTime(now.year, now.month, now.day + 7);
+    expect(shownDate(usual), findsOneWidget);
+    expect(find.textContaining('Date from the name'), findsNothing);
+    expect((await save(tester)).date, usual);
+    await close(tester);
+  });
+
+  testWidgets('a picked date and that of an old event stay',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tap(tester, find.text('Tomorrow'));
+    await tester.enterText(find.byType(TextField).first, 'Zork 28 Aug');
+    await wait(tester);
+    expect(find.textContaining('Date from the name'), findsNothing);
+    expect(
+        (await save(tester)).date, DateTime(now.year, now.month, now.day + 1));
+
+    await open(tester, EventFormPage(existing: trip), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Trip 28 Aug');
+    await wait(tester);
+    expect(find.textContaining('Date from the name'), findsNothing);
+    expect((await save(tester)).date, trip.date);
+    await close(tester);
+  });
+
+  testWidgets('February 29 follows the repetition that is chosen',
+      (WidgetTester tester) async {
+    int leap = now.year;
+    bool isLeap(int year) => DateTime(year, 2, 29).day == 29;
+    while (!isLeap(leap) ||
+        DateTime(leap, 2, 29)
+            .isBefore(DateTime(now.year, now.month, now.day))) {
+      leap++;
+    }
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, 'Zork 29 Feb');
+    await wait(tester);
+    expect(shownDate(DateTime(leap, 2, 29)), findsOneWidget);
+    await tap(tester, find.text('Use "Zork" as the name'));
+    await tap(tester, find.text('Yearly'));
+    expect(shownDate(DateTime(leap, 2, 29)), findsNothing);
+    await tap(tester, find.text('Once'));
+    expect(shownDate(DateTime(leap, 2, 29)), findsOneWidget);
+    await tap(tester, find.text('Yearly'));
+    final EventModel saved = await save(tester);
+    expect((saved.date.month, saved.date.day), (2, 29));
+    expect(saved.nextOccurrenceDate.difference(now).inDays, lessThan(367));
+    await close(tester);
+  });
+
+  testWidgets('a name that was only a date does not keep it for the next one',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    for (final String text in <String>['28 Feb', 'Paris trip']) {
+      await tester.enterText(find.byType(TextField).first, text);
+      await wait(tester);
+    }
+    expect(shownDate(DateTime(now.year, now.month, now.day + 7)),
+        findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('the shorter name has no leftovers', (WidgetTester tester) async {
     await open(tester, const EventFormPage(), size: tall);
     for (final (String typed, String name) in <(String, String)>[
@@ -875,6 +989,9 @@ void main() {
       ('Birthday party tomorrow!', 'Birthday party!'),
       ('Today, dentist', 'dentist'),
       ("Sunday's dinner party", 'dinner party'),
+      ('Dentist on the 5th of March!', 'Dentist!'),
+      ('5 March: dentist', 'dentist'),
+      ('Zork 5 March', 'Zork'),
     ]) {
       await tester.enterText(find.byType(TextField).first, typed);
       await wait(tester);
@@ -892,6 +1009,10 @@ void main() {
       'Trip from Friday to Sunday',
       'Trip until Sunday',
       'Trip Friday - Sunday',
+      'Trip from 5 to 8 March',
+      'Trip 28 Feb - 3 March',
+      'Dentist (5 March)',
+      '5 March',
       'Dentist (Friday)',
       'Gym every Monday',
       'Dinner, Friday, with Sam',
