@@ -19,6 +19,10 @@ New settings, milestones such as 1000 days, widgets that open their event, and d
 - More names get a fitting category, such as "Anna's 30th", "Barber" or "Smoke free". What happens only once, such as "Loan ends", no longer repeats by itself.
 
 ### Fixed
+- Two phones can change the same event without a connection, and both changes are kept. Before, only the later one was. Both phones need this version.
+- One item that is very long or damaged no longer keeps everything else from being synced.
+- "Remove them" when you sign out also deletes the copies that sharing and importing leave on the phone.
+- Creating an account no longer says it failed, although it worked, if the connection is lost at the last moment.
 - "Now" works when you change a reminder that comes every few hours.
 - A reminder shows its last day also after you chose another rhythm.
 - A "Next event" widget no longer turns back into one of the pinned event.

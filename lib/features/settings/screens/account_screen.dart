@@ -44,7 +44,8 @@ Future<void> syncNow(BuildContext context, SyncService sync) async {
     SnackBar(
       content: Text(synced
           ? 'Everything is synced.'
-          : 'Sync failed. Check your connection and try again.'),
+          : syncFailure(sync) ??
+              'Sync failed. Check your connection and try again.'),
     ),
   );
 }

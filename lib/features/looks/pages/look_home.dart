@@ -19,6 +19,7 @@ import '../../folders/providers/folder_offers_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/widgets/habit_sheet.dart';
 import '../../notifications/screens/notifications_screen.dart';
+import '../../settings/widgets/encryption_dialogs.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
 import '../../settings/widgets/unprotected_items_banner.dart';
@@ -268,8 +269,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     final SyncService sync = ref.read(syncServiceProvider);
     // The notice on the page explains the other reasons.
     if (!await sync.synchronize() && !SyncPausedBanner.isPaused(sync)) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Could not sync. Check your connection.')));
+      messenger.showSnackBar(SnackBar(
+          content: Text(syncFailure(sync) ??
+              'Could not sync. Check your connection.')));
     }
   }
 

@@ -43,13 +43,17 @@ Future<void> syncAgain(
     ScaffoldMessengerState messenger, SyncService sync) async {
   // Another pause is shown where this one was.
   if (await sync.synchronize() || sync.encryptionStatus.pausesSync) return;
-  final String? tooLarge = sync.tooLargeTitle;
   messenger.showSnackBar(SnackBar(
-      content: Text(tooLarge == null
-          ? 'Could not sync. Check your connection.'
-          : '"$tooLarge" is too long to be backed up. Everything else is '
-              'synced.')));
+      content: Text(
+          syncFailure(sync) ?? 'Could not sync. Check your connection.')));
 }
+
+/// Why the last sync failed, if it was not for want of a connection.
+String? syncFailure(SyncService sync) => switch (sync.tooLargeTitle) {
+      null => null,
+      final String title =>
+        '"$title" is too long to be backed up. Everything else is synced.',
+    };
 
 /// Never goes on by itself: whoever removed the key from the cloud could
 /// otherwise have the backup uploaded in a readable form.
