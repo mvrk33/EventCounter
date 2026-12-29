@@ -73,7 +73,7 @@ Both are switched off for Android in `pubspec.yaml`. Leave it so: they would wri
 
 If you have changed the icon in a debug build, `flutter run` installs the app but cannot start it, as it only knows the icon of Classic. Open the app from the home screen and run `flutter attach`, or go back to Classic with the original colours first.
 
-The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `classic`, `tiles`, `colour`, `night` or `blocks`. `WIDTH=390` gives the size used in the README, and `COLOURS=true` draws the page Look and colours. Emoji only appear on Windows, whose emoji font is used:
+The screenshots in the README are drawn from the real screens with sample data. The output folder must exist, and `LOOK` is `classic`, `tiles`, `colour`, `night` or `blocks`. `WIDTH=390` gives the size used in the README, and `COLOURS=true` draws the page Theme and colours. The five shared cards come from `test/card_shots.dart` with `ONLY=readme`. Emoji only appear on Windows, whose emoji font is used:
 
 ```bash
 flutter test test/look_shots.dart --dart-define=LOOK=classic --dart-define=WIDTH=390 --dart-define=OUT=C:/some/folder

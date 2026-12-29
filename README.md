@@ -12,19 +12,37 @@ For phones from recent years, take the file with `arm64` in its name. The one wi
 
 To check a file before installing it, compare its signing certificate, for example with `apksigner verify --print-certs`. The SHA-256 is `19371c1fecf436d37b6480f66320d6653f69bffb9ba3d62bc764a955c3f78f80`.
 
+## Cards worth sharing
+
+Every kind of event gets a card of its own, and so does a milestone. The zeros of 1000 days are linked rings, the age stands on the cake, and every day without a cigarette is a dot. Change the names, use your own photo, and share it as a post or a story.
+
+<p align="center">
+  <img src="docs/screenshots/card-wedding.png" width="155" alt="Card: 1000 days married, Meera and Arjun, with three linked gold rings">
+  <img src="docs/screenshots/card-birthday.png" width="155" alt="Card: Mum turns 60, the 60 stands on a cake between balloons">
+  <img src="docs/screenshots/card-trip.png" width="155" alt="Card: a ticket to Goa above the sea, 7 days to go">
+  <img src="docs/screenshots/card-days.png" width="155" alt="Card: 500 days without a cigarette, one dot for every day">
+  <img src="docs/screenshots/card-baby.png" width="155" alt="Card: Aarav is 100 days old">
+</p>
+
+The names are examples. Sad days, such as a death anniversary, get a calm card with a candle.
+
 ## Screenshots
 
-| Events | One event | A folder |
+| Events | One event | Coming up |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/classic.png" width="240" alt="Main screen with a large number, a wedding picture, folders and a list of events"> | <img src="docs/screenshots/event.png" width="240" alt="The page of an event with a cake and balloons, a checklist and notes"> | <img src="docs/screenshots/folder.png" width="240" alt="A folder for a dog with its reminders and events"> |
+| <img src="docs/screenshots/classic.png" width="240" alt="Main screen with a large number on a coloured card, folders and a list of events"> | <img src="docs/screenshots/event.png" width="240" alt="The page of a birthday with a cake, a checklist and notes"> | <img src="docs/screenshots/coming-up.png" width="240" alt="Events by date, each with a picture on a tile in its colour, and a medal for a milestone"> |
 
-| Due today | Habits | Look and colours |
+| Milestones | A folder | Due today |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/reminders.png" width="240" alt="Main screen with reminders that are due, such as cutting nails and watering plants"> | <img src="docs/screenshots/habits.png" width="240" alt="Habits with their streaks and the last seven days"> | <img src="docs/screenshots/look-and-colours.png" width="240" alt="The page to choose a look, light or dark, an accent and a background"> |
+| <img src="docs/screenshots/milestone.png" width="240" alt="A wedding with 1000 days as the next milestone, and later ones below"> | <img src="docs/screenshots/folder.png" width="240" alt="A folder for a dog with its reminders and events"> | <img src="docs/screenshots/reminders.png" width="240" alt="Main screen with reminders that are due, such as cutting nails and watering plants"> |
 
-| A milestone | A new event | Settings |
+| Habits | A new habit | A new event |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/milestone.png" width="240" alt="Main screen with 1000 days since a wedding as the next event"> | <img src="docs/screenshots/new-event.png" width="240" alt="The form for a new event, which took the date from its name"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings with a card for the backup, three tiles and short rows"> |
+| <img src="docs/screenshots/habits.png" width="240" alt="Habits as cards, filled with colour when done today"> | <img src="docs/screenshots/new-habit.png" width="240" alt="Morning yoga typed, with picture and colour chosen from the name"> | <img src="docs/screenshots/new-event.png" width="240" alt="The form for a new event, which guessed the category from the name"> |
+
+| Theme and colours | Settings | Welcome |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/look-and-colours.png" width="240" alt="The page to choose a look, light or dark, an accent and a background"> | <img src="docs/screenshots/settings.png" width="240" alt="Settings with a card for the backup, three tiles and short rows"> | <img src="docs/screenshots/welcome.png" width="240" alt="The first page: continue with Google or email, or start without an account"> |
 
 The app comes in five looks. Above is Classic; these are the others. You can give each an accent and a background of your own.
 
@@ -40,16 +58,18 @@ The app comes in five looks. Above is Classic; these are the others. You can giv
 
 - **Events** that count down or up, once or repeating, with notes, a checklist and reminders from the same day to a year ahead
 - **Milestones** such as 100, 500 or 1000 days since a wedding or a birth, listed among your events
+- **[Cards worth sharing](#cards-worth-sharing)** made for each kind of event and milestone, with your names or your own photo
+- **In view on the day**, on Android: a notification shows what is next on the checklist, and you tick it there without opening the app. On Android 16 and later it can also be at the top of the screen
 - **One switch for days or months** that changes how all events are counted
 - **Folders** for birthdays, pets, health and more, which events can go into by themselves
 - **Reminders in folders** for what comes again and again, such as medicine, cutting the dog's nails or watering plants: every day, every few weeks or months, by the calendar or counted from the last time, with a history of when it was done. Those that come weekly or less often are also listed in Coming up
 - **Your view** of your events: search, filter by category, sort, pin, and choose a list or cards
-- **Habits** with daily check-ins, streaks and a reminder
+- **Habits** with daily check-ins, streaks and a reminder. Picture and colour come from the name
 - **Home-screen widgets** on Android: the next event, a pinned one or one you choose, with a list of what is coming up when you make it larger, your habits to tick, and a plus for a new event in one line
 - **Cloud backup and sync**, if you sign in with Google, Apple (on Apple devices) or email
 - **End-to-end encryption** for the backup, if you set a passphrase
 - **App lock** with your fingerprint, face or screen lock
-- **Export and import** as JSON or CSV, and events shared as pictures
+- **Export and import** as JSON or CSV
 - **Five looks** with light and dark mode, and an accent and background of your choice
 - **Money for your events**, on Android together with [Spendlight](https://github.com/mvrk33/spendlight), a money planner by the same developer: plan the money for an event, save for a gift, note what a reminder has cost, and see bills, ends of loans and goals in Coming up
 - **Short settings**, with the backup at the top, tiles for looks, folders and reminders, and pages of their own for backup files and about the app

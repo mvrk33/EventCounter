@@ -1,6 +1,6 @@
 // Writes pictures of the scenery and the shared cards:
 //   flutter test test/card_shots.dart --dart-define=OUT=C:/some/folder
-// Only some of them: --dart-define=ONLY=scenery
+// Only some of them: --dart-define=ONLY=scenery, or readme for its five cards
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -320,6 +320,29 @@ void main() {
       for (int i = 0; i < scenes.length; i += 8) {
         await sheet('cards-scenes$i', scenes.skip(i).take(8).toList());
       }
+    });
+  }
+  // Those in the README: --dart-define=ONLY=readme
+  for (final (String name, String event, String? typed)
+      in const <(String, String, String?)>[
+    ('wedding', 'wedding1000', 'Meera & Arjun'),
+    ('birthday', 'birthday60', null),
+    ('trip', 'tripgoa', 'Anu and Ravi'),
+    ('days', 'smoke500', null),
+    ('baby', 'baby100', null),
+  ]) {
+    testWidgets('readme', (WidgetTester tester) async {
+      final EventModel e = events[event]!.$1;
+      final Size one = ShareCard.sizeOf(isStory: false) / 2;
+      await shoot(
+          tester,
+          'readme-card-$name',
+          one,
+          FittedBox(
+              child: ShareCard(
+                  event: e,
+                  words: ShareWords.of(e, today: now, typed: typed),
+                  style: ShareStyle.own)));
     });
   }
   for (final bool night in <bool>[false, true]) {
