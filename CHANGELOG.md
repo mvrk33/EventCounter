@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.7.0] - 2026-12-29
+
+New settings, widgets that open their event, and dates you can simply write in the name.
+
+### Added
+- A date in the name of a new event is used: "Anniversary 28 Feb" or "Exam 14 March 2027". A line below the name shows the date, and "Do not guess" undoes it.
+- Tapping a widget opens the event it shows.
+- The page of an anniversary also says when it comes next.
+
+### Changed
+- The settings are grouped in tiles, each with a small picture and how it is set. They follow the look and colours you chose.
+- The daily habit reminder does not come on days when you have already checked all habits.
+- Habits are listed in the order you made them, with the newest last.
+- More names get a fitting category, such as "Anna's 30th", "Barber" or "Smoke free". What happens only once, such as "Loan ends", no longer repeats by itself.
+
+### Fixed
+- "Now" works when you change a reminder that comes every few hours.
+- A reminder shows its last day also after you chose another rhythm.
+- A "Next event" widget no longer turns back into one of the pinned event.
+- Small widgets show the whole number, also with large text.
+- The pin stays beside the name, and long words are no longer broken with large text.
+- Search lists events of the same day in the same order as the main screen.
+- "The birthday comes back every year" goes away by itself.
+- The settings show at once what you answered about looking for updates.
+- The main screen is faster with hundreds of events.
+
 ## [1.6.3] - 2026-12-29
 
 The whole app was reviewed again, this time the way you use it. Dates and order are now the same everywhere.
