@@ -894,7 +894,8 @@ void main() {
     ]) {
       await type(text);
       expect(said, shown, reason: text);
-      expect(shownDate(date), shown, reason: text);
+      // In the week before, it is the usual date as well.
+      if (shown == findsOneWidget) expect(shownDate(date), shown, reason: text);
     }
     expect(isOn(tester, 'Yearly'), isTrue);
     expect(find.text('Use "Anniversary" as the name'), findsOneWidget);
@@ -967,7 +968,8 @@ void main() {
     expect((saved.date.month, saved.date.day), (2, 29));
     expect(saved.nextOccurrenceDate.difference(now).inDays, lessThan(367));
     await close(tester);
-  });
+    // On that day it is the same one.
+  }, skip: now.month == 2 && now.day == 29);
 
   testWidgets('a name that was only a date does not keep it for the next one',
       (WidgetTester tester) async {

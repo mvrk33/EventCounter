@@ -11,7 +11,8 @@ class SuggestionEngine {
   static SuggestionResult? analyze(String title) {
     final String t = title.trim();
     if (t.length < 3) return null;
-    final String words = _resolveAliases(_words(t));
+    final String words = _resolveAliases(
+        _words(_persons.hasMatch(t) ? '$t birthday' : t));
     final List<_Hit> hits = <_Hit>[];
     for (final CategoryRule rule in kEventRules) {
       final bool isWhole = _hasWord(words, rule.keyword);
@@ -56,7 +57,15 @@ class SuggestionEngine {
         _hasWord(words, 'anniversary') || _hasWord(words, 'birthday');
 
     final EventRecurrence finalRecurrence =
-        isLongTerm ? EventRecurrence.yearly : top.recurrence;
+        isLongTerm
+            ? EventRecurrence.yearly
+            : top.recurrence != EventRecurrence.yearly &&
+                    _onceWords.any((String w) => words.contains(' $w ')) &&
+                    // "Rent on the first of the month".
+                    !RegExp(r' (every|each|month|monthly|week|weekly) ')
+                        .hasMatch(words)
+                ? EventRecurrence.once
+                : top.recurrence;
 
     final List<int> finalReminders = isLongTerm
         ? (<int>{0, 1, 7, ...reminders}.toList()..sort())
@@ -140,6 +149,21 @@ class SuggestionEngine {
       disambiguationOptions: disambig,
     );
   }
+
+  /// "Anna's 30th", but not "Exam 30th March" nor "Tom's 21st lesson".
+  static final RegExp _persons = RegExp(
+      "\\p{L}['’]s \\d{1,3}$_ordinal( party| bash)?"
+      '(\$|,| \\d| (on|at|in|today|tomorrow|next|this)(?![\\p{L}\\p{N}]))',
+      caseSensitive: false,
+      unicode: true);
+
+  /// Rent comes every month, but its increase does not. What comes every year
+  /// has to be renewed when it ends.
+  static const List<String> _onceWords = <String>[
+    'start', 'starts', 'started', 'since', 'first', 'last', 'ends', //
+    'ended', 'expires', 'expired', 'paid off', 'cancel', //
+    'cancelled', 'increase',
+  ];
 
   /// The date that [title] names, and the rest of the name if there is one.
   /// Both are null if no date is clear: a wrong one is worse than none.

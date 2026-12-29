@@ -75,9 +75,21 @@ void main() {
         'Birthday dinner at the restaurant',
         "Dad's 60th",
         'Noah was born',
+        "Anna's 30th",
+        'Tom’s 21st party',
+        "Priya's 18th on 14 March",
+        "Priya's 18th 14 March",
       ],
-      'Anniversary': <String>['Wedding anniversary', '50th anniversary'],
-      'Travel': <String>['Train to Leeds', 'Airport pickup', 'Roadtrip'],
+      'Anniversary': <String>[
+        'Wedding anniversary',
+        '50th anniversary',
+        'Got married',
+        'Married',
+        'Together since 14 March',
+        'Started dating',
+        'The day we met',
+      ],
+      'Travel': <String>['Train to Leeds', 'Airport pickup', 'Roadtrip', 'Fly to Delhi', 'Skiing', 'Disneyland'],
       'Health': <String>[
         'Dr appointment',
         'CAT scan',
@@ -88,6 +100,8 @@ void main() {
         'Dental cleaning',
         'Blood pressure check',
         'Refill prescription',
+        'Stopped smoking',
+        'Smoke free',
       ],
       'Fitness': <String>['Morning run', 'Marathon training', 'Exercise bike'],
       'Work': <String>['Work', 'Hospital job starts', 'Project deadline'],
@@ -127,6 +141,13 @@ void main() {
         'Parents visit',
         'Baby shower',
         'Diwali',
+        'Raksha Bandhan',
+        'Durga Puja',
+        'Onam',
+        'Hairdresser',
+        'Gender reveal',
+        'Grandpa passed away',
+        'World Cup',
         'Bank holiday',
         'School concert',
         'Visit Bill',
@@ -228,6 +249,30 @@ void main() {
     final SuggestionResult s = SuggestionEngine.analyze('Rent a car')!;
     expect(s.suggestedRecurrence, EventRecurrence.once);
     expect(s.primaryCategory, 'Travel');
+  });
+
+  test('the beginning or the end of something comes once', () {
+    for (final String name in <String>[
+      'Loan ends', 'Mortgage paid off', 'Rent increase', //
+      'Netflix subscription ends', 'Gym membership expires', //
+      'Started yoga', 'Yoga since 14 March', 'Diet starts', //
+      'First rent', 'Last therapy',
+    ]) {
+      expect(repeats(name), EventRecurrence.once, reason: name);
+    }
+    expect(repeats('Rent on the first of the month'), EventRecurrence.monthly);
+    expect(repeats('Gym every last Friday'), EventRecurrence.weekly);
+    // These have to be renewed.
+    expect(repeats('Car insurance expires'), EventRecurrence.yearly);
+  });
+
+  test('the number of a day is no birthday', () {
+    for (final String name in <String>[
+      'Exam 30th March', "Valentine's 14th February", 'Party on the 21st', //
+      "Tom's 21st lesson",
+    ]) {
+      expect(category(name), isNot('Birthday'), reason: name);
+    }
   });
 
   test('a whole word sets the repetition, also in the plural', () {
