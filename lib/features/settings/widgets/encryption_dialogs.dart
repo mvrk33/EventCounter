@@ -43,8 +43,12 @@ Future<void> syncAgain(
     ScaffoldMessengerState messenger, SyncService sync) async {
   // Another pause is shown where this one was.
   if (await sync.synchronize() || sync.encryptionStatus.pausesSync) return;
-  messenger.showSnackBar(const SnackBar(
-      content: Text('Could not sync. Check your connection.')));
+  final String? tooLarge = sync.tooLargeTitle;
+  messenger.showSnackBar(SnackBar(
+      content: Text(tooLarge == null
+          ? 'Could not sync. Check your connection.'
+          : '"$tooLarge" is too long to be backed up. Everything else is '
+              'synced.')));
 }
 
 /// Never goes on by itself: whoever removed the key from the cloud could

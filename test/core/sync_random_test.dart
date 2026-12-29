@@ -119,9 +119,15 @@ class _Run {
   final Map<String, Map<int, bool>> days = <String, Map<int, bool>>{};
 
   // The name of each folder, or null if deleted, and the folder of each event
-  // after a change by a device that knew it. Then the last one wins as a whole.
+  // after a change by a device that knew it, unless different ones have met.
   final Map<String, String?> folderNames = <String, String?>{};
   final Map<String, String?> folderOf = <String, String?>{};
+
+  /// Titles that events can have instead of the one in [titles]: a change of the
+  /// folder comes from a device with another title. Whether that one was edited
+  /// there, or is only an old one, depends on what the device had uploaded.
+  final Map<String, Set<String>> otherTitles = <String, Set<String>>{};
+  final Map<String, Set<String>> allTitles = <String, Set<String>>{};
 
   /// All folders that were chosen for an event. One of them must be left after a
   /// change by a device that did not know the choice, but not for those in
@@ -217,14 +223,21 @@ class _Run {
   T pick<T>(Iterable<dynamic> of) =>
       of.elementAt(random.nextInt(of.length)) as T;
 
-  /// Takes note of the folder that a change of [event] saves with it.
+  /// Takes note of the folder that a change of the title of [event] saves with
+  /// it. If another one was chosen elsewhere, one of them is left.
   void noteFolder(EventModel event) {
     if (event.hasFolderField) {
-      folderOf[event.id] = event.folderId;
       (choices[event.id] ??= <String?>{}).add(event.folderId);
-    } else {
+    }
+    if (!event.hasFolderField || folderOf[event.id] != event.folderId) {
       folderOf.remove(event.id);
     }
+  }
+
+  void noteTitle(String id, String title) {
+    titles[id] = title;
+    otherTitles.remove(id);
+    (allTitles[id] ??= <String>{}).add(title);
   }
 
   Future<String?> changeFolders(Device d, int step) async {
@@ -235,12 +248,23 @@ class _Run {
       final String? folderId = pick<String?>(<String?>[
         ...d.folders.keys, 'gone', EventModel.noFolder, //
       ]);
-      final EventModel changed = d.events
-          .get(pick<String>(d.events.keys))!
-          .copyWith(folderId: () => folderId, updatedAt: DateTime.now());
-      // The last change wins as a whole, with the title this device has.
-      titles[changed.id] = changed.title;
-      noteFolder(changed);
+      final EventModel before = d.events.get(pick<String>(d.events.keys))!;
+      final EventModel changed = before.copyWith(
+          folderId: () => folderId, updatedAt: DateTime.now());
+      if (titles[changed.id] == null) {
+        // Deleted elsewhere. Another device can still have an edit from before.
+        titles[changed.id] = changed.title;
+        otherTitles[changed.id] = <String>{...?allTitles[changed.id]};
+      } else if (titles[changed.id] != changed.title) {
+        (otherTitles[changed.id] ??= <String>{}).add(changed.title);
+      }
+      // Choosing the one it is in is no change, which another one could lose to.
+      if (before.hasFolderField && before.folderId == folderId) {
+        noteFolder(changed);
+      } else {
+        folderOf[changed.id] = folderId;
+      }
+      (choices[changed.id] ??= <String?>{}).add(folderId);
       await change(d.sync.syncEvent(changed));
       return 'put ${changed.id} into $folderId';
     }
@@ -321,7 +345,7 @@ class _Run {
     final bool online = d.connectivity.online;
     if (choice < 12) {
       final String id = 'event $step';
-      titles[id] = title;
+      noteTitle(id, title);
       await change(d.sync.syncEvent(event(id, title: title)));
       return 'add $id';
     }
@@ -329,11 +353,12 @@ class _Run {
       if (d.events.isEmpty) return null;
       final String id = pick<String>(d.events.keys);
       final bool deletes = choice >= 28;
-      titles[id] = deletes ? null : title;
       if (deletes) {
+        titles[id] = null;
         folderOf.remove(id);
         mayLeaveFolder.add(id);
       } else {
+        noteTitle(id, title);
         noteFolder(d.events.get(id)!);
       }
       await change(deletes
@@ -452,6 +477,7 @@ class _Run {
       if (titles[e.id] == null &&
           !identical(d.events.get(e.id), before[e.id])) {
         titles[e.id] = e.title;
+        otherTitles[e.id] = <String>{...?allTitles[e.id]};
         folderOf.remove(e.id);
         mayLeaveFolder.add(e.id);
         if (devices.any((Device other) =>
@@ -477,6 +503,11 @@ class _Run {
         final String? here =
             d.events.get(id)?.title ?? d.habits.get(id)?.title;
         if (here == title) return;
+        if (title != null && (otherTitles[id]?.contains(here) ?? false)) {
+          final String? first = devices.first.events.get(id)?.title;
+          if (here != first) found.add('$id is $here on $i, elsewhere $first');
+          return;
+        }
         if (maybeDeleted.contains(id) &&
             here == null &&
             devices.every((Device other) => !other.events.containsKey(id))) {

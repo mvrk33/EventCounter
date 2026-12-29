@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/services/export_service.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
@@ -8,6 +9,57 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../core/fake_devices.dart';
+
+/// Copies the chosen file into a folder of the app, as on a phone.
+class _FakePicker extends FilePickerPlatform {
+  _FakePicker(this.copy);
+
+  final File copy;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async =>
+      _PickedFile(copy);
+
+  @override
+  Future<void> clearTemporaryFiles() => copy.delete();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+base class _PickedFile extends PlatformFile {
+  _PickedFile(this._file);
+
+  final File _file;
+
+  @override
+  String get name => 'backup.json';
+
+  @override
+  Uri get uri => _file.uri;
+
+  @override
+  int? lengthSync() => _file.lengthSync();
+
+  @override
+  Stream<Uint8List> readAsByteStream() =>
+      _file.openRead().map(Uint8List.fromList);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// Backup files that other programs have changed, that are damaged, or that are
 /// meant to do harm.
@@ -140,6 +192,22 @@ void main() {
     await expectLater(
         ExportService.readLimited(endless()), throwsFormatException);
     expect(sent, lessThan(30));
+  });
+
+  test('no copy of an imported file is left', () async {
+    final Directory dir = Directory.systemTemp.createTempSync('import_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final File copy = File('${dir.path}/backup.json');
+    FilePickerPlatform.instance = _FakePicker(copy);
+
+    copy.writeAsStringSync(
+        service.buildJson(BackupData(events: <EventModel>[event('e1')])));
+    expect((await service.importFromPicker())!.events, hasLength(1));
+    expect(copy.existsSync(), isFalse);
+
+    copy.writeAsStringSync('{"events": [1]}');
+    await expectLater(service.importFromPicker(), throwsFormatException);
+    expect(copy.existsSync(), isFalse);
   });
 
   test('exports are written to the temporary folder only', () async {

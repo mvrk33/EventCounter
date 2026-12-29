@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -20,6 +21,11 @@ class HabitFields {
   static const String longestStreak = 'longestStreak';
   static const String createdAt = 'createdAt';
   static const String updatedAt = 'updatedAt';
+
+  static const Set<String> _all = <String>{
+    id, title, color, emoji, checkIns, dayLog, currentStreak, longestStreak, //
+    createdAt, updatedAt,
+  };
 }
 
 class HabitModel {
@@ -35,6 +41,7 @@ class HabitModel {
     required this.updatedAt,
     this.dayLog = const <String, int>{},
     this.hasDayLog = true,
+    this.other = const <String, dynamic>{},
   });
 
   final String id;
@@ -55,6 +62,10 @@ class HabitModel {
   /// False for data written by a version before 1.2.0, which loses [dayLog].
   /// Only set while reading; any copy has it again.
   final bool hasDayLog;
+
+  /// What a newer version of the app has added. It is kept and written back, so
+  /// that nothing gets lost.
+  final Map<String, dynamic> other;
 
   HabitModel copyWith({
     String? id,
@@ -81,6 +92,7 @@ class HabitModel {
       updatedAt: updatedAt ?? this.updatedAt,
       dayLog: dayLog ?? this.dayLog,
       hasDayLog: hasDayLog,
+      other: other,
     );
   }
 
@@ -245,6 +257,7 @@ class HabitModel {
       // In UTC, so that a file can be read in another time zone.
       HabitFields.createdAt: createdAt.toUtc().toIso8601String(),
       HabitFields.updatedAt: updatedAt.toUtc().toIso8601String(),
+      ...other,
     };
   }
 
@@ -267,6 +280,11 @@ class HabitModel {
       // An unknown age must never replace a newer copy.
       updatedAt: _parseMoment(map[HabitFields.updatedAt]) ?? DateTime(1970),
       hasDayLog: map[HabitFields.dayLog] != null,
+      other: <String, dynamic>{
+        for (final MapEntry<dynamic, dynamic> field in map.entries)
+          if (field.value != null && !HabitFields._all.contains(field.key))
+            field.key.toString(): field.value,
+      },
       dayLog: <String, int>{
         for (final MapEntry<dynamic, dynamic> day
             in ((map[HabitFields.dayLog] as Map<dynamic, dynamic>?) ??
@@ -326,6 +344,10 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
       updatedAt: fields[8] as DateTime,
       // field 9 added in 1.2.0
       hasDayLog: fields[9] != null,
+      // field 10 added after 1.6.3, as JSON
+      other: fields[10] == null
+          ? const <String, dynamic>{}
+          : jsonDecode(fields[10] as String) as Map<String, dynamic>,
       dayLog: (fields[9] as Map?)?.cast<String, int>() ?? const <String, int>{},
     );
   }
@@ -333,7 +355,7 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
   @override
   void write(BinaryWriter writer, HabitModel obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(obj.other.isEmpty ? 10 : 11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -354,5 +376,10 @@ class HabitModelAdapter extends TypeAdapter<HabitModel> {
       ..write(obj.updatedAt)
       ..writeByte(9)
       ..write(obj.dayLog);
+    if (obj.other.isNotEmpty) {
+      writer
+        ..writeByte(10)
+        ..write(jsonEncode(obj.other));
+    }
   }
 }

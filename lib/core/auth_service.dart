@@ -167,8 +167,14 @@ class AuthService {
     final User? createdUser = userCredential.user;
     final String trimmedName = (displayName ?? '').trim();
     if (createdUser != null && trimmedName.isNotEmpty) {
-      await createdUser.updateDisplayName(trimmedName);
-      await createdUser.reload();
+      try {
+        await createdUser.updateDisplayName(trimmedName);
+        await createdUser.reload();
+      } catch (e) {
+        // The account exists all the same. Trying again would only say that
+        // there is already one with this email.
+        debugPrint('Saving the name failed: $e');
+      }
     }
 
     final User user =

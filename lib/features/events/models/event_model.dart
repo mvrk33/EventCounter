@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -67,6 +69,13 @@ class EventFields {
   static const String visualTheme = 'visualTheme';
   static const String durationMinutes = 'durationMinutes';
   static const String folderId = 'folderId';
+
+  static const Set<String> _all = <String>{
+    id, title, date, category, color, emoji, notes, mode, reminderDays, //
+    countUnit, isPinned, createdAt, updatedAt, recurrence, liveNotification,
+    mood, checklist, checklistDone, requiresTravel, visualTheme,
+    durationMinutes, folderId,
+  };
 }
 
 class EventModel {
@@ -93,6 +102,7 @@ class EventModel {
     this.visualTheme,
     this.duration,
     this.folderId,
+    this.other = const <String, dynamic>{},
     bool? hasFolderField,
   }) : hasFolderField = hasFolderField ?? folderId != null;
 
@@ -137,6 +147,10 @@ class EventModel {
   /// event is in the folder that collects its category, if there is one. An id
   /// without a folder counts as no folder.
   final String? folderId;
+
+  /// What a newer version of the app has added. It is kept and written back, so
+  /// that nothing gets lost.
+  final Map<String, dynamic> other;
 
   /// Whether [folderId] was ever set, also back to null. If not, another version
   /// of this event may know better: 1.4.3 and before lose the folder.
@@ -235,6 +249,7 @@ class EventModel {
     String? Function()? visualTheme,
     Duration? Function()? duration,
     String? Function()? folderId,
+    Map<String, dynamic>? other,
   }) {
     return EventModel(
       id: id ?? this.id,
@@ -259,12 +274,13 @@ class EventModel {
       visualTheme: visualTheme != null ? visualTheme() : this.visualTheme,
       duration: duration != null ? duration() : this.duration,
       folderId: folderId != null ? folderId() : this.folderId,
+      other: other ?? this.other,
       hasFolderField: folderId != null || hasFolderField,
     );
   }
 
   /// This event with what was changed between [before] and [after]. Keeps what a
-  /// sync brought in while the form was open.
+  /// sync brought in while the form was open, or what two phones have changed.
   EventModel withEdits(EventModel before, EventModel after) {
     T pick<T>(T Function(EventModel) of) =>
         of(before) == of(after) ? of(this) : of(after);
@@ -303,6 +319,7 @@ class EventModel {
               e.mode == EventMode.countup)),
       reminderDays: pickList((EventModel e) => e.reminderDays),
       countUnit: pick((EventModel e) => e.countUnit),
+      isPinned: pick((EventModel e) => e.isPinned),
       recurrence: recurrence,
       liveNotification: pick((EventModel e) => e.liveNotification),
       mood: () => pick((EventModel e) => e.mood),
@@ -315,6 +332,9 @@ class EventModel {
       duration: () => pick((EventModel e) => e.duration),
       folderId:
           before.folderId == after.folderId ? null : () => after.folderId,
+      other: jsonEncode(before.other) == jsonEncode(after.other)
+          ? other
+          : after.other,
     );
   }
 
@@ -397,6 +417,7 @@ class EventModel {
       EventFields.visualTheme: visualTheme,
       EventFields.durationMinutes: duration?.inMinutes,
       if (hasFolderField) EventFields.folderId: folderId,
+      ...other,
     };
   }
 
@@ -433,6 +454,11 @@ class EventModel {
           ? Duration(minutes: (map[EventFields.durationMinutes] as num).toInt())
           : null,
       folderId: map[EventFields.folderId]?.toString(),
+      other: <String, dynamic>{
+        for (final MapEntry<dynamic, dynamic> field in map.entries)
+          if (field.value != null && !EventFields._all.contains(field.key))
+            field.key.toString(): field.value,
+      },
       hasFolderField: map.containsKey(EventFields.folderId),
     );
   }
@@ -524,6 +550,10 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       // field 21 added in 1.5.0, and only there once a folder was chosen
       folderId: fields[21] as String?,
       hasFolderField: fields.containsKey(21),
+      // field 22 added after 1.6.3, as JSON
+      other: fields[22] == null
+          ? const <String, dynamic>{}
+          : jsonDecode(fields[22] as String) as Map<String, dynamic>,
     );
   }
 
@@ -537,7 +567,9 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
   @override
   void write(BinaryWriter writer, EventModel obj) {
     writer
-      ..writeByte(obj.hasFolderField ? 22 : 21) // total fields
+      ..writeByte(21 + // total fields
+          (obj.hasFolderField ? 1 : 0) +
+          (obj.other.isEmpty ? 0 : 1))
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -584,6 +616,11 @@ class EventModelAdapter extends TypeAdapter<EventModel> {
       writer
         ..writeByte(21)
         ..write(obj.folderId);
+    }
+    if (obj.other.isNotEmpty) {
+      writer
+        ..writeByte(22)
+        ..write(jsonEncode(obj.other));
     }
   }
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/pin_security_service.dart';
@@ -132,6 +133,7 @@ class ExportService {
             'folderId': e.folderId == EventModel.noFolder
                 ? _noFolderCell
                 : e.folderId,
+            'other': e.other.isEmpty ? '' : jsonEncode(e.other),
           }),
       ...data.habits.map((HabitModel h) => <String, dynamic>{
             ...h.toJson(),
@@ -139,6 +141,7 @@ class ExportService {
             'dayLog': jsonEncode(h.dayLog),
             'checkIns':
                 (h.toJson()['checkIns'] as List<String>).join('|'),
+            'other': h.other.isEmpty ? '' : jsonEncode(h.other),
           }),
       ...data.folders.map((Folder f) => <String, dynamic>{
             ...f.toJson(),
@@ -243,8 +246,13 @@ class ExportService {
   }) async {
     final PlatformFile? picked = await FilePicker.pickFile();
     if (picked == null) return null;
-    if ((picked.lengthSync() ?? 0) > _maxFileBytes) throw _tooLarge;
-    final String raw = decodeText(await readLimited(picked.readAsByteStream()));
+    final String raw;
+    try {
+      if ((picked.lengthSync() ?? 0) > _maxFileBytes) throw _tooLarge;
+      raw = decodeText(await readLimited(picked.readAsByteStream()));
+    } finally {
+      await _removePickedCopy();
+    }
 
     final BackupData parsed = await parseBackup(
       raw,
@@ -260,6 +268,16 @@ class ExportService {
     }
 
     return parsed;
+  }
+
+  /// The picker copies the chosen file into a folder of the app, where it would
+  /// stay readable.
+  static Future<void> _removePickedCopy() async {
+    try {
+      await FilePicker.clearTemporaryFiles();
+    } catch (error) {
+      debugPrint('Copy of the imported file not removed: $error');
+    }
   }
 
   /// More than twice what 5,000 events and 300 habits with years of check-ins
@@ -529,23 +547,29 @@ class ExportService {
       // What a program that cannot store emojis leaves of them.
       convert('emoji',
           (String? cell) => RegExp(r'^\?+$').hasMatch(cell ?? '') ? null : cell);
+      // Not the cells of other kinds of rows, which the item would keep.
+      Map<String, dynamic> itemOf(List<String> columns) {
+        convert('other', _parseMap);
+        return <String, dynamic>{
+          for (final String column in columns)
+            if (item.containsKey(column)) column: item[column],
+          ...?(item['other'] as Map<dynamic, dynamic>?)
+              ?.cast<String, dynamic>(),
+        };
+      }
+
       if (item['type'] == _habitRow) {
         convert('checkIns', (String? cell) => cell?.split('|'));
         convert('dayLog', _parseMap);
-        habits.add(item);
+        habits.add(itemOf(_habitColumns));
         continue;
       }
       if (item['type'] == _folderRow) {
         convertBool('hideNames');
         convert('categories', _parseChecklist);
-        convert('other', _parseMap);
         folders.add(<String, dynamic>{
-          // Not the cells of other kinds of rows, which a folder would keep.
-          for (final String column in _folderColumns)
-            if (item.containsKey(column)) column: item[column],
           FolderFields.name: item['title'],
-          ...?(item['other'] as Map<dynamic, dynamic>?)
-              ?.cast<String, dynamic>(),
+          ...itemOf(_folderColumns),
         });
         continue;
       }
@@ -555,13 +579,7 @@ class ExportService {
         for (final String column in <String>['times', 'log']) {
           if (item.containsKey(column)) item[column] = _parseJson(item[column]);
         }
-        convert('other', _parseMap);
-        care.add(<String, dynamic>{
-          for (final String column in _careColumns)
-            if (item.containsKey(column)) column: item[column],
-          ...?(item['other'] as Map<dynamic, dynamic>?)
-              ?.cast<String, dynamic>(),
-        });
+        care.add(itemOf(_careColumns));
         continue;
       }
       <String>['isPinned', 'liveNotification', 'requiresTravel']
@@ -575,7 +593,7 @@ class ExportService {
       } else if (item['folderId'] == _noFolderCell) {
         item['folderId'] = EventModel.noFolder;
       }
-      events.add(item);
+      events.add(itemOf(_eventColumns));
     }
 
     return _backupFrom(events,
@@ -584,6 +602,46 @@ class ExportService {
         care: care,
         unreadable: unreadable);
   }
+
+  /// The columns of an event.
+  static const List<String> _eventColumns = <String>[
+    EventFields.id,
+    EventFields.title,
+    EventFields.date,
+    EventFields.category,
+    EventFields.color,
+    EventFields.emoji,
+    EventFields.notes,
+    EventFields.mode,
+    EventFields.countUnit,
+    EventFields.isPinned,
+    EventFields.reminderDays,
+    EventFields.recurrence,
+    EventFields.liveNotification,
+    EventFields.mood,
+    EventFields.checklist,
+    EventFields.checklistDone,
+    EventFields.requiresTravel,
+    EventFields.visualTheme,
+    EventFields.durationMinutes,
+    EventFields.createdAt,
+    EventFields.updatedAt,
+    EventFields.folderId,
+  ];
+
+  /// Those of a habit.
+  static const List<String> _habitColumns = <String>[
+    HabitFields.id,
+    HabitFields.title,
+    HabitFields.color,
+    HabitFields.emoji,
+    HabitFields.checkIns,
+    HabitFields.dayLog,
+    HabitFields.currentStreak,
+    HabitFields.longestStreak,
+    HabitFields.createdAt,
+    HabitFields.updatedAt,
+  ];
 
   /// The columns of a folder that have the names of its fields.
   static const List<String> _folderColumns = <String>[

@@ -650,6 +650,23 @@ void main() {
     await tester.runAsync(DamagedBox.deleteCopies);
     expect(exports.where((File f) => f.existsSync()), isEmpty);
 
+    // Sharing and choosing a file leave copies in folders of their own.
+    for (final String name in <String>[
+      'share_plus/event_counter_events.json',
+      'file_picker/some-id/My backup.json',
+      'flutter_file_picker/some-id/My backup.json',
+      'other_folder/other.json',
+    ]) {
+      File('${dir.path}/$name')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('x');
+    }
+    await tester.runAsync(DamagedBox.deleteCopies);
+    expect(<String>[
+      for (final Directory d in dir.listSync().whereType<Directory>())
+        d.path.split(RegExp(r'[/\\]')).last,
+    ], <String>['other_folder']);
+
     // One folder that cannot be read does not keep the copies in the other.
     copy.writeAsStringSync('x');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
