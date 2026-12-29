@@ -389,6 +389,27 @@ void main() {
         'new-folder', light, const FolderFormPage(kind: FolderKind.pet));
     await shoot('order', light, const FolderOrderPage());
 
+    // A milestone as the next event.
+    final EventModel first = events.get('e0')!;
+    await keep(() async {
+      await events.delete('e0');
+      await events.put(
+          'm',
+          first.copyWith(
+              id: 'm',
+              title: 'Our wedding',
+              emoji: '💍',
+              date: DateTime(now.year, now.month, now.day - 996)));
+    });
+    await shoot('milestone', light, const LookHome());
+    await keep(() async {
+      await events.delete('m');
+      await events.put('e0', first);
+    });
+    await shoot('form-date', light, const EventFormPage(),
+        before: () => tester.enterText(
+            find.byType(TextField).first, 'Anniversary 28 Feb'));
+
     // Reminders in folders.
     final Box<CareTask> care = Hive.box<CareTask>(HiveBoxes.care);
     DateTime day(int by, [int minutes = 0]) =>
