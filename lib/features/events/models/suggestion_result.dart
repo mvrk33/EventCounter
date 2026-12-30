@@ -7,6 +7,7 @@ class SuggestionResult {
     required this.emoji,
     required this.primaryColor,
     this.isWholeWord = false,
+    this.keyword,
     this.secondaryLabels = const <String>[],
     this.suggestedRecurrence = EventRecurrence.once,
     this.suggestedReminderDays = const <int>[],
@@ -50,6 +51,9 @@ class SuggestionResult {
   /// Whether a whole word or phrase of the title led to this, and not only a
   /// part of a word, such as "rent" in "parents".
   final bool isWholeWord;
+
+  /// The word that decided, which is the same for all of a kind: "dentist".
+  final String? keyword;
 
   /// The category that came close to [primaryCategory], if there is one.
   final List<String> disambiguationOptions;

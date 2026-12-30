@@ -749,7 +749,7 @@ void main() {
       (WidgetTester tester) async {
     await open(tester, const EventFormPage(), size: tall);
     final Finder name = find.byType(TextField).first;
-    await tester.enterText(name, 'Trip');
+    await tester.enterText(name, 'Vacation');
     await tap(tester, find.text('Look and details'));
     expect(choice('🌍'), findsOneWidget);
     await tap(tester, choice('🌍'));
@@ -759,6 +759,26 @@ void main() {
     await wait(tester);
     expect(choice('🏋️'), findsOneWidget);
     expect((await save(tester)).emoji, '🌍');
+    await close(tester);
+  });
+
+  testWidgets('a name that was there before is filled in the same way',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, trip.title);
+    await wait(tester);
+    expect(find.text('Filled in as for "${trip.title}"'), findsOneWidget);
+    expect((await save(tester)).category, trip.category);
+    await close(tester);
+  });
+
+  testWidgets('what is filled in from before can be refused',
+      (WidgetTester tester) async {
+    await open(tester, const EventFormPage(), size: tall);
+    await tester.enterText(find.byType(TextField).first, trip.title);
+    await wait(tester);
+    await tap(tester, find.text('Do not guess'));
+    expect(find.textContaining('Filled in as for'), findsNothing);
     await close(tester);
   });
 

@@ -11,6 +11,28 @@ final RegExp _weddingDay = RegExp(
     r'^(?:(?:we|i) )?(?:got |are )?married(?: day)?$',
     caseSensitive: false);
 
+final RegExp _deathAnniversary =
+    RegExp(r'\b(?:death|remembrance) ?anniversary\b', caseSensitive: false);
+
+final RegExp _otherRhythm = RegExp(
+    r'\b(?:every (?:other|\d+|two|three|four|five|six)|leave|report|day)\b',
+    caseSensitive: false);
+
+/// "Annual checkup", "monthly meeting" or "gym every week". Null if the name does
+/// not say, or says something else, such as "every 3 months".
+EventRecurrence? _saidRepeat(String title) {
+  if (_otherRhythm.hasMatch(title)) return null;
+  bool has(String words) =>
+      RegExp('\\b(?:$words)\\b', caseSensitive: false).hasMatch(title);
+  if (has('annual|annually|yearly|(?:every|each) year')) {
+    return EventRecurrence.yearly;
+  }
+  if (has('monthly|(?:every|each) month')) return EventRecurrence.monthly;
+  return has('weekly|(?:every|each) (?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)')
+      ? EventRecurrence.weekly
+      : null;
+}
+
 class SuggestionEngine {
   const SuggestionEngine._();
 
@@ -76,16 +98,18 @@ class SuggestionEngine {
         _hasWord(words, 'birthday') ||
         _weddingDay.hasMatch(title.trim());
 
+    // What the name says itself counts more than what is usual.
+    final EventRecurrence? said = _saidRepeat(t);
     final EventRecurrence finalRecurrence =
-        isLongTerm
+        isLongTerm || _deathAnniversary.hasMatch(t)
             ? EventRecurrence.yearly
-            : top.recurrence != EventRecurrence.yearly &&
+            : said ?? (top.recurrence != EventRecurrence.yearly &&
                     _onceWords.any((String w) => words.contains(' $w ')) &&
                     // "Rent on the first of the month".
                     !RegExp(r' (every|each|month|monthly|week|weekly) ')
                         .hasMatch(words)
                 ? EventRecurrence.once
-                : top.recurrence;
+                : top.recurrence);
 
     final List<int> finalReminders = isLongTerm
         ? (<int>{0, 1, 7, ...reminders}.toList()..sort())
@@ -166,6 +190,7 @@ class SuggestionEngine {
       suggestedVisualTheme: visualTheme,
       suggestedDuration: suggestedDuration,
       isWholeWord: hits.first.isWhole,
+      keyword: top.keyword,
       disambiguationOptions: disambig,
     );
   }

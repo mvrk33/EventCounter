@@ -12,6 +12,7 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../../events/utils/date_words.dart';
 import '../../events/utils/event_emoji_bank.dart';
 import '../../events/utils/milestones.dart';
+import '../../events/utils/learned_choices.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/custom_day_dialog.dart';
 import '../../folders/folder_index.dart';
@@ -74,6 +75,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
 
   /// What the name says about the event, if that is clear enough.
   SuggestionResult? _guess;
+
+  /// What the user chose for an event like this one.
+  Lesson? _lesson;
   bool _refusesGuesses = false;
 
   /// Below the name until it changes again.
@@ -213,6 +217,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     if (s != null && !s.isWholeWord) s = null;
     setState(() {
       _error = null;
+      _lesson = _refusesGuesses || widget.existing != null
+          ? null
+          : lessonFor(text, s, ref.read(eventsProvider));
       _fillIn(s);
       final (DateTime? date, String? rest) = _dateIn(text);
       _namedDate = date;
@@ -276,22 +283,26 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   /// Sets what [s] says, or the usual values, where the user has not chosen.
   void _fillIn(SuggestionResult? s) {
     _guess = s;
-    _likelyCategories = _categoriesFor(s);
+    final Lesson? lesson = _lesson;
+    _likelyCategories = <String>{
+      if (lesson?.category case final String category) category,
+      ..._categoriesFor(s),
+    }.take(3).toList();
     if (!_touched.contains('color')) {
       _draft = _draft.copyWith(
-          color: s == null ? _start.color : nearestLookColor(s.primaryColor));
+          color: lesson?.color ??
+              (s == null ? _start.color : nearestLookColor(s.primaryColor)));
     }
     if (!_touched.contains('category')) {
-      _draft = _draft.copyWith(category: s?.primaryCategory ?? _start.category);
+      _draft = _draft.copyWith(
+          category: lesson?.category ?? s?.primaryCategory ?? _start.category);
       // Once the category is chosen, its emoji stays too.
-      if (!_touched.contains('emoji')) _setEmoji(s?.emoji ?? _start.emoji);
+      if (!_touched.contains('emoji')) {
+        _setEmoji(lesson?.emoji ?? s?.emoji ?? _start.emoji);
+      }
     }
     if (!_touched.contains('repeat')) {
-      final EventRecurrence? said = s?.suggestedRecurrence;
-      _draft = _draft.copyWith(
-          recurrence: said == null || said == EventRecurrence.once
-              ? _usualRepeat(_draft.category, _draft.date)
-              : said);
+      _draft = _draft.copyWith(recurrence: _repeatFor(_draft));
     }
     if (!_touched.contains('reminders')) {
       final List<int> days = <int>{
@@ -299,7 +310,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         ...?s?.suggestedReminderDays,
       }.toList()
         ..sort();
-      _draft = _draft.copyWith(reminderDays: days);
+      _draft = _draft.copyWith(reminderDays: lesson?.reminderDays ?? days);
     }
   }
 
@@ -316,13 +327,17 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   }
 
   void _repeatByDate() {
+    if (_touched.contains('repeat')) return;
+    _draft = _draft.copyWith(recurrence: _repeatFor(_draft));
+  }
+
+  /// As the user chose for the like, as the name says, or as is usual.
+  EventRecurrence _repeatFor(EventModel draft) {
     final EventRecurrence? said = _guess?.suggestedRecurrence;
-    if (_touched.contains('repeat') ||
-        said != null && said != EventRecurrence.once) {
-      return;
-    }
-    _draft = _draft.copyWith(
-        recurrence: _usualRepeat(_draft.category, _draft.date));
+    return _lesson?.recurrence ??
+        (said == null || said == EventRecurrence.once
+            ? _usualRepeat(draft.category, draft.date)
+            : said);
   }
 
   void _setEmoji(String emoji) {
@@ -336,6 +351,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         _shortName = null;
         _dateText = null;
         _refusesGuesses = true;
+        _lesson = null;
         _fillIn(null);
       });
 
@@ -379,11 +395,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         if (category == _draft.category) return;
         _draft = _draft.copyWith(category: category);
         if (!_touched.contains('repeat')) {
-          final EventRecurrence? said = _guess?.suggestedRecurrence;
-          _draft = _draft.copyWith(
-              recurrence: said == null || said == EventRecurrence.once
-                  ? _usualRepeat(category, _draft.date)
-                  : said);
+          _draft = _draft.copyWith(recurrence: _repeatFor(_draft));
           _followRepeat();
         }
         if (!_emojiFollows) return;
@@ -759,7 +771,9 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           const SizedBox(height: 12),
           Text(_touched.contains('category')
               ? 'Category'
-              : 'Category, guessed from the name'),
+              : _lesson == null
+                  ? 'Category, guessed from the name'
+                  : 'Filled in as for "${_lesson!.from}"'),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,

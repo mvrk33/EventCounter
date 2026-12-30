@@ -4,13 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [1.10.1] - 2026-12-30
 
-Milestones in months, a week you can act on, and weddings that come back every year.
+An app that learns from your events, milestones in months, and weddings that come back every year.
 
 ### Added
 - On the page of a milestone, choose days, months or years. The row below then shows 33, 34 and 35 months, or the years, and scrolls to earlier and later ones.
 - Swipe the large card to the left or right for the next style, also when sharing.
 - A festival or New Year in your week can be added to your events with one tap, and with Spendlight on the phone you can plan the money for it.
 - Tap the name at the top of a milestone to open its event.
+- The app learns from your own events. The same name gets the category, emoji, colour, repeat and reminders you chose last time, and what you changed about one dentist counts for the next. It says which event it follows, and "Do not guess" turns that off. All of it stays on the phone.
+- Many more names are known: ceremonies such as Gruhapravesam and Naming ceremony, days such as Republic Day and Teacher's Day, subscriptions and renewals.
 
 ### Changed
 - "Wedding day" repeats every year, like an anniversary, and so does a wedding whose date has passed. One that is still to come happens once. What you choose yourself stays.
@@ -18,6 +20,7 @@ Milestones in months, a week you can act on, and weddings that come back every y
 ### Fixed
 - After travelling west, the widgets for the Moon and for milestones no longer ask to open the app until midnight.
 - New Year's Day is no longer said to be an expected date.
+- "Annual checkup", "House rent" and "Death anniversary" repeat as they say.
 
 ## [1.10.0] - 2026-12-30
 
