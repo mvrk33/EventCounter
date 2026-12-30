@@ -435,6 +435,20 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('a feast in the week becomes an event with one tap',
+        (WidgetTester tester) async {
+      await show(tester, usual, withFacts: true);
+      await tapOn(tester, day(2, 'Lamp Day'));
+      // Not without Spendlight.
+      expect(find.text('Plan money'), findsNothing);
+      await tapOn(tester, find.text('Add to my events'));
+      final EventModel added = eventsBox.values
+          .singleWhere((EventModel e) => e.title == 'Lamp Day');
+      expect(DateHelpers.sameDay(added.date, _day(2)), isTrue);
+      expect(find.text('Lamp Day is among your events.'), findsOneWidget);
+      await closeApp(tester);
+    });
+
     testWidgets('an event made on a day is on that day',
         (WidgetTester tester) async {
       await showScreen(tester, EventFormPage(day: _day(3)),

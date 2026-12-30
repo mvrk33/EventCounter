@@ -86,6 +86,34 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
 
   void _onPhotos() => setState(() {});
 
+  void _openEvent(EventModel event) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+          settings: RouteSettings(name: EventPage.routeOf(event.id)),
+          builder: (_) => EventPage(id: event.id)));
+
+  static const List<CountIn> _units = <CountIn>[
+    CountIn.days,
+    CountIn.months,
+    CountIn.years,
+  ];
+
+  /// The milestone in another [unit] whose day is the closest to the one that is
+  /// shown.
+  void _countIn(
+      EventModel event, Milestone now, CountIn unit, DateTime today) {
+    int away(Milestone m) => DateHelpers.daysBetween(now.day, m.day).abs();
+    final List<Milestone> all = milestonesIn(event, today, unit);
+    if (all.isEmpty) return;
+    setState(() => _label = all
+        .reduce((Milestone a, Milestone b) => away(b) < away(a) ? b : a)
+        .label);
+  }
+
+  void _choose(ShareStyle? chosen) {
+    setState(() => style = chosen);
+    _saveStyle();
+  }
+
   void _saveStyle() {
     if (style case final ShareStyle style) {
       unawaited(widget.store.save(
@@ -256,7 +284,15 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
     }
     final List<Fancy> fancies = fanciesToShare(event, milestone);
     if (style == null && fancies.isEmpty) style = ShareStyle.own;
-    final List<Milestone> all = timelineOf(event, today);
+    // More than fit, for whoever scrolls.
+    final CountIn unit = unitOf(milestone.label);
+    final List<Milestone> all = milestonesIn(event, today, unit).toList();
+    final List<CountIn> units = <CountIn>[
+      for (final CountIn other in _units)
+        if (other == unit ||
+            milestonesIn(event, today, other, before: 1, after: 1).isNotEmpty)
+          other,
+    ];
     if (!all.any((Milestone m) => m.label == milestone.label)) {
       all
         ..add(milestone)
@@ -269,6 +305,7 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
         backgroundColor: look.ground,
         appBar: CardBar(
           title: event.title,
+          onTitle: () => _openEvent(event),
           action: PopupMenuButton<void>(
             tooltip: 'More',
             icon: const Icon(Icons.more_vert_rounded),
@@ -278,9 +315,7 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
                 child: const Text('Names, story and more'),
               ),
               PopupMenuItem<void>(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    settings: RouteSettings(name: EventPage.routeOf(event.id)),
-                    builder: (_) => EventPage(id: event.id))),
+                onTap: () => _openEvent(event),
                 child: const Text('Open the event'),
               ),
             ],
@@ -299,17 +334,27 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
                 spacing: 12,
                 children: <Widget>[
                   for (final Widget part in <Widget>[
-                    largeCard(event, words, fancies,
-                        isStory: false,
-                        hasMark: store.hasMark,
-                        reached: milestone.label),
-                    ...styleChoice(words, fancies,
-                        onChosen: (ShareStyle? chosen) {
-                      setState(() => style = chosen);
-                      _saveStyle();
-                    }),
+                    SwipedCard<ShareStyle?>(
+                      options: stylesOf(words, fancies),
+                      chosen: style,
+                      onChosen: _choose,
+                      child: largeCard(event, words, fancies,
+                          isStory: false,
+                          hasMark: store.hasMark,
+                          reached: milestone.label),
+                    ),
+                    ...styleChoice(words, fancies, onChosen: _choose),
                     if (hasPhotoStyle) photoStrip(),
                     _when(event, milestone, today),
+                    if (units.length > 1)
+                      ChoiceBar<CountIn>(
+                        options: units,
+                        label: (CountIn unit) => unit.label,
+                        spoken: 'Milestones in ',
+                        chosen: unit,
+                        onChosen: (CountIn unit) =>
+                            _countIn(event, milestone, unit, today),
+                      ),
                   ])
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: side),

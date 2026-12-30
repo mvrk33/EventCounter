@@ -155,6 +155,10 @@ Future<EventModel> saveGreatDay(
       visit == null ? start : DateHelpers.normalizeDay(visit);
   final GreatDayLink? link =
       old == null ? null : app.read(greatDayLinksProvider)[old.id];
+  // New Year and the like are on the same day every year.
+  final EventRecurrence recurrence = day.kind == FactKind.worldDay
+      ? EventRecurrence.yearly
+      : EventRecurrence.once;
   final EventModel event = old == null
       ? EventModel(
           id: app.read(uuidProvider).v4(),
@@ -164,7 +168,8 @@ Future<EventModel> saveGreatDay(
           color: nearestLookColor(cardColour(colourOf(day)).toARGB32()),
           emoji: emojiOf(day),
           notes: noteOf(day),
-          mode: EventModel.modeFor(date, EventRecurrence.once),
+          mode: EventModel.modeFor(date, recurrence),
+          recurrence: recurrence,
           reminderDays: reminderDays,
           countUnit: EventCountUnit.days,
           checklist: checklist,

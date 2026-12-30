@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/utils/milestones.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:event_counter/features/events/widgets/event_widget_dialog.dart';
+import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/milestone_page.dart';
 import 'package:event_counter/features/looks/look_views.dart' show longDate;
 import 'package:event_counter/features/money/money_link.dart';
@@ -70,9 +72,13 @@ void main() {
         findsOneWidget);
     // Not without Spendlight.
     expect(find.text('Plan money'), findsNothing);
-    final List<Milestone> all = timelineOf(wedding, inDays(0));
+    final List<Milestone> all =
+        milestonesIn(wedding, inDays(0), CountIn.days);
     expect(find.byType(ShareCard), findsNWidgets(all.length + 1));
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2));
+    expect(
+        find.byIcon(Icons.check_rounded),
+        findsNWidgets(
+            all.where((Milestone m) => m.day.isBefore(inDays(0))).length));
 
     await tapText(tester, '500 days');
     expect(large(tester).words.words.number, '500');
@@ -94,9 +100,64 @@ void main() {
     expect(large(tester).style, ShareStyle.collage);
     expect(find.text('Add photos'), findsOneWidget);
     await tapText(tester, 'Dots');
-    await tapText(tester, '3 years');
+    await tapText(tester, '1500 days');
     expect(large(tester).style, ShareStyle.days);
     expect(const ShareStore().style, 'days');
+    await closeApp(tester);
+  });
+
+  testWidgets('a swipe brings the next style, and the row scrolls',
+      (WidgetTester tester) async {
+    await open(tester, '1000 days');
+    await tapText(tester, 'Collage');
+    Future<void> swipe(double by) async {
+      await tester.drag(find.byType(SwipedCard<ShareStyle?>), Offset(by, 0));
+      await tester.pumpAndSettle();
+    }
+
+    await swipe(-200);
+    expect(large(tester).style, ShareStyle.days);
+    expect(const ShareStore().style, 'days');
+    await swipe(200);
+    expect(large(tester).style, ShareStyle.collage);
+    // Not far enough.
+    await swipe(-40);
+    expect(large(tester).style, ShareStyle.collage);
+    // Nothing comes after the last one.
+    await tapText(tester, 'Simple');
+    final ShareStyle last = large(tester).style;
+    await swipe(-250);
+    expect(large(tester).style, last);
+
+    final double before = tester.getTopLeft(find.text('1500 days')).dx;
+    await tester.drag(find.text('1500 days'), const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('1500 days')).dx, lessThan(before - 80));
+    await closeApp(tester);
+  });
+
+  testWidgets('its title leads to the event', (WidgetTester tester) async {
+    await open(tester, '1000 days');
+    await tester.tap(find.byTooltip('Open the event'));
+    await settleApp(tester);
+    expect(find.byType(EventPage), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('counts in days, months or years, close to the same day',
+      (WidgetTester tester) async {
+    await open(tester, '1000 days');
+    expect(find.text('3 years'), findsNothing);
+    await tapText(tester, 'Months');
+    expect(large(tester).words.words.number, '33');
+    expect(large(tester).words.words.line, contains('months'));
+    await tapText(tester, 'Remind me');
+    expect(find.textContaining('reminded of 33 months'), findsOneWidget);
+    await tapText(tester, 'Years');
+    expect(large(tester).words.words.number, '3');
+    expect(find.text('3 years'), findsOneWidget);
+    await tapText(tester, 'Days');
+    expect(find.text('1000 days'), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -115,7 +176,7 @@ void main() {
     expect(find.text('Remind me'), findsOneWidget);
     expect(eventsBox.get(wedding.id)!.reminderDays, <int>[0, 1]);
     expect(reminded(), <String>['3 years']);
-    await tapText(tester, '3 years');
+    await tapText(tester, 'Years');
     expect(find.text('Reminder is on'), findsOneWidget);
     await tapText(tester, 'Undo');
     expect(reminded(), <String>['1000 days', '3 years']);

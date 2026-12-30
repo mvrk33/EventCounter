@@ -39,6 +39,18 @@ void main() {
   });
   tearDown(Hive.close);
 
+  bool hasFonts = false;
+
+  /// The first page asks for the fonts. They come outside of the time of the
+  /// test, and another frame with them.
+  Future<void> waitForFonts(WidgetTester tester) async {
+    if (hasFonts) return;
+    hasFonts = true;
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+  }
+
   Future<void> open(WidgetTester tester,
       {EventModel? event,
       Size size = const Size(412, 900),
@@ -64,6 +76,7 @@ void main() {
           share: share ?? (_, __) async {}),
     )));
     await tester.pump();
+    await waitForFonts(tester);
   }
 
   ShareCard shown(WidgetTester tester) =>
@@ -491,6 +504,7 @@ void main() {
         ),
       ));
       await tester.pump();
+      await waitForFonts(tester);
     }
 
     await openSpecial(FancyKind.sameNumbers);

@@ -261,6 +261,10 @@ class DateHelpers {
             isLeapDayInMarch: event.isLeapDayInMarch);
   }
 
+  /// So many whole months after [date]: from 31 January, one is 28 February.
+  static DateTime monthsAfter(DateTime date, int months) =>
+      _addMonthsClamped(date, months);
+
   static DateTime _addMonthsClamped(DateTime date, int months) {
     final int yearOffset = (date.month - 1 + months) ~/ 12;
     final int targetYear = date.year + yearOffset;

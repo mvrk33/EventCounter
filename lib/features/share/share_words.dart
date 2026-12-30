@@ -873,7 +873,7 @@ class _Writer {
 Milestone? milestoneToShare(
     EventModel event, String? openedAs, DateTime today) {
   final RegExpMatch? label =
-      RegExp(r'#milestone:(\d+) (day|year)s?$').firstMatch(openedAs ?? '');
+      RegExp(r'#milestone:(\d+) (day|month|year)s?$').firstMatch(openedAs ?? '');
   if (label == null) {
     final Milestone? next = milestonesOf(event, today).firstOrNull;
     return next != null && DateHelpers.sameDay(next.day, today) ? next : null;
@@ -885,6 +885,11 @@ Milestone? milestoneToShare(
           label: DateHelpers.plural(count, 'day'),
           day: DateTime(start.year, start.month, start.day + count),
         )
+      : label[2] == 'month'
+          ? (
+              label: DateHelpers.plural(count, 'month'),
+              day: DateHelpers.monthsAfter(start, count),
+            )
       : (
           label: DateHelpers.plural(count, 'year'),
           day: event

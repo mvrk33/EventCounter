@@ -54,12 +54,13 @@ const Map<String, String> _weekdays = <String, String>{
   final String capital = name.substring(0, 1).toUpperCase() + name.substring(1);
 
   final SuggestionResult? guess = guessOf(name);
-  final EventRecurrence recurrence = isYearly(guess)
-      ? EventRecurrence.yearly
-      : guess?.suggestedRecurrence ?? EventRecurrence.once;
   final DateTime now = DateTime.now();
   final DateTime day =
       date ?? named ?? DateTime(now.year, now.month, now.day);
+  final EventRecurrence recurrence = isYearly(guess) ||
+          SuggestionEngine.isEveryYear(guess?.primaryCategory, day)
+      ? EventRecurrence.yearly
+      : guess?.suggestedRecurrence ?? EventRecurrence.once;
   final String category = guess?.primaryCategory ?? 'Other';
   return (
     hasDate: date != null || named != null,

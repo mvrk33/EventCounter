@@ -10,6 +10,7 @@ import '../../events/utils/calm.dart';
 import '../../special/day_facts.dart';
 import '../../special/great_day_words.dart';
 import '../../special/pages/great_day_page.dart';
+import '../../special/widgets/great_day_actions.dart';
 import '../../special/pages/sky_of_day.dart';
 import '../look_views.dart';
 import '../main_days.dart';
@@ -268,9 +269,18 @@ Future<void> _showDay(BuildContext context, WeekDay day, WeekStrip strip) async 
                         () => choose(() => strip.actions.openEvent(event))),
                   ),
                 ),
-              for (final GreatDay great in day.great)
+              for (final GreatDay great in day.great) ...<Widget>[
                 _GreatRow(great,
                     onTap: () => choose(() => _openGreat(context, great))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: GreatDayActions(great,
+                      onDo: (ValueChanged<BuildContext> what) =>
+                          choose(() {
+                            if (context.mounted) what(context);
+                          })),
+                ),
+              ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: OutlinedButton(
@@ -293,11 +303,11 @@ void _openGreat(BuildContext context, GreatDay great) {
   final GreatDay? known = ProviderScope.containerOf(context, listen: false)
       .read(dayFactsProvider)
       .greatDay(great.id);
-  if (known == null) {
+  if (known == null && great.kind == FactKind.sky) {
     openSky(context, day: great.start);
   } else {
     Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(builder: (_) => GreatDayPage(known)));
+        MaterialPageRoute<void>(builder: (_) => GreatDayPage(known ?? great)));
   }
 }
 

@@ -117,7 +117,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           reminderDays: const <int>[0, 1],
           countUnit: EventCountUnit.days,
           folderId: folder?.id,
-          recurrence: _usualRepeat(category),
+          recurrence: _usualRepeat(category, widget.day ?? now),
           createdAt: now,
           updatedAt: now,
         );
@@ -230,6 +230,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         _dateText = null;
         _datedName = null;
       }
+      _repeatByDate();
     });
   }
 
@@ -289,7 +290,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       final EventRecurrence? said = s?.suggestedRecurrence;
       _draft = _draft.copyWith(
           recurrence: said == null || said == EventRecurrence.once
-              ? _usualRepeat(_draft.category)
+              ? _usualRepeat(_draft.category, _draft.date)
               : said);
     }
     if (!_touched.contains('reminders')) {
@@ -302,10 +303,27 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     }
   }
 
-  /// Birthdays come back, also those that only have a name such as "Amma". With
-  /// the year of birth they would be over otherwise.
-  static EventRecurrence _usualRepeat(String category) =>
-      category == 'Birthday' ? EventRecurrence.yearly : EventRecurrence.once;
+  /// See [SuggestionEngine.isEveryYear].
+  static EventRecurrence _usualRepeat(String category, DateTime date) =>
+      SuggestionEngine.isEveryYear(category, date)
+          ? EventRecurrence.yearly
+          : EventRecurrence.once;
+
+  /// The day says whether a wedding is still to come.
+  void _changeDate(DateTime date) {
+    _change('date', _draft.copyWith(date: date));
+    setState(_repeatByDate);
+  }
+
+  void _repeatByDate() {
+    final EventRecurrence? said = _guess?.suggestedRecurrence;
+    if (_touched.contains('repeat') ||
+        said != null && said != EventRecurrence.once) {
+      return;
+    }
+    _draft = _draft.copyWith(
+        recurrence: _usualRepeat(_draft.category, _draft.date));
+  }
 
   void _setEmoji(String emoji) {
     _draft = _draft.copyWith(emoji: emoji);
@@ -364,7 +382,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           final EventRecurrence? said = _guess?.suggestedRecurrence;
           _draft = _draft.copyWith(
               recurrence: said == null || said == EventRecurrence.once
-                  ? _usualRepeat(category)
+                  ? _usualRepeat(category, _draft.date)
                   : said);
           _followRepeat();
         }
@@ -391,7 +409,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       lastDate: date.isAfter(last) ? date : last,
       initialDate: date,
     );
-    if (picked != null) _change('date', _draft.copyWith(date: picked));
+    if (picked != null) _changeDate(picked);
   }
 
   Future<void> _checkPermission() async {
@@ -776,7 +794,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
           for (final MapEntry<String, DateTime> d in quick.entries)
             _choice(d.key, DateHelpers.sameDay(d.value, event.date),
-                () => _change('date', _draft.copyWith(date: d.value))),
+                () => _changeDate(d.value)),
           _choice('Pick a date', !isQuick, _pickDate),
         ]),
         const SizedBox(height: 10),

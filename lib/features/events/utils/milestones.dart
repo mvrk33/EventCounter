@@ -2,7 +2,7 @@ import '../../../shared/utils/date_helpers.dart';
 import '../models/event_model.dart';
 import 'calm.dart';
 
-/// A round number of days, or of years, since an event began.
+/// A round number of days, or of months or years, since an event began.
 typedef Milestone = ({String label, DateTime day});
 
 /// 100, 500, 1000, 2000 and so on.
@@ -96,7 +96,8 @@ List<Milestone> timelineOf(EventModel event, DateTime today,
   final (int step, int thousands) =
       years < 10 ? (1, 0) : years < 30 ? (5, 5) : (10, 10);
   bool isRound(Milestone milestone) {
-    final (int number, bool isDays) = _partsOf(milestone.label)!;
+    final (int number, CountIn unit) = _partsOf(milestone.label)!;
+    final bool isDays = unit == CountIn.days;
     return isDays
         ? thousands == 0 || number % (thousands * 1000) == 0
         : number % step == 0;
@@ -114,28 +115,87 @@ List<Milestone> timelineOf(EventModel event, DateTime today,
   ];
 }
 
-(int, bool)? _partsOf(String label) {
+(int, CountIn)? _partsOf(String label) {
   final RegExpMatch? parts =
-      RegExp(r'^(\d{1,6}) (day|year)s?$').firstMatch(label);
-  return parts == null ? null : (int.parse(parts[1]!), parts[2] == 'day');
+      RegExp(r'^(\d{1,6}) (day|month|year)s?$').firstMatch(label);
+  return parts == null
+      ? null
+      : (
+          int.parse(parts[1]!),
+          switch (parts[2]) {
+            'day' => CountIn.days,
+            'month' => CountIn.months,
+            _ => CountIn.years,
+          }
+        );
+}
+
+/// What the milestone with this [label] is counted in.
+CountIn unitOf(String label) => _partsOf(label)?.$2 ?? CountIn.days;
+
+/// The milestones of [event] in one [unit] only, by date: the last [before] that
+/// were reached, and [after] from [today] on. Here also those that are listed
+/// nowhere else: every 500 days, and every month. Empty if the event has none in
+/// that unit.
+List<Milestone> milestonesIn(EventModel event, DateTime today, CountIn unit,
+    {int before = 8, int after = 10}) {
+  final DateTime day = DateHelpers.normalizeDay(today);
+  final int passed = DateHelpers.daysBetween(event.date, day);
+  if (!hasMilestones(event) || passed < 0) return const <Milestone>[];
+  // A birthday can be written down with its last day.
+  if (unit != CountIn.days &&
+      event.recurrence != EventRecurrence.once &&
+      !knowsFirstDay(event)) {
+    return const <Milestone>[];
+  }
+  Iterable<Milestone> of(Iterable<int> numbers, String name) =>
+      numbers.map((int n) => milestoneOf(event, '$n $name')).nonNulls;
+  final List<Milestone> all = switch (unit) {
+    CountIn.days => of(<int>[
+        100,
+        for (int i = 1; i <= passed ~/ 500 + after + 1; i++) i * 500,
+      ], 'days'),
+    // Nobody counts the months since a death.
+    CountIn.months => isLoss(event)
+        ? const <Milestone>[]
+        : of(<int>[for (int i = 1; i <= passed ~/ 30 + after + 1; i++) i],
+            'months'),
+    _ => of(<int>[for (int i = 1; i <= passed ~/ 365 + after + 1; i++) i],
+        'years'),
+  }
+      .toList();
+  final List<Milestone> reached =
+      all.where((Milestone m) => m.day.isBefore(day)).toList();
+  return <Milestone>[
+    ...reached.skip(reached.length > before ? reached.length - before : 0),
+    ...all.where((Milestone m) => !m.day.isBefore(day)).take(after),
+  ];
 }
 
 /// The milestone of [event] with this [label], such as "1500 days" or "60
 /// years", reached or not. Null if there is none.
 Milestone? milestoneOf(EventModel event, String label) {
-  final (int, bool)? parts = _partsOf(label);
+  final (int, CountIn)? parts = _partsOf(label);
   if (parts == null || !hasMilestones(event)) return null;
-  final (int number, bool isDays) = parts;
+  final (int number, CountIn unit) = parts;
   // Nobody counts the days since a death to a round number.
-  if (number == 0 || isDays && isLoss(event)) return null;
+  if (number == 0 || unit != CountIn.years && isLoss(event)) return null;
   final DateTime start = DateHelpers.normalizeDay(event.date);
   return (
-    label: DateHelpers.plural(number, isDays ? 'day' : 'year'),
-    day: isDays
-        ? DateTime(start.year, start.month, start.day + number)
-        : event
-            .copyWith(date: start, recurrence: EventRecurrence.yearly)
-            .occurrenceOnOrAfter(DateTime(start.year + number)),
+    label: DateHelpers.plural(
+        number,
+        switch (unit) {
+          CountIn.days => 'day',
+          CountIn.months => 'month',
+          _ => 'year',
+        }),
+    day: switch (unit) {
+      CountIn.days => DateTime(start.year, start.month, start.day + number),
+      CountIn.months => DateHelpers.monthsAfter(start, number),
+      _ => event
+          .copyWith(date: start, recurrence: EventRecurrence.yearly)
+          .occurrenceOnOrAfter(DateTime(start.year + number)),
+    },
   );
 }
 
@@ -333,12 +393,14 @@ bool remindsOfMilestone(EventModel event, Milestone milestone) =>
 /// Whether [milestonesOf] has the milestone with this [label], once it is the
 /// next one. Asked for every milestone of every event, so it does not look.
 bool _isListed(EventModel event, String label) {
-  final (int, bool)? parts = _partsOf(label);
+  final (int, CountIn)? parts = _partsOf(label);
   if (parts == null || !hasMilestones(event)) return false;
-  final (int number, bool isDays) = parts;
-  return isDays
-      ? isRoundDays(number) && !isLoss(event)
-      : event.recurrence == EventRecurrence.once;
+  final (int number, CountIn unit) = parts;
+  return switch (unit) {
+    CountIn.days => isRoundDays(number) && !isLoss(event),
+    CountIn.months => false,
+    _ => event.recurrence == EventRecurrence.once,
+  };
 }
 
 /// [event] with a reminder for [milestone], or without. Everything else that it

@@ -7,6 +7,7 @@ import '../../looks/pages/look_fields.dart';
 import '../../looks/views/quiet_parts.dart';
 import '../day_facts.dart';
 import '../great_day_words.dart';
+import '../widgets/great_day_actions.dart';
 import '../widgets/special_parts.dart';
 import '../waiting_days.dart';
 import 'plan_visit_page.dart';
@@ -29,8 +30,10 @@ class GreatDayPage extends ConsumerWidget {
     final bool isOver = lastDayOf(day).isBefore(today);
     return SpecialPage(
       title: day.name,
-      bottom: isOver || day.isExact && !isVisit(day)
+      bottom: isOver
           ? null
+          : day.isExact && !isVisit(day)
+          ? LookBottomBar(child: GreatDayActions(day))
           : !day.isExact
           ? LookBottomBar(child: WaitButton(day))
           : LookBottomBar(

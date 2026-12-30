@@ -108,8 +108,7 @@ class _SharePageState extends ConsumerState<SharePage>
       _chosenCountIn ??
       switch (_milestone?.label) {
         null => DateHelpers.countInFor(widget.event),
-        final String label when label.contains('day') => CountIn.days,
-        _ => CountIn.years,
+        final String label => unitOf(label),
       };
   CountIn? _chosenCountIn;
   late bool _isStory;
@@ -201,6 +200,11 @@ class _SharePageState extends ConsumerState<SharePage>
         1;
   }
 
+  void _choose(ShareStyle? chosen) {
+    setState(() => style = chosen);
+    _save();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(todayProvider, _onDay);
@@ -234,10 +238,15 @@ class _SharePageState extends ConsumerState<SharePage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: <Widget>[
-                  largeCard(widget.event, words, _fancies,
-                      isStory: _isStory,
-                      hasMark: _hasMark,
-                      reached: _milestone?.label),
+                  SwipedCard<ShareStyle?>(
+                    options: stylesOf(words, _fancies),
+                    chosen: style,
+                    onChosen: _choose,
+                    child: largeCard(widget.event, words, _fancies,
+                        isStory: _isStory,
+                        hasMark: _hasMark,
+                        reached: _milestone?.label),
+                  ),
                   if (_isCounted)
                     _part('Count in', <Widget>[
                       ChoiceBar<CountIn>(
@@ -250,10 +259,7 @@ class _SharePageState extends ConsumerState<SharePage>
                       ),
                     ]),
                   _part('Card',
-                      styleChoice(words, _fancies, onChosen: (ShareStyle? s) {
-                    setState(() => style = s);
-                    _save();
-                  })),
+                      styleChoice(words, _fancies, onChosen: _choose)),
                   if (hasPhotoStyle)
                     photoStrip()
                   else if (photos.isEmpty && !photos.isLoading)

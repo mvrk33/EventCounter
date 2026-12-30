@@ -804,6 +804,14 @@ void main() {
       ('Pay rent', 'Monthly'),
       ('Parents visit', 'Once'),
       ("Mum's birthday", 'Yearly'),
+      // As people call their anniversary.
+      ('Wedding day', 'Yearly'),
+      ('Our wedding day', 'Yearly'),
+      ("Mum and Dad's marriage day", 'Yearly'),
+      ('Wedding day shopping', 'Once'),
+      // It is still to come, or has been.
+      ("Priya's wedding", 'Once'),
+      ('Our wedding 4 April 2024', 'Yearly'),
       ('Taxi to airport', 'Once'),
     ]) {
       await tester.enterText(name, text);

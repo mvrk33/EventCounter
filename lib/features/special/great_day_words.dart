@@ -183,4 +183,6 @@ GreatDay greatDayOf(DayFacts facts, DayFact fact, DateTime day) =>
       picture: fact.picture,
       kind: fact.kind,
       group: fact.group,
+      // The same day every year.
+      isOfficial: fact.kind == FactKind.worldDay,
     );

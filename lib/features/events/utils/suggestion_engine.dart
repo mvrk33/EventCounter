@@ -4,8 +4,27 @@ import 'event_rules_data.dart';
 /// Lightweight, fully offline suggestion engine.
 /// Call [SuggestionEngine.analyze] on every debounce tick (300 ms).
 /// Runs in < 1 ms on the main isolate — pure in-memory const list scan.
+/// "Wedding day", "Our wedding day", "Mum and Dad's marriage day": as people name
+/// their anniversary. Not "Wedding day shopping". And what is over for sure.
+final RegExp _weddingDay = RegExp(
+    r"^(?:(?:(?:our|my)|.+['’]s?) )?(?:wedding|marriage|engagement) day$|"
+    r'^(?:(?:we|i) )?(?:got |are )?married(?: day)?$',
+    caseSensitive: false);
+
 class SuggestionEngine {
   const SuggestionEngine._();
+
+  /// Whether an event of this [category] on [date] comes back every year without
+  /// saying so. Birthdays do, also those that only have a name such as "Amma":
+  /// with the year of birth they would be over otherwise. So does the day of a
+  /// wedding that has been. One that is still to come happens once.
+  static bool isEveryYear(String? category, DateTime date) {
+    final DateTime now = DateTime.now();
+    return category == 'Birthday' ||
+        category == 'Anniversary' &&
+            date.isBefore(DateTime(now.year, now.month, now.day));
+  }
+
   /// Analyses [title] and returns a [SuggestionResult], or null when the
   /// title is too short, abstract, or scores below the minimum threshold.
   static SuggestionResult? analyze(String title) {
@@ -52,9 +71,10 @@ class SuggestionEngine {
         top.reminderDays.toSet().toList(growable: false)..sort();
 
     // These come back every year. A wedding is in the Anniversary category too,
-    // but happens once, so its own rule decides.
-    final bool isLongTerm =
-        _hasWord(words, 'anniversary') || _hasWord(words, 'birthday');
+    // but happens once, so its own rule decides, unless it is called the day.
+    final bool isLongTerm = _hasWord(words, 'anniversary') ||
+        _hasWord(words, 'birthday') ||
+        _weddingDay.hasMatch(title.trim());
 
     final EventRecurrence finalRecurrence =
         isLongTerm

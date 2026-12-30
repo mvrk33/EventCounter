@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -239,14 +240,18 @@ mixin CardMaker<T extends StatefulWidget> on State<T> {
   }
 
   /// Rings, Photo, Collage, Dots and Simple, and before them what is special.
+  /// Null stands for the special cards.
+  List<ShareStyle?> stylesOf(ShareWords words, List<Fancy> fancies) =>
+      <ShareStyle?>[
+        if (fancies.isNotEmpty) null,
+        ...ShareStyle.of(words),
+      ];
+
   List<Widget> styleChoice(ShareWords words, List<Fancy> fancies,
           {required ValueChanged<ShareStyle?> onChosen}) =>
       <Widget>[
         ChoiceBar<ShareStyle?>(
-          options: <ShareStyle?>[
-            if (fancies.isNotEmpty) null,
-            ...ShareStyle.of(words),
-          ],
+          options: stylesOf(words, fancies),
           label: (ShareStyle? s) => s?.label(words) ?? 'Special',
           spoken: 'Style: ',
           chosen: style,
@@ -267,6 +272,115 @@ mixin CardMaker<T extends StatefulWidget> on State<T> {
         isForOne: style == ShareStyle.photo,
         onAdd: isBusy ? null : pickPhotosNow,
       );
+}
+
+/// A card that follows the finger to the left and right, to the next of the
+/// [options] and back. The bar below it does the same for those who tap.
+class SwipedCard<T> extends StatefulWidget {
+  const SwipedCard(
+      {super.key,
+      required this.options,
+      required this.chosen,
+      required this.onChosen,
+      required this.child});
+
+  final List<T> options;
+  final T chosen;
+  final ValueChanged<T> onChosen;
+  final Widget child;
+
+  @override
+  State<SwipedCard<T>> createState() => _SwipedCardState<T>();
+}
+
+class _SwipedCardState<T> extends State<SwipedCard<T>>
+    with SingleTickerProviderStateMixin {
+  /// How far the card is from its place, in its own width.
+  late final AnimationController _place =
+      AnimationController.unbounded(vsync: this, value: 0);
+  bool _isLeaving = false;
+
+  @override
+  void dispose() {
+    _place.dispose();
+    super.dispose();
+  }
+
+  /// By [by] places, or null at the end.
+  T? _next(int by, {required void Function() atEnd}) {
+    final int index = widget.options.indexOf(widget.chosen) + by;
+    if (index >= 0 && index < widget.options.length) {
+      return widget.options[index];
+    }
+    atEnd();
+    return null;
+  }
+
+  Future<void> _go(double to) async {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _place.value = to;
+      return;
+    }
+    await _place
+        .animateTo(to,
+            duration: const Duration(milliseconds: 170), curve: Curves.easeOut)
+        .orCancel;
+  }
+
+  Future<void> _release(double speed) async {
+    if (_isLeaving) return;
+    final double at = _place.value;
+    bool isEnd = false;
+    // To the left is on to the next one.
+    final int by = at < 0 ? 1 : -1;
+    final bool isMeant =
+        at.abs() > 0.28 || (speed.abs() > 500 && speed.sign == at.sign);
+    final T? next = _next(by, atEnd: () => isEnd = true);
+    try {
+      if (!isMeant || isEnd || at == 0) return await _go(0);
+      _isLeaving = true;
+      await _go(-by * 1.15);
+      if (!mounted) return;
+      widget.onChosen(next as T);
+      // The new one comes from the other side.
+      _place.value = by * 1.15;
+      await _go(0);
+    } on TickerCanceled {
+      // The page was closed.
+    } finally {
+      _isLeaving = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.options.length < 2) return widget.child;
+    return LayoutBuilder(
+      builder: (_, BoxConstraints room) => GestureDetector(
+        // Screen readers have the bar.
+        excludeFromSemantics: true,
+        onHorizontalDragUpdate: (DragUpdateDetails drag) {
+          if (_isLeaving) return;
+          final double to = _place.value + drag.delta.dx / room.maxWidth;
+          bool isEnd = false;
+          _next(to < 0 ? 1 : -1, atEnd: () => isEnd = true);
+          // It gives a little where nothing follows.
+          _place.value = isEnd ? to.clamp(-0.08, 0.08) : to;
+        },
+        onHorizontalDragEnd: (DragEndDetails drag) =>
+            unawaited(_release(drag.primaryVelocity ?? 0)),
+        onHorizontalDragCancel: () => unawaited(_release(0)),
+        child: AnimatedBuilder(
+          animation: _place,
+          child: widget.child,
+          builder: (_, Widget? child) => Transform.translate(
+            offset: Offset(_place.value * room.maxWidth, 0),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Some choices on one tinted pill, the chosen one on a white one. In several
@@ -681,10 +795,13 @@ class _DashPainter extends CustomPainter {
 
 /// The top of a page about one card: the way back, and the title in the middle.
 class CardBar extends StatelessWidget implements PreferredSizeWidget {
-  const CardBar({super.key, required this.title, this.action});
+  const CardBar({super.key, required this.title, this.action, this.onTitle});
 
   final String title;
   final Widget? action;
+
+  /// Opens what the title names.
+  final VoidCallback? onTitle;
 
   @override
   Size get preferredSize => const Size.fromHeight(56);
@@ -704,19 +821,40 @@ class CardBar extends StatelessWidget implements PreferredSizeWidget {
       // A long one ends before the buttons.
       title: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Text(title,
-            textScaler:
-                MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-            style: style.heading(
-                textStyle: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: style.ink))),
+        child: _title(context, style),
       ),
       actions: <Widget>[
         if (action case final Widget action) RoundGround(child: action),
         const SizedBox(width: 13),
       ],
+    );
+  }
+
+  Widget _title(BuildContext context, LookStyle style) {
+    final Widget text = Text(title,
+        overflow: TextOverflow.ellipsis,
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+        style: style.heading(
+            textStyle: TextStyle(
+                fontSize: 17, fontWeight: FontWeight.w600, color: style.ink)));
+    if (onTitle == null) return text;
+    return Tooltip(
+      message: 'Open the event',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTitle,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const SizedBox(width: 10),
+              Flexible(child: text),
+              Icon(Icons.chevron_right_rounded, color: style.dim),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
