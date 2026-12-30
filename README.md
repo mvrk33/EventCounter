@@ -6,9 +6,11 @@
 
 Count the days to what is coming, the days since what has been, and keep your daily habits going. Event Counter works offline and without an account. There are no ads and no tracking.
 
-<a href="https://github.com/mvrk33/EventCounter/releases/download/v1.10.1/event-counter-arm64-1.10.1.apk"><img src="docs/download.svg" width="300" alt="Download Event Counter for Android"></a>
+<a href="https://github.com/mvrk33/EventCounter/releases/download/v1.10.1/event-counter-arm64-1.10.1.apk"><img src="docs/download.svg" width="250" alt="Download Event Counter for most phones"></a>
+<a href="https://github.com/mvrk33/EventCounter/releases/download/v1.10.1/event-counter-arm32-1.10.1.apk"><img src="docs/download-older.svg" width="250" alt="Download Event Counter: Older phones, 32-bit"></a>
+<a href="https://github.com/mvrk33/EventCounter/releases/download/v1.10.1/event-counter-x86_64-1.10.1.apk"><img src="docs/download-x86.svg" width="250" alt="Download Event Counter: Emulator, or Chromebook (x86)"></a>
 
-The download starts right away (17 MB). Then open the file and allow the installation. If the phone says that the app does not fit, take [the file for every phone](https://github.com/mvrk33/EventCounter/releases/download/v1.10.1/event-counter-1.10.1.apk) (37 MB).
+They need Android 7 or newer. The download starts right away (17 MB). Then open the file and allow the installation. Not sure which one? Take the first. If the phone says that the app does not fit, take [the file for every phone](https://github.com/mvrk33/EventCounter/releases/download/v1.10.1/event-counter-1.10.1.apk) (37 MB).
 
 [What's new](CHANGELOG.md) · [All versions](https://github.com/mvrk33/EventCounter/releases) · [Privacy policy](https://mvrk33.github.io/EventCounter/privacy/)
 
