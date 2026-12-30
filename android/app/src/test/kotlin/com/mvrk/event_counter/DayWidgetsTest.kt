@@ -37,9 +37,9 @@ class DayWidgetsTest {
         assertEquals(WaitCount(null, "", false, "26 June 2027", "7 July"), count(river, "2027-07-06"))
         assertNull(count(river, "2027-07-07")!!.until)
         // Then the next time, of which only the month is known.
-        assertEquals(WaitCount("2039", "", false, "May 2039"), count(river, "2027-07-08"))
-        assertTrue(wait(river, "2039-06-01")!!.optBoolean("over"))
-        assertNull(count(river, "2039-06-01"))
+        assertEquals(WaitCount("2039", "", false, "June 2039"), count(river, "2027-07-08"))
+        assertTrue(wait(river, "2039-07-01")!!.optBoolean("over"))
+        assertNull(count(river, "2039-07-01"))
     }
 
     @Test
