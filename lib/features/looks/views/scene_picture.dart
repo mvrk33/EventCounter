@@ -7,7 +7,10 @@ import 'scene_art.dart';
 /// to the right, as the number stands on the left.
 class ScenePicture extends StatelessWidget {
   const ScenePicture(this.art,
-      {super.key, required this.scale, this.ground = 0});
+      {super.key,
+      required this.scale,
+      this.ground = 0,
+      this.hasCorner = true});
 
   final SceneArt art;
 
@@ -16,6 +19,10 @@ class ScenePicture extends StatelessWidget {
 
   /// How high the strip is.
   final double ground;
+
+  /// Whether the upper right corner is free for a small picture. Not where
+  /// buttons stand.
+  final bool hasCorner;
 
   /// Of the large one, in units.
   static const double _large = 124;
@@ -46,7 +53,7 @@ class ScenePicture extends StatelessWidget {
             child: ColoredBox(color: colors.ground),
           ),
           if (!art.isMemorial) ...<Widget>[
-            at(pictures.small2, 38, right: 16, above: 138),
+            if (hasCorner) at(pictures.small2, 38, right: 16, above: 138),
             at(pictures.small1, 44, right: 138, above: 52),
           ],
           at(pictures.large, _large, right: 10, above: 0),

@@ -1,8 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/core/sync_service.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
+import 'package:event_counter/features/share/share_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import 'fake_devices.dart';
 
@@ -48,6 +53,38 @@ void main() {
       d.auth.uid = 'user-1';
       expect(await d.sync.synchronize(), isTrue);
       expect(d.events.keys, <String>['private']);
+    });
+
+    test('go without what was chosen for the own events', () async {
+      final Box<dynamic> meta = await Hive.openBox<dynamic>(HiveBoxes.syncMeta,
+          bytes: Uint8List(0));
+      final Box<dynamic> settings = await Hive.openBox<dynamic>(
+          HiveBoxes.settings,
+          bytes: Uint8List(0));
+      addTearDown(meta.close);
+      addTearDown(settings.close);
+      const ShareStore store = ShareStore();
+      final Device d = await switchedDevice();
+      await d.sync.syncEvent(event('mine'));
+      for (final String id in <String>['private', 'mine']) {
+        await store.setWords(id, 'Anu & Ravi');
+        await store.photos.set(id, <String>['$id.png']);
+      }
+      Future<void> choose() => settings.put('count_in_of',
+          <String, String>{'private': 'years', 'mine': 'months'});
+      await choose();
+      await d.sync.removeOtherAccountData();
+      expect(d.events.keys, <String>['mine']);
+      expect(store.wordsOf('mine'), 'Anu & Ravi');
+      expect(store.photos.of('mine'), <String>['mine.png']);
+      expect(store.wordsOf('private'), isNull);
+      expect(store.photos.of('private'), isEmpty);
+      expect(settings.get('count_in_of'), <String, String>{'mine': 'months'});
+
+      await choose();
+      await d.sync.startFresh();
+      expect(store.wordsOf('mine'), isNull);
+      expect(settings.toMap(), isEmpty);
     });
 
     test('are not said to be backed up after the backup was cleared',

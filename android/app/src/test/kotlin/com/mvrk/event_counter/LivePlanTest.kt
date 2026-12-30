@@ -32,8 +32,8 @@ class LivePlanTest {
     ) = LiveCard(id, days, "Today: Party", "", items.map { LiveItem(it, it in done) }, hidden, auto, 7)
 
     private fun LivePlan.at(
-        now: Instant = noon, zone: ZoneId = berlin, canShow: Boolean = true, canRest: Boolean = canShow,
-    ) = step(now, zone, canShow, canRest)
+        now: Instant = noon, zone: ZoneId = berlin, canShow: Boolean = true, canKeep: Boolean = canShow,
+    ) = step(now, zone, canShow, canKeep)
 
     private fun LivePlan.Step.events() = show.map { it.card.id }
 
@@ -106,51 +106,87 @@ class LivePlanTest {
 
     // The ordinary notification
 
-    private val rest = LiveRest("a", 7, "Party", "Tuesday 5 January 2027", 0)
-    private val repeating = card(auto = true, days = setOf(day, day.plusDays(7)))
-        .copy(rests = mapOf(day to rest, day.plusDays(7) to rest.copy(text = "Tuesday 12 January 2027")))
+    private val next = day.plusDays(7)
+    private val repeating = LivePlan(
+        listOf(card(auto = true, days = setOf(day, next))),
+        listOf(LiveKeep(card("Cake", days = emptySet()), listOf(day, next), day.minusDays(7), null)),
+    )
+
+    private fun LivePlan.Step.left() = keeps.map { (it.date!!.toEpochDay() - it.today.toEpochDay()).toInt() }
 
     @Test
-    fun `the ordinary one is back on the next day, once and with the next date`() {
-        val midnight = time("2026-12-30T00:00")
-        val live = LivePlan(listOf(repeating)).at().plan
-        for (plan in listOf(live, live.ended("a", day), live.at(canShow = false).plan)) {
+    fun `the ordinary one counts the days, and is away on the day itself`() {
+        val before = repeating.at(time("2026-12-28T12:00"))
+        assertEquals(listOf(1), before.left())
+        assertEquals(day.minusDays(7), before.keeps.single().from)
+        assertEquals(time("2026-12-29T00:00"), before.nextTime)
+        val live = before.plan.at().plan
+        for (plan in listOf(live, live.ended("a", day), live.at(canShow = false, canKeep = true).plan)) {
             val evening = plan.at(time("2026-12-29T22:00"))
-            assertEquals(emptyList<LiveRest>(), evening.rests)
-            assertEquals(midnight, evening.nextTime)
-            val back = evening.plan.at(midnight)
+            assertEquals(emptyList<Int>(), evening.left())
+            assertEquals(time("2026-12-30T00:00"), evening.nextTime)
+            val back = evening.plan.at(evening.nextTime!!)
             assertEquals(emptyList<String>(), back.events())
-            assertEquals(listOf(rest), back.rests)
-            // Not again on any other day, as the user may have put it away.
-            for (later in listOf("2026-12-30T00:01", "2027-01-04T12:00")) {
-                assertEquals(emptyList<LiveRest>(), back.plan.at(time(later)).rests)
-            }
-            val next = back.plan.at(time("2027-01-05T00:00"))
-            assertEquals(listOf("a"), next.events())
-            assertEquals(emptyList<LiveRest>(), next.rests)
-            assertEquals("Tuesday 12 January 2027", next.plan.at(time("2027-01-06T00:00")).rests.single().text)
+            assertEquals(listOf(6), back.left())
+            // Every day, and also after days without the phone.
+            assertEquals(time("2026-12-31T00:00"), back.nextTime)
+            assertEquals(listOf(2), back.plan.at(time("2027-01-03T12:00")).left())
+            assertEquals(day, back.keeps.single().from)
         }
+        // Not allowed.
+        assertEquals(emptyList<Int>(), repeating.at(time("2026-12-28T12:00"), canShow = false).left())
+        // Too long without the app.
+        assertEquals(emptyList<Int>(), repeating.at(time("2027-02-01T12:00")).left())
     }
 
     @Test
-    fun `the ordinary one is back after days without the phone, or once it is allowed`() {
-        val live = LivePlan(listOf(repeating)).at().plan
-        assertEquals(listOf(rest), live.at(time("2027-01-03T12:00")).rests)
-        val blocked = live.at(time("2026-12-30T00:00"), canShow = false)
-        assertEquals(emptyList<LiveRest>(), blocked.rests)
-        assertEquals(listOf(rest), blocked.plan.at(time("2026-12-30T10:00")).rests)
+    fun `an ordinary one that is swiped away stays away until its day is over`() {
+        val evening = time("2026-12-30T20:00")
+        val shown = repeating.at(evening).keeps.single()
+        val away = repeating.putAway("a", shown.key)
+        assertEquals(emptyList<Int>(), away.at(evening).left())
+        // Also after the app has sent the same again, and on the days after.
+        val sent = away.with(repeating.cards, repeating.keeps)
+        assertEquals(emptyList<Int>(), sent.at(time("2027-01-02T12:00")).left())
+        val third = next.plusDays(7)
+        val later = sent.with(repeating.cards, repeating.keeps.map { it.copy(dates = listOf(next, third)) })
+        assertEquals(listOf(6), later.at(time("2027-01-06T12:00")).left())
+        // Switched off and on again.
+        val again = away.with(emptyList(), emptyList()).with(repeating.cards, repeating.keeps)
+        assertEquals(listOf(6), again.at(evening).left())
+        assertEquals(repeating, repeating.putAway("gone", "since"))
     }
 
     @Test
-    fun `it only comes back if it had to go`() {
-        val tomorrow = time("2026-12-30T00:00")
-        // The day of a milestone, on which nothing was started.
-        val milestone = LivePlan(listOf(repeating.copy(auto = false, days = setOf(day))))
-        assertEquals(emptyList<LiveRest>(), milestone.at().plan.at(tomorrow).rests)
-        assertEquals(listOf(rest), milestone.started("a", day).at().plan.at(tomorrow).rests)
-        // An event without one.
-        val none = LivePlan(listOf(card())).started("a", day).at()
-        assertEquals(emptyList<LiveRest>(), none.plan.at(tomorrow).rests)
+    fun `it gives way to one that was started on another day, such as that of a milestone`() {
+        val milestone = LivePlan(
+            listOf(card()), listOf(LiveKeep(card(days = emptySet()), listOf(next), day, null))
+        )
+        assertEquals(listOf(7), milestone.at().left())
+        val started = milestone.started("a", day).at()
+        assertEquals(emptyList<Int>(), started.left())
+        assertEquals(emptyList<Int>(), started.plan.ended("a", day).at().left())
+        assertEquals(listOf(6), started.plan.at(time("2026-12-30T00:00")).left())
+    }
+
+    @Test
+    fun `after a day that comes once, it says since when`() {
+        val once = LivePlan(keeps = listOf(LiveKeep(card(days = emptySet()), listOf(day), null, day)))
+        val kept = once.at(time("2027-01-08T12:00")).keeps.single()
+        assertNull(kept.date)
+        assertEquals(day, kept.from)
+        assertEquals("since", kept.key)
+    }
+
+    @Test
+    fun `an ordinary one can be ticked too, but not twice by one quick double tap`() {
+        val files = LiveFiles(folder.root)
+        val keep = LiveKeep(card("Cake", "Candles", days = emptySet()), listOf(next), day, null)
+        files.writePlan(LivePlan(keeps = listOf(keep)))
+        assertTrue(files.add(tick("Cake")))
+        assertFalse(files.add(tick("Candles", noon.plusMillis(300))))
+        assertEquals(listOf(true, false), files.readPlan().at().keeps.single().keep.card.items.map { it.done })
+        assertTrue(files.add(tick("Candles", noon.plusSeconds(3))))
     }
 
     @Test
@@ -231,31 +267,13 @@ class LivePlanTest {
         val step = LivePlan(listOf(card("Cake", done = setOf("Cake")))).started("a", day).at()
         val view = step.show.single()
         assertFalse(view.isDone)
-        assertNull(view.count)
+        assertNull(LiveFace.of(view).bar)
         assertEquals(time("2026-12-30T00:00"), view.until)
         // Locking the app, which takes the items away, does not finish it either.
         val locked = LivePlan(listOf(card("Cake"))).started("a", day).at().plan
             .copy(cards = listOf(card(hidden = true))).at().show.single()
         assertFalse(locked.isDone)
         assertNull(locked.next)
-    }
-
-    @Test
-    fun `the count fits at the top of the screen`() {
-        fun count(done: Int, total: Int): String? {
-            val items = (1..total).map { "$it" }
-            val view = LiveView(
-                card(*items.toTypedArray(), done = items.take(done).toSet()), day, false, noon
-            )
-            assertEquals(total, view.segments.sum())
-            return view.count
-        }
-        assertEquals("3 of 8", count(3, 8))
-        assertEquals("9 of 12", count(9, 12))
-        assertEquals("10/12", count(10, 12))
-        assertEquals("100/120", count(100, 120))
-        assertEquals("83%", count(1000, 1200))
-        assertNull(count(0, 0))
     }
 
     @Test
@@ -299,8 +317,16 @@ class LivePlanTest {
     @Test
     fun `the plan survives being written and read`() {
         val plan = LivePlan(
-            listOf(repeating, card("Cake", done = setOf("Cake")), card(id = "b", auto = true, hidden = true)),
-            listOf(LiveState("a", day, true, true, true, 6, 7, true), LiveState("b", day)),
+            listOf(
+                card("Cake", done = setOf("Cake")), card(id = "b", auto = true, hidden = true),
+                card().copy(
+                    look = LiveLook("Party", 0xB53A80, "balloon", "", "concert", true),
+                    heads = mapOf(day to "3 years"), isMilestone = true
+                )
+            ),
+            repeating.keeps + LiveKeep(card(id = "b", days = emptySet()), emptyList(), null, day),
+            listOf(LiveState("a", day, true, true, true, 6, 7), LiveState("b", day)),
+            listOf(LiveTouched("a", "since", 5)),
         )
         assertEquals(plan, LivePlan.parse(plan.toJson().toString()))
         val files = LiveFiles(folder.root)
@@ -317,13 +343,25 @@ class LivePlanTest {
     @Test
     fun `it reads what the app sends`() {
         val json = File("../../test/features/live/live_cards.json").readText()
-        val card = LivePlan.parse(json).cards.single()
+        val plan = LivePlan.parse(json)
+        val look = LiveLook("Mum's birthday", 0xB53A80, "birthday_cake", "balloon", "birthday", false)
+        val items = listOf(LiveItem("Cake", true), LiveItem("Candles", false))
         assertEquals(
             LiveCard(
-                "a", setOf(day), "Today: Mum's birthday", "Table at seven",
-                listOf(LiveItem("Cake", true), LiveItem("Candles", false)), false, true, 500001,
-                mapOf(day to LiveRest("a", 500001, "🎂 Mum's birthday", "Since Tuesday 29 December 2026", 100))
-            ), card
+                "a", setOf(day), "Today: Mum's birthday", "Table at seven", items, false, true, 500001,
+                look, mapOf(day to "Turns 66")
+            ), plan.cards.single()
         )
+        assertEquals(
+            LiveKeep(
+                LiveCard("a", emptySet(), "", "", items, false, false, 500001, look),
+                listOf(day, day.plusYears(1), day.plusYears(2)), day.minusYears(1), null
+            ), plan.keeps.single()
+        )
+        // As an older version left it. Nothing of it may stop the live ones.
+        val old = """{"cards": [{"id": "a", "days": ["$day"], "title": "Today: Party", "old": 7,
+            "rests": {"$day": {"title": "Party", "text": "x", "progress": 1}}}],
+            "states": [{"event": "a", "day": "$day", "rested": true}]}"""
+        assertEquals("Party", LiveFace.of(LivePlan.parse(old).at().show.single()).line)
     }
 }

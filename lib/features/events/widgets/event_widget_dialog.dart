@@ -12,12 +12,14 @@ import '../../looks/views/scene_art.dart';
 import '../../widgets/widget_card.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
+import '../utils/milestones.dart';
 
-/// Sets up a home-screen widget for one event.
+/// Sets up a home-screen widget for one event, or for a [milestone] of it.
 class EventWidgetDialog extends ConsumerStatefulWidget {
-  const EventWidgetDialog({required this.event, super.key});
+  const EventWidgetDialog({required this.event, this.milestone, super.key});
 
   final EventModel event;
+  final Milestone? milestone;
 
   @override
   ConsumerState<EventWidgetDialog> createState() => _EventWidgetDialogState();
@@ -33,13 +35,19 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
   late bool _showTitle;
   late String _countUnit;
 
+  /// What the widget begins with.
+  late final EventModel _event = EventHomeWidgetService.eventsOfWidget(
+      widget.event, widget.milestone,
+      from: DateTime.now())
+      .first;
+
   @override
   void initState() {
     super.initState();
     _transparent = false;
     // Solid, as the wallpaper behind it can have any colour.
     _bgColor =
-        readableOn(Colors.white, Color(widget.event.color), contrast: 4.5);
+        readableOn(Colors.white, Color(_event.color), contrast: 4.5);
     _showEmoji = true;
     _showTitle = true;
     _countUnit = 'days';
@@ -62,6 +70,7 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
               card: (EventModel event) => widgetCardOf(event, scheme))
           .pushPendingEventWidget(
         event: widget.event,
+        milestone: widget.milestone,
         transparent: _transparent,
         bgColor: _bgColor,
         textColor: _textColor,
@@ -95,17 +104,17 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     // The widget also takes a smaller unit while the count is still zero.
-    final EventCountUnit unit = DateHelpers.eventDisplayUnit(widget.event
+    final EventCountUnit unit = DateHelpers.eventDisplayUnit(_event
         .copyWith(countUnit: EventCountUnit.values.byName(_countUnit)));
     final Color previewText = _transparent ? scheme.onSurface : _textColor;
     final int value =
-        DateHelpers.eventCountValue(widget.event, unit: unit).abs();
+        DateHelpers.eventCountValue(_event, unit: unit).abs();
     // As in EventCounterWidgetProvider.
     final bool isToday = DateHelpers.sameDay(
-        DateHelpers.effectiveDate(widget.event), DateTime.now());
+        DateHelpers.effectiveDate(_event), DateTime.now());
 
     final SceneArt art = SceneArt.of(
-        widget.event, Brightness.light, LookStyle.of(context).scheme);
+        _event, Brightness.light, LookStyle.of(context).scheme);
     // Its box has a fixed size.
     final Widget preview = MediaQuery.withNoTextScaling(
       child: DefaultTextStyle.merge(
@@ -144,7 +153,7 @@ class _EventWidgetDialogState extends ConsumerState<EventWidgetDialog> {
                 ),
               ),
               if (_showTitle)
-                Text(widget.event.title,
+                Text(_event.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

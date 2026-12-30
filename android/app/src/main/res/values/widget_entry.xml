@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_entry_ready">true</bool>
+    <string name="widget_entry">New event, one line</string>
+    <string name="widget_entry_detail">Tap it and type a name and a date.</string>
+    <string name="entry_example">Mum\'s birthday 5 jan</string>
+    <!-- For screen readers. -->
+    <string name="entry_spoken">New event. Type a name and a date</string>
+</resources>

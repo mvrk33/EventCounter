@@ -7,7 +7,7 @@ import 'package:event_counter/features/folders/providers/folder_summaries_provid
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
-import 'package:event_counter/features/looks/views/quiet_star.dart';
+import 'package:event_counter/features/looks/views/week_strip.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
@@ -96,15 +96,14 @@ void main() {
         await add(tester, 'Vet', 9, category: 'Pet');
         await add(tester, 'Puppy day', -4, category: 'Pet');
         await show(tester, const LookHome(), look: look);
-        // Without folders too, there is a place to make the first one.
-        expect(spoken('New folder'), findsOneWidget);
+        // An empty row says nothing. The first one is made with the plus.
+        expect(find.byType(FolderRow), findsNothing);
 
         await addFolder(tester, 'Dog', categories: <String>['Pet']);
         await addFolder(tester, 'Cycling');
         await settleApp(tester);
         expect(spoken('Folder Dog, in 9 days'), findsOneWidget);
         expect(spoken('Folder Cycling, Empty'), findsOneWidget);
-        expect(spoken('New folder'), findsOneWidget);
         // The large event is seen first.
         final double top = tester.getTopLeft(find.byType(FolderRow)).dy;
         expect(tester.getTopLeft(named('Rome').first).dy, lessThan(top));
@@ -120,7 +119,7 @@ void main() {
           await settleApp(tester);
           expect(spoken('Folder Dog, in 9 days'), findsOneWidget);
           expect(tester.getTopLeft(find.byType(FolderRow)).dy,
-              greaterThan(tester.getBottomLeft(find.byType(StarReel)).dy - 1));
+              greaterThan(tester.getBottomLeft(find.byType(WeekStrip)).dy - 1));
         }
 
         await tester.tap(spoken('Folder Dog, in 9 days'));
@@ -730,7 +729,8 @@ void main() {
       await show(tester, const LookHome(),
           look: look, size: const Size(400, 800));
       expect(find.byType(FolderRow), findsOneWidget);
-      await tester.ensureVisible(find.bySemanticsLabel('New folder'));
+      await tester.ensureVisible(find.bySemanticsLabel(
+          RegExp(r'^Folder A long name for the folder number 29,')));
       await settleApp(tester);
       await closeApp(tester);
       await show(tester, const FolderPage(id: 'f0'),

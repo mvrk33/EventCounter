@@ -8,7 +8,7 @@ import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
 import 'package:event_counter/features/looks/pages/look_fields.dart';
-import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/notification_times_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -128,7 +128,7 @@ void main() {
     await settleApp(tester);
     await tester.tap(find.text('Reminders'));
     await settleApp(tester);
-    expect(find.byType(NotificationsScreen), findsOneWidget);
+    expect(find.byType(NotificationTimesScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settleApp(tester);
     expect(find.byType(HabitPage), findsOneWidget);

@@ -6,9 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../events/models/event_model.dart';
 import '../habits/models/habit_model.dart';
+import 'widget_kind.dart' show PlacedWidget;
 
 final Provider<HomeScreen> homeScreenProvider =
     Provider<HomeScreen>((Ref ref) => HomeScreen());
+
+/// Whether the home screen lets apps add widgets.
+final AutoDisposeFutureProvider<bool> canAddWidgetsProvider =
+    FutureProvider.autoDispose<bool>(
+        (Ref ref) => ref.watch(homeScreenProvider).canAdd());
 
 /// The app's end of the widgets for habits and new events, which work without the
 /// app: see WidgetReceiver.kt. What was done in them waits in an inbox. Except on
@@ -40,7 +46,46 @@ class HomeScreen {
       await _send('confirmWidgetInbox',
           <String>[for (final WidgetEntry entry in entries) entry.id]);
 
-  /// Replaces what the widget for habits shows.
+  /// The widgets of the kinds in widget_kinds.dart that are on the home screen.
+  /// Null if Android could not tell.
+  Future<List<PlacedWidget>?> placedWidgets() async {
+    try {
+      final List<Object?> all =
+          await _channel.invokeMethod<List<Object?>>('placedWidgets') ??
+              const <Object?>[];
+      return <PlacedWidget>[
+        for (final Object? one in all)
+          if (one case {'kind': final String kind, 'choice': final List<Object?> choice})
+            (kind: kind, choice: <String>[...choice.whereType<String>()]),
+      ];
+    } on Exception catch (e) {
+      debugPrint('placedWidgets failed: $e');
+      return null;
+    }
+  }
+
+  Future<bool> canAdd() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('canPinWidgets') ?? false;
+    } on Exception catch (e) {
+      debugPrint('canPinWidgets failed: $e');
+      return false;
+    }
+  }
+
+  /// Lets Android ask where to put a widget of this [kind]. Returns whether it
+  /// does.
+  Future<bool> add(String kind) async {
+    try {
+      return await _channel.invokeMethod<bool>('pinWidget', kind) ?? false;
+    } on Exception catch (e) {
+      debugPrint('pinWidget failed: $e');
+      return false;
+    }
+  }
+
+  /// Replaces what the widgets show.
   Future<bool> sendPlan(Map<String, dynamic> plan) =>
       _send('setWidgetPlan', jsonEncode(plan));
 

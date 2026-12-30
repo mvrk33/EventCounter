@@ -1,0 +1,128 @@
+{
+ "wait": {
+  "of": {
+   "pushkaralu-godavari": {
+    "days": {
+     "2026-12-29": {
+      "d": "2027-06-26",
+      "e": "2027-07-07",
+      "i": "pushkaralu-godavari-2027",
+      "t": "Godavari Pushkaralu",
+      "p": "water_wave",
+      "c": 1210262
+     },
+     "2027-07-08": {
+      "d": "2039-06-01",
+      "e": "2039-06-30",
+      "y": "2039",
+      "w": "June 2039",
+      "i": "pushkaralu-godavari-2039",
+      "t": "Godavari Pushkaralu",
+      "p": "water_wave",
+      "c": 1210262
+     },
+     "2039-07-01": {
+      "over": true
+     }
+    },
+    "end": "2049-01-01"
+   },
+   "kumbh-haridwar": {
+    "days": {
+     "2026-12-29": {
+      "d": "2027-01-14",
+      "e": "2027-04-20",
+      "i": "kumbh-haridwar-2027",
+      "t": "Haridwar, Ardh Kumbh",
+      "p": "sunrise_over_mountains",
+      "c": 11028511
+     },
+     "2027-04-21": {
+      "d": "2033-01-01",
+      "e": "2033-12-31",
+      "y": "2033",
+      "i": "kumbh-haridwar-2033",
+      "t": "Haridwar, full Kumbh",
+      "p": "sunrise_over_mountains",
+      "c": 2056075
+     },
+     "2034-01-01": {
+      "d": "2039-01-01",
+      "e": "2039-12-31",
+      "y": "2039",
+      "i": "kumbh-haridwar-2039",
+      "t": "Haridwar, Ardh Kumbh",
+      "p": "sunrise_over_mountains",
+      "c": 11028511
+     },
+     "2040-01-01": {
+      "over": true
+     }
+    },
+    "end": "2050-01-01"
+   }
+  }
+ },
+ "month": {
+  "days": {
+   "2026-12-29": {}
+  },
+  "end": "2028-02-03",
+  "marks": [
+   {
+    "i": "dentist",
+    "d": "2026-12-31",
+    "r": "once",
+    "n": "days",
+    "t": "Dentist",
+    "c": 751308,
+    "p": "tooth"
+   },
+   {
+    "i": "mum",
+    "d": "1966-01-05",
+    "r": "yearly",
+    "n": "days",
+    "t": "Mum's birthday",
+    "c": 751308,
+    "p": "birthday_cake"
+   },
+   {
+    "i": "over",
+    "d": "2026-12-04",
+    "r": "once",
+    "n": "days",
+    "t": "Party",
+    "c": 751308,
+    "p": "balloon"
+   },
+   {
+    "i": "wedding#milestone:1000 days",
+    "d": "2027-01-02",
+    "r": "once",
+    "n": "days",
+    "t": "1000 days: Our wedding",
+    "c": 751308,
+    "p": "ring"
+   },
+   {
+    "i": "wedding#milestone:3 years",
+    "d": "2027-04-07",
+    "r": "once",
+    "n": "days",
+    "t": "3 years: Our wedding",
+    "c": 751308,
+    "p": "ring"
+   },
+   {
+    "i": "#care:nails",
+    "d": "2027-01-16",
+    "r": "once",
+    "n": "days",
+    "t": "Cut Bruno's nails",
+    "c": 751308,
+    "p": "party_popper"
+   }
+  ]
+ }
+}

@@ -46,7 +46,7 @@ data class CarePlan(
         .filterValues { overAt(it, zone)?.isAfter(now) != false }
 
     /** When the wait for the last time of a course ends: then the app calls it finished. */
-    private fun overAt(reminder: CareReminder, zone: ZoneId): Instant? = tasks[reminder.task]?.let { task ->
+    fun overAt(reminder: CareReminder, zone: ZoneId): Instant? = tasks[reminder.task]?.let { task ->
         task.over?.let { momentOf(it, zone) } ?: task.repeat?.over(reminder, zone)
     }
 
@@ -380,7 +380,7 @@ data class CareReminder(
     }
 }
 
-/** One press of "Done" or "Skip" that the app has not saved yet. */
+/** One press of "Done" or "Skip" that the app has not saved yet, or of a widget that takes it back. */
 data class CareTick(
     /** The key in the log of the task: <milliseconds>-<4 random characters>. */
     val id: String,
@@ -388,13 +388,26 @@ data class CareTick(
     val slot: String,
     val skipped: Boolean,
     val at: Long,
+    /** Takes back what was done about the [slot] before. */
+    val isUndo: Boolean = false,
+    /** Is in the plan already, or was taken back there. It only waits for the app. */
+    val isSettled: Boolean = false,
 ) {
+    fun isAbout(task: String, slot: String) = this.task == task && this.slot == slot
+
+    /** The same, but later than [other]: the app sorts them by the time in their ids. */
+    fun after(other: CareTick): CareTick {
+        val time = other.id.substringBefore('-').toLongOrNull() ?: other.at
+        return if (at > time) this else copy(id = "${time + 1}-${id.substringAfter('-')}", at = time + 1)
+    }
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("task", task)
         .put("slot", slot)
-        .put("action", if (skipped) "skip" else "done")
+        .put("action", if (isUndo) "undo" else if (skipped) "skip" else "done")
         .put("at", at)
+        .putOpt("settled", if (isSettled) true else null)
 
     companion object {
         fun parse(line: String): CareTick? = try {
@@ -405,6 +418,8 @@ data class CareTick(
                 slot = json.getString("slot"),
                 skipped = json.getString("action") == "skip",
                 at = json.getLong("at"),
+                isUndo = json.getString("action") == "undo",
+                isSettled = json.optBoolean("settled"),
             )
         } catch (_: JSONException) {
             null
@@ -412,13 +427,44 @@ data class CareTick(
     }
 }
 
+/** What a tick in a widget has changed, so that it can be taken back for a moment. */
+data class CareUndo(
+    val tick: CareTick,
+    /** The reminders of the task before it. None if the plan has none, as they are switched off. */
+    val reminders: List<CareReminder>,
+    /** What the widget knew of the task. Only for the widget. */
+    val shown: String,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("tick", tick.toJson())
+        .put("reminders", JSONArray().also { all -> reminders.forEach { all.put(it.toJson()) } })
+        .put("shown", shown)
+
+    companion object {
+        fun parse(line: String): CareUndo? = try {
+            val json = JSONObject(line)
+            val list = json.getJSONArray("reminders")
+            CareTick.parse("${json.getJSONObject("tick")}")?.let { tick ->
+                CareUndo(
+                    tick,
+                    (0 until list.length()).mapNotNull { list.optJSONObject(it)?.let(CareReminder::parse) },
+                    json.optString("shown")
+                )
+            }
+        } catch (_: JSONException) {
+            null
+        }
+    }
+}
+
 /**
- * The only owner of the two files in [folder]: the plan of the app, and the inbox with what was
- * ticked in notifications. The folder is noBackupFilesDir, as both belong to this phone.
+ * The only owner of the three files in [folder]: the plan of the app, the inbox with what was
+ * ticked in notifications and widgets, and what can still be taken back. The folder is noBackupFilesDir, as both belong to this phone.
  */
 class CareFiles(folder: File) {
     private val planFile = File(folder, "care_plan.json")
     private val inboxFile = File(folder, "care_inbox.jsonl")
+    private val undoFile = File(folder, "care_undo.jsonl")
 
     fun <T> locked(action: CareFiles.() -> T): T = synchronized(lock) { action() }
 
@@ -430,7 +476,7 @@ class CareFiles(folder: File) {
             // Damaged. Only the app can make a new one, so ask the user to open it.
             CarePlan(end = Instant.EPOCH.toString())
         }
-        readInbox().fold(plan) { rest, tick -> rest.after(tick, zone) }
+        pending().fold(plan) { rest, tick -> rest.after(tick, zone) }
     }
 
     fun writePlan(plan: CarePlan) = locked {
@@ -446,12 +492,58 @@ class CareFiles(folder: File) {
         inboxFile.readIfThere()?.lines()?.mapNotNull(CareTick::parse) ?: emptyList()
     }
 
+    /** What was ticked and is not in the plan yet. */
+    fun pending(): List<CareTick> = readInbox().filter { !it.isSettled && !it.isUndo }
+
     /** Returns whether it is new, and not the second press of the same button. */
     fun add(tick: CareTick): Boolean = locked {
         val all = readInbox()
-        if (all.any { it.task == tick.task && it.slot == tick.slot }) return@locked false
+        if (all.lastOrNull { it.isAbout(tick.task, tick.slot) }?.isUndo == false) return@locked false
         writeInbox(all + tick)
         true
+    }
+
+    /** Like [add], for a widget. [undo] can take it back. [shown] is what it knew of the task. */
+    fun addFromWidget(tick: CareTick, shown: String, zone: ZoneId): Boolean = locked {
+        val before = readPlan(zone).reminders.filter { it.task == tick.task }
+        // Also later than an undo in the same moment, or with a clock that was set back.
+        val new = readInbox().lastOrNull { it.isAbout(tick.task, tick.slot) }
+            ?.let { tick.after(it) } ?: tick
+        if (!add(new)) return@locked false
+        writeUndo(readUndo().filterNot { it.tick.isAbout(tick.task, tick.slot) } + CareUndo(new, before, shown))
+        true
+    }
+
+    /** What can still be taken back. */
+    fun readUndo(): List<CareUndo> = locked {
+        undoFile.readIfThere()?.lines()?.mapNotNull(CareUndo::parse) ?: emptyList()
+    }
+
+    /** From now on, only [kept] can be taken back. */
+    fun writeUndo(kept: List<CareUndo>) = locked {
+        if (kept.isEmpty()) undoFile.delete()
+        else undoFile.replaceWith(kept.joinToString("") { "${it.toJson()}\n" })
+    }
+
+    /**
+     * Takes back what a widget has ticked, and returns what that was. The app gets both, in this order, as
+     * it may have saved the tick already. Null if it is too late, or was done before.
+     */
+    fun undo(id: String, task: String, slot: String, now: Instant, zone: ZoneId): CareUndo? = locked {
+        val all = readUndo()
+        val undo = all.lastOrNull { it.tick.isAbout(task, slot) } ?: return@locked null
+        val plan = readPlan(zone)
+        if (undo.reminders.isNotEmpty()) {
+            writePlan(plan.copy(reminders = plan.reminders.filter { it.task != task } + undo.reminders))
+        }
+        writeInbox(
+            // The plan is as before, so the tick must not count there again.
+            readInbox().map { if (it.isAbout(task, slot)) it.copy(isSettled = true) else it } +
+                CareTick(id, task, slot, false, now.toEpochMilli(), isUndo = true, isSettled = true)
+                    .after(undo.tick)
+        )
+        writeUndo(all - undo)
+        undo
     }
 
     /** Removes the ticks that the app has saved, and no others. */

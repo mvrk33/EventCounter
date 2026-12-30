@@ -1,0 +1,20 @@
+{
+  "today": "2026-12-30",
+  "boards": {
+    "moon": {
+      "days": {
+        "2026-12-30": {"lit": 0.52, "waxing": false, "name": "Half Moon", "next": "Full on 22 January"},
+        "2026-12-31": {"lit": 0.41, "waxing": false, "name": "Half Moon", "next": "Full on 22 January"}
+      },
+      "end": "2026-12-31"
+    },
+    "choices": {
+      "event": [
+        {"i": "trip", "t": "Goa", "d": "2 January 2027", "p": "airplane", "e": "✈️",
+          "w": {"i": "trip", "d": "2027-01-02", "r": "once", "n": "days", "t": "Goa", "c": 752262, "p": "desert_island"}},
+        {"i": "past", "t": "Marathon", "d": "1 May 2026", "p": "trophy", "e": "🏆",
+          "w": {"i": "past", "d": "2026-05-01", "r": "once", "n": "days", "t": "Marathon", "c": 13124380, "p": "trophy"}}
+      ]
+    }
+  }
+}

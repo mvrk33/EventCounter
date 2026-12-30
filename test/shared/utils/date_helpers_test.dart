@@ -41,17 +41,17 @@ void main() {
   });
 
   test('all events are shown in one unit, whatever their own is', () {
-    addTearDown(() => DateHelpers.countsInMonths = false);
+    addTearDown(() => DateHelpers.countIn = CountIn.days);
     for (final EventCountUnit own in EventCountUnit.values) {
       final EventModel soon = _event(date: daysFromNow(20), unit: own);
       final EventModel far = _event(date: daysFromNow(70), unit: own);
       final EventModel past = _event(date: daysFromNow(-800), unit: own);
-      DateHelpers.countsInMonths = false;
+      DateHelpers.countIn = CountIn.days;
       for (final EventModel event in <EventModel>[soon, far, past]) {
         expect(DateHelpers.shownUnit(event), EventCountUnit.days);
       }
       expect(DateHelpers.eventCountDescription(past), '800 days since');
-      DateHelpers.countsInMonths = true;
+      DateHelpers.countIn = CountIn.years;
       expect(DateHelpers.shownUnit(soon), EventCountUnit.days);
       expect(DateHelpers.shownUnit(far), EventCountUnit.months);
       expect(DateHelpers.shownUnit(past), EventCountUnit.years);
@@ -60,12 +60,12 @@ void main() {
   });
 
   test('days ahead are said in the same unit', () {
-    addTearDown(() => DateHelpers.countsInMonths = false);
+    addTearDown(() => DateHelpers.countIn = CountIn.days);
     String say(int days) =>
         DateHelpers.daysAhead(days, from: DateTime(2026, 1, 10));
     expect(<String>[say(1), say(31), say(400)],
         <String>['1 day', '31 days', '400 days']);
-    DateHelpers.countsInMonths = true;
+    DateHelpers.countIn = CountIn.years;
     expect(<String>[say(1), say(30), say(31), say(70), say(400), say(800)],
         <String>['1 day', '30 days', '1 month', '2 months', '1 year', '2 years']);
   });
@@ -165,6 +165,23 @@ void main() {
     check(DateTime(2024, 2, 29), DateTime(2028, 2, 29), 4, 0, 0);
     check(DateTime(2024, 2, 29), DateTime(2025, 2, 28), 1, 0, 0);
     check(DateTime(2026, 1, 15), DateTime(2026, 1, 16), 0, 0, 1);
+  });
+
+  test('a year from 29 February is full on 1 March if that was chosen', () {
+    void check(DateTime to, int years, int months, int days) {
+      final DateBreakdown parts = DateHelpers.breakdownBetween(
+          DateTime(2004, 2, 29), to,
+          isLeapDayInMarch: true);
+      expect((parts.years, parts.months, parts.days), (years, months, days));
+    }
+
+    check(DateTime(2027, 2, 28), 22, 11, 30);
+    check(DateTime(2027, 3, 1), 23, 0, 0);
+    check(DateTime(2027, 3, 28), 23, 0, 27);
+    check(DateTime(2027, 3, 29), 23, 1, 0);
+    check(DateTime(2028, 2, 28), 23, 11, 30);
+    check(DateTime(2028, 2, 29), 24, 0, 0);
+    check(DateTime(2027, 4, 30), 23, 2, 1);
   });
 
   test('plural', () {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ import 'features/auth/screens/lock_step_screen.dart';
 import 'features/care/models/care_task.dart';
 import 'features/care/providers/care_reminders_provider.dart';
 import 'features/events/models/event_model.dart';
+import 'features/events/services/event_choices.dart';
 import 'features/events/services/export_service.dart';
 import 'features/folders/models/folder.dart';
 import 'features/habits/models/habit_model.dart';
@@ -21,6 +24,9 @@ import 'features/looks/first_pictures.dart';
 import 'features/looks/look_board.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/share/share_store.dart';
+import 'features/special/day_facts.dart';
+import 'features/special/facts_service.dart';
+import 'features/special/special_mornings.dart';
 // Android starts this one by itself, see QuickEventActivity.kt.
 // ignore: unused_import
 import 'features/widgets/quick_event_main.dart';
@@ -90,11 +96,16 @@ Future<void> _start() async {
     // critical path; these can run shortly after first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       container.read(appIconSyncProvider);
+      // Read beside the rest, which does not wait for it.
+      unawaited(container.read(factsServiceProvider).start((DayFacts facts) =>
+          container.read(dayFactsProvider.notifier).state = facts));
       try {
         // Stays alive with the container.
         container.read(careReminderSyncProvider);
+        container.read(notificationTapsProvider);
         container.read(liveSyncProvider);
         container.read(widgetSyncProvider);
+        container.listen<void>(specialMorningSyncProvider, (_, __) {});
         // Event notifications are handled by the events provider. Whether they are
         // allowed is asked when the first one is wanted, in the forms.
         final NotificationService notifications =
@@ -104,8 +115,13 @@ Future<void> _start() async {
         debugPrint('Post-frame notification setup failed: $e');
       }
       try {
-        await const ShareStore().keepOnly(
-            Hive.box<EventModel>(HiveBoxes.events).keys.cast<String>().toSet());
+        final Set<String> events =
+            Hive.box<EventModel>(HiveBoxes.events).keys.cast<String>().toSet();
+        await const ShareStore().keepOnly(events);
+        await EventChoices.keepOnly(<String>{
+          ...events,
+          ...Hive.box<CareTask>(HiveBoxes.care).keys.cast<String>(),
+        });
         await deleteSharedPicture();
       } catch (e) {
         debugPrint('What was left of shared cards not removed: $e');

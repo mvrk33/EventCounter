@@ -43,6 +43,8 @@ class LiveReceiver : BroadcastReceiver() {
             files.add(LiveTick(CareReceiver.newId(time), event, item, time))
         } else if (event != null && day != null && intent.action == ACTION_END) {
             files.locked { writePlan(readPlan().ended(event, day)) }
+        } else if (event != null && intent.action == ACTION_AWAY) {
+            files.locked { writePlan(readPlan().putAway(event, intent.getStringExtra(EXTRA_DAY).orEmpty())) }
         }
         refresh(context)
         if (event != null) onChanged?.invoke()
@@ -56,6 +58,9 @@ class LiveReceiver : BroadcastReceiver() {
          * when it removes one for another reason, such as a forced stop, and then it is shown again.
          */
         const val ACTION_END = "com.mvrk.event_counter.LIVE_END"
+
+        /** For swiping away an ordinary one, which Android allows since version 14. */
+        const val ACTION_AWAY = "com.mvrk.event_counter.LIVE_AWAY"
         const val EXTRA_EVENT = "live_event"
         const val EXTRA_DAY = "live_day"
         const val EXTRA_ITEM = "live_item"
@@ -110,7 +115,7 @@ class LiveReceiver : BroadcastReceiver() {
                 }
                 val step = plan.step(now, zone, notifications.canShow(), notifications.isAllowed())
                 notifications.update(step.show, now)
-                step.rests.forEach(notifications::showRest)
+                notifications.keep(step.keeps)
                 try {
                     writePlan(step.plan)
                 } catch (e: IOException) {

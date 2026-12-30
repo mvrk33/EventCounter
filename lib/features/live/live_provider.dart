@@ -10,8 +10,11 @@ import '../events/providers/events_provider.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../folders/models/folder.dart';
 import '../folders/providers/folders_provider.dart';
+import '../looks/colour_scheme.dart';
+import '../looks/look_colours.dart';
 import '../notifications/inbox_sync.dart';
 import '../notifications/notification_service.dart';
+import '../notifications/notifications_allowed.dart';
 import 'live_cards.dart';
 import 'live_notifications.dart';
 
@@ -29,10 +32,17 @@ final Provider<LiveSync> liveSyncProvider = Provider<LiveSync>((Ref ref) {
   ref.listen(eventsProvider, (_, __) => sync.runSoon());
   ref.listen(foldersProvider, (_, __) => sync.runSoon());
   ref.listen(todayProvider, (_, __) => sync.runSoon());
+  ref.listen(notificationsOnProvider, (_, __) => sync.runSoon());
   final Listenable? lockChanges =
       ref.read(pinSecurityServiceProvider).appLockChanges;
   lockChanges?.addListener(sync.runSoon);
   ref.onDispose(() => lockChanges?.removeListener(sync.runSoon));
+  // The ordinary ones also depend on the switches in the settings, and all on the
+  // colours of the app.
+  final NotificationService notifications =
+      ref.read(notificationServiceProvider)..onLiveProgress = sync.runSoon;
+  ref.onDispose(() => notifications.onLiveProgress = null);
+  ref.listen(lookColoursProvider, (_, __) => sync.runSoon());
   final AppLifecycleListener listener =
       AppLifecycleListener(onResume: sync.run, onInactive: sync.hurry);
   ref.onDispose(listener.dispose);
@@ -82,15 +92,41 @@ class LiveSync extends InboxSync<LiveTick> {
 
   @override
   Future<bool> sendPlan() async {
-    final LiveDays? days = await _live.send(liveCards(
-      // From the boxes, as the providers follow a moment later.
-      events: _events.values,
-      folders: Hive.box<Folder>(HiveBoxes.folders).values,
-      today: DateHelpers.normalizeDay(DateTime.now()),
-      isAppLocked: _ref.read(pinSecurityServiceProvider).isAppLockEnabled,
-      oldNotification: NotificationService.liveProgressId,
-    ));
+    final DateTime today = DateHelpers.normalizeDay(DateTime.now());
+    final bool isAppLocked =
+        _ref.read(pinSecurityServiceProvider).isAppLockEnabled;
+    final Tint? tint = _ref.read(lookColoursProvider).accent;
+    final ColourScheme? scheme =
+        tint == null ? null : ColourScheme.of(tint.hue, tint.strength);
+    // From the boxes, as the providers follow a moment later.
+    final Iterable<EventModel> events = _events.values;
+    final LiveDays? days = await _live.send(
+      liveCards(
+        events: events,
+        folders: Hive.box<Folder>(HiveBoxes.folders).values,
+        today: today,
+        isAppLocked: isAppLocked,
+        oldNotification: NotificationService.liveProgressId,
+        scheme: scheme,
+        areOn: NotificationService.areOn,
+      ),
+      !NotificationService.areOn
+          ? const <LiveKeep>[]
+          : liveKeeps(
+              events: events,
+              today: today,
+              isAppLocked: isAppLocked,
+              notification: NotificationService.liveProgressId,
+              scheme: scheme,
+            ),
+    );
     _take(days);
+    // Those that the user has started go as well.
+    if (days != null && !NotificationService.areOn) {
+      for (final String id in days.running) {
+        await end(id);
+      }
+    }
     return days != null;
   }
 

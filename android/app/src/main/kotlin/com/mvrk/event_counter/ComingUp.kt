@@ -23,6 +23,8 @@ data class ComingEntry(
     val isMilestone: Boolean = false,
     /** Which comes first on the same day. One that was added in a widget has no place yet. */
     val order: Int = Int.MAX_VALUE,
+    /** What it is counted in, if that is not the unit of all, see [WidgetPlan.unit]. */
+    val unit: String? = null,
 ) {
     /** The event that is saved. */
     val event get() = id.substringBefore(MILESTONE)
@@ -32,6 +34,7 @@ data class ComingEntry(
         .put("i", id).put("d", "$first").put("r", repeats).put("t", title).put("a", about)
         .putOpt("u", aboutDay?.toString())
         .put("e", emoji).put("p", picture).put("c", color).put("m", isMilestone).put("n", order)
+        .putOpt("k", unit)
 
     companion object {
         /** See milestones.dart and look_board.dart. */
@@ -50,6 +53,7 @@ data class ComingEntry(
             color = json.optInt("c", WidgetPlan.DEFAULT_ACCENT),
             isMilestone = json.optBoolean("m"),
             order = json.optInt("n", Int.MAX_VALUE),
+            unit = json.optString("k").ifEmpty { null },
         )
     }
 }
@@ -93,7 +97,7 @@ object ComingUp {
         }
         .take(limit)
         .map { (entry, day) ->
-            val (number, unit) = WidgetSchedule.count(today, day, plan.unit)
+            val (number, unit) = WidgetSchedule.count(today, day, entry.unit ?: plan.unit)
             ComingRow(
                 // Also one that was added in a widget since the app was locked.
                 if (plan.hidden) entry.copy(title = "", about = "", emoji = "", picture = "")

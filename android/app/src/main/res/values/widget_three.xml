@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_three_ready">true</bool>
+    <string name="widget_three">Three side by side</string>
+    <string name="widget_three_detail">Your next three events, or three that you choose.</string>
+    <string name="three_new">Tap to add one</string>
+    <!-- Such as "days since". -->
+    <string name="three_since">%s since</string>
+</resources>

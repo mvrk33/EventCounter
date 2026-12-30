@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_folder_ready">true</bool>
+    <string name="widget_folder">A folder</string>
+    <string name="widget_folder_detail">What comes next in one of your folders.</string>
+    <string name="folder_empty">Nothing comes up</string>
+    <string name="folder_none">No folder yet</string>
+    <string name="folder_none_detail">Make one in Event Counter</string>
+</resources>

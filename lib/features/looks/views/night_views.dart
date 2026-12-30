@@ -5,6 +5,7 @@ import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_row.dart';
+import 'main_picture.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -76,20 +77,49 @@ class NightViews extends QuietViews {
   Color skyInk(BuildContext context, EventModel? event) =>
       LookStyle.of(context).ink;
 
+  /// The night itself: only the number and the pictures have a colour, and the
+  /// hill is a little lighter.
   @override
-  Widget star(BuildContext context, QuietStar star) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          StarPicture(
-            star,
-            side: QuietViews.side,
-            numberColor: star.event == null
-                ? null
-                : _light(lookColour(context, shownColour(star.event!))),
-          ),
-          StarWords(star,
-              dim: LookStyle.of(context).ink, maxLines: star.maxLines),
-        ],
+  TopSkin topSkin(BuildContext context, EventModel? event) {
+    final LookStyle style = LookStyle.of(context);
+    return TopSkin(
+      art: art(context, event),
+      ground: style.ground,
+      ink: style.ink,
+      number: event == null
+          ? null
+          : _light(lookColour(context, shownColour(event))),
+      low: style.card,
+      card: style.card,
+      button: style.soft,
+      onButton: style.ink,
+    );
+  }
+
+  @override
+  Widget mainRow(BuildContext context, EventModel event, VoidCallback onTap) =>
+      EventTap(
+        event: event,
+        onTap: onTap,
+        child: MainRow(event,
+            color: _light(lookColour(context, shownColour(event)))),
+      );
+
+  @override
+  Widget star(BuildContext context, QuietStar star) => StarFrame(
+        star,
+        side: QuietViews.side,
+        numberColor: star.event == null
+            ? null
+            : _light(lookColour(context, shownColour(star.event!))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            StarPicture(star),
+            StarWords(star,
+                dim: LookStyle.of(context).ink, ),
+          ],
+        ),
       );
 
   @override
@@ -140,6 +170,7 @@ class NightViews extends QuietViews {
             Text(count.isToday ? quietDate(event) : count.phrase,
                 style: quietText(context, 13,
                     height: 1.4, color: LookStyle.of(context).dim)),
+            RowNoteLine(event),
           ],
         ),
       ),

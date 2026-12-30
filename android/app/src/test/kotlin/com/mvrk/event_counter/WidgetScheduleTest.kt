@@ -41,6 +41,17 @@ class WidgetScheduleTest {
     }
 
     @Test
+    fun `a year from 29 February is full on 1 March if that was chosen`() {
+        fun count(repeats: String, today: String) = WidgetSchedule.countFor(
+            JSONArray().put(entry("2004-02-29", "Event", repeats)).toString(), "years", LocalDate.parse(today)
+        )!!.let { "${it.number} ${it.unit} ${it.direction}" }
+        assertEquals("23 years since", count("once", "2027-02-28"))
+        assertEquals("22 years since", count("onceMarch", "2027-02-28"))
+        assertEquals("23 years since", count("onceMarch", "2027-03-01"))
+        assertEquals("24 years since", count("onceMarch", "2028-02-29"))
+    }
+
+    @Test
     fun `the soonest event is shown, today included`() {
         val trip = entry("2027-01-05", "trip")
         val birthday = entry("1990-12-30", "birthday", "yearly")
@@ -87,6 +98,18 @@ class WidgetScheduleTest {
         val later = JSONArray(listOf(trip, birthday)).toString()
         assertEquals("id of trip", WidgetSchedule.countFor(later, "days", LocalDate.of(2026, 12, 31))?.id)
         assertNull(shown(entry("2027-01-05", "trip"))?.id)
+    }
+
+    @Test
+    fun `the 29 February is where the user wants it in other years`() {
+        val born = LocalDate.of(2004, 2, 29)
+        fun next(repeats: String, year: Int, month: Int, day: Int) =
+            WidgetSchedule.nextDay(born, repeats, LocalDate.of(year, month, day)).toString()
+        assertEquals("2027-02-28", next("yearly", 2026, 12, 30))
+        assertEquals("2027-03-01", next("yearlyMarch", 2026, 12, 30))
+        assertEquals("2027-03-01", next("yearlyMarch", 2027, 3, 1))
+        assertEquals("2028-02-29", next("yearlyMarch", 2027, 3, 2))
+        assertEquals("2028-02-29", next("yearly", 2027, 3, 1))
     }
 
     @Test

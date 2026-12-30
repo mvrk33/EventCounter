@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_month_ready">true</bool>
+    <string name="widget_month">The month</string>
+    <string name="widget_month_detail">This month with your days marked in it.</string>
+    <string name="month_next">Next: %s</string>
+    <string name="month_next_today">today</string>
+    <!-- For screen readers. -->
+    <string name="month_spoken">%1$s. Today is %2$s</string>
+    <string name="month_marked">a day of yours</string>
+</resources>

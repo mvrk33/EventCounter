@@ -3,7 +3,6 @@ import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/look_views.dart';
-import 'package:event_counter/features/looks/pages/event_tools.dart';
 import 'package:event_counter/features/looks/row_words.dart';
 import 'package:event_counter/features/looks/views/event_row.dart';
 import 'package:event_counter/features/looks/views/quiet_parts.dart';
@@ -182,33 +181,5 @@ void main() {
       expect(pin.right, lessThan(320));
       expect(pin.overlaps(tester.getRect(find.text(long))), isFalse);
     }
-  });
-
-  testWidgets('the switch shows which half is chosen',
-      (WidgetTester tester) async {
-    bool inMonths = false;
-    await tester.pumpWidget(MaterialApp(
-      theme: AppLook.classic.theme(Brightness.light, const LookColours()),
-      home: Scaffold(
-        body: StatefulBuilder(
-          builder: (_, StateSetter setState) => CountUnitSwitch(
-              inMonths: inMonths,
-              onChanged: (bool on) => setState(() => inMonths = on)),
-        ),
-      ),
-    ));
-    final SemanticsHandle semantics = tester.ensureSemantics();
-    expect(tester.getSemantics(find.bySemanticsLabel('Count in days')),
-        isSemantics(isButton: true, isSelected: true, hasTapAction: true));
-    await tester.tap(find.text('Months'));
-    await tester.pump();
-    expect(inMonths, isTrue);
-    expect(
-        tester.getSemantics(find.bySemanticsLabel('Count in months and years')),
-        isSemantics(isButton: true, isSelected: true, hasTapAction: true));
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    semantics.dispose();
-    await tester.runAsync(GoogleFonts.pendingFonts);
-    await tester.pump();
   });
 }

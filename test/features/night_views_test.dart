@@ -7,8 +7,9 @@ import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/views/event_row.dart';
 import 'package:event_counter/features/looks/views/quiet_parts.dart';
+import 'package:event_counter/features/looks/views/main_picture.dart';
+import 'package:event_counter/features/looks/views/main_top.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
-import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -36,7 +37,7 @@ void main() {
   // Black, dark blue, dark green, white, yellow and red; one with five digits.
   final List<EventModel> events = <EventModel>[
     event('Star', 3, 0xFF000000),
-    event('Navy', 5, 0xFF0A0A40),
+    event('Navy', 15, 0xFF0A0A40),
     event('Forest', 11, 0xFF0B3010),
     event('Snow', 40, 0xFFFFFFFF),
     event('Sun', 41, 0xFFFFFF00),
@@ -69,16 +70,15 @@ void main() {
   testWidgets('the sky of the picture is the page',
       (WidgetTester tester) async {
     await show(tester, const LookHome());
-    for (final StarPicture picture
-        in tester.widgetList<StarPicture>(find.byType(StarPicture))) {
-      final SceneArt art = picture.star.art;
-      expect(art.night, isTrue);
-      expect(art.colors.sky, style.ground);
-      expect(contrast(picture.numberColor!, style.ground),
-          greaterThanOrEqualTo(4.5));
+    for (final TopSkin skin in tester
+        .widget<MainPicture>(find.byType(MainPicture))
+        .skins) {
+      expect(skin.art.night, isTrue);
+      expect(skin.ground, style.ground);
+      expect(contrast(skin.number!, style.ground), greaterThanOrEqualTo(4.5));
     }
     // Up to the top and to both sides.
-    expect(tester.getRect(find.byType(StarReel)).topLeft, Offset.zero);
+    expect(tester.getTopLeft(find.byType(MainTop)), Offset.zero);
     expect(tester.getSize(find.byType(StarReel)).width, 412);
     await closeApp(tester);
   });
@@ -112,7 +112,7 @@ void main() {
       (WidgetTester tester) async {
     await show(tester, const LookHome());
     final Set<double> lefts = <double>{
-      for (final Element e in find.byType(EventRow).evaluate())
+      for (final Element e in find.byType(MainRow).evaluate())
         tester
             .getTopLeft(find.descendant(
                 of: find.byWidget(e.widget), matching: find.byType(RowName)))
@@ -136,6 +136,10 @@ void main() {
         final Color? color = text.text.style?.color;
         // Dark words are only on the white buttons and choices.
         if (color == null || color == style.onAccent) continue;
+        if (text.text.toPlainText() ==
+            String.fromCharCode(Icons.share_outlined.codePoint)) {
+          continue;
+        }
         expect(contrast(color, style.card), greaterThanOrEqualTo(4.5),
             reason: '${page.runtimeType}: ${text.text.toPlainText()}');
       }

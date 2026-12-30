@@ -380,6 +380,27 @@ enum Scene {
     nightSkies: <int>[0x16252B, 0x1B2233, 0x182822],
     nightInk: 0xD3E3E7,
     nightGround: 0x28424A,
+  ),
+
+  /// Two people without a wedding: a first date, a proposal, an engagement. At
+  /// the end, as the colours of an accent go by the place in this list.
+  romance(
+    pictures: (
+      large: 'two_hearts',
+      small1: 'rose',
+      small2: 'sparkling_heart',
+      small3: 'bouquet',
+    ),
+    card: 0xB03052,
+    own: '💍🌹🥂💕💖💗💘💞💐',
+    skies: <int>[0xFFD9D4, 0xF6D8EE, 0xFBE6C8],
+    ink: 0x5A1A38,
+    ground: 0x8C2F52,
+    tint: 0xFDF1F4,
+    deep: 0x8C2F52,
+    nightSkies: <int>[0x35183F, 0x2B1C50, 0x401C36],
+    nightInk: 0xFFD6E4,
+    nightGround: 0x54203C,
   );
 
   const Scene({
@@ -473,13 +494,28 @@ final List<(Scene, RegExp, String, String)> _signs =
     '💼🏢📊📈💻🗂📋👔',
     'Work'
   ),
+  // A wedding couple would be wrong for these, whatever the category.
+  (
+    Scene.romance,
+    _words(r'first (?:date|kiss|met)|(?:we|i|day) (?:first )?met|'
+        r'(?<!(?:business|client|grant|research) )proposal|proposed|'
+        r'engage(?:d|ment)|valentine\S*'),
+    '',
+    ''
+  ),
   (
     Scene.love,
-    _words(r'wedding|marriage|married|engage(?:d|ment)|anniversary|'
-        r'valentine\S*|honeymoon|first date|love|relationship|together'),
-    '💍💒👰🤵❤💕💖💗💘💝💞💑💏🌹💐🥂',
-    'Anniversary'
+    _words('wedding|marriage|married|anniversary|honeymoon'),
+    '💍💒👰🤵',
+    ''
   ),
+  (
+    Scene.romance,
+    _words('love|relationship|together'),
+    '❤💕💖💗💘💝💞💑💏🌹💐🥂',
+    ''
+  ),
+  (Scene.love, _words('newlyweds?'), '', 'Anniversary'),
   (
     Scene.beach,
     _words(r'beach|islands?|summer|seaside|ocean|sea|cruise|bali|goa|'
@@ -741,6 +777,18 @@ class SceneArt {
   @override
   int get hashCode =>
       Object.hash(scene, seed, night, own, hasMedal, sky, scheme);
+}
+
+/// Below a picture with a sky, with white words on it. The ground of some
+/// pictures is snow or clouds.
+Color bandOf(SceneArt art) {
+  final SceneColors colors = art.colors;
+  return readableOn(
+      Colors.white,
+      !art.night && colors.onGround != Colors.white
+          ? colors.deep
+          : colors.ground,
+      contrast: 4.5);
 }
 
 Color _rgb(int rgb) => Color(0xFF000000 | rgb);

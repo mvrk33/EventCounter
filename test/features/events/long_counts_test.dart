@@ -6,6 +6,7 @@ import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/notification_times_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,6 +69,12 @@ void main() {
       await Hive.box<dynamic>(HiveBoxes.settings)
           .put('habit_reminder_minute', 20 * 60);
       await showScreen(tester, const NotificationsScreen(), size: size);
+      await scrollThrough(tester);
+    },
+    'times of notifications': (WidgetTester tester, Size size) async {
+      await Hive.box<dynamic>(HiveBoxes.settings)
+          .put('habit_reminder_minute', 20 * 60);
+      await showScreen(tester, const NotificationTimesScreen(), size: size);
       await scrollThrough(tester);
     },
   };

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_special_ready">true</bool>
+    <string name="widget_special">Special today</string>
+    <string name="widget_special_detail">Something new about the day, every morning.</string>
+    <string name="special_more">Every morning something new</string>
+</resources>

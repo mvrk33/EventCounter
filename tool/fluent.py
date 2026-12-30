@@ -30,10 +30,12 @@ PREVIEWS = {
 }
 LIST = APP / 'lib' / 'shared' / 'widgets' / 'fluent_names.dart'
 
-# For the settings, the bar and the scenes, where no emoji in lib stands for them.
+# For the settings, the bar, the scenes and the facts about days, where no emoji in lib stands for them.
 MORE = '''
     🔔 🗓 ☁ 🎨 📥 📁 🌏 ❤ 🏠 ℹ 🔒 🔄 🛡 📋 🪙
-    🔥 ⚙ ☀ 🌙 ⭐ 🌟 ✨ 🦋 👛 🧶 🧣 🐟
+    🔥 ⚙ ☀ 🌙 ⭐ 🌟 ✨ 🦋 👛 🧶 🧣 🐟 🐸
+    ⚛ ⚖ 🗳 🏹 ☄ 🏑 🌐 🚁 👖 🚂 🏞 🪐 🛰 🌾 🐅 🎻 🐝 🐘 🚨 🪁 🪷 🌠 🥭 🦚 🧵
+    🌼 🐄
 '''.split()
 
 # People as couples and families, of whom there is no picture. The emoji itself

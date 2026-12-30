@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For all kinds in WidgetKinds.kt. -->
+<resources>
+    <string name="widget_open">Open Event Counter</string>
+    <string name="widget_open_detail">It fills this widget then</string>
+    <string name="widget_lock_title">Event Counter is locked</string>
+    <string name="widget_lock_detail">Tap to open</string>
+    <string name="widget_choose_again">Tap to choose another</string>
+    <string name="widget_folder_gone">Folder deleted</string>
+    <string name="widget_photo_gone">The photo is gone</string>
+    <string name="widget_day_over">This day is over</string>
+    <string name="widget_done">Done</string>
+    <string name="widget_try_another">This cannot be opened. Try another one.</string>
+    <!-- On the page for a choice. -->
+    <string name="widget_choose_event">Which event?</string>
+    <string name="widget_choose_folder">Which folder?</string>
+    <string name="widget_choose_great">What do you wait for?</string>
+    <string name="widget_choose_events">Which events? Up to %d</string>
+    <string name="widget_auto_event">The next event</string>
+    <string name="widget_auto_events">The next three</string>
+    <string name="widget_auto_great">The next great day</string>
+    <string name="widget_auto_folder">The first folder</string>
+    <string name="widget_auto_detail">Moves on by itself</string>
+    <string name="widget_choice_locked">Your own are not listed, because the app is locked. This widget shows days, but no names.</string>
+    <string name="widget_choice_empty">Open Event Counter once, and you can choose here.</string>
+</resources>

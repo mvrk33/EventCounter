@@ -33,13 +33,15 @@ class _Android {
       <String, FutureOr<void> Function()>{};
   String? openedTask;
   String? openedEvent;
+  String? openedPage;
   bool canBeExact = true;
   int running = 0;
 
-  void tick(String id, String task, String slot, {bool skip = false}) =>
+  void tick(String id, String task, String slot,
+          {bool skip = false, bool undo = false}) =>
       inbox.add(<String, Object?>{
         'id': id, 'task': task, 'slot': slot, //
-        'action': skip ? 'skip' : 'done',
+        'action': undo ? 'undo' : skip ? 'skip' : 'done',
         'at': int.parse(id.split('-').first),
       });
 
@@ -58,6 +60,10 @@ class _Android {
         final String? id = openedEvent;
         openedEvent = null;
         return id;
+      case 'takeOpenedPage':
+        final String? page = openedPage;
+        openedPage = null;
+        return page;
       case 'canSetExactAlarms':
         return canBeExact;
       case 'readCareInbox' || 'confirmCareInbox' || 'setCarePlan':
@@ -259,6 +265,36 @@ void main() {
     expect(android.inbox, isEmpty);
     expect(careBox.get('a'), same(saved));
     expect(saved.ticksOf(slotOf(task)), hasLength(1));
+  });
+
+  test('what a widget takes back is open again, whatever was saved before',
+      () async {
+    final CareTask task = careTask('a');
+    final String slot = slotOf(task);
+    await careBox.put('a', task);
+    await start();
+    android.tick('$ms-aaaa', 'a', slot);
+    await round();
+    expect(careBox.get('a')!.handled, contains(slot));
+    android.tick('${ms + 1}-bbbb', 'a', slot, undo: true);
+    await round();
+    expect(careBox.get('a')!.handled, isEmpty);
+    expect(android.slots, contains(slot));
+
+    // All at once, as the app was closed, and then ticked again.
+    android
+      ..tick('${ms + 2}-cccc', 'a', slot)
+      ..tick('${ms + 3}-dddd', 'a', slot, undo: true)
+      ..tick('${ms + 4}-eeee', 'a', slot)
+      ..broken.add('confirmCareInbox');
+    await round();
+    final CareTask saved = careBox.get('a')!;
+    expect(saved.handled[slot]!.id, '${ms + 4}-eeee');
+    // It comes again and changes nothing.
+    android.broken.clear();
+    await round();
+    expect(android.inbox, isEmpty);
+    expect(careBox.get('a'), same(saved));
   });
 
   test('a tick that cannot be stored stays, and the others do not wait',
@@ -467,6 +503,13 @@ void main() {
     android.openedEvent = 'trip';
     await tell('eventOpened');
     expect(container.read(openedCareTaskProvider), isNull);
+    android.openedPage = 'sky';
+    await tell('eventOpened');
+    expect(container.read(openedEventProvider), isNull);
+    expect(container.read(openedPageProvider), 'sky');
+    android.openedEvent = 'trip';
+    await tell('eventOpened');
+    expect(container.read(openedPageProvider), isNull);
     expect(container.read(openedEventProvider.notifier).take(), 'trip');
     expect(container.read(openedEventProvider), isNull);
   });

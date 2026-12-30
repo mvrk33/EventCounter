@@ -27,6 +27,12 @@ class FakePhone {
   final Map<int, Map<dynamic, dynamic>> showing =
       <int, Map<dynamic, dynamic>>{};
 
+  /// How often the app had the alarms set again.
+  int rearms = 0;
+
+  /// What was tapped to start the app.
+  String? launchPayload;
+
   /// What the phone calls its time zone. Null as on iOS or before 1.6.1.
   String? timeZone = 'Asia/Kolkata';
 
@@ -71,6 +77,16 @@ class FakePhone {
       case 'requestNotificationsPermission':
         questions++;
         return areNotificationsAllowed;
+      case 'getNotificationAppLaunchDetails':
+        return <String, Object?>{
+          'notificationLaunchedApp': launchPayload != null,
+          if (launchPayload != null)
+            'notificationResponse': <String, Object?>{
+              'notificationId': 1,
+              'notificationResponseType': 0,
+              'payload': launchPayload,
+            },
+        };
       case 'initialize' || 'canScheduleExactNotifications':
         return true;
     }
@@ -111,6 +127,7 @@ class FakePhone {
 
   Future<Object?> _app(MethodCall call) async {
     if (call.method == 'timeZone') return timeZone;
+    if (call.method == 'rearmNotifications') rearms++;
     if (call.method == 'skipDaily') {
       // As ScheduledList.without.
       final Map<dynamic, dynamic>? daily = scheduled[call.arguments['id']];

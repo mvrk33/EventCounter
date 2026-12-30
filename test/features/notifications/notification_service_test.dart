@@ -80,6 +80,67 @@ void main() {
     expect(phone.titles(phone.scheduled), <String>['* b']);
   });
 
+  test('nothing of an event comes while its reminders are switched off',
+      () async {
+    final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
+    final List<EventModel> events = <EventModel>[event('a', 9)];
+    await service.syncEventReminders(events);
+    expect(phone.scheduled, isNotEmpty);
+    await settings.put(NotificationService.eventRemindersKey, false);
+    addTearDown(() => settings.delete(NotificationService.eventRemindersKey));
+    await service.syncEventReminders(events);
+    expect(phone.scheduled, isEmpty);
+    await service.showLiveEventNotification(<EventModel>[
+      event('today', 0, reminderDays: <int>[1]),
+    ]);
+    expect(phone.showing, isEmpty);
+    await settings.put(NotificationService.eventRemindersKey, true);
+    await service.syncEventReminders(events);
+    expect(phone.titles(phone.scheduled), <String>['* a']);
+  });
+
+  test('events, milestones and everything can be switched off by themselves',
+      () async {
+    final Box<dynamic> settings = Hive.box<dynamic>(HiveBoxes.settings);
+    addTearDown(settings.clear);
+    final DateTime now = DateTime.now();
+    final List<EventModel> events = <EventModel>[
+      event('trip', 9),
+      event('Our wedding', -997, mode: 'countup')
+          .copyWith(createdAt: DateTime(now.year, now.month, now.day - 900)),
+    ];
+    Future<List<String>> planned(Map<String, bool> switches) async {
+      await settings.putAll(switches);
+      await service.syncEventReminders(events);
+      await service.scheduleDailyReminders();
+      return <String>[
+        for (final Object? title in phone.titles(phone.scheduled))
+          for (final String kind in <String>[
+            'trip', '1000 days', 'Habit reminder', 'Good morning', //
+          ])
+            if ('$title'.contains(kind)) kind,
+      ];
+    }
+
+    await service.setHabitReminder(20 * 60);
+    await service.setMorningReminder(true);
+    const String all = NotificationService.allKey;
+    const String ofEvents = NotificationService.eventRemindersKey;
+    const String ofMilestones = NotificationService.milestoneRemindersKey;
+    const List<String> daily = <String>['Habit reminder', 'Good morning'];
+    expect(await planned(<String, bool>{}),
+        unorderedEquals(<String>['trip', '1000 days', ...daily]));
+    expect(await planned(<String, bool>{ofMilestones: false}),
+        unorderedEquals(<String>['trip', ...daily]));
+    expect(await planned(<String, bool>{ofMilestones: true, ofEvents: false}),
+        unorderedEquals(<String>['1000 days', ...daily]));
+    expect(await planned(<String, bool>{ofEvents: true, all: false}), isEmpty);
+    // A pause forgets nothing.
+    expect(service.habitReminderMinute, 20 * 60);
+    expect(await planned(<String, bool>{all: true}),
+        unorderedEquals(<String>['trip', '1000 days', ...daily]));
+  });
+
   test('a reminder that has come goes with its event, or if it is changed',
       () async {
     final EventModel dentist = event('dentist', 1, reminderDays: <int>[1, 0]);
@@ -121,6 +182,134 @@ void main() {
       await service.syncEventReminders(events);
       expect(phone.titles(phone.showing), <String>['Vitamin D']);
     }
+  });
+
+  test('special mornings are kept apart from the reminders of events',
+      () async {
+    final DateTime now = DateTime.now();
+    SpecialMorning morning(int days, String title) => (
+          day: DateTime(now.year, now.month, now.day + days),
+          title: title,
+          body: 'It is Ugadi.',
+          eventId: 'e',
+        );
+    await service.syncSpecialMornings(<SpecialMorning>[
+      for (int i = 1; i <= 8; i++) morning(i * 9, 'day $i'),
+    ]);
+    expect(phone.titles(phone.scheduled),
+        hasLength(NotificationService.maxSpecialMornings));
+    // The sync of the events leaves them alone.
+    await service.syncEventReminders(<EventModel>[event('b', 9)]);
+    expect(phone.titles(phone.scheduled),
+        hasLength(NotificationService.maxSpecialMornings + 1));
+    await service.syncSpecialMornings(<SpecialMorning>[
+      morning(18, 'day 2'),
+      morning(20, 'new'),
+    ]);
+    expect(phone.titles(phone.scheduled),
+        unorderedEquals(<String>['* b', 'day 2', 'new']));
+    await service.syncSpecialMornings(const <SpecialMorning>[]);
+    expect(phone.titles(phone.scheduled), <String>['* b']);
+  });
+
+  group('special mornings', () {
+    final DateTime now = DateTime.now();
+    final List<SpecialMorning> mornings = <SpecialMorning>[
+      (
+        day: DateTime(now.year, now.month, now.day + 9),
+        title: 'Aarav turns 6',
+        body: 'It is Ugadi.',
+        eventId: 'aarav',
+      ),
+    ];
+
+    test('get their alarms again although no event has a reminder', () async {
+      await service.syncSpecialMornings(mornings);
+      expect(phone.rearms, 0);
+      // The app is started again, in either order.
+      for (final bool eventsFirst in <bool>[true, false]) {
+        phone.rearms = 0;
+        service = NotificationService();
+        if (eventsFirst) await service.syncEventReminders(<EventModel>[]);
+        await service.syncSpecialMornings(mornings);
+        await service.syncEventReminders(<EventModel>[]);
+        expect(phone.rearms, 1);
+        expect(phone.titles(phone.scheduled), <String>['Aarav turns 6']);
+      }
+    });
+
+    test('come back if the phone has dropped them meanwhile', () async {
+      await service.syncSpecialMornings(mornings);
+      service = NotificationService();
+      await service.syncSpecialMornings(mornings);
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('event_counter/app'), (MethodCall call) async {
+        if (call.method == 'rearmNotifications') phone.scheduled.clear();
+        return call.method == 'timeZone' ? 'Asia/Kolkata' : null;
+      });
+      await service.syncEventReminders(<EventModel>[]);
+      expect(phone.titles(phone.scheduled), <String>['Aarav turns 6']);
+    });
+
+    test('are scheduled as soon as notifications are allowed', () async {
+      phone.areNotificationsAllowed = false;
+      await service.syncEventReminders(<EventModel>[]);
+      await service.syncSpecialMornings(mornings);
+      expect(phone.scheduled, isEmpty);
+      phone.areNotificationsAllowed = true;
+      expect(await service.checkPhoneSettings(), isTrue);
+      // This is what the app does then.
+      await service.syncEventReminders(<EventModel>[]);
+      expect(phone.titles(phone.scheduled), <String>['Aarav turns 6']);
+      // Those that were switched off stay away.
+      await service.syncSpecialMornings(const <SpecialMorning>[]);
+      phone.areNotificationsAllowed = false;
+      await service.syncEventReminders(<EventModel>[]);
+      phone.areNotificationsAllowed = true;
+      await service.syncEventReminders(<EventModel>[]);
+      expect(phone.scheduled, isEmpty);
+    });
+  });
+
+  test('a tap tells what the notification is about', () async {
+    final DateTime now = DateTime.now();
+    final EventModel wedding = event('Our wedding', -997, mode: 'countup')
+        .copyWith(createdAt: DateTime(now.year, now.month, now.day - 900));
+    await service.syncEventReminders(<EventModel>[event('trip', 9), wedding]);
+    final DateTime day = DateTime(now.year, now.month, now.day + 9);
+    await service.syncSpecialMornings(<SpecialMorning>[
+      (day: day, title: 'Aarav | turns 6', body: 'Ugadi.', eventId: 'aarav'),
+    ]);
+    String payloadOf(String title) => phone.scheduled.values
+        .firstWhere((Map<dynamic, dynamic> n) => '${n['title']}'.contains(title))[
+            'payload'] as String;
+    final List<TappedItem> tapped = <TappedItem>[];
+    // One has started the app.
+    phone.launchPayload = payloadOf('trip');
+    service = NotificationService();
+    await service.listenToTaps(tapped.add);
+    expect(tapped, <TappedItem>[(id: 'trip', day: null)]);
+    tapped.clear();
+    for (final String? payload in <String?>[
+      payloadOf('1000 days'),
+      payloadOf('Aarav'),
+      // Of an older version, and one that comes every day.
+      '2026-12-30|2026-12-30T03:30:00.000Z|trip', 'daily', '', null, //
+    ]) {
+      await binding.defaultBinaryMessenger.handlePlatformMessage(
+          'dexterous.com/flutter/local_notifications',
+          const StandardMethodCodec().encodeMethodCall(
+              MethodCall('didReceiveNotificationResponse', <String, Object?>{
+            'notificationId': 1,
+            'notificationResponseType': 0,
+            'payload': payload,
+          })),
+          (_) {});
+    }
+    expect(tapped, <TappedItem>[
+      (id: 'Our wedding#milestone:1000 days', day: null),
+      (id: 'aarav', day: day),
+    ]);
   });
 
   test('reminders are at a time of the clock in the time zone of the phone',
@@ -305,21 +494,24 @@ void main() {
     expect(phone.scheduled, hasLength(60));
   });
 
-  test('live progress shows what stays true while the app is closed', () async {
-    await service.showLiveEventNotification(<EventModel>[
-      event('trip', 3, live: true),
-      event('job', -400, recurrence: 'yearly', mode: 'countup', live: true),
-    ]);
-    final List<String> texts = <String>[
-      for (final Map<dynamic, dynamic> n in phone.showing.values)
-        n['body'] as String,
-    ];
+  test('Android shows the live progress by itself, and the app only clears up',
+      () async {
+    final EventModel trip = event('trip', 3, live: true);
+    int asked = 0;
+    service.onLiveProgress = () => asked++;
+    await service.showLiveEventNotification(<EventModel>[trip]);
+    expect(phone.showing, isEmpty);
+    expect(asked, 1);
+    // Where nothing counts while the app is closed, it says what stays true.
     final DateTime now = DateTime.now();
-    expect(texts.first,
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    expect(progressText(trip, today),
         contains('${DateTime(now.year, now.month, now.day + 3).year}'));
-    expect(texts.first, isNot(contains('to go')));
     // Counts up from the first date, as in the app.
-    expect(texts.last, startsWith('Since '));
+    expect(
+        progressText(
+            event('job', -400, recurrence: 'yearly', mode: 'countup'), today),
+        startsWith('Since '));
   });
 
   test('the live notification of a day takes the place of the others', () async {
@@ -331,16 +523,12 @@ void main() {
     ];
     await service.showLiveEventNotification(events);
     expect(phone.titles(phone.showing),
-        <String>['* exam is today!', '* trip', '* wedding']);
+        <String>['* exam is today!']);
     // Started for a milestone, and for one that is not shown by itself.
     service.liveDays = const LiveDays(
         running: <String>{'wedding'}, ended: <String>{'exam'});
     await service.showLiveEventNotification(events);
-    expect(phone.titles(phone.showing), <String>['* trip']);
-    // The next day.
-    service.liveDays = const LiveDays();
-    await service.showLiveEventNotification(events);
-    expect(phone.titles(phone.showing), contains('* wedding'));
+    expect(phone.titles(phone.showing), isEmpty);
   });
 
   testWidgets('allowing notifications in the settings brings them all',
@@ -379,6 +567,5 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     expect(before, 0);
     expect(phone.titles(phone.scheduled), <String>['* trip']);
-    expect(phone.titles(phone.showing), <String>['* trip']);
   });
 }

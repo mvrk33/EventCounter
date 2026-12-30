@@ -1,8 +1,13 @@
 import 'dart:ui' as ui;
 
+import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
+import 'package:event_counter/features/looks/views/scenery.dart';
+import 'package:event_counter/features/share/collage.dart';
 import 'package:event_counter/features/share/share_card.dart';
 import 'package:event_counter/features/share/share_words.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
+import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -31,6 +36,7 @@ const Map<Scene, String> _titles = <Scene, String>{
   Scene.road: 'New car',
   Scene.memorial: "Dad's death anniversary",
   Scene.hard: 'Surgery',
+  Scene.romance: 'Our first date',
 };
 
 void main() {
@@ -113,9 +119,9 @@ void main() {
             ShareWords.of(made(_titles[scene]!, inDays(days)), today: now);
         expect(Scene.of(made(_titles[scene]!, inDays(days))), scene);
         final List<ShareStyle> styles = ShareStyle.of(words);
-        expect(styles.toSet(), hasLength(4));
+        expect(styles.toSet(), hasLength(5));
         expect(
-            styles.map((ShareStyle s) => s.label(words)).toSet(), hasLength(4));
+            styles.map((ShareStyle s) => s.label(words)).toSet(), hasLength(5));
         for (final ShareStyle style in styles) {
           for (final bool story in <bool>[false, true]) {
             await show(
@@ -158,6 +164,96 @@ void main() {
             check(tester, '$title $typed $days $style');
           }
         }
+      }
+    }
+  });
+
+  testWidgets('years, months and days fit in every style',
+      (WidgetTester tester) async {
+    for (final String title in _titles.values) {
+      for (final int days in <int>[-4321, 4321]) {
+        final ShareWords words = ShareWords.of(made(title, inDays(days)),
+            today: now, countIn: CountIn.exact);
+        for (final ShareStyle style in ShareStyle.of(words)) {
+          await show(
+              tester,
+              ShareCard(
+                  event: made(title, inDays(days)),
+                  words: words,
+                  style: style));
+          check(tester, '$title $days $style');
+        }
+      }
+    }
+  });
+
+  testWidgets('a collage has a place for each of two to six photos',
+      (WidgetTester tester) async {
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(const Color(0xFF00FF00), BlendMode.src);
+    final ui.Image image = recorder.endRecording().toImageSync(30, 40);
+    for (final bool story in <bool>[false, true]) {
+      for (final bool mark in <bool>[false, true]) {
+        for (int count = 1; count <= mostPhotos; count++) {
+          final (photos: List<Rect> photos, words: Rect words) =
+              collageOf(count, isStory: story, hasMark: mark);
+          expect(photos, hasLength(count));
+          final Rect card = Offset.zero & ShareCard.sizeOf(isStory: story);
+          final List<Rect> all = <Rect>[...photos, words];
+          for (int i = 0; i < all.length; i++) {
+            expect(card.expandToInclude(all[i]), card);
+            for (int j = 0; j < i; j++) {
+              final Rect both = all[i].deflate(0.1).intersect(all[j]);
+              expect(both.width > 0 && both.height > 0, isFalse,
+                  reason: '$count $i $j');
+            }
+          }
+          // Nothing so flat or narrow that a face is cut off.
+          for (final Rect photo in photos) {
+            expect(photo.width / photo.height, inInclusiveRange(0.4, 2.1),
+                reason: '$count $story');
+          }
+          await show(
+              tester,
+              ShareCard(
+                  event: made('Our wedding', inDays(-1000)),
+                  words: ShareWords.of(made('Our wedding', inDays(-1000)),
+                      today: now,
+                      typed: 'లక్ష్మీ వెంకటేశ్వరరావు & శ్రీనివాస్'),
+                  style: ShareStyle.collage,
+                  isStory: story,
+                  hasMark: mark,
+                  photos: List<ui.Image>.filled(count, image)));
+          check(tester, '$count $story');
+          expect(find.byType(CardPhoto), findsNWidgets(count));
+        }
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    image.dispose();
+  });
+
+  testWidgets('without photos there is scenery, and a quiet one for hard times',
+      (WidgetTester tester) async {
+    Iterable<Decor> seen() => tester
+        .widgetList<DecorPicture>(find.byType(DecorPicture))
+        .map((DecorPicture p) => p.decor);
+    for (final (String title, bool isCalm) in const <(String, bool)>[
+      ('Our wedding', false), ('Dad died', true), ('Surgery', true), //
+    ]) {
+      final EventModel e = made(title, inDays(-1000));
+      await show(
+          tester,
+          ShareCard(
+              event: e,
+              words: ShareWords.of(e, today: now),
+              style: ShareStyle.collage));
+      expect(find.byType(ScenePhoto), findsNWidgets(5));
+      if (isCalm) {
+        expect(seen().toSet(), <Decor>{Decor.tree, Decor.cloud});
+        expect(find.byType(FluentPicture), findsNothing);
+      } else {
+        expect(seen(), contains(Decor.arch));
       }
     }
   });

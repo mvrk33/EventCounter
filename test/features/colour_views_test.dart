@@ -4,12 +4,12 @@ import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/views/colour_views.dart';
+import 'package:event_counter/features/looks/views/main_top.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/quiet_views.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'classic_app.dart';
@@ -49,14 +49,10 @@ void main() {
       ?.resolve(<WidgetState>{});
 
   /// Behind the name of the shown event.
-  Color band(WidgetTester tester, String title) => tester
-      .widget<ColoredBox>(find
-          .ancestor(
-              of: find.descendant(
-                  of: find.byType(StarReel), matching: find.text(title)),
-              matching: find.byType(ColoredBox))
-          .first)
-      .color;
+  Color band(WidgetTester tester, String title) =>
+      const ColourViews()
+          .topSkin(tester.element(find.byType(StarReel)), event(title, 3))
+          .low;
 
   testWidgets('the picture fills the top, and its colour is that of the button',
       (WidgetTester tester) async {
@@ -65,7 +61,7 @@ void main() {
       event('Wedding', 5),
       event('Exam', 9),
     ]);
-    expect(tester.getRect(find.byType(StarReel)).topLeft, Offset.zero);
+    expect(tester.getTopLeft(find.byType(MainTop)), Offset.zero);
     expect(tester.getSize(find.byType(StarReel)).width, 412);
     expect(plus(tester), band(tester, 'Birthday'));
     final Color first = plus(tester)!;
@@ -76,22 +72,19 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('the day stands in the sky, and on it over the list',
+  testWidgets('the titles stand in the sky, and on it over the list',
       (WidgetTester tester) async {
     await show(tester, <EventModel>[
       for (int i = 1; i < 20; i++) event('Birthday $i', i),
     ]);
-    final Finder day = find.text(DateFormat('EEEE d MMMM').format(now));
-    Color behind() => tester
-        .widget<Material>(
-            find.ancestor(of: day, matching: find.byType(Material)).first)
-        .color!;
-    final Color sky =
-        SceneArt.of(event('Birthday 1', 1), Brightness.light).colors.sky;
-    expect(behind().a, 0);
+    final Rect before = tester.getRect(find.text('Discover'));
+    final MainTop top = tester.widget<MainTop>(find.byType(MainTop));
+    expect(top.ground,
+        SceneArt.of(event('Birthday 1', 1), Brightness.light).colors.sky);
+    expect(contrast(top.ink, top.ground), greaterThanOrEqualTo(4.5));
     await tester.dragFrom(const Offset(200, 700), const Offset(0, -600));
     await settleApp(tester);
-    expect(behind(), sky);
+    expect(tester.getRect(find.text('Discover')), before);
     await closeApp(tester);
   });
 

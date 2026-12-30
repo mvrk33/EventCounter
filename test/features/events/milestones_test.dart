@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' show Brightness;
 
 import 'package:event_counter/features/events/models/event_model.dart';
@@ -11,6 +12,7 @@ import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../core/fake_devices.dart' as fake;
 
@@ -151,8 +153,10 @@ void main() {
     ]);
     expect(<String>[for (final EventModel e in far.ahead) e.title],
         <String>['Us', '3000 days: Us']);
-    expect(<String>[for (final EventModel e in far.groups.first.events) e.title],
-        contains('3000 days: Us'));
+    // Nobody can tell that one waits for "Us": the days since are listed, and
+    // the next milestone is written on that row.
+    expect(<String>[for (final EventModel e in far.groups.single.events) e.title],
+        <String>['Us']);
     // Not for the search.
     expect(board(<EventModel>[us], withMilestones: false).coming, isEmpty);
   });
@@ -199,5 +203,235 @@ void main() {
         today)) as List<dynamic>;
     expect((entries.first as Map<String, dynamic>)['t'], '100 days: Us');
     expect((entries.first as Map<String, dynamic>)['i'], events.single.id);
+  });
+
+  group('the line of time', () {
+    EventModel since(String title, DateTime date,
+            [EventRecurrence recurrence = EventRecurrence.yearly]) =>
+        fake.event(title, title: title).copyWith(
+              date: date,
+              createdAt: DateTime(2026),
+              recurrence: recurrence,
+              mode: EventMode.countup,
+            );
+    List<String> line(EventModel e, DateTime day,
+            {int before = 2, int after = 3}) =>
+        <String>[
+          for (final Milestone m
+              in timelineOf(e, day, before: before, after: after))
+            '${m.label} ${m.day.toIso8601String().substring(0, 10)}',
+        ];
+    final DateTime day = DateTime(2026, 12, 30);
+
+    test('has the days and the years of a wedding', () {
+      final EventModel wedding = since('Our wedding', DateTime(2024, 4, 7));
+      expect(line(wedding, day, after: 4), <String>[
+        '500 days 2025-08-20',
+        '2 years 2026-04-07',
+        '1000 days 2027-01-02',
+        '3 years 2027-04-07',
+        '4 years 2028-04-07',
+        '1500 days 2028-05-16',
+      ]);
+      expect(
+          line(wedding.copyWith(recurrence: EventRecurrence.once), day),
+          line(wedding, day));
+      // On its day it is still the next one.
+      expect(line(wedding, DateTime(2027, 1, 2))[2], startsWith('1000 days'));
+    });
+
+    test('of a long life has only the round ones behind it', () {
+      final EventModel mum = since("Mum's birthday", DateTime(1967, 1, 5));
+      expect(line(mum, day), <String>[
+        '50 years 2017-01-05',
+        '20000 days 2021-10-08',
+        '60 years 2027-01-05',
+        '22000 days 2027-03-31',
+        '61 years 2028-01-05',
+      ]);
+      // What was yesterday is not gone at once.
+      expect(line(mum, DateTime(2026, 1, 6))[1], '59 years 2026-01-05');
+    });
+
+    test('is empty before the beginning, and has no days for a death', () {
+      expect(line(since('Married', DateTime(2027, 4, 7)), day), isEmpty);
+      expect(
+          line(since('Dad passed away', DateTime(2020, 5, 1)), day),
+          <String>[
+            '5 years 2025-05-01',
+            '6 years 2026-05-01',
+            '7 years 2027-05-01',
+            '8 years 2028-05-01',
+            '9 years 2029-05-01',
+          ]);
+      // Its years would be wrong: it was written down with its last day.
+      final EventModel last = since("Tom's birthday", DateTime(2025, 11, 1))
+          .copyWith(mode: EventMode.countdown);
+      expect(line(last, day).where((String l) => l.contains('year')), isEmpty);
+    });
+
+    test('finds one by its label', () {
+      final EventModel mum = since("Mum's birthday", DateTime(1967, 1, 5));
+      expect(milestoneOf(mum, '60 years'),
+          (label: '60 years', day: DateTime(2027, 1, 5)));
+      expect(milestoneOf(mum, '1500 days')!.day, DateTime(1971, 2, 13));
+      expect(milestoneOf(mum, '1 year')!.label, '1 year');
+      for (final String wrong in <String>['', 'days', '0 days', '9 weeks']) {
+        expect(milestoneOf(mum, wrong), isNull, reason: wrong);
+      }
+      expect(
+          milestoneOf(since('Dad died', DateTime(2020)), '1000 days'), isNull);
+    });
+  });
+
+  group('a leap day', () {
+    final EventModel ira = fake.event('ira', title: "Ira's birthday").copyWith(
+        date: DateTime(2004, 2, 29),
+        createdAt: DateTime(2026),
+        recurrence: EventRecurrence.yearly);
+
+    test('is on the day the user chose in other years', () {
+      final DateTime from = DateTime(2026, 12, 30);
+      expect(ira.occurrenceOnOrAfter(from), DateTime(2027, 2, 28));
+      final EventModel march = ira.withLeapDay(inMarch: true);
+      expect(march.occurrenceOnOrAfter(from), DateTime(2027, 3, 1));
+      expect(march.occurrenceOnOrAfter(DateTime(2027, 3, 2)),
+          DateTime(2028, 2, 29));
+      expect(milestoneOf(march, '23 years')!.day, DateTime(2027, 3, 1));
+      expect(march.withLeapDay(inMarch: false).occurrenceOnOrAfter(from),
+          DateTime(2027, 2, 28));
+      // Another date has no use for it.
+      expect(
+          march
+              .copyWith(date: DateTime(2004, 1, 31))
+              .occurrenceOnOrAfter(from),
+          DateTime(2027, 1, 31));
+    });
+
+    test('keeps the choice in files and for the widgets and reminders', () {
+      final EventModel march = ira.withLeapDay(inMarch: true);
+      final EventModel read = EventModel.fromJson(
+          jsonDecode(jsonEncode(march.toJson())) as Map<String, dynamic>);
+      expect(read.isLeapDayInMarch, isTrue);
+      expect(EventModel.fromJson(ira.toJson()).isLeapDayInMarch, isFalse);
+      expect(EventHomeWidgetService.buildSchedule(<EventModel>[march], today),
+          contains('"r":"yearlyMarch"'));
+      expect(EventHomeWidgetService.buildSchedule(<EventModel>[ira], today),
+          contains('"r":"yearly"'));
+      expect(
+          eventReminders(march, 1, DateTime(2026, 12, 30)).first.at,
+          DateTime(2027, 2, 28, 9));
+      // Changed on one phone, while the other changed something else.
+      expect(
+          ira.copyWith(title: 'Ira').withEdits(ira, march).isLeapDayInMarch,
+          isTrue);
+    });
+
+    test('has a real birthday only every four years', () {
+      expect(
+          <String>[
+            for (final LeapBirthday b
+                in leapBirthdaysOf(ira, DateTime(2026, 12, 30), after: 2))
+              '${b.number} ${b.milestone.label} ${b.milestone.day.year}',
+          ],
+          <String>['4 16 years 2020', '5 20 years 2024', //
+            '6 24 years 2028', '7 28 years 2032']);
+      expect(
+          leapBirthdaysOf(ira.copyWith(date: DateTime(1896, 2, 29)),
+                  DateTime(1903), before: 1, after: 1)
+              .single
+              .number,
+          1);
+    });
+  });
+
+  group('a reminder for one milestone', () {
+    final EventModel wedding = event('Our wedding', 997,
+        madeAgo: 900, reminderDays: const <int>[0, 7]);
+    Milestone of(String label) => milestoneOf(wedding, label)!;
+    List<String> reminded(EventModel e) => <String>[
+          for (final EventModel m in milestonesToRemind(<EventModel>[e], now))
+            milestoneLabel(m)!,
+        ];
+
+    test('goes with those of the event until it is chosen', () {
+      expect(reminded(wedding), <String>['1000 days', '3 years']);
+      expect(remindsOfMilestone(wedding, of('1500 days')), isFalse);
+      final EventModel none = wedding.copyWith(reminderDays: const <int>[]);
+      expect(reminded(none), isEmpty);
+      final EventModel far =
+          withMilestoneReminder(none, of('1500 days'), true);
+      expect(reminded(far), <String>['1500 days']);
+      expect(
+          milestonesToRemind(<EventModel>[far], now).single.reminderDays,
+          <int>[0]);
+    });
+
+    test('is kept in files and in the cloud', () {
+      final EventModel off =
+          withMilestoneReminder(wedding, of('1000 days'), false);
+      expect(off.reminderDays, <int>[0, 7]);
+      for (final EventModel read in <EventModel>[
+        EventModel.fromMap(
+            jsonDecode(jsonEncode(off.toJson())) as Map<String, dynamic>),
+        // Something else was edited.
+        off.copyWith(title: 'Our great wedding'),
+      ]) {
+        expect(reminded(read), <String>['3 years']);
+      }
+    });
+
+    test('is still there after the app was closed', () async {
+      final Directory folder = await Directory.systemTemp.createTemp('events');
+      addTearDown(() => folder.delete(recursive: true));
+      Hive.init(folder.path);
+      if (!Hive.isAdapterRegistered(EventModelAdapter().typeId)) {
+        Hive.registerAdapter(EventModelAdapter());
+      }
+      final Box<EventModel> box = await Hive.openBox<EventModel>('saved');
+      await box.put(
+          'e', withMilestoneReminder(wedding, of('1000 days'), false));
+      await box.close();
+      final Box<EventModel> again = await Hive.openBox<EventModel>('saved');
+      expect(reminded(again.get('e')!), <String>['3 years']);
+      await again.close();
+    });
+
+    test('can be chosen on two phones at the same time', () {
+      final EventModel here =
+          withMilestoneReminder(wedding, of('1000 days'), false);
+      final EventModel there =
+          withMilestoneReminder(wedding, of('1500 days'), true);
+      expect(reminded(there.withEdits(wedding, here)),
+          <String>['3 years', '1500 days']);
+      expect(reminded(there.withEdits(here, wedding)),
+          contains('1000 days'));
+    });
+  });
+
+  test('those that go with the event are the ones that are listed', () {
+    for (final EventModel e in <EventModel>[
+      for (final EventRecurrence often in <EventRecurrence>[
+        EventRecurrence.once,
+        EventRecurrence.yearly,
+      ])
+        for (final String title in <String>['Our wedding', 'Dad died'])
+          event(title, 40, recurrence: often, reminderDays: <int>[1]),
+    ]) {
+      for (final String label in <String>[
+        for (final int n in <int>[1, 100, 200, 500, 1000, 1500, 2000, 22000])
+          '$n days',
+        '1 year', '2 years', '60 years', //
+      ]) {
+        final Milestone? milestone = milestoneOf(e, label);
+        if (milestone == null) continue;
+        expect(
+            remindsOfMilestone(e, milestone),
+            isOwnDay(e, milestone) ||
+                milestonesOf(e, milestone.day, count: 3)
+                    .any((Milestone m) => m.label == milestone.label),
+            reason: '${e.title} ${e.recurrence} $label');
+      }
+    }
   });
 }

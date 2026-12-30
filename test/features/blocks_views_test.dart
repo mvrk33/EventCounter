@@ -1,10 +1,13 @@
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/views/blocks_views.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,7 +62,7 @@ void main() {
       for (final AppLook look in AppLook.values) {
         await show(tester, look, <EventModel>[event('Star', 3)]);
         await showScreen(tester, const LookHome(), size: size);
-        expect(tester.getCenter(find.byTooltip('Add an event')).dx,
+        expect(tester.getCenter(find.byTooltip('Add')).dx,
             moreOrLessEquals(size.width / 2, epsilon: 0.01),
             reason: look.name);
         for (final String label in <String>[
@@ -85,14 +88,14 @@ void main() {
             event('Past', -12345).copyWith(createdAt: DateTime(1980)),
           ]);
       await showScreen(tester, const LookHome(), size: const Size(320, 1200));
-      final Rect picture = tester.getRect(find.byType(StarPicture));
+      final Rect picture = tester.getRect(find.byType(StarReel));
       final Rect number = tester.getRect(find
           .descendant(
               of: find.byType(StarReel),
               matching: find.text(days == 0 ? 'Today' : '$days'))
           .first);
       expect(number.left, greaterThan(picture.left + 16));
-      expect(number.right, lessThan(picture.center.dx), reason: '$days');
+      expect(number.right, lessThan(picture.width * 0.6), reason: '$days');
       expect(number.height, greaterThan(24), reason: '$days');
       expect(tester.getSize(find.text('days').last).width, lessThan(76));
       expect(tester.takeException(), isNull);
@@ -125,4 +128,46 @@ void main() {
       await settleApp(tester);
     });
   }
+
+  testWidgets('what an exact count has besides does not join a milestone',
+      (WidgetTester tester) async {
+    final EventModel wedding = event('Our wedding', -600)
+        .copyWith(category: 'Anniversary', createdAt: now, emoji: '💍');
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AppLook.blocks.theme(Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => const BlocksViews().eventRow(
+                context,
+                milestoneEvent(wedding, milestoneOf(wedding, '1000 days')!),
+                () {}),
+          ),
+        ),
+      ),
+    ));
+    DateHelpers.countIn = CountIn.exact;
+    addTearDown(() => DateHelpers.countIn = CountIn.days);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AppLook.blocks.theme(Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => const BlocksViews().eventRow(
+                context,
+                milestoneEvent(wedding, milestoneOf(wedding, '1000 days')!),
+                () {}),
+          ),
+        ),
+      ),
+    ));
+    expect(
+        find.textContaining(RegExp(r'1000 days, \w{3} \d'), findRichText: true),
+        findsOneWidget);
+    expect(
+        find.textContaining(RegExp(r', in 1 year 1 month'), findRichText: true),
+        findsOneWidget);
+    await closeApp(tester);
+  });
 }

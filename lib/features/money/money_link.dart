@@ -196,9 +196,10 @@ String? moneyIdIn(String eventId) =>
 
 /// By which Spendlight knows [event]. One that repeats has a budget of its own
 /// every time. Only the year or month of it is named, so that a festival whose
-/// day is corrected keeps its budget.
-String moneyIdOf(EventModel event) {
-  final String day = _dayText(moneyDayOf(event));
+/// day is corrected keeps its budget. [on] is the day of another time than the
+/// next one.
+String moneyIdOf(EventModel event, {DateTime? on}) {
+  final String day = _dayText(on ?? moneyDayOf(event));
   return switch (event.recurrence) {
     EventRecurrence.once => event.id,
     EventRecurrence.yearly => '${event.id}@${day.substring(0, 4)}',

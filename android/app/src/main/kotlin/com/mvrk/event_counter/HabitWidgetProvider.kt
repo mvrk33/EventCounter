@@ -119,7 +119,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
         }
 
         /** The address holds all of it, as Android does not tell intents apart by extras. */
-        private fun tick(context: Context, habit: String, day: LocalDate, done: Boolean): PendingIntent =
+        fun tick(context: Context, habit: String, day: LocalDate, done: Boolean): PendingIntent =
             PendingIntent.getBroadcast(
                 context, 0,
                 Intent(context, WidgetReceiver::class.java)

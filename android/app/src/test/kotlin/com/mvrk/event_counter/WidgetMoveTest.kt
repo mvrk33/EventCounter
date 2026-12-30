@@ -55,4 +55,28 @@ class WidgetMoveTest {
         val moved = old.moved(5 to 7)
         assertEquals("birthday", moved.moved(7 to 20, now = 1_000_000_000)["w_20_event_id"])
     }
+
+    @Test
+    fun `a kind has its choice beside those for events, and is not one of them`() {
+        var data = mapOf<String, Any?>(
+            "known_widget_ids" to "7", "w_7_title" to "Goa", "w_3_choice" to "[\"a\"]"
+        )
+        fun apply(changes: Map<String, Any?>) {
+            data = (data + changes).filterValues { it != null }
+        }
+        // The new number of the kind is the old one of the event, whose turn comes next.
+        apply(WidgetMove.kindChanges(data, listOf(3 to 7), 1000))
+        assertEquals("[\"a\"]", data["w_7_choice"])
+        apply(WidgetMove.changes(data, listOf(7 to 3), 1001))
+        assertEquals("Goa", data["w_3_title"])
+        assertEquals("[\"a\"]", data["w_7_choice"])
+        assertEquals("3", data["known_widget_ids"])
+        assertEquals(setOf("w_7_choice", "w_3_title", "known_widget_ids"), data.keys)
+
+        // And the other way round.
+        data = mapOf("known_widget_ids" to "7", "w_7_title" to "Goa", "w_3_choice" to "[]")
+        apply(WidgetMove.changes(data, listOf(7 to 3), 1000))
+        apply(WidgetMove.kindChanges(data, listOf(3 to 7), 1001))
+        assertEquals(mapOf("known_widget_ids" to "3", "w_3_title" to "Goa", "w_7_choice" to "[]"), data)
+    }
 }

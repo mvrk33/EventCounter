@@ -16,7 +16,9 @@ import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
 import '../habits/models/habit_model.dart';
 import '../habits/providers/habits_provider.dart';
+import '../special/day_facts.dart';
 import 'colour_scheme.dart';
+import 'main_days.dart';
 import 'pages/folder_parts.dart';
 
 typedef LookFont = TextStyle Function({TextStyle? textStyle});
@@ -191,34 +193,69 @@ class EventCount {
   const EventCount._(this.number, this.unit, this.isPast, this.isToday,
       this.ahead);
 
-  factory EventCount.of(EventModel event) {
-    final EventCountUnit unit = DateHelpers.shownUnit(event);
+  /// In the unit of the app, of the event, or in [countIn].
+  factory EventCount.of(EventModel event, {CountIn? countIn}) {
+    final CountIn shown = countIn ?? DateHelpers.countInFor(event);
+    final EventCountUnit unit = DateHelpers.shownUnit(event, countIn: shown);
     final int value = DateHelpers.eventCountValue(event, unit: unit).abs();
+    String words = DateHelpers.unitLabel(unit, value);
+    if (shown == CountIn.exact) {
+      final String exact = DateHelpers.eventCountPhrase(
+          event.copyWith(countUnit: EventCountUnit.years));
+      // "2 years 8 months": the first number is the large one.
+      words = exact.substring(exact.indexOf(' ') + 1);
+    }
     return EventCount._(
       value,
-      DateHelpers.unitLabel(unit, value),
+      words,
       !DateHelpers.isCountingDown(event),
       DateHelpers.sameDay(DateHelpers.effectiveDate(event), DateTime.now()),
-      isLoss(event) ? 'until' : 'to go',
+      isLoss(event)
+          ? 'until'
+          : DateHelpers.isUnderway(event)
+              ? 'left'
+              : 'to go',
     );
   }
 
   final int number;
 
-  /// "day", "days", "months" and so on.
+  /// "day", "days", "months" and so on. "years 8 months 23 days" if exact.
   final String unit;
+
+  /// The one of [number] alone: "years", also if it is exact.
+  String get ownUnit => unit.split(' ').first;
+
+  /// What an exact count has besides: "8 months 23 days", or empty.
+  String get rest => unit.substring(ownUnit.length).trimLeft();
   final bool isPast;
   final bool isToday;
 
   /// What follows the unit if it is still ahead: "to go", but "until" for the
-  /// day of a death.
+  /// day of a death, and "left" for what goes on.
   final String ahead;
 
   /// What to show large. Without separators, as in "1890".
   String get numberText => isToday ? 'Today' : '$number';
 
   /// "days to go" or "days since"; empty today.
-  String get phrase => isToday ? '' : '$unit ${isPast ? 'since' : ahead}';
+  String get phrase => _unbroken(_phrase);
+  String get _phrase => isToday ? '' : '$unit ${isPast ? 'since' : ahead}';
+
+  /// No line ends between a number and its unit.
+  static String _unbroken(String text) => text.replaceAllMapped(
+      RegExp(r'(\d) '), (Match m) => '${m[1]}\u00A0');
+
+  /// What stands behind [ownUnit]: "to go", "since", "8 months 23 days since".
+  String get afterUnit => isToday
+      ? ''
+      : _unbroken(<String>[
+          if (rest.isNotEmpty) rest,
+          isPast ? 'since' : ahead,
+        ].join(' '));
+
+  /// "days", and "days since" for what is over.
+  String get inList => _unbroken(isPast ? '$unit since' : unit);
 
   /// The same count to the day, such as "1 year 2 months 3 days", or null if it
   /// says no more than the number does.
@@ -231,7 +268,14 @@ class EventCount {
   }
 
   /// For screen readers and messages.
-  String get sentence => isToday ? 'today' : '$number $phrase';
+  String get sentence => isToday ? 'today' : '$number $_phrase';
+}
+
+/// How long it is until [milestone] of [event], as one of them is counted:
+/// "3 days", or "1 month 4 days".
+String timeTo(EventModel event, Milestone milestone) {
+  final EventCount count = EventCount.of(milestoneEvent(event, milestone));
+  return count.isToday ? 'Today' : '${count.number} ${count.unit}';
 }
 
 /// "Fri 8 Jan", with the year if it is another one.
@@ -293,13 +337,29 @@ class LookData {
     this.layout = LookLayout.list,
     this.fiveWeeks = false,
     this.countsInMonths = false,
+    this.countIn = CountIn.days,
+    this.countInOf = const <String, CountIn>{},
     this.others = const <EventModel>[],
     this.folders = const <FolderSummary>[],
     this.due = const <DatedCare>[],
     this.hasCare = false,
+    this.events = const <DatedEvent>[],
+    this.great = const <GreatDay>[],
+    this.pinsFirst = true,
+    this.milestones = const <String, MilestonesAhead>{},
   });
 
   final DateTime today;
+
+  /// The listed events as they are saved, by their next day.
+  final List<DatedEvent> events;
+
+  /// The great days of this week that the user wants to know of.
+  final List<GreatDay> great;
+  final bool pinsFirst;
+
+  /// Of the events that have any. Empty if they are not listed.
+  final Map<String, MilestonesAhead> milestones;
 
   /// The star of the first screen: the nearest event, if any is still ahead.
   final EventModel? next;
@@ -335,6 +395,10 @@ class LookData {
 
   /// Whether everything is counted in months and years instead of days.
   final bool countsInMonths;
+  final CountIn countIn;
+
+  /// The events that are counted in another way, by their id.
+  final Map<String, CountIn> countInOf;
 
   /// In the order of the user. All of them, whatever is chosen above the events.
   final List<FolderSummary> folders;
@@ -346,67 +410,32 @@ class LookData {
   /// Whether there are reminders at all.
   final bool hasCare;
 
-  /// The events below the large one, which is the first of them: without it, the
-  /// list would seem to begin with the wrong one. Unless there is no other event.
-  late final List<EventGroup> groups = _groups();
+  /// What is below the large picture, each event once.
+  late final MainDays _main = mainDaysOf(
+    events: events,
+    others: others,
+    great: great,
+    today: today,
+    front: next,
+    milestones: milestones,
+    pinsFirst: pinsFirst,
+  );
 
-  List<EventGroup> _groups() {
-    if (sorted case final List<EventModel> sorted) {
-      return <EventGroup>[
+  /// What the rows of the events say besides, by the id of the saved event.
+  Map<String, RowNote> get notes => _main.notes;
+
+  /// The next seven days, always all of them.
+  List<WeekDay> get week => _main.week;
+
+  /// The events that are listed below the week: what comes after it and what is
+  /// over. In another order than the usual one all of them, also those of the
+  /// week, as somebody looks for a name or for what was changed last.
+  late final List<EventGroup> groups = switch (sorted) {
+    null => _main.later,
+    final List<EventModel> sorted => <EventGroup>[
         if (sorted.isNotEmpty) (title: sort.label, events: sorted),
-      ];
-    }
-    final bool isOnly = <EventModel>[
-      ...this.pinned,
-      ...coming,
-      ...past,
-      ...others,
-    ]
-        .every((EventModel e) => e.id == next?.id);
-    final EventModel? first = isOnly ? null : next;
-    // One that counts up as well is among the pinned with its days since, and
-    // counts down with those ahead, like the others.
-    final bool isPinned = first != null &&
-        first.isPinned &&
-        !this.pinned.any((EventModel e) => e.id == first.id);
-    final List<EventModel> pinned = <EventModel>[
-      if (isPinned) first,
-      ...this.pinned,
-    ];
-    final List<EventModel> soon = <EventModel>[];
-    final List<EventModel> later = <EventModel>[];
-    for (final EventModel event in _byDate(<EventModel>[
-      if (first != null && !isPinned) first,
-      ...coming,
-    ])) {
-      // Today and the six days after it: the next one has the same name.
-      (DateHelpers.daysBetween(today, eventDate(event)) > 6 ? later : soon)
-          .add(event);
-    }
-    return <EventGroup>[
-      if (pinned.isNotEmpty) (title: 'Pinned', events: pinned),
-      if (soon.isNotEmpty) (title: 'This week', events: soon),
-      if (later.isNotEmpty)
-        (title: soon.isEmpty ? 'Coming up' : 'Later', events: later),
-      if (past.isNotEmpty) (title: 'Days since', events: past),
-    ];
-  }
-
-  /// [events], which are sorted already, with [others] between them. After the
-  /// events of the same day.
-  List<EventModel> _byDate(List<EventModel> events) {
-    if (others.isEmpty) return events;
-    final List<EventModel> all = <EventModel>[];
-    int next = 0;
-    for (final EventModel event in events) {
-      final DateTime day = DateHelpers.normalizeDay(eventDate(event));
-      while (next < others.length && others[next].date.isBefore(day)) {
-        all.add(others[next++]);
-      }
-      all.add(event);
-    }
-    return all..addAll(others.skip(next));
-  }
+      ],
+  };
 
   /// Everything there is to look forward to, for browsing: by date, as there are
   /// no headings that would explain another order.
@@ -482,6 +511,12 @@ final Provider<LookData> lookDataProvider =
           withMilestones: false,
         ));
 
+/// Kept apart, so that a habit that is ticked does not work them out again.
+final Provider<Map<String, MilestonesAhead>> milestonesAheadProvider =
+    Provider<Map<String, MilestonesAhead>>((Ref ref) => milestonesAhead(
+        ref.watch(datedEventsProvider).map((DatedEvent e) => e.event),
+        ref.watch(todayProvider)));
+
 int _latestFirst(EventModel a, EventModel b) {
   final int byDate = eventDate(b).compareTo(eventDate(a));
   return byDate != 0 ? byDate : byTitle(a, b);
@@ -500,14 +535,24 @@ LookData lookDataOf(
   LookLayout layout = LookLayout.list,
   bool fiveWeeks = false,
   bool countsInMonths = false,
+  CountIn countIn = CountIn.days,
+  Map<String, CountIn> countInOf = const <String, CountIn>{},
   List<EventModel> others = const <EventModel>[],
+  List<GreatDay> great = const <GreatDay>[],
   List<FolderSummary> folders = const <FolderSummary>[],
   List<DatedCare> care = const <DatedCare>[],
   FolderOffer? offer,
   int birthdaysOver = 0,
   bool pinsFirst = true,
   bool withMilestones = true,
+
+  /// Those of [all], if they are known already.
+  Map<String, MilestonesAhead>? milestones,
 }) {
+  final Map<String, MilestonesAhead> round = !withMilestones
+      ? const <String, MilestonesAhead>{}
+      : milestones ??
+          milestonesAhead(all.map((DatedEvent e) => e.event), today);
   final List<DatedEvent> listed = category == null
       ? all
       : all.where((DatedEvent e) => e.event.category == category).toList();
@@ -520,9 +565,12 @@ LookData lookDataOf(
       ? listed
       : (<DatedEvent>[
           ...listed,
-          for (final EventModel milestone
-              in nextMilestones(listed.map((DatedEvent e) => e.event), today))
-            (event: milestone, next: milestone.date),
+          for (final DatedEvent e in listed)
+            if (round[e.event.id] case final MilestonesAhead found)
+              (
+                event: found.eventOf(found.days.first),
+                next: found.days.first.day,
+              ),
         ]..sort(byNextDate));
   for (final (:EventModel event, next: _) in shown) {
     final EventModel? ahead = aheadOf(event, today);
@@ -559,6 +607,8 @@ LookData lookDataOf(
     layout: layout,
     fiveWeeks: fiveWeeks,
     countsInMonths: countsInMonths,
+    countIn: countIn,
+    countInOf: countInOf,
     others: category == null
         ? others
         : <EventModel>[
@@ -583,6 +633,11 @@ LookData lookDataOf(
     due: <DatedCare>[...care.where((DatedCare c) => c.status.isOpen)],
     hasCare: care.isNotEmpty,
     eventCount: all.length,
+    events: listed,
+    // They have no category.
+    great: category == null ? great : const <GreatDay>[],
+    pinsFirst: pinsFirst,
+    milestones: round,
   );
 }
 
@@ -663,6 +718,9 @@ abstract interface class LookActions {
   void toggleHabit(HabitModel habit);
   void openHabit(HabitModel habit);
   void addEvent();
+
+  /// Opens the form for a new event on [day].
+  void addEventOn(DateTime day);
   void addHabit();
   void search();
 
@@ -686,8 +744,11 @@ abstract interface class LookActions {
   /// Never asks for that again.
   void refuseBirthdays();
 
-  /// Counts everything in months and years, or in days.
-  void countInMonths(bool on);
+  /// Asks which events to show, and how to count.
+  void chooseShown();
+
+  /// Shows what there is to discover on the first tab, or the events again.
+  void showDiscover(bool on);
 
   /// Shows five weeks of each habit in the list instead of one, or back.
   void toggleFiveWeeks();
@@ -739,8 +800,14 @@ abstract class LookViews {
   /// own page.
   Color? barColor(BuildContext context, {EventModel? event}) => null;
 
-  /// The first tab, as slivers of one scroll view. Starts below the status bar
-  /// unless [drawsBehindStatusBar]. [notice] goes near the top if it is set.
+  /// The first sliver of the first tab: the large picture of what comes next, or
+  /// the night sky with [isDiscover], and on it the two titles, the search and
+  /// the menu, which stay in view. "Discover" has a dot while [hasNews].
+  Widget mainTop(BuildContext context, LookData data, LookActions actions,
+      {required bool isDiscover, bool hasNews = false});
+
+  /// The events below [mainTop], as slivers. [notice] goes near the top if it is
+  /// set.
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
       {Widget? notice});
 
@@ -774,12 +841,13 @@ abstract class LookViews {
 
   /// The top of the settings and of the reminders, up to the edges of the
   /// screen, status bar included. [back] is given if the page is no tab, and
-  /// [isOff] is set while the phone keeps the reminders back. Null for the
-  /// plain header of these pages.
+  /// [isOff] is set while the phone keeps the reminders back. [actions] are at
+  /// the end. Null for the plain header of these pages.
   Widget? pageHeader(BuildContext context, LookPage page,
           {required String title,
           required String subtitle,
           Widget? back,
+          List<Widget> actions = const <Widget>[],
           bool isOff = false}) =>
       null;
 
@@ -798,10 +866,18 @@ abstract class LookViews {
   /// Above "Nothing found".
   Widget? emptyPicture(BuildContext context) => null;
 
-  /// Name, large number and date, on the page of an event. [onBack] and
-  /// [actions] are the buttons of the page.
+  /// Name, large number and date, on the page of an event. [back] and [actions]
+  /// are the buttons of the page, and [corner] those on the card itself if it has
+  /// room for them. [onCount] changes the unit of the number.
   Widget eventHeader(BuildContext context, EventModel event,
-      {required Widget back, required List<Widget> actions});
+      {required Widget back,
+      required List<Widget> actions,
+      required List<Widget> corner,
+      required VoidCallback onCount});
+
+  /// Whether the corner of [eventHeader] is on the coloured card, and not beside
+  /// the other buttons on the page or on a light picture.
+  bool get hasCorner => false;
 
   /// The event being written, above the form.
   Widget formHeader(BuildContext context, EventModel draft,

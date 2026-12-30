@@ -15,10 +15,10 @@ import '../../folders/providers/folders_provider.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
-import '../views/quiet_parts.dart';
 import 'care_form_page.dart';
 import 'care_page.dart';
 import 'care_parts.dart';
+import 'care_views.dart';
 import 'event_form_page.dart';
 import 'event_page.dart';
 import 'folder_events_sheet.dart';
@@ -193,23 +193,21 @@ class _FolderPageState extends ConsumerState<FolderPage> {
                   bottom: false,
                   sliver: SliverMainAxisGroup(slivers: <Widget>[
                     SliverToBoxAdapter(
-                      child: LookWidth(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: QuietGroupTitle('Reminders',
-                              count: care.length, noun: 'reminder'),
+                      child: CareHeading('Reminders',
+                          count: care.length, place: CarePlace.folder),
+                    ),
+                    if (ref.watch(careCardsProvider(CarePlace.folder)))
+                      CareCards(items: care)
+                    else
+                      LookCardList(
+                        itemCount: care.length,
+                        itemBuilder: (_, int i) => CareRow(
+                          care[i],
+                          // One that is held stays the same if another is done.
+                          key: ValueKey<String>(care[i].task.id),
+                          onOpen: () => _open(CarePage(id: care[i].task.id)),
                         ),
                       ),
-                    ),
-                    LookCardList(
-                      itemCount: care.length,
-                      itemBuilder: (_, int i) => CareRow(
-                        care[i],
-                        // One that is held stays the same if another is done.
-                        key: ValueKey<String>(care[i].task.id),
-                        onOpen: () => _open(CarePage(id: care[i].task.id)),
-                      ),
-                    ),
                   ]),
                 ),
               // Beside the camera when the phone is turned. The header draws up
@@ -220,8 +218,18 @@ class _FolderPageState extends ConsumerState<FolderPage> {
                 sliver: SliverMainAxisGroup(
                   slivers: views.eventGroups(
                     context,
-                    groups,
-                    ref.watch(lookLayoutProvider),
+                    <EventGroup>[
+                      for (final EventGroup group in groups)
+                        // Nothing else to tell them from.
+                        groups.length == 1 && group.title == 'Coming up'
+                            ? (title: 'Events', events: group.events)
+                            : group,
+                    ],
+                    // Rows with their number, below the cards of the reminders.
+                    switch (ref.watch(lookLayoutProvider)) {
+                      LookLayout.cards when care.isNotEmpty => LookLayout.list,
+                      final LookLayout layout => layout,
+                    },
                     (EventModel event) => _open(EventPage(id: event.id),
                         name: EventPage.routeOf(event.id)),
                   ),

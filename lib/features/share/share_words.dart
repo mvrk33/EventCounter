@@ -15,7 +15,7 @@ enum CardKind {
   ticket('Ticket'),
 
   /// One dot for each day.
-  dots('Days'),
+  dots('Dots'),
 
   /// A baby, with the zeros of the number as windows.
   windows('Baby'),
@@ -90,14 +90,16 @@ class ShareWords {
   });
 
   /// [typed] are the words that the user has written, or null if they have not
-  /// touched them. The same for [typedPlace], which only a ticket has.
+  /// touched them. The same for [typedPlace], which only a ticket has. Without
+  /// [countIn] it counts as the app does, and a milestone keeps its own number.
   factory ShareWords.of(EventModel event,
           {Milestone? milestone,
           required DateTime today,
           String? typed,
-          String? typedPlace}) =>
+          String? typedPlace,
+          CountIn? countIn}) =>
       _Writer(event, milestone, DateHelpers.normalizeDay(today), _tidy(typed),
-              _tidy(typedPlace))
+              _tidy(typedPlace), countIn)
           .write();
 
   static String? _tidy(String? text) =>
@@ -117,7 +119,7 @@ class ShareWords {
   /// to", "Aarav is".
   final String head;
 
-  /// Beside the number, in two short lines: "days\nto go".
+  /// Beside the number, in short lines: "days\nto go".
   final String stack;
 
   /// On a ticket: "Goa", and "Anu and Ravi" if it is known who comes along.
@@ -167,9 +169,8 @@ final RegExp _quit = _any(r"^(?:i |we )?(?:quit|stopped|gave up|no more) "
 final RegExp _smoking = _any(r'^(?:smoking|cigarettes?|smokes|tobacco)$');
 
 /// The day on which a death is remembered every year.
-final RegExp _dayOfDeath = _any(r'\b(?:anniversary|barsi|varsi|shra+d+h?a?m?|'
-    r'pun[yi]a? ?tithi|memorial|remembrance|vardhanti)\b|'
-    'पुण्यतिथि|बरसी|श्राद्ध|వర్ధంతి');
+final RegExp _dayOfDeath =
+    _any('\\b(?:anniversary|memorial|remembrance)\\b|$yearlyLoss');
 
 /// Two people: "Meera & Arjun".
 const String _two = r"((?:(?!'s|’s)[^&+,\d]){2,40}(?: & | ?\+ ?| and )"
@@ -180,6 +181,9 @@ const String _marriage = r'(?:wedding|marriage|shaadi|shadi|vivah|nikaa?h|'
     r'kalyanam|pelli)';
 final RegExp _isMarriage = _any('\\b(?:$_marriage|married)\\b|शादी|विवाह|'
     'పెళ్లి|పెళ్ళి|వివాహం|திருமணம்');
+
+/// Whether [title] speaks of a wedding or a marriage.
+bool isAboutMarriage(String title) => _isMarriage.hasMatch(title);
 
 /// What belongs to a wedding and is not the day itself, or not yet.
 final RegExp _notMarriage = _any(r'\b(?:plan\w*|dress\w*|fitting|shop\w*|'
@@ -271,8 +275,35 @@ String _withoutDate(String title, DateTime date) {
       : title;
 }
 
+/// The number and its unit: 2 and "years 8 months".
+(int, String) _between(DateTime from, DateTime to, CountIn countIn,
+    {bool isLeapDayInMarch = false}) {
+  final int days = DateHelpers.daysBetween(from, to).abs();
+  final DateBreakdown parts = DateHelpers.breakdownBetween(from, to,
+      isLeapDayInMarch: isLeapDayInMarch);
+  final List<(int, String)> all = switch (countIn) {
+    CountIn.days => <(int, String)>[],
+    CountIn.months => <(int, String)>[(parts.totalMonths, 'month')],
+    CountIn.years || CountIn.exact => <(int, String)>[
+        (parts.years, 'year'),
+        (parts.months, 'month'),
+        if (countIn == CountIn.exact || parts.totalMonths == 0)
+          (parts.days, 'day'),
+      ],
+  }
+    ..removeWhere(((int, String) part) => part.$1 == 0);
+  if (all.isEmpty) return (days, days == 1 ? 'day' : 'days');
+  final String text =
+      all.map(((int, String) p) => DateHelpers.plural(p.$1, p.$2)).join(' ');
+  return (all.first.$1, text.substring(text.indexOf(' ') + 1));
+}
+
+/// "years 8 months" in short lines, to stand beside the number.
+String _inLines(String unit) => unit.replaceAll(RegExp(r' (?=\d)'), '\n');
+
 class _Writer {
-  _Writer(this.event, this.milestone, this.today, this.typed, this.typedPlace)
+  _Writer(this.event, this.milestone, this.today, this.typed, this.typedPlace,
+      this.countIn)
       : title = _withoutDate(event.title.trim(), event.date),
         plain = _withoutDate(event.title, event.date)
             .replaceAll(_emoji, ' ')
@@ -285,6 +316,7 @@ class _Writer {
   final DateTime today;
   final String? typed;
   final String? typedPlace;
+  final CountIn? countIn;
   final String title;
 
   /// Without emojis.
@@ -301,17 +333,31 @@ class _Writer {
   bool get isAhead => day.isAfter(today);
   bool get isMilestone => milestone != null;
 
+  /// Whether it goes on for several days and has begun.
+  late final bool isUnderway = !isMilestone && event.isUnderway(today);
+  String get toGo => isUnderway ? 'left' : 'to go';
+  String get dayLine => '${isUnderway ? 'Until ' : ''}${longDate(day)}';
+
   /// Whether the number is what has passed since [start], or will have.
   bool get isSince => isMilestone || (count.isPast && !count.isToday);
 
   /// The number of a milestone is in its label, "1000 days" or "5 years".
-  late final List<String> _label = milestone?.label.split(' ') ?? <String>[];
-  String get number => isMilestone
-      ? _label.first
-      : count.isToday
-          ? 'Today'
-          : '${count.number}';
-  String get unit => isMilestone ? _label.last : count.unit;
+  late final (String, String) _shown = switch (countIn) {
+    null when milestone != null => (
+        milestone!.label.split(' ').first,
+        milestone!.label.split(' ').last
+      ),
+    null => ('${count.number}', count.unit),
+    final CountIn countIn => switch (isMilestone || isSince
+          ? _between(start, isMilestone ? day : today, countIn,
+              isLeapDayInMarch: event.isLeapDayInMarch)
+          : _between(today, day, countIn)) {
+        (final int n, final String unit) => ('$n', unit),
+      },
+  };
+  String get number =>
+      !isMilestone && count.isToday ? 'Today' : _shown.$1;
+  String get unit => _shown.$2;
 
   /// Whether the date is surely the first one. A birthday or an anniversary is
   /// often written down with the date of last year.
@@ -347,7 +393,9 @@ class _Writer {
   ShareWords write() {
     if (isCalm(event)) return _quiet();
     if (scene == Scene.birthday) return _birthday();
-    if (scene == Scene.love || (scene == Scene.balloon && _isWedding)) {
+    if (scene == Scene.love ||
+        scene == Scene.romance ||
+        (scene == Scene.balloon && _isWedding)) {
       return _love();
     }
     if (_baby.hasMatch(plain) ||
@@ -404,9 +452,9 @@ class _Writer {
       }
       return CardWords(
         number: number,
-        line: isToday ? '' : '$unit to go',
+        line: isToday ? '' : '$unit $toGo',
         name: about,
-        date: longDate(day),
+        date: dayLine,
       );
     }
     final bool isDone = _done.hasMatch(plain);
@@ -593,8 +641,11 @@ class _Writer {
         ? null
         : int.tryParse(
             _turns.firstMatch(plain)?[2] ?? _nth.firstMatch(plain)?[1] ?? '');
-    final int? age = isMilestone && unit.startsWith('year') && isStartKnown
-        ? int.parse(number)
+    // 15,000 days can be counted in years as well, but are no birthday.
+    final int? age = isMilestone &&
+            milestone!.label.contains('year') &&
+            isStartKnown
+        ? int.parse(milestone!.label.split(' ').first)
         : isSince
             ? null
             : years ?? (isAhead || isToday ? written : null);
@@ -629,7 +680,7 @@ class _Writer {
               : isMine
                   ? 'I am'
                   : '$who is';
-      stack = '$unit\nold';
+      stack = '${_inLines(unit)}\nold';
       words = CardWords(
         number: number,
         line: isMine ? '' : '$unit old',
@@ -652,10 +703,10 @@ class _Writer {
               : '$who${who.endsWith('s') ? '’' : '’s'} birthday');
       head = general.name;
       stack = isMilestone
-          ? '$unit\nsince'
+          ? '${_inLines(unit)}\nsince'
           : isSince
-              ? '$unit\nago'
-              : '$unit\nto go';
+              ? '${_inLines(unit)}\nago'
+              : '${_inLines(unit)}\nto go';
       words = CardWords(
           number: number,
           line: stack.replaceAll('\n', ' '),
@@ -664,7 +715,7 @@ class _Writer {
     }
     final CardWords counted = isSince || isToday
         ? words
-        : CardWords(number: '${count.number}', line: '$unit to go', name: head);
+        : CardWords(number: number, line: '$unit $toGo', name: head);
     return ShareWords._(
       kind: CardKind.cake,
       field: CardField.name,
@@ -767,19 +818,19 @@ class _Writer {
 
     final bool isOver = isSince;
     final String stack = isMilestone
-        ? '$unit\nsince'
+        ? '${_inLines(unit)}\nsince'
         : isToday
             ? ''
             : isOver
-                ? '$unit\nago'
-                : '$unit\nto go';
+                ? '${_inLines(unit)}\nago'
+                : '${_inLines(unit)}\n$toGo';
     final CardWords words = CardWords(
       number: number,
       line: stack.replaceAll('\n', ' '),
       name: people.isEmpty ? about : '$about with $people',
       // The line above it says what the day is.
       date: !isMilestone
-          ? longDate(day)
+          ? dayLine
           : longDateWithYear(isToday ? start : day),
     );
     return ShareWords._(
@@ -788,7 +839,11 @@ class _Writer {
       suggested: suggested,
       typed: typed,
       words: words,
-      head: place == null
+      head: isUnderway
+          ? place == null
+              ? 'Trip'
+              : 'In'
+          : place == null
           ? isToday || isOver
               ? 'Trip'
               : 'Coming up'
@@ -805,7 +860,9 @@ class _Writer {
           ? 'Since'
           : isOver
               ? 'On'
-              : 'Leaving',
+              : isUnderway
+                  ? 'Until'
+                  : 'Leaving',
       dots: _dots(words),
     );
   }

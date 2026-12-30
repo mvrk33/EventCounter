@@ -5,6 +5,7 @@ import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_row.dart';
+import 'main_picture.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -74,11 +75,33 @@ class TilesViews extends QuietViews {
     return (plus: style.accent, onPlus: style.onAccent, chosen: style.ink);
   }
 
+  /// The largest tile of all, in the colour that the event itself has.
   @override
-  (Alignment, double) get dots => (Alignment.bottomLeft, 36);
+  TopSkin topSkin(BuildContext context, EventModel? event) {
+    final Color ground = shapeColor(
+        context, event == null ? SceneArt.emptyColor : shownColour(event));
+    return TopSkin(
+      art: art(context, event),
+      ground: ground,
+      low: Color.lerp(ground, Colors.black, 0.22)!,
+    );
+  }
 
   @override
-  Color dotsColor(BuildContext context, EventModel? event) => Colors.white;
+  Widget mainRow(BuildContext context, EventModel event, VoidCallback onTap) {
+    final Color color = shapeColor(context, shownColour(event));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          QuietViews.shapeSide, 0, QuietViews.shapeSide, 8),
+      child: EventTap(
+        event: event,
+        onTap: onTap,
+        color: color,
+        radius: 20,
+        child: MainRow(event, isOnColour: true),
+      ),
+    );
+  }
 
   @override
   Widget star(BuildContext context, QuietStar star) => Padding(
@@ -92,16 +115,18 @@ class TilesViews extends QuietViews {
                   final EventModel event => shownColour(event),
                   null => SceneArt.emptyColor,
                 }),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                StarPicture(star),
-                StarWords(star,
-                    color: Colors.white,
-                    dim: Colors.white,
-                    maxLines: star.maxLines,
-                    padding: const EdgeInsets.fromLTRB(20, 11, 20, 13)),
-              ],
+            child: StarFrame(
+              star,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  StarPicture(star),
+                  StarWords(star,
+                      color: Colors.white,
+                      dim: Colors.white,
+                      padding: const EdgeInsets.fromLTRB(20, 11, 20, 13)),
+                ],
+              ),
             ),
           ),
         ),
@@ -182,6 +207,7 @@ class TilesViews extends QuietViews {
             Text(count.isToday ? quietDate(event) : count.phrase,
                 style:
                     quietText(context, 13, height: 1.4, color: Colors.white)),
+            RowNoteLine(event, color: Colors.white),
           ],
         ),
       ),

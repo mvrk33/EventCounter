@@ -49,7 +49,8 @@ object WidgetSchedule {
             if (isPast && hasRunOut(entries)) return null
 
             val (from, to) = if (isPast) day to today else today to day
-            val (number, shownUnit) = count(from, to, unit)
+            val inMarch = isPast && entries[index].optString("r") == "onceMarch"
+            val (number, shownUnit) = count(from, to, unit, inMarch)
             return Count(
                 title = entries[index].getString("t"),
                 emoji = entries[index].getString("e"),
@@ -131,6 +132,8 @@ object WidgetSchedule {
             "weekly" -> first.plusWeeks(n)
             "monthly" -> first.plusMonths(n)
             "yearly" -> first.plusYears(n)
+            // From 29 February, which is 1 March in the other years.
+            "yearlyMarch" -> first.minusDays(1).plusYears(n).plusDays(1)
             else -> first
         }
         val periods = when (recurrence) {
@@ -152,11 +155,16 @@ object WidgetSchedule {
     private fun calendarMonths(from: LocalDate, to: LocalDate): Long =
         (to.year - from.year) * 12L + to.monthValue - from.monthValue
 
-    /** Falls back to a smaller unit while the count in [unit] is still zero, like the app. */
-    fun count(from: LocalDate, to: LocalDate, unit: String): Pair<Int, String> {
+    /**
+     * Falls back to a smaller unit while the count in [unit] is still zero, like the app. With [inMarch], a
+     * year from 29 February is full on 1 March and not on 28 February.
+     */
+    fun count(from: LocalDate, to: LocalDate, unit: String, inMarch: Boolean = false): Pair<Int, String> {
         // Like the app, and unlike ChronoUnit: from January 31 to February 28 is a month.
         var months = calendarMonths(from, to)
-        if (from.plusMonths(months).isAfter(to)) months--
+        val last =
+            if (inMarch) from.minusDays(1).plusMonths(months).plusDays(1) else from.plusMonths(months)
+        if (last.isAfter(to)) months--
         if (unit == "years" && months >= 12) return (months / 12).toInt() to "years"
         if (unit != "days" && months > 0) return months.toInt() to "months"
         return ChronoUnit.DAYS.between(from, to).toInt() to "days"

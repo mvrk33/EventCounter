@@ -12,12 +12,10 @@ import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_parts.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/quiet_views.dart';
-import 'package:event_counter/features/looks/views/scene_picture.dart';
 import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/fake_devices.dart';
@@ -80,13 +78,11 @@ void main() {
         await show(tester, look, size: const Size(412, 2400));
         double top(Finder finder) => tester.getTopLeft(finder.first).dy;
         final List<Finder> parts = <Finder>[
-          find.text(DateFormat('EEEE d MMMM').format(now)),
+          find.bySemanticsLabel('Discover'),
+          find.bySemanticsLabel('This week'),
           find.byType(FolderRow),
-          find.byType(CategoryLine),
           find.bySemanticsLabel('Pinned, 1 event'),
-          find.bySemanticsLabel('This week, 2 events'),
-          // With the 500 days of the one below.
-          find.bySemanticsLabel('Later, 2 events'),
+          find.bySemanticsLabel('Later, 1 event'),
           find.bySemanticsLabel('Days since, 1 event'),
           // 400 days on this very day.
           find.bySemanticsLabel('Good to know'),
@@ -96,7 +92,8 @@ void main() {
               reason: '${parts[i]}');
         }
         expect(tester.getBottomLeft(find.byType(StarReel)).dy,
-            lessThanOrEqualTo(top(find.byType(FolderRow))));
+            // Its end is behind the corners of the sheet.
+            lessThanOrEqualTo(top(find.bySemanticsLabel('This week')) + 30));
         expect(find.text('Walk'), findsNothing);
         expect(find.bySemanticsLabel('Pinned, 1 event'), findsOneWidget);
         await closeApp(tester);
@@ -156,7 +153,7 @@ void main() {
 
       testWidgets('one switch changes the unit of everything',
           (WidgetTester tester) async {
-        addTearDown(() => DateHelpers.countsInMonths = false);
+        addTearDown(() => DateHelpers.countIn = CountIn.days);
         final SemanticsHandle semantics = tester.ensureSemantics();
         await show(tester, look, size: const Size(412, 2400), events: <EventModel>[
           event('Star', 45),
@@ -167,7 +164,11 @@ void main() {
         expect(says('^Star, 45 days to go'), findsWidgets);
         expect(says('^Goa, 100 days to go'), findsOneWidget);
         expect(says('^Quit smoking, 800 days since'), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel('Count in months and years'));
+        await tester.tap(find.bySemanticsLabel('Count in').last);
+        await settleApp(tester);
+        await tester.tap(find.text('Years'));
+        await settleApp(tester);
+        await tester.tapAt(const Offset(200, 10));
         await settleApp(tester);
         expect(tester.takeException(), isNull);
         expect(says('^Star, 1 month to go'), findsWidgets);
@@ -176,7 +177,7 @@ void main() {
         expect(says('^Quit smoking, 2 years since'), findsOneWidget);
         await closeApp(tester);
         // It is kept.
-        DateHelpers.countsInMonths = false;
+        DateHelpers.countIn = CountIn.days;
         await showScreen(tester, const LookHome());
         expect(says('^Star, 1 month to go'), findsWidgets);
         await tester.tap(find.byTooltip('Order and view'));
@@ -188,10 +189,10 @@ void main() {
         semantics.dispose();
       });
 
-      testWidgets('the day, the search and the menu stay in view',
+      testWidgets('the titles, the search and the menu stay in view',
           (WidgetTester tester) async {
         await show(tester, look);
-        final Finder day = find.text(DateFormat('EEEE d MMMM').format(now));
+        final Finder day = find.text('Discover');
         final Offset before = tester.getTopLeft(day);
         await tester.dragFrom(const Offset(200, 700), const Offset(0, -500));
         await settleApp(tester);
@@ -213,7 +214,10 @@ void main() {
             'Pinned one, 60 days to go, ${longDate(eventDate(usual[3]))}, '
                 'Travel, pinned',
           ]) {
-            expect(tester.getSemantics(find.bySemanticsLabel(label)),
+            // With the next milestone, if there is one.
+            expect(
+                tester.getSemantics(find.bySemanticsLabel(RegExp(
+                    '^${RegExp.escape(label)}(, 500 days on [^,]*)?\$'))),
                 isSemantics(isButton: true, hasTapAction: true),
                 reason: layout.name);
           }
@@ -227,22 +231,21 @@ void main() {
         semantics.dispose();
       });
 
-      testWidgets('without events there is a picture, a button and a place for folders',
+      testWidgets('without events there is a picture, a button and the week',
           (WidgetTester tester) async {
         await show(tester, look, events: <EventModel>[]);
         expect(find.text('What are you looking forward to?'), findsOneWidget);
         expect(
             find.byWidgetPredicate((Widget w) =>
-                w is ScenePicture ||
-                (w is FluentPicture &&
-                    look == AppLook.classic &&
-                    w.name == 'spiral_calendar' &&
-                    w.size > 60)),
+                w is FluentPicture &&
+                w.name == 'spiral_calendar' &&
+                w.size > 60),
             findsOneWidget);
         expect(find.text('Add an event'), findsOneWidget);
-        expect(find.text('New folder'), findsOneWidget);
+        expect(find.text('This week'), findsOneWidget);
+        expect(find.text('Tap a day to put something on it.'), findsOneWidget);
         expect(find.byType(EventMenuButton), findsNothing);
-        expect(find.byType(CategoryLine), findsNothing);
+        expect(find.bySemanticsLabel('Show'), findsNothing);
         await closeApp(tester);
         // Planned, and over: it has no milestones.
         await show(tester, look, events: <EventModel>[

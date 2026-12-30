@@ -7,8 +7,10 @@ import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/utils/calm.dart';
 import '../folders/providers/folder_summaries_provider.dart';
+import '../special/day_facts.dart' show GreatDay;
 import 'look_board.dart';
 import 'look_views.dart';
+import 'main_days.dart';
 import 'views/quiet_views.dart';
 import 'views/scene_art.dart';
 import 'views/scenery.dart';
@@ -18,8 +20,10 @@ import 'views/scenery.dart';
 Future<void> loadFirstPictures(
     ProviderContainer container, double pixelRatio) async {
   final LookData data = container.read(boardDataProvider);
-  final Iterable<EventModel> listed =
-      data.groups.expand((EventGroup g) => g.events);
+  final List<EventModel> listed = <EventModel>[
+    for (final WeekDay day in data.week) ...day.events.take(1),
+    for (final EventGroup group in data.groups) ...group.events.take(8),
+  ];
   await loadFluent(<(String, double)>[
     for (final String name in tabPictures.values) (name, 34),
     // The next one can be swiped to at once.
@@ -28,13 +32,14 @@ Future<void> loadFirstPictures(
       for (final Brightness brightness in Brightness.values)
         ...switch (SceneArt.of(event, brightness)) {
           final SceneArt art => <(String, double)>[
-              // Of the looks with a sky, and of the card with its scenery.
+              // Of the looks without a scenery, and of the one with it.
               (art.pictures.large, 140),
               (art.pictures.small1, 44),
               (art.pictures.small2, 40),
               if (art.hasMedal) (SceneArt.medal, 46),
               for (final SceneryPicture picture
-                  in Scenery(art, const Size(358, 254)).pictures)
+                  in Scenery(art, const Size(390, 248), isOnGround: true)
+                      .pictures)
                 (picture.name, picture.place.width),
             ],
         },
@@ -45,6 +50,9 @@ Future<void> loadFirstPictures(
       for (final EventModel event in listed.take(16)) shownEmoji(event),
     ])
       if (fluentNameOf(emoji) case final String name) (name, 34),
+    for (final GreatDay day in data.great) (day.picture, 30),
+    if (data.groups.isEmpty)
+      for (final String name in moreEventsPictures) (name, 44),
   ], pixelRatio)
       // Better late than a start that waits.
       .timeout(const Duration(milliseconds: 400), onTimeout: () {});

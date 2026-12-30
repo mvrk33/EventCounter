@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_photo_ready">true</bool>
+    <string name="widget_photo">Your own photo</string>
+    <string name="widget_photo_detail">One event, large, on a photo of yours.</string>
+    <string name="photo_question">Which event? Then pick a photo</string>
+    <string name="photo_none">No photo yet</string>
+    <string name="photo_pick">Tap to choose one</string>
+    <string name="photo_new">Tap to add one</string>
+    <string name="photo_change">Change the photo or the event</string>
+</resources>

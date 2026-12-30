@@ -6,9 +6,11 @@ import '../../core/hive_boxes.dart';
 import '../../core/pin_security_service.dart';
 import '../../shared/utils/date_helpers.dart';
 import '../../shared/widgets/fluent_picture.dart' show fluentNameOf;
+import '../care/providers/care_provider.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/events_provider.dart';
 import '../events/providers/filtered_events_provider.dart';
+import '../folders/providers/folders_provider.dart';
 import '../habits/models/habit_model.dart';
 import '../habits/providers/habits_provider.dart';
 import '../looks/colour_scheme.dart';
@@ -17,11 +19,15 @@ import '../looks/look_board.dart';
 import '../looks/look_colours.dart';
 import '../looks/look_views.dart' show LookStyle, readableOn;
 import '../notifications/inbox_sync.dart';
+import '../special/day_facts.dart' show dayFactsProvider, factChoiceProvider;
 import 'coming_rows.dart';
 import 'home_screen.dart';
 import 'widget_card.dart';
+import 'widget_choices.dart';
+import 'widget_kind.dart';
+import 'widget_kinds.dart';
 
-/// Keeps the widget for habits up to date, and takes over what was done in the
+/// Keeps the widgets up to date, and takes over what was done in the
 /// widgets. To be read once when the app starts.
 final Provider<WidgetSync> widgetSyncProvider =
     Provider<WidgetSync>((Ref ref) {
@@ -32,8 +38,14 @@ final Provider<WidgetSync> widgetSyncProvider =
   ref.listen(habitsProvider, (_, __) => sync.runSoon());
   ref.listen(eventsProvider, (_, __) => sync.runSoon());
   ref.listen(remindersAheadProvider, (_, __) => sync.runSoon());
-  ref.listen(countsInMonthsProvider, (_, __) => sync.runSoon());
+  ref.listen(countInProvider, (_, __) => sync.runSoon());
+  ref.listen(countInOfProvider, (_, __) => sync.runSoon());
   ref.listen(todayProvider, (_, __) => sync.runSoon());
+  // For the kinds in widget_kinds.dart.
+  ref.listen(foldersProvider, (_, __) => sync.runSoon());
+  ref.listen(dayFactsProvider, (_, __) => sync.runSoon());
+  ref.listen(factChoiceProvider, (_, __) => sync.runSoon());
+  ref.listen(careProvider, (_, __) => sync.runSoon());
   void onLook(Object? _, Object? __) {
     sync.runSoon();
     // The cards of the events have its colours as well.
@@ -85,22 +97,55 @@ class WidgetSync extends InboxSync<WidgetEntry> {
       _homeScreen.confirm(entries);
 
   @override
-  Future<bool> sendPlan() {
+  Future<bool> sendPlan() async {
+    final List<PlacedWidget>? placed = await _homeScreen.placedWidgets();
+    if (placed == null || isDisposed) return false;
+    final DateTime today = DateHelpers.normalizeDay(DateTime.now());
+    final bool isAppLocked =
+        _ref.read(pinSecurityServiceProvider).isAppLockEnabled;
     final LookColours colours = _ref.read(lookColoursProvider);
     final LookStyle style =
         styleWith(_ref.read(lookViewsProvider).style(Brightness.light), colours);
-    return _homeScreen.sendPlan(widgetPlan(
+    final List<EventModel> events =
+        Hive.box<EventModel>(HiveBoxes.events).values.toList();
+    WidgetInput input(List<PlacedWidget> own) => WidgetInput(
+          today: today,
+          isLocked: isAppLocked,
+          scheme: switch (colours.accent) {
+            null => null,
+            final Tint tint => ColourScheme.of(tint.hue, tint.strength),
+          },
+          events: events,
+          placed: own,
+          read: _ref.read,
+        );
+    final Set<WidgetChoiceList> choices = <WidgetChoiceList>{
+      for (final WidgetKind kind in widgetKinds)
+        if (kind.choices case final WidgetChoiceList list when kind.isReady)
+          list,
+    };
+    final Map<String, dynamic> plan = widgetPlan(
       // From the box, as the provider follows a moment later.
       habits: HabitsNotifier.sorted(Hive.box<HabitModel>(HiveBoxes.habits)),
-      today: DateHelpers.normalizeDay(DateTime.now()),
-      isAppLocked: _ref.read(pinSecurityServiceProvider).isAppLockEnabled,
+      today: today,
+      isAppLocked: isAppLocked,
       accent: rgbOf(
           readableOn(const Color(0xFFFFFFFF), style.accent, contrast: 4.5)),
       tint: colours.accent,
-      events: Hive.box<EventModel>(HiveBoxes.events).values,
+      events: events,
       reminders: _ref.read(remindersAheadProvider),
-      countsInMonths: _ref.read(countsInMonthsProvider),
-    ));
+      countIn: _ref.read(countInProvider),
+      countInOf: _ref.read(countInOfProvider),
+    );
+    return _homeScreen.sendPlan(<String, dynamic>{
+      ...plan,
+      'boards': <String, Object?>{
+        ...widgetBoards(widgetKinds, placed: placed, input: input),
+        // Needed before there is a widget.
+        if (choices.isNotEmpty)
+          'choices': widgetChoices(input(const <PlacedWidget>[]), choices),
+      },
+    });
   }
 }
 
@@ -114,7 +159,8 @@ Map<String, dynamic> widgetPlan({
   required Tint? tint,
   Iterable<EventModel> events = const <EventModel>[],
   Iterable<EventModel> reminders = const <EventModel>[],
-  bool countsInMonths = false,
+  CountIn countIn = CountIn.days,
+  Map<String, CountIn> countInOf = const <String, CountIn>{},
 }) {
   final ColourScheme? scheme =
       tint == null ? null : ColourScheme.of(tint.hue, tint.strength);
@@ -155,13 +201,13 @@ Map<String, dynamic> widgetPlan({
       'strength': tint.strength,
     },
     'habits': <Map<String, dynamic>>[for (final HabitModel h in habits) row(h)],
-    // In the largest unit that is not zero, or in days, as in the app.
-    'unit': countsInMonths ? 'years' : 'days',
+    'unit': widgetUnitOf(countIn),
     'rows': comingRows(
         events: events,
         reminders: reminders,
         today: today,
         scheme: scheme,
-        hideNames: isAppLocked),
+        hideNames: isAppLocked,
+        countInOf: countInOf),
   };
 }

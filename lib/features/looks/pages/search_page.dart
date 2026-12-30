@@ -8,6 +8,12 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../../folders/providers/folder_summaries_provider.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
+import '../../special/day_facts.dart';
+import '../../special/pages/people_page.dart' show PersonCard;
+import '../../special/pages/sky_of_day.dart' show openSky;
+import '../../special/search_words.dart';
+import '../../special/widgets/special_parts.dart'
+    show GreatDayRow, SpecialBox, SpecialTitle;
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
@@ -100,6 +106,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Widget build(BuildContext context) {
     final List<EventModel> all =
         _sorted(ref.watch(lookDataProvider), ref.watch(datedEventsProvider));
+    // The unit can be changed here.
+    ref
+      ..watch(countInProvider)
+      ..watch(countInOfProvider);
     final List<String> categories = ref.watch(usedCategoriesProvider);
     // The last event of the chosen one may be gone by now.
     final String? category =
@@ -107,34 +117,38 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ? _category
             : null;
     final String query = _text.text.trim().toLowerCase();
+    final SearchWords wanted = SearchWords(query);
+    bool has(String text) =>
+        text.toLowerCase().contains(query) || wanted.isIn(text);
     final List<EventModel> found = <EventModel>[
       for (final EventModel event in all)
         if ((category == null || event.category == category) &&
-            '${event.title} ${event.notes} ${event.category}'
-                .toLowerCase()
-                .contains(query))
+            has('${event.title} ${event.notes} ${event.category}'))
           event,
     ];
     // A folder has no category, and all of them are on the main screen.
     final List<FolderSummary> folders = <FolderSummary>[
       if (query.isNotEmpty && category == null)
         for (final FolderSummary folder in ref.watch(folderSummariesProvider))
-          if (folder.folder.name.toLowerCase().contains(query)) folder,
+          if (has(folder.folder.name)) folder,
     ];
     // The same goes for reminders.
     final List<DatedCare> care = <DatedCare>[
       if (query.isNotEmpty && category == null)
         for (final DatedCare item in ref.watch(datedCareProvider))
-          if ('${item.task.title} ${item.task.notes}'
-              .toLowerCase()
-              .contains(query))
-            item,
+          if (has('${item.task.title} ${item.task.notes}')) item,
     ];
     final List<HabitModel> habits = <HabitModel>[
       if (query.isNotEmpty && category == null)
         for (final HabitModel habit in ref.watch(habitsProvider))
-          if (habit.title.toLowerCase().contains(query)) habit,
+          if (has(habit.title)) habit,
     ];
+    // One letter is in nearly every name.
+    final ({List<GreatDay> days, List<DayFact> facts}) special =
+        query.length > 1 && category == null
+            ? _special(query)
+            : (days: const <GreatDay>[], facts: const <DayFact>[]);
+    final int specials = special.days.length + special.facts.length;
     final bool isFiltered = query.isNotEmpty || category != null;
     final LookStyle style = LookStyle.of(context);
     final LookViews views = ref.watch(lookViewsProvider);
@@ -213,7 +227,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             if (found.isEmpty &&
                 folders.isEmpty &&
                 care.isEmpty &&
-                habits.isEmpty)
+                habits.isEmpty &&
+                specials == 0)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
@@ -262,9 +277,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             DateHelpers.plural(habits.length, 'habit'),
                           if (folders.isEmpty &&
                                   care.isEmpty &&
-                                  habits.isEmpty ||
+                                  habits.isEmpty &&
+                                  specials == 0 ||
                               found.isNotEmpty)
                             DateHelpers.plural(found.length, 'event'),
+                          if (specials > 0)
+                            DateHelpers.plural(specials, 'special day'),
                         ])} found',
                         style: Theme.of(context)
                             .textTheme
@@ -365,10 +383,67 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   },
                 ),
               ),
+              if (specials > 0) ...<Widget>[
+                const SliverToBoxAdapter(
+                    child: SpecialTitle('Festivals, sky and people')),
+                SliverSafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.only(bottom: 16),
+                  sliver: SliverList.builder(
+                    itemCount: specials,
+                    itemBuilder: (_, int i) => SpecialBox(
+                      child: i < special.days.length
+                          ? GreatDayRow(special.days[i])
+                          : _FactCard(special.facts[i - special.days.length]),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ],
         ),
       ),
+    );
+  }
+
+  /// The next time of each great day, and of what is known only once.
+  ({List<GreatDay> days, List<DayFact> facts}) _special(String query) {
+    final ({List<GreatDay> days, List<DayFact> facts}) all =
+        ref.watch(dayFactsProvider).search(query);
+    final Set<String> seen = <String>{};
+    return (
+      days: <GreatDay>[
+        for (final GreatDay day in all.days)
+          if (!(day.end ?? day.start).isBefore(_today) && seen.add(day.series))
+            day,
+      ],
+      facts: all.facts,
+    );
+  }
+}
+
+/// A person, a first or a world day, with when it is or was.
+class _FactCard extends ConsumerWidget {
+  const _FactCard(this.fact);
+
+  final DayFact fact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final DateTime? day = fact.day;
+    if (day == null) return PersonCard(fact);
+    final DateTime today = ref.watch(todayProvider);
+    // What comes every year is looked at on its next day.
+    final DateTime opened = fact.year != null
+        ? day
+        : DateTime(today.year, day.month, day.day).isBefore(today)
+            ? DateTime(today.year + 1, day.month, day.day)
+            : DateTime(today.year, day.month, day.day);
+    return PersonCard(
+      fact,
+      day: day,
+      withYear: fact.kind == FactKind.history,
+      onTap: () => openSky(context, day: opened),
     );
   }
 }
@@ -400,13 +475,13 @@ class _ResultRow extends StatelessWidget {
               onTap: onTap,
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: <Widget>[
                       PictureTile(emoji, color: color),
-                      const SizedBox(width: 13),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,

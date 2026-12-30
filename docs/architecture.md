@@ -223,16 +223,17 @@ flowchart LR
 It works like the care reminders: the app hands over what to show, Kotlin shows it, and ticks wait in an inbox until the app has saved them. Both share [inbox_sync.dart](../lib/features/notifications/inbox_sync.dart).
 
 - [live_cards.dart](../lib/features/live/live_cards.dart) works out the cards: those of today, and of the coming days of events that start by themselves. [live_provider.dart](../lib/features/live/live_provider.dart) sends them after every change and saves the ticks.
-- `LivePlan.kt` alone decides what is shown until when, and remembers what was ended. It has no Android code and is tested. `LiveReceiver.kt` has the alarm and the buttons, `LiveNotifications.kt` draws.
+- `LivePlan.kt` alone decides what is shown until when, and remembers what was ended. It has no Android code and is tested. `LiveReceiver.kt` has the alarm and the buttons. `LiveFace.kt` has all the words, `LiveCardViews.kt` draws the coloured card and `LiveNotifications.kt` posts it.
+- **What Android allows:** up to Android 11 the card fills the whole notification and has its own buttons. From Android 12 on, Android puts it into its own frame, with the icon and the name of the app and with its own buttons, and leaves it 48 dp when folded. `setColorized` would colour the frame, but only for calls, media and foreground services. From Android 16 on, a notification can only be at the top of the screen if Android draws all of it (`ProgressStyle`, no own layout, not colorized): there only the colour, the pictures and the bar are ours. If the user has switched that off, the card is used there as well.
 - **Never back by itself:** once the user has ended it or swiped it away, of which Android tells, it stays away that day. If it is missing for another reason, such as a forced stop or a restart of the phone, it is shown again.
-- **The ordinary notification** of an event has to go on the day. Its next text is worked out in advance, so Kotlin can bring it back at the start of the next day, once. It has the number and channel of the one the app shows, which takes it over from there.
+- **The ordinary notification** ("Keep in my notifications") has the same card with the days left, and gives way on the day itself. The app hands over its next dates (`LiveKeep`), and Kotlin counts at every midnight, also if the app is not opened. Android 14 and later let the user swipe it away: then it stays away until its day is over, or until it is switched off and on again. On other phones than Android the app shows a plain one itself.
 - **Ticks:** items are told apart by their text, as in the app. One that was ticked, renamed or removed meanwhile is ignored. It is saved with the time of the tick, so what another phone changed or deleted later wins. A tick has an ID, so that it counts once if the app is closed before it is confirmed. Other phones get it once the app has run on this one.
-- **App lock:** while it is on, neither names nor the checklist are handed over, and there is no "Done".
+- **App lock:** while it is on, neither names nor the checklist, the picture, the colour or the kind of day are handed over, and there is nothing to tick or share.
 - **Only one for an event:** `NotificationService.liveDays` tells the ordinary notifications which events have a live one today.
 
 ## Home-screen widgets
 
-Widgets exist on Android only. There is one for an event in two sizes, one for the habits of today, and one for a new event.
+Widgets exist on Android only. There is one for an event in two sizes, one for the habits of today, and one for a new event. The [other kinds](#other-kinds) share one way of working.
 
 ### Events
 
@@ -280,6 +281,22 @@ sequenceDiagram
 - **App lock:** while it is on, neither names nor pictures of habits are handed over. The widget only says how many are done. A new event can be added, as the sheet shows nothing that is stored.
 - **The sheet**, `QuickEventActivity.kt`, is native, so that one can type at once. Behind it, [quick_event_main.dart](../lib/features/widgets/quick_event_main.dart) starts without a screen and reads the line with [quick_event.dart](../lib/features/events/utils/quick_event.dart), by the same rules as the form. It must never open a Hive box: the app may have them open in the same process. If it does not start or answer, the sheet offers the form of the app with the text.
 - **Until the app has run**, the widget with the next event counts the new one, and `WidgetReceiver` reminds of it. These reminders have the numbers that the app will give them, so none comes twice.
+
+### Other kinds
+
+The kinds in [widget_kinds.dart](../lib/features/widgets/widget_kinds.dart) and `WidgetKinds.kt`, such as the Moon tonight, each have a file in `kinds` that works out what to show on all days ahead, a board, and one in Kotlin that draws it.
+
+- **Only for what is there:** the app asks Android which widgets are on the home screen, and works out boards for those. A kind that is quick to work out and says nothing about the user can be sent always, so that a new widget is right at once. The boards go with the plan for habits, and `WidgetBoard.kt` stores each in a file.
+- **Every day:** Android takes the entry for the day. After the last one, the widget says "Open Event Counter". One alarm that does not wake the phone draws them after midnight, together with the habits.
+- **Choices:** `WidgetChoiceActivity.kt` lets the user choose an event, a folder or a great day from lists that the app has sent, see [widget_choices.dart](../lib/features/widgets/widget_choices.dart). The choice is kept under the number of the widget and moves with it to a new phone.
+- **Events:** the widgets with one event, three events or a folder get the dates and not the days left, and `WidgetEvent.kt` counts. So they stay right for as long as the app is not opened. Only the line of milestones is worked out for 400 days ahead, or fewer if there are many events. The lists to choose from have the same dates, so that a new widget has something to show before the app has run.
+- **Days:** what the user waits for, the month and something special today begin with yesterday, which it still can be further west. `WaitWidget.kt` and `MonthWidget.kt` count and place the days themselves. By itself, the first takes only what is rare or has the highest weight among the facts. The fact of a day follows the choice of the user under "What makes a day special", and on the day of a death or a hard time it is only about the Moon. Both are sent for a few days before there is such a widget.
+- **Reminders that are due** come with their times ahead, also those that do not ring. `DueWidget.kt` works out what is due and what follows a tick with the same code as the notifications, `CarePlan.kt`, and a tick goes into the same inbox. For six seconds another tap takes it back: `CareFiles` keeps what the plan was before, and the app gets both the tick and "undo", as it may have saved the tick already. Android notes in the board what the app has saved until a new one comes.
+- **Habits in a row and the line for a new event** need no board. The first takes the plan of the larger widget with habits, and its taps go the same way. If there is no room for all, habits that are done give their place to others.
+- **A photo of the user** is kept as a small copy in a folder of its widget, outside of every backup. It goes with the widget, and on the day after its event was deleted, as that can be undone.
+- **App lock:** while it is on, boards must have no names, and Android never shows one that was sent before. The lists for choosing are without the user's own then.
+- **Taps:** `WidgetPlace.kt` makes them. Events and reminders open as from the older widgets, all else by a name in [widget_pages.dart](../lib/features/widgets/widget_pages.dart).
+- **Names stay:** the key of a kind and the class of its provider must never change, as home screens keep them.
 
 ## Spendlight
 

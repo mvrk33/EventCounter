@@ -177,25 +177,29 @@ class EventModel {
   }
 
   /// For recurring events returns the next future occurrence of this date.
-  /// For one-time events returns [date] unchanged.
+  /// For one-time events returns [date], or [lastDay] while they go on.
   DateTime get nextOccurrenceDate {
-    if (recurrence == EventRecurrence.once) return date;
+    if (recurrence == EventRecurrence.once && lastDay == null) return date;
     final DateTime now = DateTime.now();
     return occurrenceOnOrAfter(DateTime(now.year, now.month, now.day));
   }
 
   /// The first occurrence that is not before [day], which must be a date
-  /// without a time. One-time events always return their own date.
+  /// without a time. One-time events always return their own date, or their
+  /// [lastDay] once they have begun, as that is what is still ahead of them.
   DateTime occurrenceOnOrAfter(DateTime day) {
     final DateTime first = DateTime(date.year, date.month, date.day);
+    if (isUnderway(day)) return lastDay!;
     if (recurrence == EventRecurrence.once || !first.isBefore(day)) {
       return first;
     }
     // Always counted from the original date so a 31st (or Feb 29) that is
     // clamped in a short month returns to its real day afterwards.
     DateTime occurrence(int n) => switch (recurrence) {
-          EventRecurrence.yearly =>
-            _clampedDate(date.year + n, date.month, date.day),
+          EventRecurrence.yearly => isLeapDayInMarch
+              // Becomes 1 March in a year without it.
+              ? DateTime(date.year + n, date.month, date.day)
+              : _clampedDate(date.year + n, date.month, date.day),
           EventRecurrence.monthly =>
             _clampedDate(date.year, date.month + n, date.day),
           _ => DateTime(date.year, date.month, date.day + 7 * n),
@@ -217,6 +221,94 @@ class EventModel {
     final int lastDay = DateTime(year, month + 1, 0).day;
     return DateTime(year, month, day <= lastDay ? day : lastDay);
   }
+
+  /// Whether this began on 29 February and comes back every year.
+  bool get isYearlyLeapDay =>
+      recurrence == EventRecurrence.yearly &&
+      date.month == DateTime.february &&
+      date.day == 29;
+
+  static const String _lastDayKey = 'lastDay';
+
+  /// The last day of what goes on for several days, such as a Kumbh Mela. Null
+  /// for one day, and for what comes again. Kept in [other], as [isLeapDayInMarch].
+  DateTime? get lastDay {
+    if (recurrence != EventRecurrence.once) return null;
+    if (other[_lastDayKey] case final String text) {
+      final DateTime? day = CalendarDay.tryParse(text);
+      if (day != null && day.isAfter(date)) return day;
+    }
+    return null;
+  }
+
+  EventModel withLastDay(DateTime? day) =>
+      copyWith(other: <String, dynamic>{
+        for (final MapEntry<String, dynamic> e in other.entries)
+          if (e.key != _lastDayKey) e.key: e.value,
+        if (day != null) _lastDayKey: _dayText(day),
+      });
+
+  static String _dayText(DateTime day) =>
+      CalendarDay.of(day).toIso8601String().substring(0, 10);
+
+  /// Whether it has begun before [day], a date without a time, and is not over.
+  bool isUnderway(DateTime day) {
+    if (other.isEmpty || !DateTime(date.year, date.month, date.day).isBefore(day)) {
+      return false;
+    }
+    final DateTime? last = lastDay;
+    return last != null && !last.isBefore(day);
+  }
+
+  /// Its last day as an event of its own, for the widgets, which work out the
+  /// days themselves and know of no span. It is never saved.
+  EventModel? get atLastDay => switch (lastDay) {
+        final DateTime last => copyWith(
+            title: 'Last day of $title',
+            date: last,
+            mode: EventMode.countdown,
+          ),
+        null => null,
+      };
+
+  static const String _leapDayKey = 'leapDay';
+  static const String _march = 'march';
+
+  /// In [other] too, with the label of a milestone behind it: whether there is a
+  /// reminder for it.
+  static const String milestoneReminderKey = 'remind:';
+
+  /// With what [older] says and this one does not, as versions before 1.6.3 lose
+  /// it. It is always said once it was chosen, so none is no choice.
+  EventModel withChoicesOf(EventModel older) {
+    final Map<String, dynamic> lost = <String, dynamic>{
+      for (final MapEntry<String, dynamic> e in older.other.entries)
+        if ((e.key == _leapDayKey || e.key.startsWith(milestoneReminderKey)) &&
+            !other.containsKey(e.key))
+          e.key: e.value,
+    };
+    return lost.isEmpty
+        ? this
+        : copyWith(other: <String, dynamic>{...other, ...lost});
+  }
+
+  /// Whether what is on 29 February is on 1 March in the other years, and not on
+  /// 28 February. Kept in [other]: there the versions since 1.6.3 leave it as it
+  /// is.
+  bool get isLeapDayInMarch =>
+      other[_leapDayKey] == _march && isYearlyLeapDay;
+
+  EventModel withLeapDay({required bool inMarch}) =>
+      copyWith(other: <String, dynamic>{
+        ...other,
+        // Said also if it is the usual one: a version that lost the key could
+        // not be told from a choice otherwise.
+        _leapDayKey: inMarch ? _march : 'february',
+      });
+
+  /// [recurrence] for the widgets, which work out the days themselves.
+  String get repeatName =>
+      isLeapDayInMarch ? 'yearlyMarch' : recurrence.name;
 
   /// Whether this recurring event fires today.
   bool get isToday {
@@ -332,10 +424,20 @@ class EventModel {
       duration: () => pick((EventModel e) => e.duration),
       folderId:
           before.folderId == after.folderId ? null : () => after.folderId,
-      other: jsonEncode(before.other) == jsonEncode(after.other)
-          ? other
-          : after.other,
+      other: _otherWithEdits(before.other, after.other),
     );
+  }
+
+  /// [other] with what changed from [before] to [after]. Key by key, as one phone
+  /// can change one of them and another phone another.
+  Map<String, dynamic> _otherWithEdits(
+      Map<String, dynamic> before, Map<String, dynamic> after) {
+    final Map<String, dynamic> all = <String, dynamic>{...other};
+    for (final String key in <String>{...before.keys, ...after.keys}) {
+      if (jsonEncode(before[key]) == jsonEncode(after[key])) continue;
+      after.containsKey(key) ? all[key] = after[key] : all.remove(key);
+    }
+    return all;
   }
 
   Map<String, dynamic> toMap() {

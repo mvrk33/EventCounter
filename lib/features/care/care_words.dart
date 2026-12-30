@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 
 import '../../shared/utils/date_helpers.dart';
@@ -93,6 +95,64 @@ String careDue(CareStatus status, DateTime now, CareClock clock) {
     1 => <String>['Tomorrow', if (time != null) time].join(', '),
     _ => 'in ${DateHelpers.daysAhead(days)}',
   };
+}
+
+/// The same with the day itself: "Today at 20:00", "Fri 1 Jan" or "3 days late".
+/// Without "Today" and "Late" [inToday], below a heading that says it: "20:00",
+/// or nothing if there is no time.
+String careWhen(CareStatus status, DateTime now, CareClock clock,
+    {bool inToday = false}) {
+  final CareSlot? slot = status.slot;
+  if (slot == null) return careDue(status, now, clock);
+  final int days = DateHelpers.daysBetween(now, slot.at);
+  final String? time = slot.hasTime
+      ? clock(slot.at.hour * 60 + slot.at.minute)
+      : null;
+  if (status.state == CareState.overdue || days < 0) {
+    return careDue(status, now, clock);
+  }
+  if (inToday && days == 0) return time ?? '';
+  // "8 Jan" is the next one. Only a day that could be another one has its year.
+  final String day = switch (days) {
+    0 => 'Today',
+    1 => 'Tomorrow',
+    _ => DateFormat(slot.at.year == now.year || days < 330
+            ? 'EEE d MMM'
+            : 'EEE d MMM y')
+        .format(slot.at),
+  };
+  return time == null ? day : '$day at $time';
+}
+
+/// "Every month on the 5th at 8:00, first today at 8:00": the rhythm and the
+/// next time in one line. Empty if this version does not know the rhythm.
+String careInShort(CareTask task, CareStatus status, DateTime now,
+    CareClock clock, {bool isNew = false}) {
+  final String rhythm = fullRhythm(task, clock)
+      .replaceFirst(', counted from the last time', '');
+  if (rhythm.isEmpty || status.slot == null) return rhythm;
+  final String when = careWhen(status, now, clock);
+  final bool isDay = DateHelpers.daysBetween(now, status.slot!.at) > 1;
+  return status.state == CareState.overdue
+      ? '$rhythm, ${asPart(when)}'
+      : '$rhythm, ${isNew ? 'first' : 'next'} '
+          '${isDay ? 'on $when' : asPart(when)}';
+}
+
+/// How much of the time from one to the next is over, from 0 to 1.
+double careProgress(CareTask task, CareStatus status, DateTime now) {
+  final CareSlot? slot = status.slot;
+  final CareUnit? unit = task.unit;
+  if (slot == null || unit == null) return 0;
+  final double hours = task.every *
+      switch (unit) {
+        CareUnit.hours => 1,
+        CareUnit.days => 24 / math.max(1, task.times.length),
+        CareUnit.weeks => 7 * 24,
+        CareUnit.months => 30.4 * 24,
+        CareUnit.years => 365.25 * 24,
+      };
+  return (1 - slot.at.difference(now).inMinutes / 60 / hours).clamp(0, 1);
 }
 
 /// The same with the thing to know in large: "12" and "days to go".

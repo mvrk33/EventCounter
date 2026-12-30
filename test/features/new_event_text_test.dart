@@ -1,7 +1,7 @@
 import 'package:event_counter/features/care/providers/care_reminders_provider.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
-import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/milestone_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,7 +24,7 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('a milestone in the widget opens its event',
+  testWidgets('a milestone in the widget opens its own page',
       (WidgetTester tester) async {
     await tester.runAsync(() => eventsBox.put('e', event('e', title: 'Party')));
     await showScreen(tester, const LookHome());
@@ -32,9 +32,14 @@ void main() {
         .read(openedEventProvider.notifier)
         .open('e#milestone:1000 days');
     await settleApp(tester);
-    final EventPage page = tester.widget(find.byType(EventPage));
-    expect(page.id, 'e');
-    expect(page.openedAs, 'e#milestone:1000 days');
+    final MilestonePage page = tester.widget(find.byType(MilestonePage));
+    expect((page.eventId, page.label), ('e', '1000 days'));
+    // A second tap on the widget does not open it twice.
+    ProviderScope.containerOf(tester.element(find.byType(MilestonePage)))
+        .read(openedEventProvider.notifier)
+        .open('e#milestone:1000 days');
+    await settleApp(tester);
+    expect(find.byType(MilestonePage, skipOffstage: false), findsOneWidget);
     await closeApp(tester);
   });
 }

@@ -16,6 +16,7 @@ import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/fake_devices.dart';
@@ -128,7 +129,7 @@ void main() {
       (WidgetTester tester) async {
     await show(tester, const CareFormPage(), const <EventModel>[]);
     await tester.enterText(find.byType(TextField).first, 'Pills');
-    await tapText(tester, 'Every …');
+    await tapText(tester, 'Other');
     await tester.enterText(find.widgetWithText(TextField, '2'), '0');
     // The phone is turned.
     tester.view.physicalSize = const Size(740, 360);
@@ -151,7 +152,7 @@ void main() {
     await show(tester, const CareFormPage(), const <EventModel>[]);
     final Finder name = find.byType(TextField).first;
     await tester.enterText(name, 'Pills');
-    await tapText(tester, 'Start and end');
+    await tapText(tester, 'Start, end and history');
     for (final String choice in <String>['Pick a date', 'Last day']) {
       await tester.showKeyboard(name);
       expect(tester.testTextInput.isVisible, isTrue);
@@ -187,6 +188,7 @@ void main() {
           'createdAt': DateTime(2020).toIso8601String(),
         }),
       ]);
+      await tapText(tester, 'Remind');
       expect(find.textContaining(usual), isOver ? findsNothing : findsOneWidget,
           reason: '$days $repeat');
       expect(find.text('None, as the day is over'),
@@ -200,15 +202,16 @@ void main() {
     final EventModel run = event('a', 'No sugar', -90);
     await show(tester, const EventPage(id: 'a'), <EventModel>[run]);
     expect(find.text('Milestones'), findsOneWidget);
-    expect(find.text('100 days'), findsOneWidget);
+    expect(find.text('Today: day 90'), findsOneWidget);
+    // On the line, on the card below it with its date, and what is reminded of.
+    expect(find.text('100 days'), findsNWidgets(3));
     expect(
-        find.text(longDate(DateTime(
+        find.text(DateFormat('EEEE d MMMM').format(DateTime(
             run.date.year, run.date.month, run.date.day + 100))),
         findsOneWidget);
-    expect(find.text('10\ndays to go', findRichText: true), findsOneWidget);
-    expect(tester.widget<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator)).value, closeTo(0.9, 0.001));
-    expect(find.text('reached'), findsNothing);
+    expect(find.text('10 days'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    await tapText(tester, 'Remind');
     expect(find.text('On the day of a milestone, at 9:00'), findsOneWidget);
     await closeApp(tester);
   });
@@ -220,9 +223,9 @@ void main() {
         <EventModel>[event('a', 'No sugar', -500)]);
     // 500 days today, and before it 1 year and 100 days.
     expect(find.text('Today'), findsWidgets);
-    expect(find.text('reached'), findsNWidgets(2));
+    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2));
     for (final String label in <String>['1 year', '100 days']) {
-      expect(find.bySemanticsLabel(RegExp('^$label\n.*\nreached\$')),
+      expect(find.bySemanticsLabel(RegExp('^$label, .*, reached\$')),
           findsOneWidget);
     }
     semantics.dispose();
@@ -249,11 +252,9 @@ void main() {
         'checklist': <String>['Tickets'],
       }),
     ]);
-    expect(find.bySemanticsLabel('Checklist\n0 of 1'), findsOneWidget);
-    expect(
-        find.bySemanticsLabel(
-            'Reminders\nOn the day and 1 day before, at 9:00'),
-        findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Checklist')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('0 of 1 done')), findsWidgets);
+    expect(find.bySemanticsLabel('Remind, 1 day before'), findsOneWidget);
     semantics.dispose();
     await closeApp(tester);
   });

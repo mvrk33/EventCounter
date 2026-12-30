@@ -5,7 +5,6 @@ import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
-import 'package:event_counter/features/looks/pages/event_tools.dart';
 import 'package:event_counter/features/looks/pages/habit_page.dart';
 import 'package:event_counter/features/looks/pages/habit_parts.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
@@ -13,6 +12,7 @@ import 'package:event_counter/features/looks/pages/look_parts.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/classic_views.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/notification_times_screen.dart';
 import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/files_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
@@ -85,9 +85,10 @@ class PlainLook extends ClassicViews {
           {required String title,
           required String subtitle,
           Widget? back,
+          List<Widget> actions = const <Widget>[],
           bool isOff = false}) =>
       _Top(
-        buttons: back == null ? const <Widget>[] : <Widget>[back],
+        buttons: <Widget>[if (back != null) back, ...actions],
         title: title,
         subtitle: isOff ? '$subtitle (off)' : subtitle,
       );
@@ -294,7 +295,7 @@ void main() {
     expect(isSettingsOpen(tester), isFalse);
 
     await tester.fling(
-        find.text('When to tell you'), const Offset(-300, 0), 1200);
+        find.textContaining('remembers when'), const Offset(-300, 0), 1200);
     await settleApp(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(isSettingsOpen(tester), isTrue);
@@ -318,7 +319,10 @@ void main() {
     phone.isAllowed = false;
     await show(tester, const LookHome());
     await tapOn(tester, find.text('Tab 2'));
-    expect(find.textContaining('again (off)'), findsOneWidget);
+    expect(find.textContaining('(off)'), findsOneWidget);
+    expect(find.text('Notifications are off.'), findsOneWidget);
+    await tapOn(tester, find.byTooltip('More'));
+    await tapOn(tester, find.text('Notifications'));
     expect(
         tester
             .widgetList<Switch>(find.byType(Switch))
@@ -329,7 +333,7 @@ void main() {
     await tapOn(tester, find.text('Allow notifications'));
     expect(phone.requests, 1);
     // Nothing to say about what works.
-    expect(find.text('Notifications are off'), findsNothing);
+    expect(find.textContaining('Notifications are off'), findsNothing);
     expect(find.textContaining('(off)'), findsNothing);
     expect(find.text('Change'), findsOneWidget);
     expect(
@@ -370,7 +374,7 @@ void main() {
     await tapOn(tester, find.byTooltip('Options for Walk'));
     await tapOn(tester, find.text('Reminders'));
     // Here it is a page of its own, so the header has a way back.
-    expect(find.byType(NotificationsScreen), findsOneWidget);
+    expect(find.byType(NotificationTimesScreen), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
     await tapOn(tester, find.byType(BackButton));
     expect(find.text('Habit Walk'), findsOneWidget);
@@ -405,13 +409,12 @@ void main() {
 
     await show(tester, const LookHome());
     expect(
-        left(find.descendant(
-            of: find.byType(CategoryLine), matching: find.text('All'))),
+        left(find.text('Events')),
         24);
     await closeApp(tester);
     await show(tester, const EventPage(id: 'Rome'),
         size: const Size(412, 1600));
-    for (final String title in <String>['Notes', 'Details', 'Reminders']) {
+    for (final String title in <String>['Checklist', 'Details']) {
       expect(left(find.text(title)), 32, reason: title);
     }
     await closeApp(tester);
@@ -468,7 +471,7 @@ void main() {
       await pumpEventQueue();
     });
     await settleApp(tester);
-    expect(find.textContaining('Turn them on under Reminders'), findsOneWidget);
+    expect(find.textContaining('Turn them on in Settings, Notifications'), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -518,6 +521,7 @@ void main() {
         const FilesScreen(),
         const AboutScreen(),
         const NotificationsScreen(),
+        const NotificationTimesScreen(),
         const HabitPage(id: 'h'),
         const EventPage(id: 'Rome'),
         const EventFormPage(),

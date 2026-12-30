@@ -1,0 +1,194 @@
+# English Wikipedia title | one sentence | picture, if not that of the section
+# "Title = Name" gives another name to show. A star at the end of a line makes
+# somebody one of the best known, who comes first on a day. TOP_PEOPLE in
+# build.py brings the star to a card. Then the day of birth, if somebody had to
+# look it up, and the source for it, if Wikidata has another day.
+[clapper_board]
+N. T. Rama Rao|Star of Telugu films who later led Andhra Pradesh.||*
+Akkineni Nageswara Rao|One of the greatest actors of Telugu films, for over 70 years.
+S. V. Ranga Rao|Telugu actor loved for his Ghatotkacha in Mayabazar.
+Savitri (actress) = Savitri|Actress of the golden age of Telugu and Tamil films.|||1934-12-06
+Chiranjeevi|Telugu film star known as Megastar.||*
+Krishna (Telugu actor) = Krishna|Telugu film star who made the first CinemaScope and the first 70 mm films in Telugu.
+Sobhan Babu|Telugu film star of the 1970s and 1980s.
+Krishnam Raju|Telugu film star known as Rebel Star.
+Nandamuri Balakrishna|Telugu film star for over four decades.
+Nagarjuna (actor) = Nagarjuna|Telugu film star and producer.
+Venkatesh (actor) = Venkatesh|Telugu film star loved for family stories.
+Pawan Kalyan|Telugu film star who later went into public life.
+Mahesh Babu|Telugu film star and son of the actor Krishna.
+Prabhas|Telugu film star of Baahubali.
+N. T. Rama Rao Jr.|Telugu film star of RRR, known as Jr NTR.
+Ram Charan|Telugu film star of RRR.
+Allu Arjun|Telugu film star of Pushpa.
+S. S. Rajamouli|Film maker of Baahubali and RRR.
+K. Viswanath|Film maker of Sankarabharanam.
+Bapu (director) = Bapu|Artist and film maker who drew the Telugu way of life.|||1933-12-15
+K. Raghavendra Rao|Director of over a hundred films, such as Jagadeka Veerudu Athiloka Sundari.
+Allu Ramalingaiah|Telugu comedian who acted in over a thousand films.
+Brahmanandam|Telugu comedian with a world record for the most screen credits of a living actor.
+Rao Gopal Rao|Telugu actor remembered for his voice and his villains.
+Relangi (actor) = Relangi|Comedian of early Telugu films.
+Ramana Reddy|Comedian of early Telugu films.
+Jamuna (actress) = Jamuna|Telugu actress known for playing Satyabhama.
+Anjali Devi|Actress known for Sita in Lava Kusa.
+Bhanumathi Ramakrishna|Actress, singer, writer and film maker of the South.
+Kanchanamala|One of the first stars of Telugu films.
+Vijaya Nirmala|Actress who directed more films than almost any other woman.|||1946-02-20
+Jayasudha|Telugu actress with a great many awards.
+Jaya Prada|Actress in Telugu and Hindi films.
+Sridevi|Film star loved in Telugu, Tamil and Hindi.||*
+Prakash Raj|Actor in Kannada, Tamil, Telugu, Malayalam and Hindi films.
+Kota Srinivasa Rao|Actor who could be villain and comedian.
+Raghupathi Venkaiah Naidu|Father of Telugu cinema.|||1869-10-15
+L. V. Prasad|Film maker who founded Prasad Studios and gave money for an eye hospital.|||1907-01-17
+B. N. Reddy|First film maker from South India to win the Dadasaheb Phalke Award.
+K. V. Reddy|Film maker of Mayabazar.
+D. Ramanaidu|Producer of more than 130 films in 13 Indian languages.
+Trivikram Srinivas|Film maker and writer known for his lines.|||1971-11-07|www.gulte.com/movienews/132411/birthday-special-trivikram-turns-50
+Ram Gopal Varma|Film maker of Shiva and Satya.
+D. Suresh Babu = Suresh Babu|Producer of Telugu films.
+Mohan Babu|Telugu actor, producer and founder of schools.
+Rajendra Prasad (actor) = Rajendra Prasad|Telugu actor who made comedy the lead part.
+Nani (actor) = Nani|Telugu film star who was once a radio host.
+Vijay Deverakonda|Telugu film star of Arjun Reddy and Pelli Choopulu.
+Samantha Ruth Prabhu|Actress in Telugu and Tamil films.|||1987-04-28|telanganatoday.com/samantha-ruth-prabhu-turns-36
+Anushka Shetty|Actress of Baahubali and Arundhati.|||1981-11-07
+[musical_notes]
+Ghantasala (musician) = Ghantasala|The golden voice of Telugu film songs.||*
+S. P. Balasubrahmanyam|Singer of tens of thousands of songs in 16 languages.||*
+P. Susheela|Singer of many thousands of film songs in Telugu and Tamil.
+S. Janaki|Singer of film songs in many Indian languages.
+M. Balamuralikrishna|Master of Carnatic music and maker of new ragas.
+M. M. Keeravani|Composer of Naatu Naatu, which won an Oscar.
+Devi Sri Prasad|Composer of Telugu and Tamil films.|||1979-08-02
+Thaman S|Composer of Telugu films.|||1983-11-16
+Mani Sharma|Composer of Telugu films known as Melody Brahma.
+S. Rajeswara Rao|Composer of early Telugu films.
+Pendyala Nageswara Rao|Composer of the music for about 100 films, most of them Telugu.
+Koti (composer) = Koti|Composer of music for hundreds of Telugu films.
+K. S. Chithra|Singer of film songs loved all over the South.
+Sunitha Upadrashta|Telugu singer and a voice for many actresses.
+Dwaram Venkataswamy Naidu|One of the great violinists of Carnatic music.|violin
+Nedunuri Krishnamurthy|Carnatic singer who set songs of Annamacharya to music.
+Mandolin Srinivas = U. Srinivas|Brought the mandolin into Carnatic music.
+Sirivennela Seetharama Sastry|Poet of Telugu film songs.|writing_hand
+Veturi|Writer of thousands of Telugu film songs.|writing_hand||1936-01-29|thehansindia.com/posts/index/Amaravati-Tab/2018-01-29/Veturi-remembered-on-birth-anniversary/355159
+Chandrabose (lyricist) = Chandrabose|Writer of Naatu Naatu, which won an Oscar.|writing_hand
+Aatreya (playwright) = Aatreya|Writer of plays and film songs that touch the heart.|writing_hand
+Yella Venkateswara Rao|Master of the mridangam.|drum
+[open_book]
+Gurajada Apparao|Writer of Kanyasulkam and of "a country is its people".||*
+Kandukuri Veeresalingam|Writer and reformer who worked for women and widows.
+Sri Sri (writer) = Sri Sri|Poet of Maha Prasthanam.|||1910-04-30|deccanchronicle.com/southern-states/andhra-pradesh/sri-sris-116th-birth-anniversary-celebrated-in-visakhapatnam-1953805
+Viswanatha Satyanarayana|First Telugu writer with the Jnanpith Award.
+C. Narayana Reddy|Poet with the Jnanpith Award and writer of film songs.
+Devulapalli Krishnasastri|Poet of love and nature in Telugu.|||1897-11-01
+Gurram Jashuva|Telugu poet who wrote against caste.
+Ravuri Bharadhwaja|Telugu novelist with the Jnanpith Award.
+Gidugu Venkata Ramamurthy|Worked for writing Telugu as people speak it; his birthday is Telugu Language Day.
+Kaloji Narayana Rao|Poet of Telangana; his birthday is Telangana Language Day.
+Dasarathi Krishnamacharya|Poet who called Telangana a veena of a crore gems.
+Dasaradhi Rangacharya|Writer of novels about Telangana.
+Tripuraneni Ramaswamy|Poet and playwright who asked for reform.
+Chalam (writer) = Chalam|Writer who asked for freedom for women.
+Unnava Lakshminarayana|Writer of Malapalli and friend of the poor.
+Muddupalani|Poet of the 18th century.
+Yandamuri Veerendranath|Writer of popular Telugu novels.
+P. Lalita Kumari = Volga|Writer of stories about women.
+Butchi Babu = Buchi Babu|Telugu writer and painter.
+Palagummi Padmaraju|Writer whose story Cyclone won a prize in a world contest.
+Tirumala Ramachandra|Scholar of Telugu, Sanskrit and Prakrit.
+Suravaram Pratapareddy|Writer of the social history of the Telugu people.|||1896-05-28|thehansindia.com/telangana/suravaram-pratap-reddy-remembered-on-his-128th-birth-anniversary-881596
+Madapati Hanumantha Rao|Worked for Telugu schools and libraries in Hyderabad.
+Charles Philip Brown|Saved old Telugu books and made a dictionary.
+Adivi Baapiraju|Painter, poet and novelist.|artist_palette
+Sanjeev Dev|Writer and painter who loved the Himalayas.
+Puttaparthi Narayanacharyulu|Poet who knew fourteen languages.
+Garikapati Narasimha Rao|Telugu scholar of avadhanam, the art of answering many questioners in one session.
+[glowing_star]
+Pingali Venkayya|Designer of the flag on which that of India is based.
+Potti Sreeramulu|Fasted for a state for those who speak Telugu.
+Alluri Sitarama Raju|Led the tribal people of the Andhra hills against British rule.|bow_and_arrow|*|1897-07-04|www.pmindia.gov.in/en/news_updates/pm-launches-year-long-125th-birth-anniversary-celebration-of-legendary-freedom-fighter-alluri-sitarama-raju-in-bhimavaram-andhra-pradesh/
+Komaram Bheem|Gond leader who stood up for water, forest and land.|evergreen_tree|*
+Tanguturi Prakasam|First chief minister of Andhra, called Lion of Andhra.
+P. V. Narasimha Rao|Prime Minister who opened up India's economy.||*
+Neelam Sanjiva Reddy|President of India from 1977 to 1982.
+Sarvepalli Radhakrishnan|Philosopher and President; India keeps Teachers' Day on his birthday.||*
+V. V. Giri|President of India who worked for the rights of workers.
+Burgula Ramakrishna Rao|First elected chief minister of Hyderabad State.
+Kotla Vijaya Bhaskara Reddy|Twice chief minister of Andhra Pradesh.
+Y. S. Rajasekhara Reddy|Chief minister of Andhra Pradesh and a doctor.
+Damodaram Sanjivayya|One of the first chief ministers from a Dalit family.
+Durgabai Deshmukh|Worked for freedom, and founded schools and hospitals for women.
+Bhogaraju Pattabhi Sitaramayya|Freedom fighter who founded the Andhra Bank.
+Duggirala Gopalakrishnayya|Led the peaceful struggle of Chirala and Perala.
+Konda Venkatappayya|Worked for a Telugu state from its beginning.
+Kasinadhuni Nageswara Rao|Founder of Andhra Patrika and of Amrutanjan.
+Mutnuri Krishna Rao|Editor of Krishna Patrika.
+N. G. Ranga|Spoke for farmers in parliament for sixty years.
+Boorgula Narsing Rao|Student leader and friend of learning.
+Ayyadevara Kaleswara Rao|First speaker of the assembly of Andhra Pradesh.
+Raghupathi Venkataratnam Naidu|Teacher and reformer known as Brahmarshi.
+Kothapalli Jayashankar|Professor and leading thinker of the movement for a state of Telangana.
+G. M. C. Balayogi|Speaker of the Lok Sabha from 1998 to 2002.
+Marri Chenna Reddy|Twice chief minister of Andhra Pradesh.
+Kasu Brahmananda Reddy|Chief minister of Andhra Pradesh for seven years.
+Jalagam Vengala Rao|Chief minister of Andhra Pradesh in the 1970s.
+Venkaiah Naidu|Vice President of India from 2017 to 2022.
+Bharati Tirtha|Head of the monastery of Sringeri.|hindu_temple
+Jiddu Krishnamurti|Thinker from Madanapalle who asked people to think for themselves.|person_in_lotus_position
+[telescope]
+Yellapragada Subbarow|Biochemist whose medicines have saved millions.|microscope|*
+C. R. Rao|One of the greatest statisticians, from a Telugu family.|bar_chart
+Suri Bhagavantam|Physicist who led India's defence research.
+M. N. Rao|Physicist who studied the Moon and meteorites.
+Mokshagundam Visvesvaraya|Engineer of dams; India keeps Engineers' Day on his birthday.|building_construction|*
+K. L. Rao|Engineer of the Nagarjuna Sagar dam.|building_construction
+Arthur Cotton|Engineer whose dam at Dowleswaram made the Godavari delta green.|water_wave
+Satya Nadella|Engineer from Hyderabad who leads Microsoft.|laptop
+Raj Reddy|Pioneer of machines that understand speech, with the Turing Award.|laptop
+Raja Chari|Astronaut with roots in Telangana.|rocket
+Sirisha Bandla|Aeronautical engineer from Guntur who flew to space.|rocket
+Kallam Anji Reddy|Founder of Dr. Reddy's Laboratories.|pill
+Nori Dattatreyudu|Cancer doctor with a great name in India and America.|stethoscope
+G. Padmanaban|Biochemist who led the Indian Institute of Science.|microscope
+Yelavarthy Nayudamma|Scientist of leather whose work helped tannery workers to earn more.|test_tube
+Vepa Ramesam|Judge of the high court in Madras.|classical_building
+Ramoji Rao|Founder of Eenadu and of the largest film city.|clapper_board
+Mallika Srinivasan|Head of a great maker of tractors.|briefcase
+[trophy]
+C. K. Nayudu|First Test captain of India.|cricket_game|*
+Mohammad Azharuddin|Batsman from Hyderabad with a century in each of his first three Tests.|cricket_game
+V. V. S. Laxman|Batsman whose 281 in Kolkata is still told of.|cricket_game|*
+Mithali Raj|Captain and batter with the most runs in women's one-day cricket.|cricket_game|*
+M. S. K. Prasad|Wicket-keeper from Guntur.|cricket_game
+Venkatapathy Raju|Bowler from Hyderabad.|cricket_game
+Mohammed Siraj|Fast bowler from Hyderabad.|cricket_game
+Ambati Rayudu|Batsman from Guntur.|cricket_game
+Hanuma Vihari|Batsman from Kakinada.|cricket_game
+P. V. Sindhu|Badminton world champion with two Olympic medals.|badminton|*
+Saina Nehwal|First Indian with an Olympic medal in badminton.|badminton
+Pullela Gopichand|Badminton champion and teacher of champions.|badminton
+Srikanth Kidambi|Badminton player who was number one in the world in 2018.|badminton
+Satwiksairaj Rankireddy|Half of India's best doubles pair in badminton.|badminton
+Jwala Gutta|Badminton player and champion in doubles.|badminton
+Karnam Malleswari|First Indian woman with an Olympic medal.|person_lifting_weights|*
+Koneru Humpy|Chess grandmaster since she was fifteen.|chess_pawn
+Dronavalli Harika|Chess grandmaster from Guntur.|chess_pawn
+Pentala Harikrishna|Chess grandmaster from Guntur.|chess_pawn
+Arjun Erigaisi|Chess grandmaster from Warangal.|chess_pawn
+Sania Mirza|Tennis champion with six Grand Slam titles.|tennis|*
+Nikhat Zareen|Twice world champion in boxing, from Nizamabad.|boxing_glove
+Jyothi Surekha Vennam|Archer from Vijayawada with many world medals.|bow_and_arrow
+Jyothi Yarraji|Fastest Indian woman over the hurdles.|running_shoe
+Gagan Narang|Shooter with an Olympic medal.|bullseye
+Kodi Rammurthy Naidu|Strong man who broke chains and stopped cars.|flexed_biceps
+Syed Abdul Rahim|Coach of India's golden years in football.|soccer_ball
+[ballet_shoes]
+Vempati Chinna Satyam|Master of Kuchipudi who took it to the world.|||1929-10-15|narthaki.com/info/profiles/profl141.html
+Yamini Krishnamurthy|Dancer of Bharatanatyam and Kuchipudi.
+Shobha Naidu|Dancer and teacher of Kuchipudi.
+Raja and Radha Reddy|Dancers of Kuchipudi.
+Nataraja Ramakrishna|Brought the old dance Perini back to life.|||1923-03-21|thehansindia.com/telangana/telangana-to-honour-nataraja-ramakrishnas-legacy-with-grand-celebration-954965
+Shobha Raju = Sobha Raju|Singer who spread the songs of Annamacharya.|musical_notes||1957-11-30|annamayya.org/dr-shobha-raju/personal-details

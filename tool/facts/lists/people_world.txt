@@ -1,0 +1,757 @@
+[telescope]
+Albert Einstein|Showed that space and time belong together.|brain|*
+Isaac Newton|Found the laws of motion and of gravity.|red_apple|*
+Galileo Galilei|Saw the moons of Jupiter with his telescope.||*
+Nicolaus Copernicus|Put the Sun in the middle, not Earth.|sun
+Johannes Kepler|Found how the planets move around the Sun.
+Tycho Brahe|Measured the stars before there were telescopes.
+Marie Curie|First to win two Nobel Prizes.|test_tube|*
+Pierre Curie|Found polonium and radium with his wife Marie.|test_tube
+Irène Joliot-Curie|Chemist with a Nobel Prize, like her parents.|test_tube
+Charles Darwin|Explained how life changes over time.|parrot|*
+Nikola Tesla|Inventor whose alternating current runs through our homes.|high_voltage|*
+Thomas Edison|Inventor who brought electric light and recorded sound to many.|light_bulb|*
+Stephen Hawking|Physicist who told everyone about time and black holes.||*
+Richard Feynman|Physicist who made physics fun.
+Niels Bohr|Showed how the atom is built.|atom_symbol
+Ernest Rutherford|Found the core of the atom.|atom_symbol
+J. J. Thomson|Found the electron.|atom_symbol
+James Chadwick|Found the neutron.|atom_symbol
+Max Planck|Began quantum physics.|atom_symbol
+Werner Heisenberg|Physicist of what cannot be known exactly.|atom_symbol
+Erwin Schrödinger|Physicist of the most famous cat.|cat
+Paul Dirac|Foresaw antimatter.|atom_symbol
+Enrico Fermi|Physicist who studied the heart of the atom.|atom_symbol
+Lise Meitner|Explained how an atom splits.|atom_symbol
+Chien-Shiung Wu|Showed that nature can tell left from right.|atom_symbol||1912-05-31
+Emmy Noether|Mathematician who tied symmetry to the laws of nature.|abacus
+Michael Faraday|Found how magnets make electricity.|high_voltage
+James Clerk Maxwell|Showed that light is an electric and magnetic wave.|rainbow
+Alessandro Volta|Made the first battery.|high_voltage
+André-Marie Ampère|Gave the unit of electric current its name.|high_voltage||1775-01-20
+Georg Ohm|Found the law of electrical resistance.|high_voltage
+Heinrich Hertz|Proved that there are radio waves.
+Guglielmo Marconi|Sent radio messages across the ocean.
+Wilhelm Röntgen|Found X-rays.|x_ray
+Henri Becquerel|Found radioactivity.
+Louis Pasteur|Showed that germs cause illness.|microscope|*
+Robert Koch|Found the germ of tuberculosis.|microscope
+Alexander Fleming|Found penicillin.|pill|*
+Edward Jenner|Made the first vaccine.|syringe
+Jonas Salk|Made a vaccine against polio.|syringe
+Albert Sabin|Made the polio drops.|syringe
+Joseph Lister|Made operations clean and safe.|stethoscope
+Florence Nightingale|Founder of modern nursing; Nurses' Day is on her birthday.|candle|*
+Gregor Mendel|Found the rules of heredity with peas.|seedling
+Rosalind Franklin|Her work with X-rays helped to find the shape of DNA.|dna
+James Watson|Found the shape of DNA with others.|dna
+Francis Crick|Found the shape of DNA with others.|dna
+Barbara McClintock|Found that genes can jump.|dna
+Dorothy Hodgkin|Found the shape of insulin and penicillin.|test_tube
+Frederick Banting|Found insulin with his team; World Diabetes Day is on his birthday.|drop_of_blood
+Karl Landsteiner|Found the blood groups; World Blood Donor Day is on his birthday.|drop_of_blood
+Christiaan Barnard|First to transplant a human heart.|anatomical_heart
+Elizabeth Blackwell|First woman with a medical degree in the United States.|stethoscope
+Maria Montessori|Let children learn by doing.|school
+Louis Braille|Gave blind people an alphabet to touch.|open_book|*
+Dmitri Mendeleev|Put the elements in order.|test_tube
+Antoine Lavoisier|Father of modern chemistry.|test_tube
+Linus Pauling|Won Nobel Prizes for chemistry and for peace.|test_tube
+Alfred Nobel|Founder of the Nobel Prizes.|sports_medal
+Carl Linnaeus|Began the system of naming plants and animals with two Latin words.|herb
+Alexander von Humboldt|Explorer who saw nature as one whole.|globe_showing_americas
+Alfred Russel Wallace|Worked out evolution by natural selection on his own, as Darwin did.|butterfly
+Jane Goodall|Lived among chimpanzees and changed how we see them.||*
+Dian Fossey|Lived among mountain gorillas.
+Rachel Carson|Woke the world for nature with Silent Spring.|parrot
+David Attenborough|Voice of films about nature.|globe_showing_europe_africa|*
+Steve Irwin|Known as the Crocodile Hunter, he loved wild animals.
+Jacques Cousteau|Showed the world under the sea.|tropical_fish
+Sylvia Earle|Explorer of the deep sea.|fish
+Edwin Hubble|Showed that there are other galaxies and that space grows.
+Henrietta Swan Leavitt|Found how to measure the distance to far stars and other galaxies.|star
+Annie Jump Cannon|Sorted 350,000 stars.|star
+Cecilia Payne-Gaposchkin|Found out what stars are made of.|star
+Vera Rubin|Found signs of dark matter in galaxies.
+Jocelyn Bell Burnell|Found the first pulsar.
+Caroline Herschel|Found eight comets.|comet
+William Herschel|Found the planet Uranus.
+Edmond Halley|Foretold the return of a comet.|comet
+Charles Messier|Made a list of nebulae while looking for comets.|comet
+Giovanni Domenico Cassini|Found the gap in the rings of Saturn.|ringed_planet
+Christiaan Huygens|Found Saturn's moon Titan and made the pendulum clock.|ringed_planet
+Percival Lowell|Began the search that found Pluto.
+Clyde Tombaugh|Found Pluto.
+Carl Sagan|Told millions about the stars in Cosmos.|star
+Neil deGrasse Tyson|Tells everyone about the stars.|star
+Kip Thorne|Helped to hear the waves of colliding black holes.
+Andrea Ghez|Helped to find the giant black hole in the middle of our galaxy.
+Leonhard Euler|Wrote more than 800 works and is one of the greatest mathematicians ever.|abacus
+Carl Friedrich Gauss|Called the prince of mathematicians.|abacus
+Bernhard Riemann|Gave curved space its mathematics.|abacus
+Pierre-Simon Laplace|Worked out the motion of the planets.|abacus
+Joseph-Louis Lagrange|Mathematician of balance and motion.|abacus
+Joseph Fourier|Studied how heat flows and showed how to build curves out of simple waves.|abacus
+Blaise Pascal|Built a calculator as a young man.|abacus
+Gottfried Wilhelm Leibniz|Invented calculus, as Newton also did, and worked out modern binary numbers.|abacus
+Sophie Germain|Taught herself mathematics at night.|abacus
+Sofya Kovalevskaya|First woman professor of mathematics in modern Europe.|abacus
+Évariste Galois|Wrote down a new algebra before he was twenty-one.|abacus
+Henri Poincaré|Mathematician who found the first signs of chaos.|abacus
+David Hilbert|Gave the 20th century its list of problems.|abacus
+Georg Cantor|Counted the infinite.|abacus
+Kurt Gödel|Showed that some truths cannot be proved.|abacus
+Paul Erdős|Wrote papers with over 500 other mathematicians.|abacus
+Terence Tao|Mathematician with the Fields Medal.|abacus
+Maryam Mirzakhani|First woman with the Fields Medal.|abacus|*
+John Forbes Nash Jr. = John Nash|Mathematician of games, with a Nobel Prize.|abacus
+Andrew Wiles|Proved Fermat's last theorem after 350 years.|abacus
+George Boole|Gave computers their logic.|abacus
+Mary Somerville|Told readers how all sciences belong together.
+Mary Anning|Found the fossils of great sea reptiles.|bone
+Ivan Pavlov|Learned from his dogs how habits form.|dog
+Sigmund Freud|Founder of psychoanalysis.|brain
+Carl Jung|Thinker about dreams and the soul.|brain
+Jean Piaget|Showed how children learn to think.|brain
+Tu Youyou|With a hint from a very old book, she found a medicine against malaria.|pill
+Norman Borlaug|His wheat fed hundreds of millions.|sheaf_of_rice
+George Washington Carver|Found hundreds of uses for peanuts and saved the soil.|peanuts
+Jennifer Doudna|Found with others how to edit genes.|dna
+Emmanuelle Charpentier|Found with others how to edit genes.|dna
+Katalin Karikó|Her work made mRNA vaccines possible.|syringe
+Abdus Salam|Physicist who helped to unite two forces of nature.|atom_symbol
+Peter Higgs|Foresaw a particle that was found 48 years later.|atom_symbol
+Tim Berners-Lee|Inventor of the World Wide Web.|globe_with_meridians|*
+Ada Lovelace|Often called the first computer programmer.|laptop|*
+Charles Babbage|Thought out the first computer.|gear
+Alan Turing|Father of computer science.|laptop|*
+Grace Hopper|Made computers understand words.|laptop
+John von Neumann|Mathematician after whom the basic plan of most computers is named.|laptop
+Claude Shannon|Father of the information age.|laptop
+Dennis Ritchie|Made the language C.|laptop
+Ken Thompson|Made Unix with Dennis Ritchie.|laptop
+Linus Torvalds|Made Linux.|laptop
+Guido van Rossum|Made the language Python.|laptop
+Donald Knuth|Wrote The Art of Computer Programming.|laptop
+Vint Cerf|One of the fathers of the internet.|globe_with_meridians
+Bob Kahn|One of the fathers of the internet.|globe_with_meridians
+Edsger W. Dijkstra|Found the shortest way in a network.|laptop
+Hedy Lamarr|Film star who thought of a way behind today's wireless.|clapper_board
+Steve Jobs|Brought the Mac and the iPhone into the world.|mobile_phone|*
+Steve Wozniak|Built the first Apple computers.|desktop_computer
+Bill Gates|Started Microsoft with Paul Allen and gives much to health.|laptop
+Larry Page|One of the two founders of Google.|laptop
+Sergey Brin|One of the two founders of Google.|laptop
+Jack Kilby|Made the first integrated circuit.|gear
+Martin Cooper (inventor) = Martin Cooper|Made the first call from a handheld mobile phone.|mobile_phone
+Alexander Graham Bell|Inventor of the telephone.|telephone_receiver|*
+Samuel Morse|Gave the telegraph its code.
+Johannes Gutenberg|Printed books with movable letters.
+James Watt|Made the steam engine much stronger and cheaper to run.|gear||1736-01-30|en.wikipedia.org/wiki/James_Watt
+George Stephenson|Father of the railways.|locomotive
+Isambard Kingdom Brunel|Built bridges, railways and great ships.|building_construction
+Gustave Eiffel|Built the tower of Paris.|building_construction
+Karl Benz|Built the first real motor car.|automobile
+Bertha Benz|Made the first long drive in a car.|automobile
+Henry Ford|Made the car something many could buy.|automobile
+Rudolf Diesel|Inventor of the engine with his name.|gear
+Alberto Santos-Dumont|Pioneer of flight from Brazil.|airplane||1873-07-20
+Ferdinand von Zeppelin|Built the great airships.|balloon
+Igor Sikorsky|Pioneer of the helicopter.|helicopter
+Louis Daguerre|Made some of the first photographs.|camera
+George Eastman|Put the camera into everyone's hands.|camera
+Auguste Lumière|Made the cinematograph with his brother and showed films in Paris in 1895.|movie_camera
+Louis Lumière|Made the cinematograph with his brother and showed films in Paris in 1895.|movie_camera
+John Logie Baird|Showed the first television pictures.|television
+Philo Farnsworth|Made the first fully electronic television.|television
+Ole Kirk Christiansen|Founder of Lego.|puzzle_piece
+Ernő Rubik|Inventor of the cube with his name.|puzzle_piece
+Levi Strauss|Gave the world blue jeans.|jeans
+Benjamin Franklin|Printer, statesman and inventor of the lightning rod.|high_voltage|*
+[rocket]
+Yuri Gagarin|First human in space.||*
+Valentina Tereshkova|First woman in space.||*
+Neil Armstrong|First human on the Moon.||*
+Buzz Aldrin|Second human on the Moon.
+Michael Collins (astronaut) = Michael Collins|Circled the Moon while the others walked on it.
+Alan Shepard|First American in space.
+John Glenn|First American in orbit, and again in space when he was 77.
+Sally Ride|First American woman in space.
+Alexei Leonov|First human to walk in space.
+Svetlana Savitskaya|First woman to walk in space.
+Mae Jemison|First African American woman in space.
+Eileen Collins|First woman to command a Space Shuttle.
+Jim Lovell|Brought Apollo 13 home.
+Gene Cernan|Left the last footprints on the Moon.
+Chris Hadfield|Sang in space.
+Peggy Whitson|Spent more days in space than any other American.
+Tim Peake|First British astronaut of the European Space Agency.
+Samantha Cristoforetti|First European woman to command the space station.
+Alexander Gerst|German astronaut who led the space station.
+Yang Liwei|First person sent into space by China.
+Katherine Johnson|Calculated by hand the paths of flights into space and helped with those to the Moon.
+Margaret Hamilton (software engineer) = Margaret Hamilton|Led the team that wrote the software for the Apollo flights to the Moon.|laptop
+Konstantin Tsiolkovsky|Thought out how rockets could reach space.
+Robert H. Goddard|Flew the first rocket with liquid fuel.
+Sergei Korolev|Built the rockets of Sputnik and Gagarin.
+Christina Koch|Astronaut with one of the longest stays of a woman in space.
+Jessica Meir|Took part in the first spacewalk by women only.
+Scott Kelly (astronaut) = Scott Kelly|Spent almost a year in space.
+Charles Duke|Youngest human to walk on the Moon.
+Harrison Schmitt|First scientist on the Moon.
+[glowing_star]
+Nelson Mandela|Led South Africa out of apartheid; his birthday is a day of the United Nations.||*
+Martin Luther King Jr.|Dreamed of equality and worked for it in peace.||*
+Abraham Lincoln|President who ended slavery in the United States.||*
+George Washington|First President of the United States.
+Thomas Jefferson|Wrote most of America's Declaration of Independence.
+Franklin D. Roosevelt|President of the United States for twelve years.
+Theodore Roosevelt|President who protected forests and wildlife and created five national parks.|national_park
+Eleanor Roosevelt|Helped to write the Universal Declaration of Human Rights.
+John F. Kennedy|US President who set the goal of landing people on the Moon.
+Jimmy Carter|President who worked for peace; Nobel Peace Prize 2002.
+Barack Obama|First African American President of the United States.
+Michelle Obama|Lawyer and writer who was First Lady of the United States from 2009 to 2017.
+Dalai Lama = 14th Dalai Lama|Teacher of kindness; Nobel Peace Prize 1989.|folded_hands|*
+Desmond Tutu|Archbishop who worked for a rainbow nation.
+Malala Yousafzai|Youngest person with a Nobel Prize, for the right to learn.|school|*
+Wangari Maathai|Her movement planted millions of trees; Nobel Peace Prize 2004.|deciduous_tree
+Greta Thunberg|Began a school strike for the climate.|globe_showing_europe_africa
+Rosa Parks|Kept her seat on a bus and changed America.|bus
+Harriet Beecher Stowe|Wrote Uncle Tom's Cabin against slavery.|open_book
+William Wilberforce|Worked for the end of the slave trade.
+Emmeline Pankhurst|Fought for the vote for women in Britain.|ballot_box_with_ballot
+Susan B. Anthony|Worked for the vote for women in America.|ballot_box_with_ballot
+Millicent Fawcett|Worked peacefully for women's right to vote in Britain.|ballot_box_with_ballot
+Helen Keller|Deaf and blind, she wrote and spoke for others.|open_book|*
+Anne Sullivan|Teacher who gave Helen Keller words.|school
+Anne Frank|Girl whose diary is read all over the world.|open_book|*
+Henry Dunant|One of the founders of the Red Cross; its world day is on his birthday.|adhesive_bandage
+Clara Barton|Founder of the American Red Cross.|adhesive_bandage
+Fridtjof Nansen|Explorer of the Arctic who helped refugees.|snowflake
+Albert Schweitzer|Doctor in Gabon who asked for respect for life.
+Kofi Annan|Led the United Nations; Nobel Peace Prize 2001.|dove
+Dag Hammarskjöld|Led the United Nations and worked for peace.|dove
+Ban Ki-moon|Led the United Nations for ten years.|dove
+Muhammad Yunus|Gave small loans to the poor; Nobel Peace Prize 2006.|coin
+Sirimavo Bandaranaike|First woman in the world to be prime minister.
+Benazir Bhutto|First woman to lead a Muslim country in modern times.|||1953-06-21
+Margaret Thatcher|First woman to be Prime Minister of the United Kingdom.
+Angela Merkel|First woman to be Chancellor of Germany.
+Ellen Johnson Sirleaf|First woman elected to lead an African country.
+Queen Elizabeth II = Elizabeth II|Queen of the United Kingdom for 70 years.|crown|*
+Queen Victoria|Queen of the United Kingdom for 63 years.|crown
+Diana, Princess of Wales = Princess Diana|Loved for her warmth and her work for the sick.|crown|*
+Elizabeth I|Queen of England for 44 years.|crown
+Catherine the Great|Empress of Russia who loved art and letters.|crown
+Maria Theresa|Ruler of Austria who sent children to school.|crown
+Mikhail Gorbachev|Opened the Soviet Union; Nobel Peace Prize 1990.|dove
+Willy Brandt|Worked for peace between East and West; Nobel Peace Prize 1971.|dove
+Václav Havel|Writer who became President in a peaceful revolution.
+Lech Wałęsa|Electrician who led Solidarity; Nobel Peace Prize 1983.
+Lee Kuan Yew|First Prime Minister of Singapore.
+Sun Yat-sen|First president of the Republic of China.
+Kwame Nkrumah|Led Ghana to independence.
+Julius Nyerere|First President of Tanzania, known as the teacher.
+Léopold Sédar Senghor|Poet and first President of Senegal.
+Simone Veil|Holocaust survivor who led the first elected European Parliament.
+Robert Schuman|His plan began the European Union.
+Jean Monnet|One of the fathers of the European Union.
+Baden-Powell = Robert Baden-Powell, 1st Baron Baden-Powell|Founder of the Scouts.|camping
+Pope John Paul II|First Polish pope, who travelled the world.|church
+Pope Francis|First pope from the Americas.|church
+Martin Luther|Reformer who put the Bible into German.|church
+Sheikh Mujibur Rahman|First leader of Bangladesh.
+Confucius|Thinker of China.
+Immanuel Kant|Philosopher who asked what we can know.|brain
+Jean-Jacques Rousseau|Philosopher of freedom.|brain
+Voltaire|Writer who fought for tolerance.|writing_hand
+René Descartes|Philosopher of "I think, therefore I am".|brain
+John Locke|Philosopher of the rights of people.|brain
+Friedrich Nietzsche|Philosopher who asked hard questions.|brain
+Bertrand Russell|Philosopher who worked for peace.|brain
+Simone de Beauvoir|Writer of The Second Sex.|open_book
+Hannah Arendt|Thinker about freedom and power.|brain
+Adam Smith|Father of economics.|coin
+John Stuart Mill|Philosopher of liberty.|brain
+Mary Wollstonecraft|Wrote for the rights of women in 1792.|open_book
+[books]
+William Wordsworth|Poet of nature and of daffodils.|writing_hand
+John Keats|Poet of beauty.|writing_hand
+Percy Bysshe Shelley|Poet of Ozymandias.|writing_hand
+Lord Byron|Poet of the Romantic age.|writing_hand
+Emily Dickinson|Poet who wrote almost 1,800 poems in her room.|writing_hand
+Walt Whitman|Poet of Leaves of Grass.|writing_hand
+Robert Frost|Poet of The Road Not Taken.|writing_hand
+Robert Burns|Poet of Auld Lang Syne.|writing_hand
+Rudyard Kipling|Born in Mumbai, he wrote The Jungle Book.||*
+Charles Dickens|Writer of Oliver Twist and A Christmas Carol.||*
+Jane Austen|Writer of Pride and Prejudice.||*
+Charlotte Brontë|Writer of Jane Eyre.
+Emily Brontë|Writer of Wuthering Heights.
+Mary Shelley|Wrote Frankenstein when she was about twenty.
+George Eliot|Writer of Middlemarch.
+Thomas Hardy|Writer of country life in England.
+Oscar Wilde|Writer famous for his wit.
+George Bernard Shaw|Writer of Pygmalion with a Nobel Prize.
+H. G. Wells|Writer of The Time Machine.
+Jules Verne|Sent his readers around the world in eighty days.|globe_showing_europe_africa|*
+Arthur Conan Doyle|Creator of Sherlock Holmes.||*
+Agatha Christie|Queen of crime stories.||*
+Virginia Woolf|Writer of Mrs Dalloway.
+George Orwell|Born in Motihari in India, he wrote Animal Farm.
+J. R. R. Tolkien|Writer of The Lord of the Rings.|ring|*
+C. S. Lewis|Writer of the stories of Narnia.|lion
+J. K. Rowling|Writer of Harry Potter.||*
+Roald Dahl|Writer of Charlie and the Chocolate Factory.
+Enid Blyton|Writer of the Famous Five.
+Lewis Carroll|Writer of Alice in Wonderland.|rabbit_face
+A. A. Milne|Writer of Winnie-the-Pooh.|teddy_bear
+Beatrix Potter|Writer of Peter Rabbit.|rabbit_face
+J. M. Barrie|Creator of Peter Pan.
+P. G. Wodehouse|Writer of Jeeves.
+Terry Pratchett|Writer of Discworld.
+Douglas Adams|Writer of The Hitchhiker's Guide to the Galaxy.
+Robert Louis Stevenson|Writer of Treasure Island.
+Mark Twain|Writer of Tom Sawyer.||*
+Ernest Hemingway|Writer of The Old Man and the Sea.|fish
+F. Scott Fitzgerald|Writer of The Great Gatsby.
+John Steinbeck|Writer of The Grapes of Wrath.
+Harper Lee|Writer of To Kill a Mockingbird.
+Toni Morrison|First African American woman with the Nobel Prize for writing.
+Maya Angelou|Writer of I Know Why the Caged Bird Sings.
+Louisa May Alcott|Writer of Little Women.
+Laura Ingalls Wilder|Writer of Little House on the Prairie.
+Edgar Allan Poe|Writer of dark tales.
+Herman Melville|Writer of Moby-Dick.
+Dr. Seuss|Writer of The Cat in the Hat.|cat
+Isaac Asimov|Writer about robots and the future.
+Arthur C. Clarke|Writer of 2001: A Space Odyssey, who lived in Sri Lanka.|rocket
+Ray Bradbury|Writer of Fahrenheit 451.
+Ursula K. Le Guin|Writer of Earthsea.
+Stephen King|Writer of stories that keep you awake.
+Hans Christian Andersen|Teller of The Little Mermaid; Children's Book Day is on his birthday.||*
+Jacob Grimm|Collected fairy tales with his brother.
+Wilhelm Grimm|Collected fairy tales with his brother.
+Astrid Lindgren|Creator of Pippi Longstocking.
+Tove Jansson|Creator of the Moomins.
+Carlo Collodi|Creator of Pinocchio.
+Antoine de Saint-Exupéry|Pilot who wrote The Little Prince.|star|*
+Johann Wolfgang von Goethe|Great poet of the German language, who wrote Faust.|writing_hand
+Friedrich Schiller|Poet of the Ode to Joy.|writing_hand
+Thomas Mann|German writer with a Nobel Prize.
+Hermann Hesse|Writer of Siddhartha.
+Franz Kafka|Writer of strange, dreamlike stories such as The Metamorphosis.
+Rainer Maria Rilke|Poet of the Duino Elegies.|writing_hand
+Michael Ende|Writer of The Neverending Story.
+Max Müller|Scholar who studied the Vedas.
+Victor Hugo|Writer of Les Misérables.
+Alexandre Dumas|Writer of The Three Musketeers.
+Marcel Proust|Writer of In Search of Lost Time, a great novel about memory.
+Albert Camus|Writer with a Nobel Prize.
+Honoré de Balzac|Writer of a whole society.
+Molière|Writer of comedies.|performing_arts
+Hergé|Creator of Tintin.|pencil
+René Goscinny|Writer of Asterix.|pencil
+Albert Uderzo|Drew Asterix.|pencil
+Leo Tolstoy|Writer of War and Peace.||*
+Fyodor Dostoevsky|Writer of Crime and Punishment.
+Anton Chekhov|Doctor who wrote plays and stories.
+Alexander Pushkin|The great poet of Russia.|writing_hand
+Nikolai Gogol|Writer of The Overcoat.
+Gabriel García Márquez|Writer of One Hundred Years of Solitude.
+Pablo Neruda|Poet of Chile with a Nobel Prize.|writing_hand
+Gabriela Mistral|First writer of Latin America with a Nobel Prize.|writing_hand
+Jorge Luis Borges|Writer of labyrinths.
+Isabel Allende|Writer of The House of the Spirits.
+Paulo Coelho|Writer of The Alchemist.
+Federico García Lorca|Poet and playwright of Spain.|writing_hand
+Umberto Eco|Writer of The Name of the Rose.
+Orhan Pamuk|Turkish writer with a Nobel Prize.
+Khalil Gibran = Kahlil Gibran|Writer of The Prophet.|writing_hand
+Naguib Mahfouz|Egyptian writer with a Nobel Prize.
+Chinua Achebe|Writer of Things Fall Apart.
+Wole Soyinka|First African with the Nobel Prize for writing.
+Haruki Murakami|Japanese novelist.
+Yasunari Kawabata|First Japanese with the Nobel Prize for writing.
+Henrik Ibsen|Playwright of A Doll's House.|performing_arts
+Selma Lagerlöf|First woman with the Nobel Prize for writing.
+Khaled Hosseini|Writer of The Kite Runner.
+Noah Webster|Made the dictionary of American English.
+Ludwik Zamenhof = L. L. Zamenhof|Made the language Esperanto.|speech_balloon
+[musical_notes]
+Wolfgang Amadeus Mozart|Composer who played for kings as a child.|musical_keyboard|*
+Johann Sebastian Bach|Composer of over a thousand works.|musical_keyboard
+Joseph Haydn|Father of the symphony.|violin
+Franz Schubert|Composer of over 600 songs.
+Frédéric Chopin|Poet of the piano.|musical_keyboard
+Franz Liszt|Pianist whom people followed like a pop star.|musical_keyboard
+Robert Schumann|Composer of Scenes from Childhood.|musical_keyboard
+Clara Schumann|One of the great pianists of her time.|musical_keyboard
+Felix Mendelssohn|Composer of a wedding march that is played all over the world.|wedding
+Johannes Brahms|Composer of a lullaby that is famous around the world.|baby
+Richard Wagner|Composer of great operas.|performing_arts
+Giuseppe Verdi|Composer of Aida.|performing_arts
+Giacomo Puccini|Composer of La Bohème.|performing_arts
+Gioachino Rossini|Composer born on 29 February.|performing_arts
+Antonio Vivaldi|Composer of The Four Seasons.|violin
+George Frideric Handel|Composer of the Hallelujah.
+Niccolò Paganini|Violinist who seemed to do magic.|violin
+Pyotr Ilyich Tchaikovsky|Composer of Swan Lake.|ballet_shoes|*
+Sergei Rachmaninoff|Composer and pianist.|musical_keyboard
+Igor Stravinsky|Composer of The Rite of Spring.
+Antonín Dvořák|Composer of the New World Symphony.|violin
+Edvard Grieg|Composer of Peer Gynt.
+Jean Sibelius|Composer of Finlandia.
+Claude Debussy|Composer of Clair de lune.|musical_keyboard
+Maurice Ravel|Composer of Boléro.
+Georges Bizet|Composer of Carmen.|performing_arts
+Johann Strauss II|King of the waltz.|violin||1825-10-25
+Edward Elgar|Composer of Pomp and Circumstance.
+Gustav Mahler|Composer of great symphonies.
+Gustav Holst|Composer of The Planets.|ringed_planet
+George Gershwin|Composer of Rhapsody in Blue.|musical_keyboard
+Leonard Bernstein|Conductor and composer of West Side Story.
+Yehudi Menuhin|Violinist who loved India's music.|violin
+Yo-Yo Ma|Cellist who brings people together.|violin
+Luciano Pavarotti|Tenor who filled stadiums.
+Maria Callas|The great voice of opera.
+Louis Armstrong|Trumpeter of What a Wonderful World.|saxophone|*
+Ella Fitzgerald|First Lady of Song.|microphone
+Billie Holiday|Singer of jazz.|microphone
+Duke Ellington|Pianist and leader of a great jazz band.|musical_keyboard
+Miles Davis|Trumpeter who changed jazz.|saxophone
+John Coltrane|Saxophonist of jazz.|saxophone
+Nina Simone|Singer and pianist.|musical_keyboard
+Aretha Franklin|Queen of Soul.|microphone
+Ray Charles|Singer and pianist who was a pioneer of soul music.|musical_keyboard
+Stevie Wonder|Singer and songwriter who also plays piano, harmonica and drums.|musical_keyboard
+Elvis Presley|King of rock and roll.|guitar|*
+Chuck Berry|Father of rock and roll.|guitar
+John Lennon|One of the Beatles; he sang Imagine.|guitar|*
+Paul McCartney|One of the Beatles; he sang Yesterday.|guitar
+George Harrison|One of the Beatles, who learned the sitar.|guitar
+Ringo Starr|Drummer of the Beatles.|drum
+Mick Jagger|Singer of the Rolling Stones.|microphone
+Jimi Hendrix|Guitarist who changed the guitar.|guitar
+Bob Marley|Voice of reggae.|guitar|*
+Bob Dylan|Singer with a Nobel Prize for writing.|guitar
+Joan Baez|Singer for peace.|guitar
+Freddie Mercury|Singer of Queen, who went to school in India.|microphone|*
+Elton John|Singer and pianist.|musical_keyboard
+David Bowie|Singer of Space Oddity.|microphone
+Eric Clapton|Guitarist of Tears in Heaven.|guitar
+Brian May|Guitarist of Queen and doctor of astronomy.|guitar
+Bruce Springsteen|Singer known as the Boss.|guitar
+Madonna|Queen of Pop.|microphone
+Whitney Houston|Singer of I Will Always Love You.|microphone
+Celine Dion|Singer of My Heart Will Go On.|microphone
+Mariah Carey|Singer whose Christmas song comes back each year.|christmas_tree
+Beyoncé|Singer with the most Grammy Awards.|microphone
+Taylor Swift|Singer who tells stories in songs.|guitar|*
+Adele|Singer of Someone like You.|microphone
+Ed Sheeran|Singer of Perfect.|guitar
+Lady Gaga|Singer and actress.|microphone
+Shakira|Singer from Colombia.|microphone
+Rihanna|Singer from Barbados.|microphone
+Justin Bieber|Singer who began on the internet.|microphone
+Billie Eilish|Singer who began in her brother's room.|microphone
+Psy|Singer of Gangnam Style.|microphone
+Édith Piaf|Singer of La Vie en rose.|microphone
+Miriam Makeba|Singer known as Mama Africa.|microphone
+Umm Kulthum|Voice of Egypt.|microphone
+Nusrat Fateh Ali Khan|Master of qawwali.|microphone
+Dolly Parton|Singer whose library has given books to millions of children.|guitar
+Johnny Cash|Singer known as the Man in Black for his black clothes.|guitar
+Frank Sinatra|Singer of My Way.|microphone
+Nat King Cole|Singer of Unforgettable.|microphone
+Enya|Singer from Ireland.
+Hans Zimmer|Composer of films such as The Lion King.
+John Williams|Composer of Star Wars.
+Ennio Morricone|Composer of films of the Wild West.
+Ryuichi Sakamoto|Composer and pianist.|musical_keyboard
+Andrew Lloyd Webber|Composer of The Phantom of the Opera.|performing_arts
+[artist_palette]
+Leonardo da Vinci|Painted the Mona Lisa and thought of flying machines.||*
+Michelangelo|Painted the ceiling of the Sistine Chapel.||*
+Vincent van Gogh|Painter of The Starry Night.||*
+Claude Monet|Painter of water lilies.
+Pablo Picasso|Painter who showed all sides at once.
+Rembrandt|Painter of light and shadow.
+Paul Cézanne|Painter who prepared the way for modern art.
+Pierre-Auguste Renoir|Painter of happy people.|||1841-02-25|www.biography.com/artists/pierre-auguste-renoir
+Edgar Degas|Painter of dancers.|ballet_shoes
+Édouard Manet|Painter between old and new.
+Henri de Toulouse-Lautrec|Painter of the nights of Paris.
+Georges Seurat|Painter of thousands of dots.
+Paul Gauguin|Painter of bright colours.
+Berthe Morisot|Painter of light, among the Impressionists.
+Mary Cassatt|Painter of mothers and children.
+Henri Matisse|Painter who cut colours out of paper.
+Marc Chagall|Painter of flying lovers.
+Wassily Kandinsky|Painter who heard colours.
+Paul Klee|Painter of small and colourful worlds, who also played the violin.
+Gustav Klimt|Painter of The Kiss.
+Edvard Munch|Painter of The Scream.
+Salvador Dalí|Painter of melting clocks.
+René Magritte|Painter of the pipe that is not a pipe.
+Joan Miró|Painter of stars and birds.
+Piet Mondrian|Painter of red, yellow and blue.
+Frida Kahlo|Mexican painter known for her self-portraits.||*
+Diego Rivera|Mexican painter of huge pictures on walls.
+Georgia O'Keeffe|Painter of flowers seen from close.
+Andy Warhol|Artist of soup cans.
+Roy Lichtenstein|Painter who made large pictures in the style of comics.
+Jackson Pollock|Painter who dripped and poured his paint onto the canvas.
+Yayoi Kusama|Artist of dots and pumpkins.
+Keith Haring|Artist of dancing figures.
+Albrecht Dürer|Artist of the hare and the praying hands.
+Francisco Goya|Painter of Spain.
+Diego Velázquez|Painter of Las Meninas.
+J. M. W. Turner|Painter of storms and light.
+John Constable|Painter of the English country.
+Caspar David Friedrich|Painter of people before great nature.
+Peter Paul Rubens|Painter of the Baroque.
+Artemisia Gentileschi|Painter, and the first woman in the academy of art in Florence.
+Auguste Rodin|Sculptor of The Thinker.
+Camille Claudel|Sculptor of deep feeling.
+Alberto Giacometti|Sculptor of thin figures.
+Henry Moore|Sculptor of round forms.
+Barbara Hepworth|Sculptor of forms with a hole.
+William Morris|Artist of patterns with leaves.
+Alphonse Mucha|Artist of posters.
+Antoni Gaudí|Architect of the Sagrada Família.|church|*
+Frank Lloyd Wright|Architect of the house over a waterfall.|house_with_garden
+Le Corbusier|Architect of Chandigarh.|building_construction
+Walter Gropius|Founder of the Bauhaus.|building_construction
+Oscar Niemeyer|Architect of Brasília.|building_construction
+Zaha Hadid|Architect of flowing forms.|building_construction
+Jørn Utzon|Architect of the Sydney Opera House.|building_construction
+Tadao Ando|Architect of concrete and light.|building_construction
+Norman Foster|Architect of glass and steel.|building_construction
+Coco Chanel|Fashion designer of the little black dress.|scissors
+Ansel Adams|Photographer of American nature.|camera
+Dorothea Lange|Photographer who showed how people lived.|camera
+Henri Cartier-Bresson|Photographer of the right moment.|camera
+Charles M. Schulz|Drew Charlie Brown and Snoopy.|dog
+Osamu Tezuka|Father of manga.|pencil
+Stan Lee|Creator of Spider-Man with others.|pencil
+Shigeru Miyamoto|Creator of Super Mario.|video_game
+Hokusai|Artist of The Great Wave.|water_wave
+[clapper_board]
+Charlie Chaplin|Made the world laugh without a word.||*
+Buster Keaton|Comedian of silent films known as the Great Stone Face.
+Stan Laurel|Thin half of Laurel and Hardy.
+Oliver Hardy|One half of the comedy pair Laurel and Hardy.
+Walt Disney|Gave the world Mickey Mouse.||*
+Alfred Hitchcock|Master of suspense.
+Akira Kurosawa|Film maker of Seven Samurai.
+Steven Spielberg|Film maker of E.T. and Jurassic Park.
+George Lucas|Creator of Star Wars.
+Stanley Kubrick|Film maker of 2001: A Space Odyssey.
+Martin Scorsese|Film maker of New York.
+Christopher Nolan|Film maker of Interstellar.
+James Cameron|Film maker of Titanic and Avatar.
+Peter Jackson|Film maker of The Lord of the Rings.
+Hayao Miyazaki|Film maker of My Neighbour Totoro.
+Ingmar Bergman|Film maker of Sweden.
+Federico Fellini|Film maker of La Dolce Vita.
+Agnès Varda|Film maker of the French New Wave.
+François Truffaut|Film maker of The 400 Blows.
+Abbas Kiarostami|Film maker of Iran.
+Ang Lee|Film maker of Life of Pi.|tiger
+Bong Joon-ho|Film maker of Parasite.
+Audrey Hepburn|Star of Breakfast at Tiffany's who worked for children.||*
+Marilyn Monroe|Star of Some Like It Hot.
+Ingrid Bergman|Star of Casablanca.
+Humphrey Bogart|Star of Casablanca.
+Katharine Hepburn|Actress with four Oscars.
+Grace Kelly|Film star who became a princess.|crown
+Sophia Loren|Star of Italian films.
+Greta Garbo|Swedish star of silent films and of early films with sound.
+Meryl Streep|Actress with more Oscar nominations than any other actor.
+Tom Hanks|Actor of Forrest Gump.
+Robin Williams|Actor of Mrs. Doubtfire and Dead Poets Society.
+Leonardo DiCaprio|Actor of Titanic.
+Kate Winslet|Actress of Titanic.
+Tom Cruise|Actor who does his own stunts.
+Sean Connery|First James Bond in the cinema.
+Harrison Ford|Actor of Indiana Jones.
+Anthony Hopkins|Welsh actor with two Academy Awards.
+Morgan Freeman|Actor with a famous voice.
+Sidney Poitier|First Black man with the Oscar for best actor.
+Hattie McDaniel|First African American with an Oscar.
+Denzel Washington|Actor and film maker.
+Robert Downey Jr.|Actor who played Iron Man.
+Keanu Reeves|Actor of The Matrix.
+Jackie Chan|Actor of films with stunts and laughter.
+Bruce Lee|Master of kung fu films.||*
+Rowan Atkinson|Mr. Bean himself.
+Emma Watson|Actress who played Hermione in the Harry Potter films.
+Daniel Radcliffe|Actor of Harry Potter.
+Natalie Portman|Actress of Black Swan.
+Julia Roberts|Actress of Pretty Woman.
+Sandra Bullock|Actress of Gravity.
+Angelina Jolie|Actress who works for refugees.
+Judi Dench|Actress of theatre and film.
+Maggie Smith|Actress who played Professor McGonagall in the Harry Potter films.
+Ben Kingsley|Actor who played Gandhi; his father's family came from Gujarat.
+Richard Attenborough|Film maker of Gandhi.
+Dev Patel|Actor who starred in Slumdog Millionaire.
+Oprah Winfrey|Host of a famous talk show.|television
+Fred Rogers|Neighbour of all children on television.|television
+Jim Henson|Creator of the Muppets.|television
+Zendaya|Actress and singer.
+Leonard Nimoy|Mr. Spock himself.
+William Shatner|Captain Kirk himself, who flew to space when he was 90.
+Vivien Leigh|Born in Darjeeling, star of Gone with the Wind.
+Omar Sharif|Egyptian actor who starred in Doctor Zhivago.
+Fred Astaire|Dancer who danced on the walls and the ceiling in the film Royal Wedding.|ballet_shoes
+Gene Kelly|Sang and danced in the rain.|umbrella_on_ground
+Shirley Temple|Film star as a child.
+Julie Andrews|Star of The Sound of Music.
+Anna Pavlova|Dancer of The Dying Swan.|ballet_shoes
+Rudolf Nureyev|One of the great dancers of ballet.|ballet_shoes
+Mikhail Baryshnikov|One of the great dancers of ballet.|ballet_shoes
+Margot Fonteyn|Dancer of the Royal Ballet.|ballet_shoes
+Martha Graham|Dancer who changed modern dance.|ballet_shoes
+Misty Copeland|First African American woman to be a principal dancer of American Ballet Theatre.|ballet_shoes
+Marcel Marceau|Master of mime.|performing_arts
+Harry Houdini|Magician who escaped from handcuffs, chains and a milk can full of water.
+[trophy]
+Pelé|Footballer with three World Cups.|soccer_ball|*
+Diego Maradona|Footballer who led Argentina to the World Cup in 1986.|soccer_ball|*
+Lionel Messi|Footballer who won the World Cup in 2022.|soccer_ball|*
+Cristiano Ronaldo|Footballer with the most goals for a country in men's football.|soccer_ball|*
+Johan Cruyff|Footballer who thought ahead.|soccer_ball
+Franz Beckenbauer|World champion as player and as coach.|soccer_ball
+Zinedine Zidane|Footballer who won the World Cup in 1998.|soccer_ball
+Ronaldinho|Footballer who smiled while playing.|soccer_ball
+Ronaldo (Brazilian footballer) = Ronaldo|Brazilian footballer with two World Cups.|soccer_ball
+Neymar|Brazilian footballer.|soccer_ball
+Kylian Mbappé|French footballer who was world champion at 19.|soccer_ball
+Eusébio|Footballer of Portugal.|soccer_ball
+George Best|Footballer of Manchester United.|soccer_ball
+Bobby Charlton|Footballer who won the World Cup with England in 1966.|soccer_ball
+David Beckham|Footballer known for his free kicks.|soccer_ball
+Lev Yashin|Goalkeeper known as the Black Spider.|soccer_ball
+Mohamed Salah|Footballer of Egypt.|soccer_ball
+Andrés Iniesta|Scored the goal of the World Cup final in 2010.|soccer_ball
+Marta (footballer) = Marta|Brazilian footballer with the most goals in the Women's World Cup.|soccer_ball
+Mia Hamm|American footballer with two World Cups.|soccer_ball
+Muhammad Ali|Boxer who called himself the greatest.|boxing_glove|*
+Usain Bolt|Sprinter with the world records over 100 and 200 metres.|running_shoe|*
+Jesse Owens|Won four gold medals in Berlin in 1936.|running_shoe|*
+Carl Lewis|Won nine Olympic gold medals.|running_shoe
+Florence Griffith Joyner|Fastest woman over 100 and 200 metres for decades.|running_shoe
+Wilma Rudolph|Ran to three gold medals after polio.|running_shoe
+Emil Zátopek|Won three long races at one Olympic Games.|running_shoe
+Abebe Bikila|Won the Olympic marathon with bare feet.|footprints
+Haile Gebrselassie|Runner with 27 world records.|running_shoe
+Eliud Kipchoge|First to run the marathon distance in under two hours, in a special run in 2019.|running_shoe|*
+Cathy Freeman|Runner of Australia who lit the Olympic flame.|running_shoe
+Roger Bannister|First to run a mile in less than four minutes.|stopwatch|*
+Nadia Comăneci|First perfect 10 in Olympic gymnastics.|person_cartwheeling|*
+Simone Biles|Gymnast with the most Olympic and world medals taken together.|person_cartwheeling|*
+Olga Korbut|Gymnast who won hearts in Munich.|person_cartwheeling
+Larisa Latynina|Gymnast with 18 Olympic medals.|person_cartwheeling
+Michael Phelps|Swimmer with 23 Olympic gold medals.|person_swimming|*
+Mark Spitz|Swimmer with seven gold medals in 1972.|person_swimming
+Katie Ledecky|Swimmer of the long races.|person_swimming
+Ian Thorpe|Australian swimmer with five Olympic gold medals.|person_swimming
+Gertrude Ederle|First woman to swim the English Channel.|person_swimming
+Roger Federer|Tennis champion with 20 Grand Slam titles.|tennis|*
+Rafael Nadal|Tennis champion with 14 titles in Paris.|tennis|*
+Novak Djokovic|Tennis champion with 24 Grand Slam titles.|tennis
+Serena Williams|Tennis champion with 23 Grand Slam titles.|tennis|*
+Venus Williams|Tennis champion with five singles titles at Wimbledon.|tennis
+Steffi Graf|Won all four Grand Slams and the Olympics in one year.|tennis
+Martina Navratilova|Won the Wimbledon singles nine times, more than anyone else.|tennis
+Billie Jean King|Worked for equal prizes in tennis.|tennis
+Arthur Ashe|First Black man to win Wimbledon.|tennis
+Björn Borg|Won Wimbledon five times in a row.|tennis
+Pete Sampras|Tennis champion with 14 Grand Slam titles.|tennis
+Andre Agassi|Tennis champion on hard, clay and grass courts.|tennis
+Naomi Osaka|Tennis champion from Japan.|tennis
+Carlos Alcaraz|Tennis champion from Spain.|tennis
+Michael Jordan|Basketball player who won six NBA championships with the Chicago Bulls.|basketball|*
+LeBron James|Player with the most points in the NBA.|basketball
+Kobe Bryant|Basketball player with five titles.|basketball
+Magic Johnson|Basketball player with five titles.|basketball
+Shaquille O'Neal|Giant of basketball.|basketball
+Stephen Curry|Player whose shots from far away changed basketball.|basketball
+Jackie Robinson|Broke the colour line in baseball.
+Babe Ruth|Legend of baseball.
+Shohei Ohtani|Baseball star who is both a pitcher and a batter, which is very rare.
+Tiger Woods|Golfer with 15 major titles.
+Jack Nicklaus|Golfer with 18 major titles.
+Ayrton Senna|Three times champion in Formula One.|racing_car
+Michael Schumacher|Seven times champion in Formula One.|racing_car|*
+Lewis Hamilton|Seven times champion in Formula One.|racing_car
+Sebastian Vettel|Four times champion in Formula One.|racing_car
+Max Verstappen|Champion in Formula One.|racing_car
+Niki Lauda|Came back after an accident and won again.|racing_car
+Alain Prost|Four times champion in Formula One.|racing_car
+Valentino Rossi|Nine times world champion on motorcycles.|motorcycle
+Eddy Merckx|Cyclist who won the Tour de France five times.|person_biking
+Garry Kasparov|World champion in chess for 15 years.|chess_pawn|*
+Magnus Carlsen|Chess player from Norway, world champion from 2013 to 2023.|chess_pawn
+Bobby Fischer|World champion in chess in 1972.|chess_pawn
+Anatoly Karpov|World champion in chess for ten years.|chess_pawn
+Mikhail Tal|World champion known as the magician of chess.|chess_pawn
+Judit Polgár|Strongest woman in the history of chess.|chess_pawn
+Hou Yifan|Women's world champion in chess at 16.|chess_pawn
+Don Bradman|Batsman with an average of 99.94.|cricket_game|*
+Garfield Sobers|One of the greatest all-rounders in cricket.|cricket_game
+Viv Richards|Batsman of the West Indies.|cricket_game
+Brian Lara|Batsman with 400 runs in one Test innings.|cricket_game
+Shane Warne|Master of leg spin.|cricket_game
+Muttiah Muralitharan|Bowler with 800 wickets in Tests.|cricket_game
+Jacques Kallis|All-rounder of South Africa.|cricket_game
+Kumar Sangakkara|Batsman of Sri Lanka.|cricket_game
+Ricky Ponting|Captain of Australia with two World Cups.|cricket_game
+Adam Gilchrist|Wicket-keeper who changed how they bat.|cricket_game
+Glenn McGrath|Bowler who hit the same spot again and again.|cricket_game
+Wasim Akram|Master of swing from Pakistan.|cricket_game
+Richard Hadlee|All-rounder of New Zealand.|cricket_game
+Kane Williamson|Batsman of New Zealand.|cricket_game
+AB de Villiers|South African batsman who hit the ball all around the ground.|cricket_game
+James Anderson (cricketer) = James Anderson|Fast bowler with 704 wickets in Tests.|cricket_game
+W. G. Grace|Doctor who made cricket popular.|cricket_game
+Jack Hobbs|Batsman with 199 centuries.|cricket_game
+Sonja Henie|Figure skater with three Olympic gold medals.
+Yuna Kim|Figure skater of South Korea.
+Tony Hawk|First to land a 900 on a skateboard.
+Lindsey Vonn|Champion of fast skiing.|skier
+Ingemar Stenmark|Skier with 86 World Cup wins.|skier
+Mikaela Shiffrin|Skier with more than 100 World Cup wins.|skier
+Tanni Grey-Thompson|Wheelchair racer with 11 Paralympic gold medals.|sports_medal
+Pierre de Coubertin|Brought the Olympic Games back.|sports_medal
+[world_map]
+Edmund Hillary|One of the first two on top of Mount Everest.|snow_capped_mountain|*
+Junko Tabei|First woman on top of Mount Everest.|snow_capped_mountain|*
+Reinhold Messner|First to climb all 14 highest mountains.|snow_capped_mountain
+Roald Amundsen|First at the South Pole.|snowflake|*
+Ernest Shackleton|Brought all the men of his ship Endurance home from the ice.|snowflake
+Amelia Earhart|First woman to fly alone across the Atlantic.|airplane|*
+Charles Lindbergh|First to fly alone across the Atlantic without a stop.|airplane
+Bessie Coleman|First African American woman with a pilot's licence.|airplane
+Amy Johnson|First woman to fly alone from England to Australia.|airplane
+Nellie Bly|Went around the world in 72 days.|globe_showing_americas
+Thor Heyerdahl|Crossed the Pacific on a raft.|water_wave
+Jacques Piccard|Went to the deepest place in the sea.|water_wave
+Auguste Piccard|First in the stratosphere with a balloon.|balloon
+Bertrand Piccard|Flew around the world in a balloon and in a plane powered by the Sun.|balloon
+Marie Tharp|Drew the first scientific map of the Atlantic Ocean floor, with Bruce Heezen.
+David Livingstone|Explorer of Africa.
+Gertrude Bell|Traveller and writer of the Middle East.
+Alexandra David-Néel|Reached Lhasa on foot in 1924.|footprints
+Matthew Henson|Explorer of the Arctic.|snowflake
+Laura Dekker|Sailed around the world alone and finished at the age of 16.|ship
+Robin Knox-Johnston|First to sail around the world alone without a stop.|ship
+Gerardus Mercator|Maker of the map that sailors use.
+[cooking]
+Auguste Escoffier|Chef who gave kitchens their order.
+Julia Child|Showed Americans how to cook French food, in books and on television.
+Jamie Oliver|Chef who wants good school meals.
+Milton S. Hershey|Made chocolate for everyone.

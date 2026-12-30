@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The button of a reminder that is due. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <solid android:color="#FF0F7A55" />
+        </shape>
+    </item>
+    <!-- 46 x 32 dp with a sign of 18. -->
+    <item android:drawable="@drawable/habit_check" android:left="14dp" android:top="7dp" android:right="14dp" android:bottom="7dp" />
+</layer-list>

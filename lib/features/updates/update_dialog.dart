@@ -422,7 +422,7 @@ class _ConsentDialog extends StatelessWidget {
         title: 'Look for updates?',
         text: Text(
           'Event Counter can ask GitHub about once a day whether there is a new '
-          'version. GitHub then sees the internet address of your phone, like '
+          'version, and once a week for newer dates of festivals. GitHub then sees the internet address of your phone, like '
           'any website you visit. Nothing about you or your events is sent.\n\n'
           'You can change this in the settings, and look for updates there '
           'yourself.',

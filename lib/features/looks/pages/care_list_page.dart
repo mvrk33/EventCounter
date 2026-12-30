@@ -35,7 +35,7 @@ class CareListPage extends ConsumerWidget {
       ),
     ];
     return Scaffold(
-      appBar: const LookBar(title: 'Reminders in folders'),
+      appBar: const LookBar(title: 'All reminders'),
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(

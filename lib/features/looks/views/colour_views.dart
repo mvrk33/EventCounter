@@ -5,6 +5,7 @@ import '../../events/utils/calm.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_row.dart';
+import 'main_picture.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
@@ -66,23 +67,11 @@ class ColourViews extends QuietViews {
   @override
   bool get isEdgeToEdge => true;
 
-  /// Below the picture, with white words on it. The ground of some pictures is
-  /// snow or clouds.
-  static Color _band(SceneArt art) {
-    final SceneColors colors = art.colors;
-    return readableOn(
-        Colors.white,
-        !art.night && colors.onGround != Colors.white
-            ? colors.deep
-            : colors.ground,
-        contrast: 4.5);
-  }
-
   @override
   QuietMarks marks(BuildContext context, EventModel? event) {
     // In the dark, the band alone could hardly be seen on the bar.
     final Color card = LookStyle.of(context).card;
-    final Color band = _band(art(context, event));
+    final Color band = bandOf(art(context, event));
     return (
       plus: readableOn(card, band),
       onPlus: Colors.white,
@@ -91,22 +80,35 @@ class ColourViews extends QuietViews {
   }
 
   @override
-  Color dotsColor(BuildContext context, EventModel? event) => Colors.white;
+  TopSkin topSkin(BuildContext context, EventModel? event) {
+    final SceneArt art = this.art(context, event);
+    return TopSkin(
+      art: art,
+      ground: art.colors.sky,
+      ink: art.colors.ink,
+      low: bandOf(art),
+      button: art.night ? const Color(0xFF2A2D31) : Colors.white,
+      onButton: art.night ? Colors.white : const Color(0xFF17191C),
+    );
+  }
 
   @override
   Widget star(BuildContext context, QuietStar star) => ColoredBox(
-        color: _band(star.art),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            StarPicture(star, side: QuietViews.side, moreGround: 4),
-            StarWords(star,
-                color: Colors.white,
-                dim: Colors.white,
-                maxLines: star.maxLines,
-                padding: const EdgeInsets.fromLTRB(
-                    QuietViews.side, 8, QuietViews.side, 14)),
-          ],
+        color: bandOf(star.art),
+        child: StarFrame(
+          star,
+          side: QuietViews.side,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              StarPicture(star, moreGround: 4),
+              StarWords(star,
+                  color: Colors.white,
+                  dim: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(
+                      QuietViews.side, 8, QuietViews.side, 14)),
+            ],
+          ),
         ),
       );
 
@@ -162,6 +164,7 @@ class ColourViews extends QuietViews {
                 isPinned: event.isPinned, size: 16, maxLines: 3),
             Text(quietDate(event),
                 style: quietText(context, 13, height: 1.4, color: style.dim)),
+            RowNoteLine(event),
           ],
         ),
       ),
@@ -187,7 +190,7 @@ class ColourViews extends QuietViews {
             ),
             Container(
               height: 24,
-              color: _band(art),
+              color: bandOf(art),
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.only(left: 9),
               child: QuietThumbnail.line(50, Colors.white),

@@ -6,10 +6,13 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/hive_boxes.dart';
 import '../events/utils/milestones.dart';
+import 'share_photo.dart';
 
 /// What was chosen for shared cards. It is never uploaded by the app.
 class ShareStore {
-  const ShareStore();
+  const ShareStore({this.photos = const PhotoStore()});
+
+  final PhotoStore photos;
 
   static const String _styleKey = 'share_style';
   static const String _storyKey = 'share_story';
@@ -77,6 +80,7 @@ class ShareStore {
   Future<void> forget(String eventId) async {
     if (wordsOf(eventId) != null) await setWords(eventId, null);
     if (placeOf(eventId) != null) await setPlace(eventId, null);
+    await photos.forget(savedEventId(eventId));
   }
 
   /// Forgets what was written for events that are not among [ids] any more,
@@ -88,10 +92,14 @@ class ShareStore {
         ? key.substring(0, key.length - '#place'.length)
         : key));
     if (all.length < before) await _names?.put(_wordsKey, all);
+    await photos.keepOnly(ids);
   }
 
-  /// For when the user has their data removed: names are part of it.
-  Future<void> clear() async => _names?.delete(_wordsKey);
+  /// For when the user has their data removed: names and photos are part of it.
+  Future<void> clear() async {
+    await _names?.delete(_wordsKey);
+    await photos.clear();
+  }
 }
 
 /// The last shared picture, in the temporary folder.

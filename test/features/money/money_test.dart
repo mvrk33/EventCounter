@@ -5,11 +5,15 @@ import 'package:event_counter/features/care/models/care_task.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/main_days.dart';
 import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
+import 'package:event_counter/features/looks/pages/milestone_page.dart';
 import 'package:event_counter/features/money/money_link.dart';
 import 'package:event_counter/features/money/money_provider.dart';
+import 'package:event_counter/features/money/money_sheet.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -200,13 +204,16 @@ void main() {
     final ProviderContainer container = await show(tester, const LookHome(),
         events: <EventModel>[event('Exam', 1), event('Goa', 5)]);
     final LookData data = container.read(boardDataProvider);
-    expect(data.groups.first.events.map((EventModel e) => e.title),
-        <String>['Exam', 'Rent', 'Goa']);
+    expect(<String>[
+      for (final WeekDay day in data.week)
+        for (final EventModel e in day.events) e.title,
+    ], <String>['Exam', 'Rent', 'Goa']);
     expect(data.large.map((EventModel e) => e.title), <String>['Exam', 'Goa']);
     expect(data.eventCount, 2);
     expect(eventsBox.length, 2);
 
-    await tapText(tester, 'Rent');
+    await tester.tap(find.bySemanticsLabel(RegExp('Rent')));
+    await settleApp(tester);
     expect(asked, <Object>[
       <String, String>{'what': 'open', 'id': 'bill:1'}
     ]);
@@ -224,12 +231,15 @@ void main() {
     await closeApp(tester);
   });
 
+  Future<void> openSheet(WidgetTester tester) => tapText(tester, 'Plan money');
+
   testWidgets('money is planned for an event', (WidgetTester tester) async {
     answer = <String, Object?>{'shares': false};
     await show(tester, const EventPage(id: 'Goa'),
         events: <EventModel>[event('Goa', 5)]);
-    expect(find.text('Save for a gift'), findsNothing);
-    await tapText(tester, 'Plan the money');
+    expect(find.text('Not planned'), findsOneWidget);
+    await openSheet(tester);
+    await tapText(tester, 'Budget');
     expect(asked.single, <String, String>{
       'what': 'occasion',
       'name': 'Goa',
@@ -237,8 +247,12 @@ void main() {
       'kind': 'trip',
       'eventId': 'Goa',
     });
+    await openSheet(tester);
+    await tapText(tester, 'Spending');
+    expect(asked.last, <String, String>{'what': 'expense', 'name': 'Goa'});
     opens = false;
-    await tapText(tester, 'Plan the money');
+    await openSheet(tester);
+    await tapText(tester, 'Budget');
     expect(find.text('Spendlight could not be opened.'), findsOneWidget);
     await closeApp(tester);
   });
@@ -247,13 +261,73 @@ void main() {
     answer = <String, Object?>{'shares': false};
     await show(tester, const EventPage(id: 'Amma'),
         events: <EventModel>[event('Amma', 40, category: 'Birthday')]);
-    await tapText(tester, 'Save for a gift');
+    await openSheet(tester);
+    await tapText(tester, 'Gift');
     expect(asked.single, <String, String>{
       'what': 'goal',
       'name': 'Gift: Amma',
       'day': text(inDays(40)),
     });
     await closeApp(tester);
+  });
+
+  testWidgets('nobody saves for a gift for a death',
+      (WidgetTester tester) async {
+    answer = <String, Object?>{'shares': false};
+    await show(tester, const EventPage(id: 'Dad died'), events: <EventModel>[
+      event('Dad died', -400,
+          category: 'Other', recurrence: EventRecurrence.yearly),
+    ]);
+    await openSheet(tester);
+    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Gift'), findsNothing);
+    await closeApp(tester);
+    // Nor for another hard time.
+    await show(tester, const EventPage(id: "Dad's cancer surgery"),
+        events: <EventModel>[
+          event("Dad's cancer surgery", 5, category: 'Health'),
+        ]);
+    await openSheet(tester);
+    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Gift'), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('no word of the sheet is broken', (WidgetTester tester) async {
+    answer = <String, Object?>{'shares': false};
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (double width, double text) in <(double, double)>[
+      (320, 1.15), (360, 1.3), (320, 2), //
+    ]) {
+      tester.platformDispatcher.textScaleFactorTestValue = text;
+      await show(tester, const EventPage(id: 'Our wedding'),
+          events: <EventModel>[
+            event('Our wedding', -999,
+                    category: 'Anniversary', recurrence: EventRecurrence.yearly)
+                .copyWith(mode: EventMode.countup, createdAt: now),
+          ]);
+      tester.view
+        ..physicalSize = Size(width, 1600)
+        ..devicePixelRatio = 1;
+      await settleApp(tester);
+      await openSheet(tester);
+      for (final String words in <String>['Spending', '3rd anniversary']) {
+        final RenderParagraph paragraph =
+            tester.renderObject<RenderParagraph>(find.text(words).last);
+        for (final RegExpMatch word in RegExp(r'\S+').allMatches(words)) {
+          expect(
+              paragraph
+                  .getBoxesForSelection(TextSelection(
+                      baseOffset: word.start, extentOffset: word.end))
+                  .map((TextBox box) => box.top)
+                  .toSet(),
+              hasLength(1),
+              reason: '${word[0]} at $width x $text');
+        }
+      }
+      await closeApp(tester);
+    }
   });
 
   testWidgets('the page of an event shows its budget',
@@ -269,8 +343,9 @@ void main() {
     ]);
     await show(tester, const EventPage(id: 'Goa'),
         events: <EventModel>[event('Goa', 5)]);
+    await tapText(tester, '₹60,000 spent');
     expect(find.text('₹60,000 of ₹50,000 spent'), findsOneWidget);
-    expect(find.text('Plan the money'), findsNothing);
+    expect(find.text('Budget'), findsNothing);
     await tapText(tester, 'Open the budget');
     expect(asked.single, <String, String>{'what': 'open', 'id': 'occasion:1'});
     await closeApp(tester);
@@ -287,6 +362,7 @@ void main() {
     await closeApp(tester);
     await show(tester, const EventPage(id: 'Exam'));
     expect(find.text('Money'), findsNothing);
+    expect(find.text('Plan money'), findsNothing);
     await closeApp(tester);
   });
 
@@ -295,12 +371,13 @@ void main() {
     answer = <String, Object?>{'shares': false};
     // Its 1000 days are tomorrow, and the anniversary much later.
     final EventModel wedding = event('Our wedding', -999,
-        category: 'Anniversary', recurrence: EventRecurrence.yearly);
+            category: 'Anniversary', recurrence: EventRecurrence.yearly)
+        .copyWith(mode: EventMode.countup, createdAt: now);
     await show(tester, const LookHome(), events: <EventModel>[wedding]);
     await tapText(tester, '1000 days: Our wedding');
-    expect(find.byType(EventPage), findsOneWidget);
-    await tester.tap(find.text('Plan the money').first);
-    await settleApp(tester);
+    expect(find.byType(MilestonePage), findsOneWidget);
+    await openSheet(tester);
+    await tapText(tester, 'Budget');
     expect(asked.last, <String, String>{
       'what': 'occasion',
       'name': '1000 days: Our wedding',
@@ -308,31 +385,157 @@ void main() {
       'kind': 'wedding',
       'eventId': 'Our wedding#milestone:1000 days',
     });
-    await tester.tap(find.text('Save for a gift').first);
-    await settleApp(tester);
+    await openSheet(tester);
+    await tapText(tester, 'Gift');
     expect(asked.last['day'], text(inDays(1)));
-    // The anniversary stands below it, with its own day.
-    await tester.tap(find.text('Plan the money').last);
-    await settleApp(tester);
+    // The anniversary stands beside it, with its own day.
+    await openSheet(tester);
+    await tapText(tester, '3rd anniversary');
+    await tapText(tester, 'Budget');
     expect(asked.last['name'], 'Our wedding');
     expect(asked.last['day'], text(moneyDayOf(wedding)));
     await closeApp(tester);
   });
 
-  testWidgets('a far milestone is only offered if it was tapped',
-      (WidgetTester tester) async {
-    answer = <String, Object?>{'shares': false};
+  test('money is for what is ahead, what was opened first', () {
+    const MoneyState none = MoneyState(isThere: true);
+    List<String> names(EventModel e, [String? openedAs]) => <String>[
+          for (final EventModel o in moneyOccasions(e, none, openedAs: openedAs))
+            occasionName(o, e),
+        ];
     final EventModel once = event('Married', -902, category: 'Anniversary');
-    await show(tester, const EventPage(id: 'Married'),
-        events: <EventModel>[once]);
-    expect(find.text('Money'), findsNothing);
+    expect(names(once), <String>['1000 days', '3 years']);
+    expect(names(once, 'Married#milestone:2000 days').first, '2000 days');
+    // One that is over is nothing to plan for.
+    expect(names(once, 'Married#milestone:500 days').first, '1000 days');
+    final DateTime born = inDays(6);
+    final EventModel mum = event("Mum's birthday", 0,
+            category: 'Birthday', recurrence: EventRecurrence.yearly)
+        .copyWith(
+            id: 'mum', date: DateTime(born.year - 60, born.month, born.day));
+    expect(names(mum), <String>['Turns 60', '22,000 days']);
+    // Her 60 years are the birthday itself, with one budget.
+    expect(
+        moneyOccasions(mum, none, openedAs: 'mum#milestone:60 years').first.id,
+        'mum');
+    expect(names(event('Exam', -2)), isEmpty);
+  });
+
+  test('a budget is found however far away its milestone is', () {
+    final EventModel wedding = event('Our wedding', -997,
+            category: 'Anniversary')
+        .copyWith(id: 'w', createdAt: now);
+    List<String> ids(List<String> budgets) => <String>[
+          for (final EventModel o in moneyOccasions(
+              wedding,
+              MoneyState(isThere: true, budgets: <MoneyBudget>[
+                for (final String id in budgets)
+                  MoneyBudget(id: 'b$id', eventId: id),
+              ])))
+            o.id,
+        ];
+    expect(ids(<String>['w#milestone:1500 days']),
+        contains('w#milestone:1500 days'));
+    // Once each, and neither what is over nor what belongs to another event.
+    expect(
+        ids(<String>[
+          'w#milestone:1000 days',
+          'w#milestone:500 days',
+          'x#milestone:1500 days',
+          'w#milestone:nonsense',
+        ]),
+        ids(<String>[]));
+  });
+
+  group('the budget of a', () {
+    DateTime yearsAgo(int years, int days) {
+      final DateTime day = inDays(days);
+      return DateTime(day.year - years, day.month, day.day);
+    }
+
+    MoneyState withBudget(String id) => MoneyState(
+        isThere: true,
+        budgets: <MoneyBudget>[MoneyBudget(id: 'b', eventId: id)]);
+    // The names of those that have it.
+    List<String> found(EventModel e, String id, [String? openedAs]) => <String>[
+          for (final EventModel o
+              in moneyOccasions(e, withBudget(id), openedAs: openedAs))
+            if (budgetFor(o, e, withBudget(id)) != null) occasionName(o, e),
+        ];
+    final EventModel wedding = event('Our wedding', 0,
+            category: 'Anniversary', recurrence: EventRecurrence.yearly)
+        .copyWith(
+            id: 'w',
+            date: yearsAgo(3, 100),
+            mode: EventMode.countup,
+            createdAt: now);
+    const String milestone = 'w#milestone:3 years';
+
+    test('year made while it was far away is found when it is the next', () {
+      expect(found(wedding, milestone), <String>['3rd anniversary']);
+      expect(found(wedding, milestone, milestone),
+          <String>['3rd anniversary']);
+      expect(found(wedding, 'w#milestone:4 years'), <String>['4 years']);
+    });
+
+    test('day that is just over is still found', () {
+      final EventModel once =
+          wedding.copyWith(recurrence: EventRecurrence.once);
+      const String days = 'w#milestone:1000 days';
+      final EventModel yesterday = once.copyWith(date: inDays(-1001));
+      expect(found(yesterday, days), <String>['1000 days']);
+      // What is ahead comes first.
+      expect(moneyOccasions(yesterday, withBudget(days)).last.id, days);
+      expect(moneyOccasions(yesterday, withBudget('x')).map((EventModel e) => e.id),
+          isNot(contains(days)));
+      // Much later only from its own page.
+      final EventModel later = once.copyWith(date: inDays(-1200));
+      expect(found(later, days), isEmpty);
+      expect(found(later, days, days), <String>['1000 days']);
+    });
+
+    test('year that is just over is still found', () {
+      final EventModel over = wedding.copyWith(date: yearsAgo(3, -1));
+      final String id = 'w@${inDays(-1).year}';
+      expect(found(over, id), <String>['3rd anniversary']);
+      expect(found(over, milestone), <String>['3 years']);
+      // Once, also from the page of the milestone.
+      expect(found(over, id, milestone), <String>['3 years']);
+      final EventModel old = wedding.copyWith(date: yearsAgo(3, -90));
+      expect(found(old, 'w@${inDays(-90).year}'), isEmpty);
+      // One without milestones, and what comes back sooner.
+      final EventModel party = event('Party', -3,
+          recurrence: EventRecurrence.weekly).copyWith(id: 'p');
+      expect(found(party, moneyIdOf(party, on: inDays(-3))), <String>['Party']);
+    });
+  });
+
+  testWidgets('the page of a milestone leads to its budget after the day',
+      (WidgetTester tester) async {
+    answer = shared(budgets: <Object?>[
+      <String, Object?>{
+        'id': 'occasion:1',
+        'eventId': 'Married#milestone:1000 days',
+        'spent': '₹10',
+      },
+    ]);
+    final List<EventModel> events = <EventModel>[
+      event('Married', -1001, category: 'Anniversary')
+    ];
+    await show(tester, const EventPage(id: 'Married'), events: events);
+    // The sheet begins with the one the page speaks of.
+    await tapText(tester, '₹10 spent');
+    await tapText(tester, 'Open the budget');
+    expect(asked.single, <String, String>{'what': 'open', 'id': 'occasion:1'});
     await closeApp(tester);
-    await show(
-        tester,
-        const EventPage(
-            id: 'Married', openedAs: 'Married#milestone:1000 days'));
-    await tapText(tester, 'Plan the money');
-    expect(asked.single['day'], text(inDays(98)));
+    await show(tester, const MilestonePage(eventId: 'Married', label: '1000 days'),
+        events: events);
+    await openSheet(tester);
+    expect(find.text('Open the budget'), findsOneWidget);
+    await closeApp(tester);
+    await show(tester, const MilestonePage(eventId: 'Married', label: '500 days'),
+        events: events);
+    expect(find.text('Plan money'), findsNothing);
     await closeApp(tester);
   });
 
@@ -356,14 +559,13 @@ void main() {
           task('Pill', 'days', 1, inDays(2)),
         ]);
     expect(
-        container
-            .read(boardDataProvider)
-            .groups
-            .first
-            .events
-            .map((EventModel e) => e.title),
+        <String>[
+          for (final WeekDay day in container.read(boardDataProvider).week)
+            for (final EventModel e in day.events) e.title,
+        ],
         <String>['Exam', 'Vet']);
-    await tapText(tester, 'Vet');
+    await tester.tap(find.bySemanticsLabel(RegExp('Vet, reminder')));
+    await settleApp(tester);
     expect(find.byType(CarePage), findsOneWidget);
     expect(asked, isEmpty);
     await closeApp(tester);

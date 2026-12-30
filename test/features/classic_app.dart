@@ -151,6 +151,12 @@ class TestNotifications extends NotificationService {
 
   @override
   Future<void> showLiveEventNotification(List<EventModel> allEvents) async {}
+
+  @override
+  Future<void> scheduleDailyReminders() async {}
+
+  @override
+  Future<void> syncSpecialMornings(List<SpecialMorning> mornings) async {}
 }
 
 late TestAuth auth;

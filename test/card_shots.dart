@@ -27,7 +27,7 @@ const String out = String.fromEnvironment('OUT');
 const String only = String.fromEnvironment('ONLY');
 
 Future<void> shoot(WidgetTester tester, String name, Size size, Widget child,
-    {double ratio = 1}) async {
+    {double ratio = 1, Future<void> Function()? before}) async {
   if (!name.contains(only)) return;
   tester.view
     ..physicalSize = size
@@ -43,6 +43,10 @@ Future<void> shoot(WidgetTester tester, String name, Size size, Widget child,
                     fontFamilyFallback: <String>['Phone', 'Poppins']),
                 child: child))),
   ));
+  if (before != null) {
+    await before();
+    await tester.pump();
+  }
   await tester.runAsync(() async {
     await loadFluent(<(String, double)>[
       for (final FluentPicture p

@@ -1,5 +1,6 @@
 package com.mvrk.event_counter
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,21 +9,23 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import java.time.Duration
 import java.time.Instant
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
- * Draws the live notifications. From Android 16 on they are also at the top of the screen, unless the
- * user has switched that off, and before that they are ordinary ones that stay. See
- * https://developer.android.com/develop/ui/views/notifications/live-update for what Android asks for.
+ * Shows the live notifications, and the ordinary ones of the days before. From Android 16 on the live ones
+ * are also at the top of the screen, unless the user has switched that off. For that they must be drawn by
+ * Android, see https://developer.android.com/develop/ui/views/notifications/live-update. All others are
+ * the coloured card of [LiveCardViews].
  */
 class LiveNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val isPromoted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && !isPromotionOff(context)
 
     /** The events whose notification is on the screen. */
     fun showing(): Set<String> = manager.activeNotifications.mapNotNull { it.tag }
@@ -36,114 +39,163 @@ class LiveNotifications(private val context: Context) {
 
     /** Shows [views] and removes all others. */
     fun update(views: List<LiveView>, now: Instant) {
+        val shown = shown()
         for (event in showing() - views.map { it.card.id }.toSet()) manager.cancel(TAG + event, ID)
         if (views.isNotEmpty()) createChannel()
         for (view in views) {
-            manager.notify(TAG + view.card.id, ID, notification(view, now))
-            // The ordinary one of the same event, from flutter_local_notifications.
+            val face = LiveFace.of(view)
+            val state = stateOf(face, "$isPromoted ${view.day} ${view.until}")
+            if (shown[TAG + view.card.id to ID] != state) {
+                manager.notify(TAG + view.card.id, ID, notification(view, face, state, now))
+            }
+            // The ordinary one of the same event.
             view.card.old?.let(manager::cancel)
         }
     }
 
-    /**
-     * The ordinary notification of an event, as notification_service.dart shows it, with the same number
-     * and channel: the app changes or removes it like its own.
-     */
-    fun showRest(rest: LiveRest) {
+    /** Shows the ordinary notifications [all], with the numbers the app knows them by, and removes others. */
+    fun keep(all: List<LiveKept>) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Does nothing if the app has made it already.
-            manager.createNotificationChannel(
+            if (all.isNotEmpty()) manager.createNotificationChannel(
                 NotificationChannel(REST_CHANNEL, "Live Progress", NotificationManager.IMPORTANCE_LOW)
                     .apply { description = "Ongoing countdown progress for your events" }
             )
+            val wanted = all.map { it.keep.card.old }.toSet()
+            manager.activeNotifications
+                .filter { it.tag == null && it.notification.channelId == REST_CHANNEL && it.id !in wanted }
+                .forEach { manager.cancel(it.id) }
         }
-        val title = rest.title.ifEmpty { context.getString(R.string.live_rest_hidden) }
-        manager.notify(
-            rest.id,
-            NotificationCompat.Builder(context, REST_CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(title)
-                .setContentText(rest.text)
-                .setStyle(
-                    NotificationCompat.BigTextStyle().bigText(rest.text).setBigContentTitle(title)
-                        .setSummaryText("Event Counter")
-                )
-                .setProgress(100, rest.progress, false)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setContentIntent(openIntent(rest.event))
-                .build()
-        )
+        val shown = shown()
+        for (kept in all) {
+            val number = kept.keep.card.old ?: continue
+            val face = LiveFace.of(kept)
+            val state = stateOf(face, kept.key)
+            if (shown[null to number] == state) continue
+            manager.notify(number, ordinary(kept, face, state))
+        }
     }
 
-    private fun notification(view: LiveView, now: Instant) = builder(titleOf(view)).run {
-        val text = textOf(view)
-        setContentText(text)
-        // Without the name, for a lock screen that hides private content.
-        setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        setPublicVersion(builder(context.getString(R.string.live_hidden)).build())
-        setRequestPromotedOngoing(true)
-        setShortCriticalText(
-            if (view.isDone) context.getString(R.string.care_done)
-            else view.count ?: context.getString(R.string.live_today)
-        )
-        if (view.hasProgress && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            setStyle(
-                NotificationCompat.ProgressStyle()
-                    .setProgressSegments(view.segments.map { NotificationCompat.ProgressStyle.Segment(it) })
-                    .setProgress(view.done)
-            )
+    /**
+     * Those on the screen with what they show, so that one that says the same is not sent again: Android
+     * drops some if there are too many at a time.
+     */
+    private fun shown(): Map<Pair<String?, Int>, String?> =
+        manager.activeNotifications.associate { (it.tag to it.id) to it.notification.extras.getString(EXTRA_STATE) }
+
+    private fun stateOf(face: LiveFace, more: String): String {
+        val screen = context.resources.configuration
+        // Not the words themselves, which other apps with access to notifications have no need of twice.
+        return "${face.hashCode()} $more ${screen.fontScale} ${screen.densityDpi} ${screen.smallestScreenWidthDp}"
+    }
+
+    private fun ordinary(kept: LiveKept, face: LiveFace, state: String): Notification {
+        val pictures = LivePictures(context, face.look)
+        return builder(REST_CHANNEL, face, pictures, state).run {
+            setDeleteIntent(intent(LiveReceiver.ACTION_AWAY, face.event, kept.key, null))
+            setCard(face, pictures, face.next?.let { intent(LiveReceiver.ACTION_DONE, face.event, kept.key, it) }, null)
+            build()
+        }
+    }
+
+    private fun notification(view: LiveView, face: LiveFace, state: String, now: Instant): Notification {
+        val pictures = LivePictures(context, face.look)
+        return builder(CHANNEL, face, pictures, state).run {
+            // Android 8 and later then remove it without the app. Before that, only the alarm does.
+            setTimeoutAfter(Duration.between(now, view.until).toMillis())
+            val day = view.day.toString()
+            val end = intent(LiveReceiver.ACTION_END, face.event, day, null)
+            setDeleteIntent(end)
+            val next = face.next?.let { intent(LiveReceiver.ACTION_DONE, face.event, day, it) }
+            if (isPromoted) {
+                setRequestPromotedOngoing(true)
+                setShortCriticalText(face.chip)
+                setLargeIcon(pictures.tile(face.hasMedal && face.bar != null))
+                if (face.bar != null) {
+                    // Says what the bar counts.
+                    setSubText(face.bar.words)
+                    setStyle(
+                        NotificationCompat.ProgressStyle()
+                            .setProgressSegments(face.bar.segments.map {
+                                NotificationCompat.ProgressStyle.Segment(it).setColor(pictures.color)
+                            })
+                            .setProgressTrackerIcon(IconCompat.createWithBitmap(pictures.tracker()))
+                            .setProgress(face.bar.done)
+                    )
+                } else {
+                    setStyle(NotificationCompat.BigTextStyle().bigText(face.text))
+                }
+                addButtons(face, next, end)
+            } else {
+                setCard(face, pictures, next, end)
+            }
+            build()
+        }
+    }
+
+    private fun NotificationCompat.Builder.setCard(
+        face: LiveFace, pictures: LivePictures, next: PendingIntent?, end: PendingIntent?,
+    ) {
+        val views = LiveCardViews(context, face, pictures)
+        setCustomContentView(views.folded())
+        if (LiveCardViews.isFramed) {
+            setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            setCustomBigContentView(views.opened(null, null, null))
+            addButtons(face, next, end)
         } else {
-            setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            if (view.hasProgress) setProgress(view.total, view.done, false)
+            setCustomBigContentView(views.opened(next, shareIntent(face), end))
         }
-        // Android 8 and later then remove it without the app. Before that, only the alarm does.
-        setTimeoutAfter(Duration.between(now, view.until).toMillis())
-        setContentIntent(openIntent(view.card.id))
-        setDeleteIntent(intent(LiveReceiver.ACTION_END, view, null))
-        view.next?.let { addAction(action(R.string.care_done, LiveReceiver.ACTION_DONE, view, it)) }
-        addAction(action(R.string.live_end, LiveReceiver.ACTION_END, view, null))
-        build()
     }
 
-    private fun titleOf(view: LiveView) =
-        if (view.card.hidden) context.getString(R.string.live_hidden) else view.card.title
-
-    private fun textOf(view: LiveView): String = when {
-        view.card.hidden -> context.getString(R.string.live_hidden_text)
-        view.next != null -> context.getString(R.string.live_next, view.next)
-        view.isDone -> context.getString(R.string.live_done)
-        else -> listOf(view.day.format(DAY), view.card.detail).filter { it.isNotEmpty() }.joinToString(" · ")
+    /** Only what is marked can be ticked, so that needs the phone unlocked, as for reminders. */
+    private fun NotificationCompat.Builder.addButtons(face: LiveFace, next: PendingIntent?, end: PendingIntent?) {
+        if (next != null) {
+            addAction(
+                NotificationCompat.Action.Builder(0, face.nextLabel, next).setAuthenticationRequired(true).build()
+            )
+        }
+        shareIntent(face)?.let { addAction(0, context.getString(R.string.live_share), it) }
+        if (end != null) addAction(0, context.getString(R.string.live_end), end)
     }
 
-    private fun builder(title: String) = NotificationCompat.Builder(context, CHANNEL)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(title)
-        .setCategory(NotificationCompat.CATEGORY_EVENT)
-        .setOngoing(true)
-        .setShowWhen(false)
-        .setOnlyAlertOnce(true)
-        // For Android 7, which has no channels. Not setSilent, which would put all into one group.
-        .setPriority(NotificationCompat.PRIORITY_LOW)
+    /** For both kinds. On a lock screen that hides private content, nothing tells which event it is. */
+    private fun builder(channel: String, face: LiveFace, pictures: LivePictures, state: String) =
+        plain(channel, face.title, pictures)
+            .setContentText(face.text)
+            .setContentIntent(openIntent(face.event))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                plain(
+                    channel,
+                    context.getString(if (channel == CHANNEL) R.string.live_hidden else R.string.live_rest_hidden),
+                    LivePictures(context, null)
+                ).build()
+            )
+            .addExtras(Bundle().apply { putString(EXTRA_STATE, state) })
 
-    /** Only what is marked can be ticked, so "Done" needs the phone unlocked, as for reminders. */
-    private fun action(label: Int, name: String, view: LiveView, item: String?) =
-        NotificationCompat.Action.Builder(0, context.getString(label), intent(name, view, item))
-            .setAuthenticationRequired(item != null).build()
+    private fun plain(channel: String, title: String, pictures: LivePictures) =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(pictures.smallIcon)
+            .setColor(pictures.color)
+            .setContentTitle(title)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            // For Android 7, which has no channels. Not setSilent, which would put all into one group.
+            .setPriority(NotificationCompat.PRIORITY_LOW)
 
     /**
      * The address holds the event, the day and the item, as Android does not tell intents apart by
      * extras. So a button that is pressed just before it changes still means the item it was shown with.
      */
-    private fun intent(name: String, view: LiveView, item: String?): PendingIntent =
+    private fun intent(name: String, event: String, day: String, item: String?): PendingIntent =
         PendingIntent.getBroadcast(
             context, ID,
             Intent(context, LiveReceiver::class.java)
                 .setAction(name)
-                .setData(Uri.fromParts("live", "${view.card.id}/${view.day}", item))
-                .putExtra(LiveReceiver.EXTRA_EVENT, view.card.id)
-                .putExtra(LiveReceiver.EXTRA_DAY, view.day.toString())
+                .setData(Uri.fromParts("live", "$event/$day", item))
+                .putExtra(LiveReceiver.EXTRA_EVENT, event)
+                .putExtra(LiveReceiver.EXTRA_DAY, day)
                 .putExtra(LiveReceiver.EXTRA_ITEM, item)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -158,6 +210,9 @@ class LiveNotifications(private val context: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
+
+    /** Opens the page of the app for its card. None while it is locked, as nothing says what is shared. */
+    private fun shareIntent(face: LiveFace) = if (face.isHidden) null else openIntent(SHARE_MARK + face.event)
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -175,7 +230,10 @@ class LiveNotifications(private val context: Context) {
         private const val CHANNEL = "event_counter_live_day"
         private const val TAG = "live:"
         private const val ID = 1
-        private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+        private const val EXTRA_STATE = "event_counter.state"
+
+        /** As shareMark in care_reminders_provider.dart. */
+        private const val SHARE_MARK = "share:"
 
         /** Whether the user has switched off that these are shown at the top of the screen. */
         fun isPromotionOff(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_moon_ready">true</bool>
+    <string name="widget_moon">The Moon tonight</string>
+    <string name="widget_moon_detail">How the Moon looks tonight, and when it is full.</string>
+    <string name="moon_tonight">Tonight</string>
+    <!-- For screen readers: More than half. Full on 23 January. -->
+    <string name="moon_spoken">The Moon tonight: %1$s. %2$s</string>
+</resources>

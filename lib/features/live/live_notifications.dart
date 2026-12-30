@@ -42,13 +42,16 @@ class LiveNotifications {
     }
   }
 
-  /// Replaces all cards. What is shown changes with them, or ends with its card.
-  /// Null if it failed, as for [start] and [end].
-  Future<LiveDays?> send(List<LiveCard> cards) => _change(
+  /// Replaces all cards, and the ordinary notifications. What is shown changes with
+  /// them, or ends with its card. Null if it failed, as for [start] and [end].
+  Future<LiveDays?> send(List<LiveCard> cards, List<LiveKeep> keeps) => _change(
       'setLiveCards',
       jsonEncode(<String, dynamic>{
         'cards': <Map<String, dynamic>>[
           for (final LiveCard card in cards) card.toJson(),
+        ],
+        'keeps': <Map<String, dynamic>>[
+          for (final LiveKeep keep in keeps) keep.toJson(),
         ],
       }));
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- See LiveCardViews.kt. From Android 12 on, a card lies inside the frame of Android, which leaves it
+         48dp when it is folded and less of the width. -->
+    <dimen name="live_corner">16dp</dimen>
+    <dimen name="live_folded">48dp</dimen>
+    <dimen name="live_picture">34dp</dimen>
+    <dimen name="live_medal">20dp</dimen>
+    <dimen name="live_side">10dp</dimen>
+    <dimen name="live_scene">104dp</dimen>
+</resources>

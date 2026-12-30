@@ -1,0 +1,77 @@
+name: Facts about days
+
+# Checks all facts again and makes assets/facts/facts.json anew. If anything has
+# changed, it opens a pull request, which a person reads and merges. It never
+# writes to main. See docs/facts.md.
+on:
+  schedule:
+    - cron: "17 3 2 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  facts:
+    # Not in copies of the repository.
+    if: github.repository == 'mvrk33/EventCounter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # For a branch of its own, and the pull request.
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        # By commit, as tags can be moved. This one is v4.4.0.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          # No program below gets to see the key, only the last step.
+          persist-credentials: false
+
+      - name: Install what the tools need
+        run: >
+          python3 -m pip install --user --break-system-packages --no-deps
+          --require-hashes -r tool/facts/requirements.txt
+
+      - name: Check and calculate the facts
+        env:
+          CACHE: ${{ runner.temp }}/answers
+        run: python3 tool/facts/build.py "$RUNNER_TEMP/report.txt"
+
+      - name: Open a pull request if something has changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- assets/facts/facts.json; then
+            echo "Nothing has changed."
+            exit 0
+          fi
+          branch=facts-update
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add assets/facts/facts.json
+          git commit -m "Update the facts about days"
+          git push --force \
+            "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" \
+            "$branch"
+          {
+            echo "The facts were checked again. Please read what has changed"
+            echo "before merging: every phone that looks for updates gets this"
+            echo "file from main within a week."
+            echo
+            echo '```'
+            head -c 50000 "$RUNNER_TEMP/report.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$branch" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "Update the facts about days" \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi

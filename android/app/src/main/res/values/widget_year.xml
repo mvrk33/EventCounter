@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_year_ready">true</bool>
+    <string name="widget_year">The year in dots</string>
+    <string name="widget_year_detail">How much of this year has passed.</string>
+    <string name="year_this">This year</string>
+    <plurals name="year_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="year_left">%d to go</string>
+    <string name="year_last">The last day</string>
+    <string name="year_of">of %d</string>
+    <string name="year_spoken">Day %1$d of the %2$d days of %3$d. %4$s</string>
+</resources>

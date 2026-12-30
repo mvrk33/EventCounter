@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_row_ready">true</bool>
+    <string name="widget_row">Habits in a row</string>
+    <string name="widget_row_detail">Today\'s habits as pictures. Tap one when it is done.</string>
+    <string name="row_count">%1$d of %2$d</string>
+    <string name="row_all_done">All done</string>
+    <string name="row_more">+%d</string>
+</resources>

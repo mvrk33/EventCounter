@@ -50,6 +50,18 @@ class ComingUpTest {
     }
 
     @Test
+    fun `it counts in the unit of the app, or in that of the event`() {
+        val wedding = entry("w", "2029-08-30")
+        val inDays = entry("d", "2029-08-30", 1).copy(unit = "days")
+        fun counts(unit: String) = ComingUp.rows(WidgetPlan(rows = listOf(wedding, inDays), unit = unit), today, 9)
+            .map { "${it.number} ${it.unit}" }
+        assertEquals(listOf("32 months", "974 days"), counts("months"))
+        assertEquals(listOf("2 years", "974 days"), counts("years"))
+        assertEquals(inDays, ComingEntry.parse(JSONObject(inDays.toJson().toString())))
+        assertEquals(wedding, ComingEntry.parse(JSONObject(wedding.toJson().toString())))
+    }
+
+    @Test
     fun `what is on the card is not listed again`() {
         val wedding = entry("w", "2024-01-05", repeats = "yearly")
         val milestone = entry("w#milestone:1000 days", "2026-12-31")

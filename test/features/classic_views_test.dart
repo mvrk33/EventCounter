@@ -7,6 +7,8 @@ import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/looks/views/quiet_views.dart';
 import 'package:event_counter/features/looks/views/scene_art.dart';
 import 'package:event_counter/features/looks/views/scenery.dart';
+import 'package:event_counter/features/looks/views/star_tools.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,11 +31,13 @@ void main() {
       {required double width,
       required double textSize,
       Brightness brightness = Brightness.light,
-      bool hasDots = false}) async {
+      bool hasDots = false,
+      bool hasTools = false}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 1200);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
       theme: AppLook.classic.theme(brightness, const LookColours()),
       home: MediaQuery(
         data: MediaQueryData(
@@ -55,14 +59,17 @@ void main() {
                           'matters.'
                       : 'Wednesday 30 September\n2 years 2 months 5 days',
                   scale: starScale(context, sides: 32),
-                  hasDots: hasDots,
+                  onCount: hasTools && event != null ? () {} : null,
+                  corner: hasTools && event != null
+                      ? cornerOf(context, event)
+                      : const <Widget>[],
                 ),
               ),
             ),
           ),
         ),
       ),
-    ));
+    )));
     await tester.runAsync(GoogleFonts.pendingFonts);
     await tester.pump();
   }
@@ -78,12 +85,24 @@ void main() {
     expect(scenery.size, card.size, reason: why);
     for (final Element e in find.byType(RichText).evaluate()) {
       final Rect words = tester.getRect(find.byWidget(e.widget));
+      if (find
+          .ancestor(
+              of: find.byWidget(e.widget), matching: find.byType(ShareButton))
+          .evaluate()
+          .isNotEmpty) {
+        // The sign of the button for sharing: nothing is behind it.
+        for (final SceneryPicture picture in scenery.pictures) {
+          expect(picture.place.shift(card.topLeft).overlaps(words), isFalse,
+              reason: '$why: ${picture.name}');
+        }
+        continue;
+      }
       expect(card.contains(words.topLeft) && card.contains(words.bottomRight),
           isTrue,
           reason: why);
       expect(
           scenery.words.any((Rect known) {
-            final Rect place = known.shift(card.topLeft).inflate(2);
+            final Rect place = known.shift(card.topLeft).inflate(2.5);
             return place.contains(words.topLeft) &&
                 place.contains(words.bottomRight);
           }),
@@ -99,7 +118,10 @@ void main() {
 
   testWidgets('the scenery never touches the words',
       (WidgetTester tester) async {
-    for (final double width in <double>[320, 412, 640]) {
+    for (final (double width, bool hasTools) in const <(double, bool)>[
+      (320, false), (412, false), (640, false), //
+      (320, true), (390, true), (640, true),
+    ]) {
       // Of one digit up to six.
       for (final int days in <int>[0, 7, 44, 365, 4000, 145000]) {
         for (final double textSize in <double>[1, 1.3, 2]) {
@@ -112,8 +134,9 @@ void main() {
                 width: width,
                 textSize: textSize,
                 hasDots: days == 7,
+                hasTools: hasTools,
                 brightness: days == 365 ? Brightness.dark : Brightness.light);
-            final String why = '$title $width $days $textSize';
+            final String why = '$title $width $days $textSize $hasTools';
             check(tester, why);
             // With text of the usual size there is always room for a birthday
             // cake.

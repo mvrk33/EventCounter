@@ -10,4 +10,12 @@
     <dimen name="tile_at_night">0dp</dimen>
     <dimen name="small_tile_by_day">34dp</dimen>
     <dimen name="small_tile_at_night">0dp</dimen>
+    <!-- The cards of live notifications, see LiveCardViews.kt. Before Android 12 they fill the whole
+         notification, whose corners Android cuts. -->
+    <dimen name="live_corner">0dp</dimen>
+    <dimen name="live_folded">64dp</dimen>
+    <dimen name="live_picture">46dp</dimen>
+    <dimen name="live_medal">28dp</dimen>
+    <dimen name="live_side">16dp</dimen>
+    <dimen name="live_scene">122dp</dimen>
 </resources>

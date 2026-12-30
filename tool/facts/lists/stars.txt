@@ -1,0 +1,103 @@
+# English Wikipedia article = name to show | light years as given by books
+Alpha Centauri|4.4
+Sirius|8.6
+Epsilon Eridani|10.5
+61 Cygni|11.4
+Procyon|11.5
+Tau Ceti|11.9
+40 Eridani = Keid|16.3
+Altair|16.7
+Sigma Draconis = Alsafi|18.8
+Eta Cassiopeiae = Achird|19.4
+82 G. Eridani = 82 Eridani|19.7
+Delta Pavonis|19.9
+Beta Hydri|24.3
+Vega|25.0
+Fomalhaut|25.1
+Pi3 Orionis = Tabit|26.3
+Mu Herculis|27.1
+Beta Canum Venaticorum = Chara|27.5
+61 Virginis|27.8
+Delta Eridani = Rana|29.5
+Beta Comae Berenices|29.8
+Gamma Pavonis|30.2
+Pollux (star) = Pollux|33.8
+Iota Persei|34.4
+Zeta Herculis|35
+Beta Virginis = Zavijava|35.7
+Denebola|35.9
+Gamma Serpentis|36.7
+Arcturus|36.7
+Eta Boötis = Muphrid|37.2
+Gamma Virginis = Porrima|38.1
+Delta Capricorni = Deneb Algedi|38.7
+Beta Trianguli Australis|40.4
+Capella|42.9
+Theta Ursae Majoris|44
+Upsilon Andromedae = Titawin|44
+Gamma Cephei = Errai|45
+Alpha Fornacis = Dalim|46
+Eta Cephei|46.5
+Iota Ursae Majoris = Talitha|47.3
+Theta Boötis|47.4
+Alpha Ophiuchi = Rasalhague|48.6
+Alpha Cephei = Alderamin|49
+51 Pegasi = Helvetios|50.6
+Delta Aquilae|50.6
+Castor (star) = Castor|51
+Alpha Circini|54
+Beta Cassiopeiae = Caph|54.7
+Delta Leonis = Zosma|58.4
+Xi Geminorum|58.7
+Beta Arietis = Sheratan|58.7
+Theta Centauri = Menkent|58.8
+Delta Geminorum = Wasat|60.5
+Beta Pictoris|63.4
+Alpha Trianguli = Mothallah|63.3
+Epsilon Scorpii = Larawag|63.7
+Aldebaran|66
+Alpha Arietis = Hamal|65.8
+Alpha Caeli|65.7
+Zeta Leporis|70.5
+Alpha Hydri|71.8
+Epsilon Cygni = Aljanah|72.7
+Eta Scorpii|73.5
+Alpha Serpentis = Unukalhai|74
+Alpha Coronae Borealis = Alphecca|75
+Alpha Librae = Zubenelgenubi|75.8
+Regulus|79.3
+Beta Ursae Majoris = Merak|79.7
+Delta Ursae Majoris = Megrez|80.5
+Beta Aurigae = Menkalinan|81.1
+Beta Ophiuchi = Cebalrai|81.8
+Epsilon Ursae Majoris = Alioth|82.6
+Mizar|82.9
+Zeta Aquilae = Okab|83
+Gamma Ursae Majoris = Phecda|83.2
+Alpha Phoenicis = Ankaa|85
+Delta Corvi = Algorab|86.9
+Eta Ophiuchi = Sabik|88
+Gamma Crucis = Gacrux|88.6
+Zeta Sagittarii = Ascella|88
+Algol|90
+Kappa Ophiuchi|91
+Eta Draconis = Athebyne|92
+Beta Ceti = Diphda|96.3
+Alpha Andromedae = Alpheratz|97
+Alpha Pictoris|97
+Alpha Indi|98
+Delta Cassiopeiae = Ruchbah|99.4
+Alpha Gruis = Alnair|101
+Iota Draconis = Edasich|101
+Alkaid|104
+Gamma Geminorum = Alhena|109
+Epsilon Virginis = Vindemiatrix|110
+Beta Carinae = Miaplacidus|113
+Cor Caroli|115
+Iota Cephei|115
+Alpha Ursae Majoris = Dubhe|123
+Mu Leonis = Rasalas|124
+Gamma Leonis = Algieba|130
+Beta Ursae Minoris = Kochab|131
+Alpha Pegasi = Markab|133
+Achernar|139

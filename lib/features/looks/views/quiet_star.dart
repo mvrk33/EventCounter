@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
 import '../look_views.dart';
-import '../pages/look_parts.dart';
+import '../main_days.dart';
 import 'quiet_parts.dart';
 import 'scene_art.dart';
 import 'scene_picture.dart';
+import 'star_tools.dart';
 
 /// What the largest part of a page shows: the picture of an event with its
 /// number, its name and its date.
@@ -22,7 +23,9 @@ class QuietStar {
     required this.scale,
     this.top = 0,
     this.margin = 0,
-    this.hasDots = false,
+    this.onOpen,
+    this.onCount,
+    this.corner = const <Widget>[],
   });
 
   final SceneArt art;
@@ -43,12 +46,24 @@ class QuietStar {
   /// Left and right of the words where the picture is as wide as the screen.
   final double margin;
 
-  /// Whether there are others to swipe to. Their dots are below the words.
-  final bool hasDots;
+  /// What a tap on it does, if anything.
+  final VoidCallback? onOpen;
 
-  /// Of the title: all are as high as the highest, so one long name would leave
-  /// an empty space below the others. Its own page shows it whole.
-  int? get maxLines => hasDots ? 2 : null;
+  /// Asks for another unit of the number, if that can be changed here.
+  final VoidCallback? onCount;
+
+  /// Buttons in the upper right corner of the picture: the star of a special
+  /// day, and Share.
+  final List<Widget> corner;
+
+  /// [words] over what can be tapped as a whole: they let taps through, and
+  /// screen readers hear one sentence instead.
+  Widget behindTap(Widget words) => onOpen == null
+      ? words
+      : IgnorePointer(child: ExcludeSemantics(child: words));
+
+  /// What it says of [event].
+  CardCount get count => cardCountOf(event!);
 
   /// Sky and a strip of ground, without [top].
   double get pictureHeight => (_sky + _ground) * scale;
@@ -65,23 +80,13 @@ double starScale(BuildContext context, {double sides = 0}) {
   return math.min(width / 360, size.height / 530).clamp(0.6, 1.25);
 }
 
-/// The picture of a [QuietStar] with the number in its sky.
+/// The picture of a [QuietStar]. Its number stands in the sky, see [StarFrame].
 class StarPicture extends StatelessWidget {
   const StarPicture(this.star,
-      {super.key,
-      this.numberColor,
-      this.radius = 0,
-      this.side = 20,
-      this.moreGround = 0});
+      {super.key, this.radius = 0, this.moreGround = 0});
 
   final QuietStar star;
-
-  /// If not the colour the scene has for it.
-  final Color? numberColor;
   final double radius;
-
-  /// Left of the number.
-  final double side;
 
   /// Added to the strip of ground, in units of the picture: what hangs from it
   /// is seen whole where the words stand on the same colour.
@@ -92,39 +97,93 @@ class StarPicture extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         child: SizedBox(
           height: star.top + star.pictureHeight + moreGround * star.scale,
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              RepaintBoundary(
-                child: ScenePicture(star.art,
-                    scale: star.scale,
-                    ground: (QuietStar._ground + moreGround) * star.scale),
-              ),
-              if (star.event case final EventModel event)
-                Positioned(
-                  left: side + star.margin,
-                  right: 0,
-                  top: star.top + 12 * star.scale,
-                  child: _SkyCount(
-                    EventCount.of(event),
-                    size: 128 * star.scale,
-                    color: numberColor ?? star.art.colors.ink,
-                    sky: star.art.colors.sky,
-                  ),
-                ),
-            ],
+          width: double.infinity,
+          child: RepaintBoundary(
+            child: ScenePicture(star.art,
+                scale: star.scale,
+                hasCorner: star.corner.isEmpty,
+                ground: (QuietStar._ground + moreGround) * star.scale),
           ),
         ),
       );
 }
 
-/// The large number. Up to two digits have the unit beside them, longer ones
-/// have it below, so that they stay clear of the picture on the right.
+/// Puts the number of a [QuietStar] over [child], its picture with the words
+/// below, and what can be tapped: the whole of it, the unit and the buttons in
+/// the corner.
+class StarFrame extends StatelessWidget {
+  const StarFrame(
+    this.star, {
+    super.key,
+    this.numberColor,
+    this.side = 20,
+    this.inset = 0,
+    this.count,
+    required this.child,
+  });
+
+  final QuietStar star;
+
+  /// If not the colour the scene has for it.
+  final Color? numberColor;
+
+  /// Left of the number.
+  final double side;
+
+  /// Between [child] and the picture in it, left and right.
+  final double inset;
+
+  /// Instead of the number in the sky. A [Positioned].
+  final Widget? count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final EventModel? event = star.event;
+    if (event == null) return child;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        if (star.onOpen case final VoidCallback onOpen)
+          EventTap(
+            event: event,
+            withExact: true,
+            isOver: true,
+            onTap: onOpen,
+            child: child,
+          )
+        else
+          child,
+        count ??
+            Positioned(
+              left: side + star.margin,
+              right: star.margin,
+              top: star.top + 12 * star.scale,
+              child: _SkyCount(
+                star,
+                size: 128 * star.scale,
+                color: numberColor ?? star.art.colors.ink,
+                sky: star.art.colors.sky,
+              ),
+            ),
+        if (star.corner.isNotEmpty)
+          Positioned(
+            top: star.top + 7,
+            right: inset + star.margin + 7,
+            child: Row(children: star.corner),
+          ),
+      ],
+    );
+  }
+}
+
+/// The large number with the unit below on a pill where it can be changed.
+/// Elsewhere, up to two digits have it beside them.
 class _SkyCount extends StatelessWidget {
-  const _SkyCount(this.count,
+  const _SkyCount(this.star,
       {required this.size, required this.color, required this.sky});
 
-  final EventCount count;
+  final QuietStar star;
   final double size;
   final Color color;
   final Color sky;
@@ -138,12 +197,15 @@ class _SkyCount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int length = count.numberText.length;
+    final EventCount count = EventCount.of(star.event!);
+    final CardCount shown = star.count;
+    final int length = shown.number.length;
     // An imported date can be so far away that there are six digits.
-    final double fontSize =
-        size * const <double>[1, 1, 0.84, 0.68, 0.56][math.min(length, 5) - 1];
+    final double fontSize = size *
+        (star.onCount != null ? 0.8 : 1) *
+        const <double>[1, 1, 0.84, 0.68, 0.56][math.min(length, 5) - 1];
     final Widget number = Text(
-      count.numberText,
+      shown.number,
       textScaler: TextScaler.noScaling,
       style: quietText(context, fontSize,
               weight: FontWeight.w900,
@@ -152,16 +214,46 @@ class _SkyCount extends StatelessWidget {
               letterSpacing: -0.03 * fontSize)
           .copyWith(shadows: _rim(3)),
     );
-    final bool isBeside = length < 3;
-    final Widget unit = Text(
-      isBeside
-          ? '${count.unit}\n${count.isPast ? 'since' : count.ahead}'
-          : count.phrase,
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
-      style: quietText(context, 19,
-              weight: FontWeight.w700, height: 1.15, color: color)
-          .copyWith(shadows: _rim(2.5)),
-    );
+    final TextScaler scaler =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+    TextStyle style(double size) => quietText(context, size,
+            weight: FontWeight.w700, height: 1.15, color: color)
+        .copyWith(shadows: _rim(2.5));
+    Text words(String text, double size) =>
+        Text(text, textScaler: scaler, style: style(size));
+    if (star.onCount case final VoidCallback onCount) {
+      return CountButton.around(star, Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          FractionallySizedBox(
+            alignment: Alignment.topLeft,
+            widthFactor: 0.6,
+            child: FittedBox(
+              alignment: Alignment.topLeft,
+              fit: BoxFit.scaleDown,
+              child: star.behindTap(number),
+            ),
+          ),
+          if (shown.hasUnit)
+            UnitLine(
+              UnitButton(star.event!,
+                  ink: color,
+                  ground: UnitButton.groundOn(sky, color),
+                  onTap: onCount,
+                  isPart: star.onOpen == null),
+              shown.below!,
+              style: style(16.5),
+              scaler: scaler,
+              part: 0.6,
+              around: star.behindTap,
+            )
+          else if (shown.below case final String below)
+            star.behindTap(words(below, 19)),
+        ],
+      ));
+    }
+    final bool isBeside =
+        length < 3 && count.rest.isEmpty && !shown.isReached;
     return FractionallySizedBox(
       alignment: Alignment.topLeft,
       widthFactor: 0.7,
@@ -175,15 +267,22 @@ class _SkyCount extends StatelessWidget {
                 children: <Widget>[
                   number,
                   // Its last line stands on the line of the number.
-                  Padding(
-                    padding: EdgeInsets.only(bottom: fontSize * 0.14),
-                    child: unit,
-                  ),
+                  if (shown.hasUnit)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: fontSize * 0.14),
+                      child: words('${count.unit}\n${count.afterUnit}', 19),
+                    ),
                 ],
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[number, if (!count.isToday) unit],
+                children: <Widget>[
+                  number,
+                  if (shown.isReached)
+                    words(shown.below!, 19)
+                  else if (shown.hasUnit)
+                    words(count.phrase, 19),
+                ],
               ),
       ),
     );
@@ -198,7 +297,6 @@ class StarWords extends StatelessWidget {
     this.color,
     this.dim,
     this.isCentred = false,
-    this.maxLines,
     this.padding = const EdgeInsets.fromLTRB(24, 12, 24, 6),
   });
 
@@ -209,15 +307,11 @@ class StarWords extends StatelessWidget {
   final Color? dim;
   final bool isCentred;
 
-  /// Of the name.
-  final int? maxLines;
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: padding +
-            EdgeInsets.fromLTRB(
-                star.margin, 0, star.margin, star.hasDots ? dotsHeight : 0),
+        padding: padding + EdgeInsets.symmetric(horizontal: star.margin),
         child: Column(
           crossAxisAlignment:
               isCentred ? CrossAxisAlignment.center : CrossAxisAlignment.start,
@@ -229,7 +323,6 @@ class StarWords extends StatelessWidget {
               weight: FontWeight.w700,
               color: color,
               align: isCentred ? TextAlign.center : null,
-              maxLines: maxLines,
             ),
             if (star.text case final String text)
               Text(text,
@@ -239,35 +332,50 @@ class StarWords extends StatelessWidget {
           ],
         ),
       );
-
-  /// Kept free for the dots.
-  static const double dotsHeight = 22;
 }
 
 /// The event whose picture is seen. What has its colours follows it, and
 /// swiping changes nothing else.
 final ValueNotifier<EventModel?> shownStar = ValueNotifier<EventModel?>(null);
 
-/// The coming events to swipe through. All are as high as the highest.
+/// Where the reel is while it moves: 1.5 between its second and third page. Only
+/// for what is painted again for it.
+final ValueNotifier<double> shownPlace = ValueNotifier<double>(0);
+
+/// Rebuilds when the picture of another event is seen.
+class OnShownStar extends StatelessWidget {
+  const OnShownStar({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, EventModel? event) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<EventModel?>(
+        valueListenable: shownStar,
+        builder: (BuildContext context, EventModel? event, _) =>
+            builder(context, event),
+      );
+}
+
+/// The coming events to swipe through.
 class StarReel extends StatefulWidget {
   const StarReel({
     super.key,
     required this.events,
+    required this.height,
     required this.star,
-    required this.onOpen,
-    required this.dots,
-    this.dotsColor,
+    required this.dotsBelow,
+    required this.dotsColor,
   });
 
   final List<EventModel> events;
-  final Widget Function(EventModel event) star;
-  final ValueChanged<EventModel> onOpen;
+  final double height;
 
-  /// Where the dots are, and the space beside them.
-  final (Alignment, double) dots;
+  /// The page with this number.
+  final Widget Function(int index) star;
 
-  /// If not that of the look.
-  final Color? dotsColor;
+  /// How much is below the dots.
+  final double dotsBelow;
+  final Color dotsColor;
 
   @override
   State<StarReel> createState() => _StarReelState();
@@ -306,7 +414,12 @@ class _StarReelState extends State<StarReel> {
 
   /// Not during a build, as others listen.
   void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) shownStar.value = widget.events[_page];
+        if (!mounted) return;
+        shownStar.value = widget.events[_page];
+        // While it moves, it says so itself.
+        if (_scroll?.positions.firstOrNull?.isScrollingNotifier.value != true) {
+          shownPlace.value = _page.toDouble();
+        }
       });
 
   void _keepPage() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -318,9 +431,12 @@ class _StarReelState extends State<StarReel> {
         .round()
         .clamp(0, widget.events.length - 1);
     // Not while the page gets another width.
-    if (page != _page && notification.metrics.viewportDimension == _width) {
-      setState(() => _page = page);
-      shownStar.value = widget.events[page];
+    if (notification.metrics.viewportDimension == _width) {
+      shownPlace.value = notification.metrics.pixels / _width;
+      if (page != _page) {
+        setState(() => _page = page);
+        shownStar.value = widget.events[page];
+      }
     }
     // The page around it must not take this for its own.
     return true;
@@ -346,7 +462,6 @@ class _StarReelState extends State<StarReel> {
   @override
   Widget build(BuildContext context) {
     final int count = widget.events.length;
-    final (Alignment place, double side) = widget.dots;
     return Stack(
       children: <Widget>[
         LayoutBuilder(
@@ -369,40 +484,34 @@ class _StarReelState extends State<StarReel> {
                 physics: count > 1
                     ? const PageScrollPhysics()
                     : const NeverScrollableScrollPhysics(),
-                child: EvenHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (final (int i, EventModel event)
-                          in widget.events.indexed)
-                        SizedBox(
-                          key: ValueKey<String>(event.id),
-                          width: _width,
-                          child: ExcludeFocus(
+                child: Row(
+                  children: <Widget>[
+                    for (final (int i, EventModel event)
+                        in widget.events.indexed)
+                      SizedBox(
+                        key: ValueKey<String>(event.id),
+                        width: _width,
+                        height: widget.height,
+                        child: ExcludeFocus(
+                          excluding: i != _page,
+                          child: ExcludeSemantics(
                             excluding: i != _page,
-                            child: ExcludeSemantics(
-                              excluding: i != _page,
-                              child: EventTap(
-                                event: event,
-                                withExact: true,
-                                isOver: true,
-                                onTap: () => widget.onOpen(event),
-                                child: widget.star(event),
-                              ),
-                            ),
+                            child: widget.star(i),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             );
           },
         ),
         if (count > 1)
-          Positioned.fill(
-            child: Align(
-              alignment: place,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: widget.dotsBelow - 6,
+            child: Center(
               child: Semantics(
                 container: true,
                 button: true,
@@ -414,12 +523,10 @@ class _StarReelState extends State<StarReel> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _next,
-                  child: SizedBox(
-                    height: 48,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: side),
-                      child: _dots(context, count),
-                    ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                        minWidth: 48, minHeight: 48, maxHeight: 48),
+                    child: _dots(count),
                   ),
                 ),
               ),
@@ -429,8 +536,8 @@ class _StarReelState extends State<StarReel> {
     );
   }
 
-  Widget _dots(BuildContext context, int count) {
-    final Color color = widget.dotsColor ?? LookStyle.of(context).dim;
+  Widget _dots(int count) {
+    final Color color = widget.dotsColor;
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,

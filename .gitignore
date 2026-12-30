@@ -29,3 +29,7 @@ build_log.txt
 .env
 .env.*
 *.env
+
+# Answers and pictures of the tools for facts
+tool/facts/.cache/
+__pycache__/

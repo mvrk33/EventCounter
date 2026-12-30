@@ -55,7 +55,7 @@ data class WidgetPlan(
     /** Of the accent the user chose, for the colours of a new event. */
     val hue: Int? = null,
     val strength: Int? = null,
-    /** What is coming up, counted in days, or with "years" in the largest unit that is not zero. */
+    /** What is coming up, counted in "days", "months" or "years", or in a smaller unit while that is zero. */
     val rows: List<ComingEntry> = emptyList(),
     val unit: String = "days",
     /** False until the app has sent one. */

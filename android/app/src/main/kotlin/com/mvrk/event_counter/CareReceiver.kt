@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import java.io.IOException
 import java.time.Duration
@@ -48,6 +50,13 @@ class CareReceiver : BroadcastReceiver() {
                 val time = now.toEpochMilli()
                 val tick = CareTick(newId(time), task, slot, action == ACTION_SKIP, time)
                 if (files(context).add(tick)) onInboxChanged?.invoke()
+            } else if (action == ACTION_TICK || action == ACTION_UNDO) {
+                val isChanged = if (action == ACTION_TICK) DueActions.tick(context, task, slot, now)
+                    else DueActions.undo(context, task, slot, now)
+                if (isChanged) onInboxChanged?.invoke()
+                // When it can no longer be taken back. If the phone has stopped the app by then, the widget
+                // stays as it is until it is drawn for another reason, and the tap still works.
+                Handler(Looper.getMainLooper()).postDelayed({ drawDueLater(context) }, DueActions.MOMENT + 200)
             } else if (action == ACTION_SNOOZE) {
                 files(context).locked {
                     val plan = readPlan(ZoneId.systemDefault())
@@ -62,6 +71,10 @@ class CareReceiver : BroadcastReceiver() {
         const val ACTION_DONE = "com.mvrk.event_counter.CARE_DONE"
         const val ACTION_SKIP = "com.mvrk.event_counter.CARE_SKIP"
         const val ACTION_SNOOZE = "com.mvrk.event_counter.CARE_SNOOZE"
+
+        /** The same as [ACTION_DONE], but of the widget, where it can be taken back for a moment. */
+        const val ACTION_TICK = "com.mvrk.event_counter.CARE_TICK"
+        const val ACTION_UNDO = "com.mvrk.event_counter.CARE_UNDO"
         private const val ACTION_ALARM = "com.mvrk.event_counter.CARE_ALARM"
 
         /** After these, Android has also removed the notifications. */
@@ -93,6 +106,21 @@ class CareReceiver : BroadcastReceiver() {
                 // The app must start all the same.
                 Log.w("EventCounter", "Setting the care reminders again failed", e)
             }
+        }
+
+        private fun drawDueLater(context: Context) = work.execute {
+            try {
+                MoreWidgets.draw(context, WidgetKind.DUE)
+            } catch (e: RuntimeException) {
+                Log.w("EventCounter", "Drawing the reminders failed", e)
+            }
+        }
+
+        /** Removes the ticks that the app has saved. */
+        fun confirm(context: Context, ids: List<String>) {
+            // First, or the widget would show them again until the app sends what is due now.
+            DueActions.keep(context, ids)
+            files(context).confirm(ids, ZoneId.systemDefault())
         }
 
         /** Takes over a new plan from the app. */
@@ -128,6 +156,7 @@ class CareReceiver : BroadcastReceiver() {
                 }
                 setAlarm(context, due.plan.nextTime(now, zone))
             }
+            MoreWidgets.draw(context, WidgetKind.DUE)
         }
 
         fun canBeExact(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||

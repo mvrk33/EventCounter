@@ -8,14 +8,20 @@ import '../care/care_status.dart';
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../events/providers/insights_provider.dart';
+import '../events/services/event_choices.dart';
+import '../events/utils/milestones.dart';
 import '../folders/models/folder.dart';
 import '../folders/providers/folder_offers_provider.dart';
 import '../folders/providers/folder_summaries_provider.dart';
 import '../folders/providers/folders_provider.dart';
 import '../habits/providers/habits_provider.dart';
 import '../money/money_provider.dart';
+import '../special/day_facts.dart';
+import '../special/great_day_events.dart';
+import '../special/great_day_words.dart';
 import 'look.dart';
 import 'look_views.dart';
+import 'main_days.dart';
 
 const String _fiveWeeksKey = 'look_habits_five_weeks';
 
@@ -77,18 +83,58 @@ Future<void> setFiveWeeks(WidgetRef ref, bool on) {
   return Hive.box<dynamic>(HiveBoxes.settings).put(_fiveWeeksKey, on);
 }
 
+/// Until version 1.9.0: whether everything is counted in months and years.
 const String _inMonthsKey = 'count_in_months';
+const String _countInKey = 'count_in';
 
-/// Whether everything is counted in months and years instead of days.
-final StateProvider<bool> countsInMonthsProvider = StateProvider<bool>(
-    (Ref ref) => DateHelpers.countsInMonths = _saved(_inMonthsKey) == true);
+/// How everything is counted.
+final StateProvider<CountIn> countInProvider = StateProvider<CountIn>(
+    (Ref ref) => DateHelpers.countIn =
+        CountIn.values.asNameMap()[_saved(_countInKey)] ??
+            (_saved(_inMonthsKey) == true ? CountIn.years : CountIn.days));
 
-Future<void> setCountsInMonths(WidgetRef ref, bool on) {
-  ref.read(countsInMonthsProvider.notifier).state = on;
+Future<void> setCountIn(WidgetRef ref, CountIn countIn) {
   // At once, before anything is drawn.
-  DateHelpers.countsInMonths = on;
-  return Hive.box<dynamic>(HiveBoxes.settings).put(_inMonthsKey, on);
+  DateHelpers.countIn = countIn;
+  ref.read(countInProvider.notifier).state = countIn;
+  return Hive.box<dynamic>(HiveBoxes.settings).put(_countInKey, countIn.name);
 }
+
+/// The events that are counted in another way than the others, by their id. Only
+/// on this phone.
+final StateProvider<Map<String, CountIn>> countInOfProvider =
+    StateProvider<Map<String, CountIn>>(
+        (Ref ref) => DateHelpers.countInOf = _savedCountInOf());
+
+Map<String, CountIn> _savedCountInOf() {
+  final dynamic saved = _saved(EventChoices.countInKey);
+  return <String, CountIn>{
+    if (saved is Map)
+      for (final MapEntry<dynamic, dynamic> e in saved.entries)
+        if (CountIn.values.asNameMap()[e.value] case final CountIn countIn)
+          '${e.key}': countIn,
+  };
+}
+
+/// Null for the one of all events, or for a milestone the one of its event.
+Future<void> setCountInOf(WidgetRef ref, String eventId, CountIn? countIn) {
+  // As it is saved: those of deleted events are gone there.
+  final Map<String, CountIn> all = _savedCountInOf()..remove(eventId);
+  final CountIn usual =
+      all[savedEventId(eventId)] ?? ref.read(countInProvider);
+  if (countIn != null && countIn != usual) all[eventId] = countIn;
+  DateHelpers.countInOf = all;
+  ref.read(countInOfProvider.notifier).state = all;
+  return Hive.box<dynamic>(HiveBoxes.settings).put(EventChoices.countInKey,
+      <String, String>{for (final e in all.entries) e.key: e.value.name});
+}
+
+/// Whether everything is counted in something else than days.
+final Provider<bool> countsInMonthsProvider = Provider<bool>(
+    (Ref ref) => ref.watch(countInProvider) != CountIn.days);
+
+Future<void> setCountsInMonths(WidgetRef ref, bool on) =>
+    setCountIn(ref, on ? CountIn.years : CountIn.days);
 
 const String _birthdaysKey = 'birthdays_once_refused';
 
@@ -178,11 +224,38 @@ final Provider<List<EventModel>> remindersAheadProvider =
   ]..sort((EventModel a, EventModel b) => a.date.compareTo(b.date));
 });
 
+/// The great festivals and sights of the next seven days, without those that are
+/// events of the user already.
+final Provider<List<GreatDay>> weekGreatDaysProvider =
+    Provider<List<GreatDay>>((Ref ref) {
+  final DateTime today = ref.watch(todayProvider);
+  final DayFacts facts = ref.watch(dayFactsProvider);
+  final FactChoice choice = ref.watch(factChoiceProvider);
+  final AddedDays added = ref.watch(addedDaysProvider);
+  final List<GreatDay> found = <GreatDay>[];
+  for (int i = 0; i < weekLength; i++) {
+    final DateTime day = DateTime(today.year, today.month, today.day + i);
+    for (final DayFact fact in facts.on(day, choice: choice)) {
+      if (fact.weight < 3 ||
+          // Not people and history. New Year is a day of the world.
+          fact.kind != FactKind.festival &&
+              fact.kind != FactKind.sky &&
+              fact.kind != FactKind.worldDay) {
+        continue;
+      }
+      final GreatDay great = greatDayOf(facts, fact, day);
+      if (added.of(great) == null) found.add(great);
+    }
+  }
+  return found;
+});
+
 /// What the main screen shows: the events and habits as the user wants them.
 final Provider<LookData> boardDataProvider =
     Provider<LookData>((Ref ref) => lookDataOf(
           ref.watch(datedEventsProvider),
           ref.watch(todayProvider),
+          milestones: ref.watch(milestonesAheadProvider),
           habits: ref.watch(habitsProvider),
           insights: ref.watch(insightsProvider),
           category: ref.watch(lookCategoryProvider),
@@ -192,7 +265,10 @@ final Provider<LookData> boardDataProvider =
           layout: ref.watch(lookLayoutProvider),
           fiveWeeks: ref.watch(fiveWeeksProvider),
           countsInMonths: ref.watch(countsInMonthsProvider),
+          countIn: ref.watch(countInProvider),
+          countInOf: ref.watch(countInOfProvider),
           others: ref.watch(othersAheadProvider),
+          great: ref.watch(weekGreatDaysProvider),
           folders: ref.watch(folderSummariesProvider),
           care: ref.watch(datedCareProvider),
           // One question at a time.

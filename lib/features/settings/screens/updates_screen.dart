@@ -87,7 +87,8 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
               builder: (_, __, ___) => SettingsTile.toggle(
                 picture: 'spiral_calendar',
                 title: 'Look for updates',
-                subtitle: 'About once a day, while it is open',
+                subtitle: 'About once a day, while it is open, and once a week for '
+                    'newer dates of festivals',
                 isOn: updates.isAutomatic,
                 onChanged: updates.setAutomatic,
               ),

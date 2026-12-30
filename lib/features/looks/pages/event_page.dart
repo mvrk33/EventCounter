@@ -9,18 +9,24 @@ import '../../events/models/event_model.dart';
 import '../../events/models/suggestion_result.dart';
 import '../../events/providers/events_provider.dart';
 import '../../events/providers/filtered_events_provider.dart';
+import '../../events/utils/calm.dart';
 import '../../events/utils/milestones.dart';
 import '../../events/utils/suggestion_engine.dart';
 import '../../events/widgets/event_widget_dialog.dart';
 import '../../folders/models/folder.dart';
 import '../../live/today_section.dart';
-import '../../money/money_section.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
 import '../../share/share_page.dart';
+import '../../special/widgets/day_star.dart';
 import '../look.dart';
+import '../look_board.dart';
 import '../look_views.dart';
+import '../views/star_tools.dart';
+import 'count_in_sheet.dart';
 import 'event_form_page.dart';
+import 'event_parts.dart';
+import 'event_sheets.dart' show remindedMilestones;
 import 'folder_page.dart';
 import 'look_parts.dart';
 import 'milestone_parts.dart';
@@ -83,15 +89,9 @@ class EventPage extends ConsumerWidget {
     }
   }
 
-  void _edit(BuildContext context, EventModel event,
-          {bool opensNotes = false}) =>
+  void _edit(BuildContext context, EventModel event) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) =>
-              EventFormPage(existing: event, opensNotes: opensNotes)));
-
-  /// For buttons in line with the text of a section.
-  static final ButtonStyle _inLine =
-      TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8));
+          builder: (_) => EventFormPage(existing: event)));
 
   /// What the rest of the page does not say, without what says nothing.
   List<(String, String)> _details(EventModel event) {
@@ -122,10 +122,13 @@ class EventPage extends ConsumerWidget {
                     '${EventCount.of(ahead).sentence}',
           }
         ),
+      if (event.recurrence != EventRecurrence.once)
+        ('Repeats', event.recurrence.label),
       if (event.category != 'Other') ('Category', event.category),
       if (duration != null) ('Duration', duration),
       if (event.requiresTravel) ('Travel', 'Needed'),
       if (mood != null) ('Mood', mood),
+      if (event.liveNotification) ('Notification', 'Always shown'),
       ('Created', longDate(event.createdAt)),
     ];
   }
@@ -133,8 +136,11 @@ class EventPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final LookViews views = ref.watch(lookViewsProvider);
-    // The count changes with the day.
-    ref.watch(todayProvider);
+    // The count changes with the day, and with its unit.
+    ref
+      ..watch(todayProvider)
+      ..watch(countInProvider)
+      ..watch(countInOfProvider);
     final EventModel? event = ref.watch(eventsProvider.select(
         (List<EventModel> all) =>
             all.where((EventModel e) => e.id == id).firstOrNull));
@@ -147,21 +153,96 @@ class EventPage extends ConsumerWidget {
     }
     final Color color = views.pageColor(context, LookPage.event, event: event);
     final Color? barColor = views.barColor(context, event: event);
-    final List<String> items = event.checklist;
-    final int done = items.where(event.checklistDone.contains).length;
     final EventCount count = EventCount.of(event);
     final Folder? folder = ref.watch(folderOfProvider(event.id));
     final DateTime today = DateHelpers.normalizeDay(DateTime.now());
-    final List<Milestone> milestones = milestonesOf(event, today, count: 3);
+    final List<TimePoint> points = timePoints(event, today);
+    final bool isLeapDay = event.isYearlyLeapDay;
     // Nothing is left to prepare for what is over and does not come back.
     final bool isOver = count.isPast &&
         !count.isToday &&
         event.recurrence == EventRecurrence.once;
-    final SuggestionResult? s =
-        items.isEmpty && !isOver ? SuggestionEngine.analyze(event.title) : null;
+    final SuggestionResult? s = event.checklist.isEmpty && !isOver
+        ? SuggestionEngine.analyze(event.title)
+        : null;
     // The offer stays on the page, so "Strip the paint" must not be a trip.
     final List<String> offered =
         s != null && s.isWholeWord ? s.suggestedChecklist : const <String>[];
+
+    // For somebody born on 29 February these are the ones to wait for.
+    final bool hasLeapLine = isLeapDay &&
+        !isLoss(event) &&
+        knowsFirstDay(event) &&
+        !event.date.isAfter(today);
+    final Widget line = lacksFirstDay(event, today)
+        ? EventCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const CardHeading('Milestones'),
+                const SizedBox(height: 4),
+                const Text(firstDayHint),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 8)),
+                  onPressed: () => _edit(context, event),
+                  icon: const Icon(Icons.edit_calendar_outlined),
+                  label: const Text('Change the date'),
+                ),
+              ],
+            ),
+          )
+        : points.isEmpty
+            ? const SizedBox.shrink()
+            : TimeLine(
+                event: event,
+                points: points,
+                today: today,
+                title: hasLeapLine ? 'More milestones' : 'Milestones',
+                note: _todayNote(event, today),
+              );
+    final List<Widget> first = <Widget>[
+      EventActions(event: event, openedAs: openedAs),
+      TodaySection(event: event),
+      if (isLeapDay) LeapDayCards(event: event, today: today),
+      if (hasLeapLine)
+        TimeLine(
+          event: event,
+          points: leapPoints(event, today),
+          today: today,
+          note: 'Real ${switch (leapNoun(event)) {
+            'birthday' => 'birthdays',
+            'anniversary' => 'anniversaries',
+            _ => 'days',
+          }}',
+        ),
+    ];
+    final List<Widget> second = <Widget>[
+      ChecklistCard(
+          event: event, offered: offered, most: points.isEmpty ? 4 : 1),
+      EventTiles(event: event, isOver: isOver, openedAs: openedAs),
+      if (event.liveNotification ||
+          event.reminderDays.isNotEmpty && !isOver ||
+          remindedMilestones(event, DateTime.now()).isNotEmpty)
+        const NotificationsOff(isCard: true),
+      SpecialDateCard(event: event),
+    ];
+    final List<Widget> last = <Widget>[
+      if (hasLeapLine) line,
+      LookSection(
+        title: 'Details',
+        isLast: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final (String label, String value) in _details(event))
+              LookDetail(label: label, value: value),
+            if (folder != null) FolderDetail(folder: folder),
+          ],
+        ),
+      ),
+    ];
+    if (!hasLeapLine) first.add(line);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: barStyleOn(barColor ?? color),
@@ -178,20 +259,6 @@ class EventPage extends ConsumerWidget {
                   back: const BackButton(),
                   actions: <Widget>[
                     IconButton(
-                      tooltip: event.isPinned ? 'Unpin' : 'Pin to the top',
-                      icon: Icon(event.isPinned
-                          ? Icons.push_pin_rounded
-                          : Icons.push_pin_outlined),
-                      onPressed: () =>
-                          ref.read(eventsProvider.notifier).togglePinned(event),
-                    ),
-                    IconButton(
-                      tooltip: 'Share',
-                      icon: const Icon(Icons.share_outlined),
-                      onPressed: () =>
-                          openShare(context, event, openedAs: openedAs),
-                    ),
-                    IconButton(
                       tooltip: 'Edit',
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () => _edit(context, event),
@@ -200,155 +267,83 @@ class EventPage extends ConsumerWidget {
                       tooltip: 'More',
                       itemBuilder: (_) => <PopupMenuEntry<void>>[
                         PopupMenuItem<void>(
+                          onTap: () => ref
+                              .read(eventsProvider.notifier)
+                              .togglePinned(event),
+                          child:
+                              Text(event.isPinned ? 'Unpin' : 'Pin to the top'),
+                        ),
+                        PopupMenuItem<void>(
+                          onTap: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => EventWidgetDialog(event: event),
+                          ),
+                          child: const Text('Put on home screen'),
+                        ),
+                        PopupMenuItem<void>(
                           onTap: () => _delete(context, ref, event),
                           child: const Text('Delete'),
                         ),
                       ],
                     ),
                   ],
+                  corner: <Widget>[
+                    DayStar(event: event, hasGround: !views.hasCorner),
+                    ShareButton(
+                        onTap: () =>
+                            openShare(context, event, openedAs: openedAs)),
+                  ],
+                  onCount: () => showCountInSheet(context, eventId: event.id),
                 ),
+                const SizedBox(height: 10),
                 // The colour of the header goes on to the edges, beside the camera.
                 SafeArea(
                   top: false,
                   bottom: false,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      TodaySection(event: event),
-                      LookSection(
-                        title: 'Checklist',
-                        trailing:
-                            items.isEmpty ? null : '$done of ${items.length}',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            for (final String item in items)
-                              LookCheckRow(
-                                text: item,
-                                done: event.checklistDone.contains(item),
-                                onTap: () => ref
-                                    .read(eventsProvider.notifier)
-                                    .toggleChecklistItem(event, item),
-                              ),
-                            if (offered.isNotEmpty)
-                              TextButton.icon(
-                                style: _inLine,
-                                onPressed: () => ref
-                                    .read(eventsProvider.notifier)
-                                    .addChecklistItems(event, offered),
-                                icon: const Icon(Icons.playlist_add_rounded),
-                                label: Text('Add ${offered.join(', ')}'),
-                              ),
-                            _AddItem(event: event),
-                          ],
-                        ),
-                      ),
-                      LookSection(
-                        title: 'Notes',
-                        child: event.notes.isNotEmpty
-                            ? Text(event.notes)
-                            : Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TextButton.icon(
-                                  style: _inLine,
-                                  onPressed: () =>
-                                      _edit(context, event, opensNotes: true),
-                                  icon: const Icon(Icons.notes_rounded),
-                                  label: const Text('Add notes'),
-                                ),
-                              ),
-                      ),
-                      if (milestones.isNotEmpty)
-                        LookSection(
-                          title: 'Milestones',
-                          child: MilestoneList(
-                            event: event,
-                            ahead: milestones,
-                            reached: reachedMilestones(event, today),
-                            today: today,
+                  child: isWidePage(context)
+                      ? Center(
+                          child: ConstrainedBox(
+                            // As wide as the card above them.
+                            constraints: const BoxConstraints(maxWidth: 1000),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                for (final List<Widget> side in <List<Widget>>[
+                                  first,
+                                  <Widget>[...second, ...last],
+                                ])
+                                  Expanded(child: _column(side)),
+                              ],
+                            ),
                           ),
-                        ),
-                      if (lacksFirstDay(event, DateTime.now()))
-                        LookSection(
-                          title: 'Milestones',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              const Text(firstDayHint),
-                              TextButton.icon(
-                                style: _inLine,
-                                onPressed: () => _edit(context, event),
-                                icon: const Icon(Icons.edit_calendar_outlined),
-                                label: const Text('Change the date'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      MoneySection(event: event, isOver: isOver, openedAs: openedAs),
-                      LookSection(
-                        title: 'Details',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            for (final (String label, String value)
-                                in _details(event))
-                              LookDetail(label: label, value: value),
-                            if (folder != null) FolderDetail(folder: folder),
-                          ],
-                        ),
-                      ),
-                      LookSection(
-                        title: 'Reminders',
-                        isLast: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            Text(<String>[
-                              // The days are still set, but nothing comes.
-                              if (isOver && event.reminderDays.isNotEmpty)
-                                milestones.isEmpty
-                                    ? 'None, as the day is over'
-                                    : 'On the day of a milestone, at 9:00'
-                              else
-                                reminderText(event.reminderDays),
-                              if (event.recurrence != EventRecurrence.once)
-                                'Repeats ${event.recurrence.label.toLowerCase()}',
-                              if (event.liveNotification)
-                                'Shown in your notifications',
-                            ].join('\n')),
-                            if (event.liveNotification ||
-                                (event.reminderDays.isNotEmpty &&
-                                    (!isOver || milestones.isNotEmpty)))
-                              const NotificationsOff(),
-                          ],
-                        ),
-                      ),
-                      LookWidth(
-                          child: Padding(
-                        padding: EdgeInsets.fromLTRB(24, 4, 24,
-                            20 + MediaQuery.paddingOf(context).bottom),
-                        child: FilledButton.icon(
-                          onPressed: () => showDialog<void>(
-                            context: context,
-                            builder: (_) => EventWidgetDialog(event: event),
-                          ),
-                          icon: const Icon(Icons.add_to_home_screen_rounded),
-                          label: const Text('Put on home screen'),
-                        ),
-                      )),
-                    ],
-                  ),
+                        )
+                      : _column(<Widget>[...first, ...second, ...last]),
                 ),
+                SizedBox(height: 8 + MediaQuery.paddingOf(context).bottom),
               ],
             )),
       ),
     );
   }
+
+  static Widget _column(List<Widget> parts) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch, children: parts);
+
+  /// "Today: day 997", but nobody counts the days since a death.
+  static String? _todayNote(EventModel event, DateTime today) {
+    final int days = DateHelpers.daysBetween(event.date, today);
+    return days < 1 || isLoss(event)
+        ? null
+        : 'Today: day ${milestoneText('$days days').split(' ').first}';
+  }
 }
 
 /// Says that the phone keeps the reminders back, if that is so.
 class NotificationsOff extends ConsumerStatefulWidget {
-  const NotificationsOff({super.key});
+  const NotificationsOff({super.key, this.isCard = false});
+
+  /// Not inside of another card.
+  final bool isCard;
 
   @override
   ConsumerState<NotificationsOff> createState() => _NotificationsOffState();
@@ -401,8 +396,8 @@ class _NotificationsOffState extends ConsumerState<NotificationsOff> {
   @override
   Widget build(BuildContext context) {
     if (!_isOff) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
+    final Widget words = Padding(
+      padding: EdgeInsets.only(top: widget.isCard ? 0 : 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -421,6 +416,7 @@ class _NotificationsOffState extends ConsumerState<NotificationsOff> {
         ],
       ),
     );
+    return widget.isCard ? EventCard(child: words) : words;
   }
 }
 
@@ -611,67 +607,6 @@ class LookCheckRow extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AddItem extends ConsumerStatefulWidget {
-  const _AddItem({required this.event});
-
-  final EventModel event;
-
-  @override
-  ConsumerState<_AddItem> createState() => _AddItemState();
-}
-
-class _AddItemState extends ConsumerState<_AddItem>
-    with AutomaticKeepAliveClientMixin {
-  final TextEditingController _text = TextEditingController();
-
-  /// The text stays when the page is scrolled.
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _add() {
-    final String item = _text.text.trim();
-    // Items are told apart by their text.
-    if (item.isEmpty || widget.event.checklist.contains(item)) return;
-    ref.read(eventsProvider.notifier).addChecklistItem(widget.event, item);
-    _text.clear();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return PopScope(
-      // What is still in the field when the page is left is added as well.
-      onPopInvokedWithResult: (bool didPop, _) {
-        if (didPop) _add();
-      },
-      child: TextField(
-        controller: _text,
-        textCapitalization: TextCapitalization.sentences,
-        onSubmitted: (_) => _add(),
-        decoration: InputDecoration(
-          hintText: 'Add an item',
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 12),
-          suffixIcon: IconButton(
-            tooltip: 'Add',
-            icon: const Icon(Icons.add_rounded),
-            onPressed: _add,
           ),
         ),
       ),

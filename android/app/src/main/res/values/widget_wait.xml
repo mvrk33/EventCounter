@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_wait_ready">true</bool>
+    <string name="widget_wait">What you wait for</string>
+    <string name="widget_wait_detail">The days until a festival, a river, an eclipse or another great day.</string>
+    <string name="wait_today">Today</string>
+    <!-- While something lasts for more than a day. -->
+    <string name="wait_now">Now</string>
+    <string name="wait_until">until %s</string>
+    <!-- A date that was not announced yet. -->
+    <string name="wait_expected">Expected %s</string>
+    <string name="wait_none">No great day ahead</string>
+    <string name="wait_none_detail">Tap to see more in Discover</string>
+</resources>

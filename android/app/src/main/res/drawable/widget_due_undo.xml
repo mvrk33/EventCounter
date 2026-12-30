@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same for a moment after it was ticked. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <solid android:color="@color/widget_line" />
+        </shape>
+    </item>
+    <!-- 46 x 32 dp with a sign of 18. -->
+    <item android:drawable="@drawable/widget_due_undo_sign" android:left="14dp" android:top="7dp" android:right="14dp" android:bottom="7dp" />
+</layer-list>

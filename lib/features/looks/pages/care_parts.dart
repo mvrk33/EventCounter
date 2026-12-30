@@ -28,10 +28,15 @@ class CareRow extends ConsumerWidget {
     this.item, {
     super.key,
     this.showsFolder = false,
+    this.inToday,
     required this.onOpen,
   });
 
   final DatedCare item;
+
+  /// On the page of the reminders, where the heading above says whether it is
+  /// for today, and each says its folder or that it has none. Null elsewhere.
+  final bool? inToday;
 
   /// Where not all are in the same one. It is said instead of the rhythm.
   final bool showsFolder;
@@ -43,9 +48,13 @@ class CareRow extends ConsumerWidget {
     final CareStatus status = item.status;
     final CareSlot? slot = status.slot;
     final LookStyle style = LookStyle.of(context);
-    final String due = task.isUnderstood
-        ? careDue(status, DateTime.now(), careClock(context))
-        : 'Update the app to use this';
+    final DateTime now = DateTime.now();
+    final CareClock clock = careClock(context);
+    final String due = !task.isUnderstood
+        ? 'Update the app to use this'
+        : inToday == null
+            ? careDue(status, now, clock)
+            : careWhen(status, now, clock, inToday: inToday!);
     final String more = !showsFolder
         ? shortRhythm(task)
         : ref.watch(foldersProvider.select((List<Folder> all) =>
@@ -53,7 +62,7 @@ class CareRow extends ConsumerWidget {
                 .where((Folder folder) => folder.id == task.folderId)
                 .firstOrNull
                 ?.name ??
-            ''));
+            (inToday == null ? '' : 'No folder')));
     final Widget words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -72,7 +81,11 @@ class CareRow extends ConsumerWidget {
             children: <InlineSpan>[
               if (more.isNotEmpty)
                 TextSpan(
-                  text: ' · $more',
+                  text: due.isEmpty
+                      ? more
+                      : inToday == null
+                          ? ' · $more'
+                          : ', $more',
                   style:
                       quietText(context, 14, height: 1.35, color: style.dim),
                 ),
@@ -101,7 +114,7 @@ class CareRow extends ConsumerWidget {
         child: InkWell(
           onTap: onOpen,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Column(
@@ -111,7 +124,7 @@ class CareRow extends ConsumerWidget {
                   Row(
                     children: <Widget>[
                       PictureTile(task.emoji, color: task.color),
-                      const SizedBox(width: 13),
+                      const SizedBox(width: 12),
                       if (tight) const Spacer() else Expanded(child: words),
                       if (button != null) ...<Widget>[
                         const SizedBox(width: 10),
@@ -136,19 +149,23 @@ class CareDoneButton extends StatelessWidget {
     super.key,
     required this.name,
     required this.isOpen,
+    this.side = 16,
     required this.onPressed,
   });
 
   /// Of the reminder, for screen readers.
   final String name;
   final bool isOpen;
+
+  /// Left and right of the word.
+  final double side;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     // It looks lower than the 48 that can be tapped.
-    const Size size = Size(68, 40);
-    const EdgeInsets padding = EdgeInsets.symmetric(horizontal: 16);
+    final Size size = Size(36 + 2 * side, 40);
+    final EdgeInsets padding = EdgeInsets.symmetric(horizontal: side);
     final TextStyle text = quietText(context, 15, weight: FontWeight.w700);
     final Widget label = Text('Done', semanticsLabel: 'Done: $name');
     return isOpen

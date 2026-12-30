@@ -73,6 +73,7 @@ class WidgetReceiver : BroadcastReceiver() {
         fun files(context: Context) = WidgetFiles(context.noBackupFilesDir)
 
         fun setPlan(context: Context, json: String) {
+            MoreWidgets.takeOver(context, json)
             files(context).replacePlan(json)
             refresh(context)
             NewEventWidgetProvider.drawAll(context)
@@ -97,7 +98,7 @@ class WidgetReceiver : BroadcastReceiver() {
             onChanged?.invoke()
         }
 
-        /** Draws the habits, reminds of new events and sets the alarm for what comes next. */
+        /** Draws the habits and the kinds of [WidgetKind], reminds of new events and sets the alarm for what comes next. */
         fun refresh(context: Context) {
             val now = Instant.now()
             val zone = ZoneId.systemDefault()
@@ -108,19 +109,24 @@ class WidgetReceiver : BroadcastReceiver() {
                 if (step.show.isNotEmpty()) writeInbox(step.entries)
                 step.nextTime
             }
-            val hasHabits = HabitWidgetProvider.drawAll(context)
+            HabitWidgetProvider.drawAll(context)
+            MoreWidgets.drawAll(context)
             CareReceiver.setAlarm(context, next, alarmIntent(context, 0), alarmIntent(context, 1))
-            setNewDay(context, if (hasHabits) now.atZone(zone).toLocalDate().plusDays(1) else null, zone)
+            setNewDay(context)
         }
 
         /**
-         * Draws the habits again soon after [day] has begun. This does not wake the phone: asleep, nobody
-         * sees the widget, and a tap before it is drawn again changes nothing.
+         * Draws them again soon after tomorrow has begun, if there are any. This does not wake the phone:
+         * asleep, nobody sees the widget, and a tap before it is drawn again changes nothing.
          */
-        private fun setNewDay(context: Context, day: LocalDate?, zone: ZoneId) {
+        fun setNewDay(context: Context) {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val intent = alarmIntent(context, 2)
-            if (day == null) return alarms.cancel(intent)
+            if (idsOf(context, HabitWidgetProvider::class.java).isEmpty() && !MoreWidgets.isAny(context)) {
+                return alarms.cancel(intent)
+            }
+            val zone = ZoneId.systemDefault()
+            val day = LocalDate.now(zone).plusDays(1)
             alarms.setWindow(
                 AlarmManager.RTC, day.atStartOfDay(zone).toInstant().toEpochMilli() + 1000,
                 10 * 60 * 1000L, intent

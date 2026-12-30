@@ -18,6 +18,7 @@ import 'package:event_counter/features/looks/look_views.dart';
 import 'package:event_counter/features/looks/pages/care_form_page.dart';
 import 'package:event_counter/features/looks/pages/care_list_page.dart';
 import 'package:event_counter/features/looks/pages/care_page.dart';
+import 'package:event_counter/features/looks/pages/care_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
@@ -30,6 +31,7 @@ import 'package:event_counter/features/looks/pages/own_colour_page.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/notification_times_screen.dart';
 import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:event_counter/features/settings/screens/files_screen.dart';
@@ -195,6 +197,9 @@ void main() {
     'five weeks': () => const _OnTab('Habits'),
     'settings': () => const _OnTab('Settings'),
     'reminders': NotificationsScreen.new,
+    'reminders as cards': NotificationsScreen.new,
+    'times of notifications': NotificationTimesScreen.new,
+    'folder as a list': () => const FolderPage(id: 'full'),
     'colours': LookColoursPage.new,
     'own colour': () => const OwnColourPage(isAccent: true),
     'event page': () => const EventPage(id: 'trip'),
@@ -234,6 +239,10 @@ void main() {
     for (final LookLayout layout in LookLayout.values)
       'today as ${layout.name}': lookLayoutProvider.overrideWith((_) => layout),
     'five weeks': fiveWeeksProvider.overrideWith((_) => true),
+    'reminders as cards':
+        careCardsProvider(CarePlace.tab).overrideWith((_) => true),
+    'folder as a list':
+        careCardsProvider(CarePlace.folder).overrideWith((_) => false),
     for (final String page in const <String>[
       'event page',
       'late reminder',
@@ -315,7 +324,7 @@ void main() {
                   .state<ScrollableState>(find.byType(Scrollable).first)
                   .position;
               for (final String part in <String>[
-                'Start and end', 'Notification', 'Folder, look and notes', //
+                'Start, end and history', 'Notification', 'Look and notes', //
               ]) {
                 for (int i = 0;
                     i < 60 && find.text(part).hitTestable().evaluate().isEmpty;

@@ -149,7 +149,11 @@ class Scenery {
     this.art,
     this.size, {
     this.words = const <Rect>[],
+    this.buttons = const <Rect>[],
     this.isCentred = false,
+    this.isOnGround = false,
+    this.isPlain = false,
+    this.margin = 0,
     double? unit,
     Color? color,
   })  : color = color ?? art.cardColour,
@@ -162,9 +166,22 @@ class Scenery {
   final Size size;
   final List<Rect> words;
 
+  /// Where buttons stand on the card. Lamps and stars can shine behind them, but
+  /// nothing that would be half hidden.
+  final List<Rect> buttons;
+
   /// Whether the picture stands in the middle, for a card with its words above,
   /// and not at the right.
   final bool isCentred;
+
+  /// Whether something else draws the colour and the hills behind it.
+  final bool isOnGround;
+
+  /// Whether there are only pictures, and no drawings around them.
+  final bool isPlain;
+
+  /// What stays free at the right side.
+  final double margin;
 
   /// Of the card.
   final Color color;
@@ -187,15 +204,27 @@ class Scenery {
   bool get _night => art.night;
 
   /// Lamps or flags, and so the pictures have to stay below them.
-  bool get _hasGarland => switch (_scene) {
-        Scene.birthday || Scene.love || Scene.concert => true,
+  bool get _hasGarland =>
+      !isPlain &&
+      switch (_scene) {
+        Scene.birthday ||
+        Scene.love ||
+        Scene.romance ||
+        Scene.concert =>
+          true,
         _ => false,
       };
 
   /// Darker than the card, so that white words can go on over it.
-  Color _ground(double part) => Color.lerp(color, Colors.black, part)!;
+  Color _ground(double part) => isOnGround
+      ? Colors.black.withValues(alpha: part)
+      : Color.lerp(color, Colors.black, part)!;
 
   bool _isFree(Rect place) =>
+      _hasNoWords(place) &&
+      !buttons.any((Rect b) => b.overlaps(place.inflate(1)));
+
+  bool _hasNoWords(Rect place) =>
       !words.any((Rect w) => w.overlaps(place.inflate(size.width / 90)));
 
   /// Finds the largest place for the picture that no words are in, as low as
@@ -205,23 +234,35 @@ class Scenery {
     for (double part = 1; part > 0.38; part -= 0.06) {
       final double u = unit * part;
       final double side = _large * u;
-      final double x = isCentred
+      final double usual = isCentred
           ? size.width / 2
-          : size.width - side / 2 - math.max(12 * u, size.width / 40);
+          : size.width -
+              margin -
+              side / 2 -
+              math.max(12 * u, size.width / 40);
       final double lowest =
           size.height - (isCentred ? 0.075 : 0.13) * size.height;
-      for (double y = lowest; y > top; y -= size.height / 60) {
-        // Exactly where it will be drawn.
-        final Rect place = _boxAt(Offset(x, y), u, 0, _main.y,
-            _main.height * _main.shape, _main.height);
-        if (place.top < top) break;
-        if (place.bottom <= size.height &&
-            place.right <= size.width &&
-            _isFree(place)) {
-          _foot = Offset(x, y);
-          _u = u;
-          _hasRoom = true;
-          return;
+      for (final double x in <double>[
+        usual,
+        // Left of the buttons it can be higher than below them.
+        if (buttons.isNotEmpty)
+          buttons.map((Rect b) => b.left).reduce(math.min) -
+              2 -
+              _main.height * _main.shape * u / 2,
+      ]) {
+        for (double y = lowest; y > top; y -= size.height / 60) {
+          // Exactly where it will be drawn.
+          final Rect place = _boxAt(Offset(x, y), u, 0, _main.y,
+              _main.height * _main.shape, _main.height);
+          if (place.top < top) break;
+          if (place.bottom <= size.height &&
+              place.right <= size.width &&
+              _isFree(place)) {
+            _foot = Offset(x, y);
+            _u = u;
+            _hasRoom = true;
+            return;
+          }
         }
       }
     }
@@ -238,7 +279,9 @@ class Scenery {
 
   /// The large picture: how far its foot is below [_foot], its height and how
   /// wide it is for a height of 1.
-  ({double y, double height, double shape}) get _main => switch (_scene) {
+  ({double y, double height, double shape}) get _main => isPlain
+      ? (y: 0, height: 128, shape: 1)
+      : switch (_scene) {
         Scene.love => (y: 0, height: _large, shape: Decor.arch.shape),
         Scene.home => (y: 2, height: 134, shape: Decor.house.shape),
         Scene.school => (y: 2, height: 142, shape: Decor.school.shape),
@@ -315,7 +358,7 @@ class Scenery {
   /// The sun and clouds, or the moon and stars.
   void _sky({double x = 78, double y = -150, bool hasClouds = true}) {
     if (_night) {
-      _drawings.add((_Pen p) => p.stars(size, _isFree));
+      _drawings.add((_Pen p) => p.stars(size, _hasNoWords));
     }
     final double r = (_night ? 13 : 17) * _u;
     final Offset at = _foot + Offset(x, y) * _u;
@@ -333,6 +376,7 @@ class Scenery {
 
   /// Two hills, the first of them behind what stands there.
   void _hills({double back = 0.2, double front = 0.34}) {
+    if (isOnGround) return;
     final double w = size.width;
     final double h = size.height;
     final double y = _foot.dy;
@@ -390,7 +434,7 @@ class Scenery {
       });
 
   void _garland(bool hasLamps) =>
-      _drawings.add((_Pen p) => p.garland(size.width, hasLamps, _isFree));
+      _drawings.add((_Pen p) => p.garland(size.width, hasLamps, _hasNoWords));
 
   /// One of the smaller pictures that belong to the scene.
   String get _small => art.pictures.small1;
@@ -406,6 +450,13 @@ class Scenery {
     final double onHill = isCentred ? 2 : -24;
     const Color leaf = Color(0xFF3F8A66);
     const Color light = Color(0xFF5FA878);
+    if (isPlain) {
+      _star(of.large);
+      if (art.isMemorial) return;
+      _picture(_small, -84, -6, 42);
+      _picture(of.small2, -66, -96, 34);
+      return;
+    }
     switch (_scene) {
       case Scene.balloon:
         _sky();
@@ -419,7 +470,7 @@ class Scenery {
         }
         _star(of.large);
       case Scene.birthday:
-        if (_night) _drawings.add((_Pen p) => p.stars(size, _isFree));
+        if (_night) _drawings.add((_Pen p) => p.stars(size, _hasNoWords));
         _garland(_night);
         _hills();
         _decor(Decor.balloon, -74, -36, 112,
@@ -465,7 +516,7 @@ class Scenery {
         }
         _star(of.large);
       case Scene.concert:
-        if (_night) _drawings.add((_Pen p) => p.stars(size, _isFree));
+        if (_night) _drawings.add((_Pen p) => p.stars(size, _hasNoWords));
         _garland(true);
         _floor(18, 0.28);
         _decor(Decor.loudspeaker, isCentred ? -128 : -94, 0, 62, isLoose: true);
@@ -531,20 +582,39 @@ class Scenery {
         _drawnStar(Decor.house);
         _picture(own ?? 'key', 56, 20, 46);
       case Scene.love:
-        if (_night) _drawings.add((_Pen p) => p.stars(size, _isFree));
+        if (_night) _drawings.add((_Pen p) => p.stars(size, _hasNoWords));
         _garland(true);
         _hills();
         _decor(Decor.tree, -86, onHill, 58, color: light, isLoose: true);
         _decor(Decor.tree, isCentred ? 104 : 66, 0, 72,
             color: leaf, isLoose: true);
         _drawnStar(Decor.arch);
+        // A ring would float beside the couple.
+        final String flowers = own == null || own == 'ring' ? 'bouquet' : own;
         _picture('two_hearts', -74, -94, 31, turn: -10);
         if (isCentred) {
           _picture('two_hearts', 80, -100, 27, turn: 12);
-          _picture(own ?? 'bouquet', -88, 20, 62);
+          _picture(flowers, -88, 20, 62);
         }
-        _picture(
-            own ?? 'bouquet', isCentred ? 90 : 66, 22, isCentred ? 62 : 52);
+        _picture(flowers, isCentred ? 90 : 66, 22, isCentred ? 62 : 52);
+      case Scene.romance:
+        if (_night) _drawings.add((_Pen p) => p.stars(size, _hasNoWords));
+        _garland(true);
+        _hills();
+        _decor(Decor.fruitTree, isCentred ? 112 : 68, 0, isCentred ? 118 : 88,
+            isLoose: true);
+        // Below the tree.
+        _decor(Decor.bench, isCentred ? 100 : 66, isCentred ? 14 : 8,
+            isCentred ? 44 : 34);
+        if (isCentred) {
+          _decor(Decor.tree, -138, 4, 78, color: leaf, isLoose: true);
+        }
+        _flowers();
+        _star(of.large);
+        _picture('sparkling_heart', -78, -98, 28, turn: -10);
+        if (isCentred) {
+          _picture(own == 'rose' ? 'bouquet' : 'rose', -92, 20, 58);
+        }
       case Scene.work:
         _sky(x: -78, y: -140);
         for (int i = 0; i < 12; i++) {
@@ -607,7 +677,7 @@ class Scenery {
         _snow();
         _star(of.large);
       case Scene.fireworks:
-        _drawings.add((_Pen p) => p.stars(size, _isFree));
+        _drawings.add((_Pen p) => p.stars(size, _hasNoWords));
         _decor(Decor.firework, -84, -76, 62, color: _colours[1]);
         _decor(Decor.firework, 66, -118, 48, color: _colours[0]);
         if (isCentred) {
@@ -687,6 +757,8 @@ class Scenery {
   ];
 
   void _flowers() {
+    // They would be spread over the whole hill.
+    if (isOnGround) return;
     for (int i = 0; i < 14; i++) {
       final double x = size.width * (i + 0.5) / 14;
       final Offset at = Offset(x, _foot.dy + (i.isEven ? 7 : 13) * _u);
@@ -804,8 +876,10 @@ class SceneryPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas
       ..save()
-      ..clipRect(Offset.zero & size)
-      ..drawRect(Offset.zero & size, Paint()..color = scenery.color);
+      ..clipRect(Offset.zero & size);
+    if (!scenery.isOnGround) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = scenery.color);
+    }
     final _Pen pen = _Pen(canvas,
         seed: scenery.art.seed, night: scenery.art.night, sky: scenery.color);
     for (final void Function(_Pen) draw in scenery._drawings) {
@@ -820,8 +894,12 @@ class SceneryPainter extends CustomPainter {
       old.scenery.size != scenery.size ||
       old.scenery.color != scenery.color ||
       old.scenery.isCentred != scenery.isCentred ||
+      old.scenery.isOnGround != scenery.isOnGround ||
+      old.scenery.isPlain != scenery.isPlain ||
+      old.scenery.margin != scenery.margin ||
       old.scenery.unit != scenery.unit ||
-      !_sameRects(old.scenery.words, scenery.words);
+      !_sameRects(old.scenery.words, scenery.words) ||
+      !_sameRects(old.scenery.buttons, scenery.buttons);
 
   static bool _sameRects(List<Rect> a, List<Rect> b) =>
       a.length == b.length &&

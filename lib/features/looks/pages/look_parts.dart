@@ -17,6 +17,12 @@ double textScaleOf(BuildContext context) =>
 bool isTight(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 250 * textScaleOf(context);
 
+/// Whether the page of an event has room for two columns, each as wide as a
+/// phone.
+bool isWidePage(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >=
+    760 * math.max(1, textScaleOf(context));
+
 /// Dark or light icons in the status bar, whichever can be seen on [color].
 SystemUiOverlayStyle barStyleOn(Color color) =>
     ThemeData.estimateBrightnessForColor(color) == Brightness.dark
@@ -183,10 +189,14 @@ class WaveCard extends StatelessWidget {
     this.radius = 28,
     this.margin = const EdgeInsets.fromLTRB(LookCard.side, 0, LookCard.side, 16),
     this.lines = Colors.white,
+    this.hasShadow = true,
     required this.child,
   });
 
   final Color color;
+
+  /// Not on another card.
+  final bool hasShadow;
   final VoidCallback? onTap;
   final double radius;
   final EdgeInsets margin;
@@ -204,7 +214,7 @@ class WaveCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: corners,
           boxShadow: <BoxShadow>[
-            if (!LookStyle.of(context).isDark)
+            if (hasShadow && !LookStyle.of(context).isDark)
               BoxShadow(
                 offset: const Offset(0, 8),
                 blurRadius: 20,
@@ -263,9 +273,13 @@ class WavePainter extends CustomPainter {
 
 /// A round white ground for a button at the top of a page.
 class RoundGround extends StatelessWidget {
-  const RoundGround({super.key, required this.child, this.isOnPicture = false});
+  const RoundGround(
+      {super.key, required this.child, this.isOnPicture = false, this.color});
 
   final Widget child;
+
+  /// If not that of the cards of the look.
+  final Color? color;
 
   /// Over the picture of an event, where it lets that shine through.
   final bool isOnPicture;
@@ -283,14 +297,16 @@ class RoundGround extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: isOnPicture
-                ? style.card.withValues(alpha: style.isDark ? 0.5 : 0.8)
-                : style.card,
+            color: color ??
+                (isOnPicture
+                    ? style.card.withValues(alpha: style.isDark ? 0.5 : 0.8)
+                    : style.card),
             shape: BoxShape.circle,
-            border: style.isDark && !isOnPicture
+            border: style.isDark && !isOnPicture && color == null
                 ? Border.all(color: style.line)
                 : null,
-            boxShadow: isOnPicture ? null : style.softShadow,
+            boxShadow:
+                isOnPicture || color != null ? null : style.softShadow,
           ),
         ),
         child,
@@ -480,13 +496,19 @@ class LookSettingsPage extends ConsumerWidget {
     required this.page,
     required this.title,
     required this.subtitle,
+    this.actions = const <Widget>[],
     this.isOff = false,
     required this.children,
   });
 
   final LookPage page;
   final String title;
+
+  /// Empty for none.
   final String subtitle;
+
+  /// Buttons at the top.
+  final List<Widget> actions;
 
   /// See [LookViews.pageHeader].
   final bool isOff;
@@ -504,6 +526,7 @@ class LookSettingsPage extends ConsumerWidget {
       title: title,
       subtitle: subtitle,
       back: isTab ? null : const BackButton(),
+      actions: actions,
       isOff: isOff,
     );
     final Color? barColor = views.barColor(context);
@@ -523,11 +546,16 @@ class LookSettingsPage extends ConsumerWidget {
                       child: Text(title,
                           style: Theme.of(context).textTheme.headlineMedium),
                     ),
-                    const SizedBox(height: 3),
-                    Text(subtitle,
-                        style: style.body(
-                            textStyle: TextStyle(
-                                fontSize: 15, height: 1.3, color: style.dim))),
+                    if (subtitle.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 3),
+                      Text(subtitle,
+                          style: style.body(
+                              textStyle: TextStyle(
+                                  fontSize: 15,
+                                  height: 1.3,
+                                  color: style.dim))),
+                    ],
+                    if (actions.isNotEmpty) Row(children: actions),
                   ],
                 ),
               ),

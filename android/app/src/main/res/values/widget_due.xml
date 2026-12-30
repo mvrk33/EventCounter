@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_due_ready">true</bool>
+    <string name="widget_due">Reminders</string>
+    <string name="widget_due_detail">What is due today. Tick it right there.</string>
+    <string name="due_heading">Due today</string>
+    <string name="due_more">%d more</string>
+    <string name="due_any_time">Any time today</string>
+    <string name="due_today">Today</string>
+    <plurals name="due_late">
+        <item quantity="one">%d day late</item>
+        <item quantity="other">%d days late</item>
+    </plurals>
+    <string name="due_since_yesterday">Since yesterday, %s</string>
+    <!-- For a moment after a tick. -->
+    <string name="due_undo">Done. Tap again to undo</string>
+    <string name="due_undo_short">Tap to undo</string>
+    <!-- For screen readers. -->
+    <string name="due_tick">Mark as done: %s</string>
+    <string name="due_take_back">Done: %s. Tap to undo</string>
+    <!-- If nothing is left. -->
+    <string name="due_all_done">All done for today</string>
+    <string name="due_all_done_detail">Nice work</string>
+    <string name="due_nothing">Nothing due today</string>
+    <string name="due_none">No reminders yet</string>
+    <string name="due_none_detail">Tap to add one</string>
+    <!-- A day and a reminder: "Sun 3 Jan: Cut Bruno's nails". -->
+    <string name="due_next">%1$s: %2$s</string>
+    <string name="due_tomorrow">Tomorrow</string>
+    <!-- While the app is locked. -->
+    <string name="due_count">%d due</string>
+    <string name="due_count_none">None due</string>
+</resources>

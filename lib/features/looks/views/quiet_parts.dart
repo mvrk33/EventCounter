@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,9 +10,11 @@ import '../../events/models/event_model.dart';
 import '../../events/utils/calm.dart';
 import '../../events/utils/milestones.dart';
 import '../look_views.dart';
+import '../pages/count_in_sheet.dart';
 import '../pages/look_parts.dart';
 import 'event_row.dart';
 import 'first_that_fits.dart';
+import 'row_says.dart';
 import 'scene_art.dart' show SceneArt;
 
 export '../../../shared/widgets/fluent_picture.dart'
@@ -52,20 +55,42 @@ String spokenEvent(EventModel event, {bool withExact = false}) => <String>[
       EventCount.of(event).sentence,
       if (withExact)
         if (EventCount.exactly(event) case final String exact) exact,
-      longDate(eventDate(event)),
+      '${DateHelpers.isUnderway(event) ? 'until ' : ''}${longDate(eventDate(event))}',
       if (ageLabel(event) case final String age) age,
       if (event.category != 'Other') event.category,
       if (event.isPinned) 'pinned',
     ].join(', ');
 
+/// See [RowSays.noteOf]. Takes no room if there is nothing to say.
+class RowNoteLine extends StatelessWidget {
+  const RowNoteLine(this.event, {super.key, this.size = 13, this.color, this.align});
+
+  final EventModel event;
+  final double size;
+
+  /// If not the quiet one of the look.
+  final Color? color;
+  final TextAlign? align;
+
+  @override
+  Widget build(BuildContext context) => switch (RowSays.noteOf(context, event)) {
+        null => const SizedBox.shrink(),
+        final String note => Text(note,
+            textAlign: align,
+            style: quietText(context, size,
+                height: 1.35, color: color ?? LookStyle.of(context).dim)),
+      };
+}
+
 /// The date of [event] in [pattern], with the year only if it could be another
-/// one: "4 Jan" is the next one.
+/// one: "4 Jan" is the next one. "until 7 Jul" for what goes on.
 String quietDate(EventModel event, [String pattern = 'd MMM']) {
   final DateTime date = eventDate(event);
   final int ahead = DateHelpers.daysBetween(DateTime.now(), date);
   final bool isClear =
       date.year == DateTime.now().year || (ahead > 0 && ahead < 330);
-  return DateFormat(isClear ? pattern : '$pattern y').format(date);
+  return '${DateHelpers.isUnderway(event) ? 'until ' : ''}'
+      '${DateFormat(isClear ? pattern : '$pattern y').format(date)}';
 }
 
 /// The same with what the number does not say: "since Sun 23 Nov 2025", and the
@@ -85,12 +110,47 @@ String quietDetails(EventModel event) {
   ].join(', ');
 }
 
+/// What stands below the name on the page of [event]: "Tuesday 5 January, born
+/// 1967", or "2 years 8 months 23 days, since 7 April 2024".
+String eventLine(EventModel event) {
+  final EventCount count = EventCount.of(event);
+  final DateTime date = eventDate(event);
+  if (!count.isPast || count.isToday) {
+    final bool hasBegun = event.recurrence == EventRecurrence.yearly &&
+        knowsFirstDay(event) &&
+        event.date.year < date.year;
+    final String day = quietDate(event, 'EEEE d MMMM');
+    return <String>[
+      if (DateHelpers.isUnderway(event))
+        count.isToday ? 'Its last day' : 'U${day.substring(1)}'
+      else if (event.lastDay case final DateTime last)
+        '$day to ${DateFormat('d MMMM').format(last)}'
+      else
+        day,
+      if (count.isToday && ageLabel(event) != null)
+        ageLabel(event)!
+      else if (hasBegun)
+        isBirthday(event) && !isLoss(event)
+            ? 'born ${event.date.year}'
+            : 'since ${event.date.year}',
+      if (DateHelpers.shownUnit(event) != EventCountUnit.days)
+        if (EventCount.exactly(event) case final String exact) exact,
+    ].join(', ');
+  }
+  final String? exact = EventCount.exactly(event);
+  return exact == null ||
+          count.number <= 31 &&
+              DateHelpers.shownUnit(event) == EventCountUnit.days
+      ? 'Since ${DateFormat('EEEE d MMMM y').format(date)}'
+      : '$exact, since ${DateFormat('d MMMM y').format(date)}';
+}
+
 /// "days", and "days since" for what is over.
-String quietUnit(EventCount count) =>
-    count.isPast ? '${count.unit} since' : count.unit;
+String quietUnit(EventCount count) => count.inList;
 
 /// An event that can be opened, in a shape of its own if it has a [color].
-/// Screen readers hear one sentence.
+/// Screen readers hear one sentence. Holding it down asks how to count, which
+/// they offer as an action.
 class EventTap extends StatelessWidget {
   const EventTap({
     super.key,
@@ -127,22 +187,36 @@ class EventTap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Then there is no unit.
+    final bool isToday = EventCount.of(event).isToday;
+    final String? note = RowSays.noteOf(context, event);
+    void change() => showCountInSheet(context, eventId: event.id);
     Widget button(Widget? child) => _lifted(Material(
           type: color == null ? MaterialType.transparency : MaterialType.canvas,
           color: color,
           clipBehavior: radius == 0 ? Clip.none : Clip.antiAlias,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(radius), side: edge),
-          child: InkWell(onTap: onTap, child: child),
+          child: InkWell(
+              onTap: onTap,
+              onLongPress: isToday ? null : change,
+              child: child),
         ));
     return Semantics(
       container: true,
       button: true,
-      label: spokenEvent(event,
-          withExact: withExact ||
-              DateHelpers.shownUnit(event) != EventCountUnit.days),
+      label: <String>[
+        spokenEvent(event,
+            withExact: withExact ||
+                DateHelpers.shownUnit(event) != EventCountUnit.days),
+        if (note != null) note,
+      ].join(', '),
       excludeSemantics: true,
       onTap: onTap,
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        if (!isToday)
+          const CustomSemanticsAction(label: 'Count in another unit'): change,
+      },
       child: isOver
           ? Stack(
               fit: StackFit.passthrough,
@@ -153,11 +227,43 @@ class EventTap extends StatelessWidget {
   }
 }
 
+/// The number of an event in a row, or what stands for it: a tap asks how to
+/// count, instead of opening the event. At least 48 in both directions. Screen
+/// readers have the action of [EventTap].
+class NumberTap extends StatelessWidget {
+  const NumberTap(this.event,
+      {super.key, this.alignment = Alignment.center, required this.child});
+
+  final EventModel event;
+  final Alignment alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget box = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: Align(
+          alignment: alignment,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: child),
+    );
+    return EventCount.of(event).isToday
+        ? box
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showCountInSheet(context, eventId: event.id),
+            child: box,
+          );
+  }
+}
+
 /// The number of an event, or "Today". Never wider than its place.
 class QuietNumber extends StatelessWidget {
   const QuietNumber(
     this.count, {
     super.key,
+    this.text,
     required this.size,
     this.color,
     this.letterSpacing = 0,
@@ -166,6 +272,9 @@ class QuietNumber extends StatelessWidget {
   });
 
   final EventCount count;
+
+  /// Instead of the number of [count].
+  final String? text;
   final double size;
   final Color? color;
   final double letterSpacing;
@@ -179,7 +288,7 @@ class QuietNumber extends StatelessWidget {
         fit: BoxFit.scaleDown,
         alignment: alignment,
         child: Text(
-          count.numberText,
+          text ?? count.numberText,
           // Its height is asked for a narrow place, where it would wrap.
           softWrap: false,
           // Already the largest thing around it.
@@ -335,6 +444,7 @@ class QuietCompactRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final LookStyle style = LookStyle.of(context);
     final EventCount count = EventCount.of(event);
+    final bool tight = isTight(context);
     final Widget number = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -345,19 +455,27 @@ class QuietCompactRow extends StatelessWidget {
             style: quietText(context, count.isToday ? 17 : 20,
                 weight: FontWeight.w900, height: 1.2, color: color)),
         if (!count.isToday)
-          Text(quietUnit(count),
-              style: quietText(context, 12, color: style.dim)),
+          Flexible(
+            child: Text(quietUnit(count),
+                style: quietText(context, 12, height: 1.2, color: style.dim)),
+          ),
       ],
     );
-    final bool tight = isTight(context);
-    final Widget name = RowName(event.title,
-        isPinned: event.isPinned, size: 16, maxLines: tight ? null : 1);
+    final Widget name = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        RowName(event.title,
+            isPinned: event.isPinned, size: 16, maxLines: tight ? null : 1),
+        RowNoteLine(event),
+      ],
+    );
     return EventTap(
       event: event,
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           spacing: 12,
           children: <Widget>[
@@ -368,13 +486,20 @@ class QuietCompactRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         name,
-                        // Five digits can be too wide.
-                        FittedBox(fit: BoxFit.scaleDown, child: number),
+                        NumberTap(event,
+                            alignment: Alignment.centerLeft, child: number),
                       ],
                     )
                   : name,
             ),
-            if (!tight) number,
+            // An exact count is long, but the name needs the room too.
+            if (!tight)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: count.rest.isEmpty ? 160 : 132),
+                child: NumberTap(event,
+                    alignment: Alignment.centerRight, child: number),
+              ),
           ],
         ),
       ),
@@ -385,12 +510,17 @@ class QuietCompactRow extends StatelessWidget {
 /// Above the events or reminders of a group.
 class QuietGroupTitle extends StatelessWidget {
   const QuietGroupTitle(this.title,
-      {super.key, this.count, this.noun = 'event'});
+      {super.key,
+      this.count,
+      this.noun = 'event',
+      this.padding = const EdgeInsets.only(top: 16, bottom: 10)});
 
   final String title;
+
   /// How many there are, and of what: only screen readers say it.
   final int? count;
   final String noun;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -402,7 +532,7 @@ class QuietGroupTitle extends StatelessWidget {
         ].join(', '),
         excludeSemantics: true,
         child: Padding(
-          padding: const EdgeInsets.only(top: 16, bottom: 10),
+          padding: padding,
           child: Text(title,
               textScaler: quietScaler(context, 18, 30),
               style: quietText(context, 18,

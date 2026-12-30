@@ -11,13 +11,19 @@ import 'package:event_counter/features/looks/pages/care_form_page.dart';
 import 'package:event_counter/features/looks/pages/care_list_page.dart';
 import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/care_parts.dart';
+import 'package:event_counter/features/looks/pages/care_views.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/looks/pages/milestone_page.dart';
+import 'package:event_counter/features/special/pages/sky_of_day.dart';
 import 'package:event_counter/features/looks/pages/folder_page.dart';
 import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
+import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/notification_times_screen.dart';
+import 'package:event_counter/features/share/share_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +32,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/fake_devices.dart' show careTask, folder;
 import '../classic_app.dart';
+
+/// Without the plugin that shows them.
+class _Phone extends TestNotifications {
+  @override
+  int? habitReminderMinute;
+
+  @override
+  Future<void> setHabitReminder(int? minuteOfDay) async =>
+      habitReminderMinute = minuteOfDay;
+}
 
 void main() {
   useClassicApp();
@@ -116,6 +132,8 @@ void main() {
         await add(tester, made('Coat', 0, inFolder: 'Dog', weeks: 1)
             .copyWith(paused: true));
         await add(tester, made('Plants', 0));
+        await tester.runAsync(() => Hive.box<dynamic>(HiveBoxes.settings)
+            .put(CarePlace.folder.key, false));
         await show(tester, const FolderPage(id: 'Dog'), look: look);
         expect(find.text('1 due, 3 reminders, 1 event'), findsOneWidget);
         expect(find.bySemanticsLabel('Reminders, 3 reminders'), findsOneWidget);
@@ -123,7 +141,7 @@ void main() {
         final List<double> tops = <double>[
           for (final String name in <String>['Nails', 'Fleas', 'Coat'])
             tester.getTopLeft(find.text(name)).dy,
-          tester.getTopLeft(find.bySemanticsLabel('Coming up, 1 event')).dy,
+          tester.getTopLeft(find.bySemanticsLabel('Events, 1 event')).dy,
         ];
         expect(tops, orderedEquals(tops.toList()..sort()));
         for (final String text in <String>[
@@ -466,7 +484,7 @@ void main() {
       expect(find.byType(CareFormPage), findsOneWidget);
       expect(find.textContaining('Do not rely on this alone'), findsNothing);
       await tapText(tester, '✂️ Cut nails');
-      expect(find.text('First time: today'), findsOneWidget);
+      expect(find.text('Every 3 weeks, first today'), findsOneWidget);
       expect(find.text('Starts today, next time 3 weeks after it was done'),
           findsOneWidget);
       await tapText(tester, 'Save reminder');
@@ -478,8 +496,203 @@ void main() {
           (CareFrom.done, '[]', CareAgain.daily));
       expect(find.byType(FolderPage), findsOneWidget);
       expect(find.text('Cut nails: today'), findsOneWidget);
-      expect(find.text('Today · every 3 weeks', findRichText: true),
+      expect(find.byType(CareCard), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('reads one line, shows what it found, and saves it',
+        (WidgetTester tester) async {
+      await addFolder(tester, 'Dog', categories: <String>['Pet']);
+      await addFolder(tester, 'Trips');
+      await show(tester, const CareFormPage());
+      await tester.enterText(
+          find.byType(TextField).first, 'flea treatment every month at 8');
+      await settleApp(tester);
+      expect(find.text('Flea treatment'), findsOneWidget);
+      expect(find.textContaining('Every month at 8:00 AM, first '),
           findsOneWidget);
+      expect(
+          find.text('Folder, rhythm and time were found in what you typed.'),
+          findsOneWidget);
+      // What is chosen by hand stays, whatever is typed after it.
+      await tapText(tester, 'Week');
+      await tapText(tester, 'Trips');
+      expect(find.text('Time was found in what you typed.'), findsOneWidget);
+      await tester.enterText(
+          find.byType(TextField).first, 'flea treatment every month at 9');
+      await settleApp(tester);
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.title, task.emoji, task.folderId, task.every, task.unit),
+          ('Flea treatment', '🐾', 'Trips', 1, CareUnit.weeks));
+      expect(task.times, <int>[540]);
+      await closeApp(tester);
+    });
+
+    testWidgets('a medicine for the evening comes in the evening',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(
+          find.byType(TextField).first, 'Medicine every evening at 8');
+      await settleApp(tester);
+      expect(find.textContaining('Every day at 8:00 PM, first '),
+          findsOneWidget);
+      expect(find.text('Morning or evening?'), findsNothing);
+      expect(find.textContaining('only a suggestion'), findsNothing);
+      await tapText(tester, 'Save reminder');
+      expect(careBox.values.single.times, <int>[1200]);
+      await closeApp(tester);
+    });
+
+    testWidgets('asks which half of the day is meant',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(
+          find.byType(TextField).first, 'Tablet daily at 8');
+      await settleApp(tester);
+      expect(find.text('Morning or evening?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(LookChoice, '8:00 PM'));
+      await settleApp(tester);
+      expect(find.text('Morning or evening?'), findsNothing);
+      await tapText(tester, 'Save reminder');
+      expect(careBox.values.single.times, <int>[1200]);
+      await closeApp(tester);
+    });
+
+    testWidgets('says that a time is only a suggestion',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      for (final String line in <String>['Tablet twice daily', 'Tablet BD']) {
+        await tester.enterText(find.byType(TextField).first, line);
+        await settleApp(tester);
+        expect(
+            find.text('No exact time was named. 8:00 AM and 8:00 PM are only '
+                'a suggestion, which you can change below.'),
+            findsOneWidget);
+      }
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.title, '${task.times}'), ('Tablet', '[480, 1200]'));
+      await closeApp(tester);
+    });
+
+    testWidgets('stops once before it saves what it did not follow',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(
+          find.byType(TextField).first, 'Tablet on Mondays and Fridays at 9 am');
+      await settleApp(tester);
+      expect(
+          find.textContaining(
+              'One reminder cannot follow “on Mondays and Fridays”'),
+          findsOneWidget);
+      await tapText(tester, 'Save reminder');
+      expect(careBox, isEmpty);
+      expect(find.textContaining('Check how often'), findsOneWidget);
+      await tapText(tester, 'Week');
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.title, task.unit, '${task.times}'),
+          ('Tablet on Mondays and Fridays', CareUnit.weeks, '[540]'));
+      await closeApp(tester);
+    });
+
+    testWidgets('keeps the year of a date, and says that it comes again',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(
+          find.byType(TextField).first, 'Renew passport on 5 March 2040');
+      await settleApp(tester);
+      expect(find.textContaining('this one every year'), findsOneWidget);
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.title, task.start), ('Renew passport', DateTime(2040, 3, 5)));
+      await closeApp(tester);
+    });
+
+    testWidgets('forgets what is no longer in the line',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      for (final String line in <String>['Pills every 6 hours', 'Call Mum']) {
+        await tester.enterText(find.byType(TextField).first, line);
+        await settleApp(tester);
+      }
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect((task.title, task.emoji, task.every, task.unit, task.from),
+          ('Call Mum', '🔔', 1, CareUnit.days, CareFrom.plan));
+      await closeApp(tester);
+    });
+
+    testWidgets('can keep all words in the name', (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(
+          find.byType(TextField).first, 'Read the daily news');
+      await settleApp(tester);
+      expect(find.text('Read the news'), findsOneWidget);
+      await tapText(tester, 'Keep all words in the name');
+      await tapText(tester, 'Save reminder');
+      expect(careBox.values.single.title, 'Read the daily news');
+      await closeApp(tester);
+    });
+
+    testWidgets('asks for a name if there is only a rhythm',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(find.byType(TextField).first, 'every month');
+      await settleApp(tester);
+      await tapText(tester, 'Save reminder');
+      expect(find.textContaining('Give it a name first'), findsOneWidget);
+      expect(careBox, isEmpty);
+      await closeApp(tester);
+    });
+
+    testWidgets('makes a folder without leaving, and allows none',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tester.enterText(find.byType(TextField).first, 'Call Mum');
+      await settleApp(tester);
+      await tapText(tester, 'New');
+      await tester.enterText(find.byType(TextField).first, 'Family');
+      await tapText(tester, 'Save folder');
+      expect(find.byType(CareFormPage), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Call Mum'), findsOneWidget);
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect(task.folderId, foldersBox.values.single.id);
+      await closeApp(tester);
+
+      await show(tester, CareFormPage(existing: task));
+      await tapText(tester, 'No folder');
+      await tapText(tester, 'Save');
+      expect(careBox.values.single.folderId, '');
+      await closeApp(tester);
+    });
+
+    testWidgets('keeps a folder that has not come yet from another phone',
+        (WidgetTester tester) async {
+      await add(tester, made('Nails', 0, inFolder: 'later'));
+      await show(tester, CareFormPage(existing: saved('Nails')));
+      await tester.enterText(find.byType(TextField).first, 'Cut nails');
+      await tapText(tester, 'Save');
+      expect((saved('Nails').title, saved('Nails').folderId),
+          ('Cut nails', 'later'));
+      await closeApp(tester);
+    });
+
+    testWidgets('goes on from the last time it was done',
+        (WidgetTester tester) async {
+      await show(tester, const CareFormPage());
+      await tapText(tester, '✂️ Cut nails');
+      await tapText(tester, 'Start, end and history');
+      await tapText(tester, 'Last time');
+      // Yesterday is offered.
+      await tapText(tester, 'OK');
+      expect(find.textContaining('Last done yesterday'), findsOneWidget);
+      await tapText(tester, 'Save reminder');
+      final CareTask task = careBox.values.single;
+      expect(task.handled, hasLength(1));
+      expect(careStatus(task, now).slot!.at, day(20));
       await closeApp(tester);
     });
 
@@ -494,7 +707,8 @@ void main() {
       // A second time of day.
       await tapText(tester, 'Another time');
       await tapText(tester, 'OK');
-      expect(find.text('8:00 PM'), findsOneWidget);
+      // Among the usual ones, and as chosen.
+      expect(find.text('8:00 PM'), findsNWidgets(2));
       await tester.tap(find.byTooltip('Remove 8:00 AM'));
       await settleApp(tester);
       await tapText(tester, 'Save reminder');
@@ -507,7 +721,7 @@ void main() {
     testWidgets('does not replace what the user chose',
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
-      await tapText(tester, 'Every month');
+      await tapText(tester, 'Month');
       await tapText(tester, '✂️ Cut nails');
       await tapText(tester, 'Save reminder');
       final CareTask task = careBox.values.single;
@@ -520,7 +734,7 @@ void main() {
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
       await tester.enterText(find.byType(TextField).first, 'Drops');
-      await tapText(tester, 'Every …');
+      await tapText(tester, 'Other');
       expect(find.widgetWithText(TextField, '2'), findsOneWidget);
       await tester.tap(find.byTooltip('More').first);
       await settleApp(tester);
@@ -533,7 +747,7 @@ void main() {
       await tester.enterText(find.byType(TextField).at(1), '8');
       await tapText(tester, 'hours');
       // Hours count from the last time, so there is no time of day.
-      expect(find.text('At what time'), findsNothing);
+      expect(find.text('When'), findsNothing);
       await tapText(tester, 'Save reminder');
       final CareTask task = careBox.values.single;
       expect((task.every, task.unit, task.from),
@@ -546,8 +760,8 @@ void main() {
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
       await tester.enterText(find.byType(TextField).first, 'Plants');
-      await tapText(tester, 'Every week');
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Week');
+      await tapText(tester, 'Start, end and history');
       expect(find.text('If you do it late, the next time is later too.'),
           findsOneWidget);
       await tapText(tester, '1 week after it was done');
@@ -563,13 +777,13 @@ void main() {
     testWidgets('keeps the times that were chosen when a name is suggested',
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
-      await tapText(tester, 'Every day');
-      await tapText(tester, 'Choose a time');
+      await tapText(tester, 'Day');
+      await tapText(tester, 'Choose');
       await tapText(tester, 'OK');
       await tapText(tester, 'Another time');
       await tapText(tester, 'OK');
       await tapText(tester, '✂️ Cut nails');
-      expect(find.text('8:00 PM'), findsOneWidget);
+      expect(find.byTooltip('Remove 8:00 PM'), findsOneWidget);
       await tapText(tester, 'Save reminder');
       final CareTask task = careBox.values.single;
       expect((task.title, task.unit, task.from, '${task.times}'),
@@ -581,22 +795,22 @@ void main() {
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
       await tester.enterText(find.byType(TextField).first, 'Drops');
-      await tapText(tester, 'Every day');
-      await tapText(tester, 'Choose a time');
+      await tapText(tester, 'Day');
+      await tapText(tester, 'Choose');
       await tapText(tester, 'OK');
       await tapText(tester, 'Another time');
       await tapText(tester, 'OK');
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Start, end and history');
       await tapText(tester, 'Today');
-      await tapText(tester, 'Every …');
+      await tapText(tester, 'Other');
       await tapText(tester, '2 days after it was done');
       // Counted from the last time, there is only one time.
-      expect(find.text('8:00 PM'), findsNothing);
+      expect(find.byTooltip('Remove 8:00 PM'), findsNothing);
       await tapText(tester, 'hours');
       // Not since midnight.
       expect(find.textContaining('late since'), findsNothing);
-      await tapText(tester, 'Every day');
-      expect(find.text('8:00 PM'), findsOneWidget);
+      await tapText(tester, 'Day');
+      expect(find.byTooltip('Remove 8:00 PM'), findsOneWidget);
       expect(find.text('Another time'), findsOneWidget);
       await tapText(tester, 'Save reminder');
       final CareTask task = careBox.values.single;
@@ -608,9 +822,9 @@ void main() {
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
       await tester.enterText(find.byType(TextField).first, 'Drops');
-      await tapText(tester, 'Every …');
+      await tapText(tester, 'Other');
       await tapText(tester, 'hours');
-      await tapText(tester, 'Every week');
+      await tapText(tester, 'Week');
       await tapText(tester, 'Save reminder');
       expect(careBox.values.single.from, CareFrom.plan);
       await closeApp(tester);
@@ -640,9 +854,9 @@ void main() {
       await add(tester, nails);
       expect(careStatus(nails, now).slot!.at, day(21));
       await show(tester, CareFormPage(existing: nails));
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Start, end and history');
       await tapText(tester, 'Today');
-      expect(find.text('Next time: today'), findsOneWidget);
+      expect(find.text('Every 3 weeks, next today'), findsOneWidget);
       await tapText(tester, 'Save');
       expect(careStatus(saved('Nails'), now).slot!.at, day(0));
       await closeApp(tester);
@@ -655,7 +869,7 @@ void main() {
       await show(tester, CareFormPage(existing: nails));
       expect(find.text('Paused. Nothing is due until you resume it.'),
           findsOneWidget);
-      expect(find.textContaining('Next time'), findsNothing);
+      expect(find.textContaining('days late'), findsNothing);
       await closeApp(tester);
     });
 
@@ -681,7 +895,7 @@ void main() {
     testWidgets('ends a course after seven days', (WidgetTester tester) async {
       await show(tester, const CareFormPage());
       await tapText(tester, '💊 Medicine');
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Start, end and history');
       await tapText(tester, 'After 7 days');
       await tapText(tester, 'Save reminder');
       expect(careBox.values.single.until, day(6));
@@ -691,9 +905,9 @@ void main() {
     testWidgets('says when it ends, also after another rhythm was chosen',
         (WidgetTester tester) async {
       await show(tester, const CareFormPage());
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Start, end and history');
       await tapText(tester, 'After 7 days');
-      await tapText(tester, 'Every week');
+      await tapText(tester, 'Week');
       final Finder end = find.widgetWithText(LookChoice, shortDate(day(6)));
       expect(tester.widget<LookChoice>(end).selected, isTrue);
       await closeApp(tester);
@@ -709,7 +923,7 @@ void main() {
           .copyWith(start: now.add(const Duration(hours: 5)));
       await add(tester, drops);
       await show(tester, CareFormPage(existing: drops));
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Start, end and history');
       final Finder choice = find.widgetWithText(LookChoice, 'Now');
       expect(tester.widget<LookChoice>(choice).selected, isFalse);
       await tapText(tester, 'Now');
@@ -765,12 +979,10 @@ void main() {
       await addFolder(tester, 'Dog');
       await add(tester, made('Nails', -3));
       await show(tester, CareFormPage(existing: saved('Nails')));
-      await tapText(tester, 'Start and end');
+      await tapText(tester, 'Start, end and history');
       expect(find.text('Next time'), findsOneWidget);
       await tapText(tester, 'Today');
-      await tapText(tester, 'Folder, look and notes');
-      await tapText(tester, 'No folder');
-      await tapText(tester, '📁 Dog');
+      await tapText(tester, 'Dog');
       await tapText(tester, 'Save');
       expect(careStatus(saved('Nails'), now).slot!.at, day(0));
       expect(saved('Nails').folderId, 'Dog');
@@ -824,6 +1036,152 @@ void main() {
     });
   });
 
+  group('the page of all reminders', () {
+    testWidgets('says what is due, where, and what is next',
+        (WidgetTester tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await addFolder(tester, 'Dog');
+      await addFolder(tester, 'Trips');
+      await add(tester, made('Nails', -3, inFolder: 'Dog'));
+      await add(tester, made('Plants', 0));
+      await add(tester, made('Insulin', 1, inFolder: 'Dog'));
+      await show(tester, const NotificationsScreen());
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Next: Insulin, tomorrow'), findsOneWidget);
+      expect(find.bySemanticsLabel('Folder Dog, 1 due'), findsOneWidget);
+      expect(find.bySemanticsLabel('Folder Trips, No reminders'),
+          findsOneWidget);
+      for (final String text in <String>[
+        '3 days late, Dog', 'No folder', 'Tomorrow, Dog', //
+      ]) {
+        expect(find.text(text, findRichText: true), findsOneWidget);
+      }
+      await tester.tap(done('Nails'));
+      await settleApp(tester);
+      expect(find.text('1'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await settleApp(tester);
+      expect(find.text('2'), findsOneWidget);
+      // As cards, also the next time.
+      await tester.tap(find.bySemanticsLabel('Shown as a list'));
+      await settleApp(tester);
+      expect(find.byType(CareCard), findsNWidgets(3));
+      expect(find.byType(CareRow), findsNothing);
+      await tester.tap(done('Plants'));
+      await settleApp(tester);
+      expect(saved('Plants').handled, hasLength(1));
+      await closeApp(tester);
+      await show(tester, const NotificationsScreen());
+      expect(find.byType(CareCard), findsNWidgets(3));
+
+      await tester.tap(find.bySemanticsLabel('New folder'));
+      await settleApp(tester);
+      await tester.enterText(find.byType(TextField).first, 'Car');
+      await tapText(tester, 'Save folder');
+      expect(find.byType(FolderPage), findsOneWidget);
+      await closeApp(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('explains itself before there are any',
+        (WidgetTester tester) async {
+      await show(tester, const NotificationsScreen());
+      expect(find.textContaining('remembers when you did it'), findsOneWidget);
+      expect(find.text('Due today'), findsNothing);
+      await tapText(tester, 'Add a reminder');
+      expect(find.byType(CareFormPage), findsOneWidget);
+      await closeApp(tester);
+    });
+  });
+
+  testWidgets('the reminders of events can be switched off on this phone',
+      (WidgetTester tester) async {
+    await show(tester, const NotificationTimesScreen());
+    expect(find.text('At 9:00 AM, on the days chosen in each event'),
+        findsOneWidget);
+    final int before = notifications.reminderSyncs;
+    await tester.tap(find.byType(Switch).at(1));
+    await settleApp(tester);
+    expect(NotificationService.areEventRemindersOn, isFalse);
+    await closeApp(tester);
+    // Those that are scheduled have to go.
+    expect(notifications.reminderSyncs, greaterThan(before));
+    await tester.runAsync(() => eventsBox.put(
+        'Trip',
+        EventModel.fromMap(<String, dynamic>{
+          'id': 'Trip',
+          'title': 'Trip',
+          'date': day(9).toIso8601String(),
+          'reminderDays': <int>[1],
+        })));
+    await show(tester, const EventPage(id: 'Trip'));
+    await tapText(tester, 'Off on this phone');
+    expect(find.text('Reminders of events are off on this phone.'),
+        findsOneWidget);
+    await tapText(tester, 'Turn them on');
+    expect(NotificationService.areEventRemindersOn, isTrue);
+    await closeApp(tester);
+  });
+
+  testWidgets('each kind has a switch, and one pauses all of them',
+      (WidgetTester tester) async {
+    await show(tester, const NotificationTimesScreen());
+    for (final String kind in <String>[
+      'All notifications', 'Events', 'Milestones', 'Reminders', 'Habits', //
+      'Every morning', 'Special days',
+    ]) {
+      expect(find.text(kind), findsOneWidget);
+    }
+    List<bool> switches() => <bool>[
+          for (final Switch s in tester.widgetList<Switch>(find.byType(Switch)))
+            s.value,
+        ];
+    await tester.tap(find.byType(Switch).at(2));
+    await settleApp(tester);
+    expect(NotificationService.areMilestoneRemindersOn, isFalse);
+    expect(NotificationService.areEventRemindersOn, isTrue);
+    final List<bool> chosen = switches();
+
+    await tester.tap(find.byType(Switch).first);
+    await settleApp(tester);
+    expect(NotificationService.areOn, isFalse);
+    expect(NotificationService.areEventRemindersOn, isFalse);
+    expect(find.text('Paused. What you chose below is kept'), findsOneWidget);
+    // Nothing else is changed, or can be.
+    expect(switches().skip(1), chosen.skip(1));
+    expect(
+        tester
+            .widgetList<Switch>(find.byType(Switch))
+            .skip(1)
+            .every((Switch s) => s.onChanged == null),
+        isTrue);
+    await tester.tap(find.byType(Switch).first);
+    await settleApp(tester);
+    expect(switches(), chosen);
+    expect(NotificationService.areEventRemindersOn, isTrue);
+    expect(NotificationService.areMilestoneRemindersOn, isFalse);
+    await closeApp(tester);
+  });
+
+  testWidgets('the bell of the habits opens their time',
+      (WidgetTester tester) async {
+    notifications = _Phone();
+    await show(tester, const LookHome());
+    await tapText(tester, 'Habits');
+    await tester.tap(find.byTooltip('When to remind'));
+    await settleApp(tester);
+    expect(find.text('Remind me of my habits'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await settleApp(tester);
+    await tapText(tester, 'OK');
+    expect(notifications.habitReminderMinute, 20 * 60);
+    expect(find.text('Once a day, at 8:00 PM'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await settleApp(tester);
+    expect(notifications.habitReminderMinute, isNull);
+    await closeApp(tester);
+  });
+
   group('on this phone', () {
     testWidgets('a tapped notification opens its reminder, if it is there',
         (WidgetTester tester) async {
@@ -874,6 +1232,52 @@ void main() {
       await closeApp(tester);
     });
 
+    testWidgets('a tapped reminder opens the milestone, or the day',
+        (WidgetTester tester) async {
+      await tester.runAsync(() => eventsBox.put(
+          'w',
+          EventModel.fromMap(<String, dynamic>{
+            'id': 'w',
+            'title': 'Our wedding',
+            'date': DateTime(2024, 4, 7).toIso8601String(),
+            'mode': 'countup',
+          })));
+      await show(tester, const LookHome());
+      final OpenedItem opened = containerOf(tester, LookShell)
+          .read(openedEventProvider.notifier);
+      opened.open('w#milestone:1000 days');
+      await settleApp(tester);
+      expect(find.byType(MilestonePage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(MilestonePage))).pop();
+      await settleApp(tester);
+      opened.open('${openedDayMark}2027-04-07w');
+      await settleApp(tester);
+      expect(find.byType(SkyOfDay), findsOneWidget);
+      expect(find.text('Your 3rd wedding anniversary'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('Share card in a notification opens the page for it',
+        (WidgetTester tester) async {
+      await addEvent(tester, 'Trip', 9);
+      await show(tester, const LookHome());
+      final OpenedItem opened = containerOf(tester, LookShell)
+          .read(openedEventProvider.notifier);
+      opened.open('${shareMark}gone');
+      await settleApp(tester);
+      expect(find.byType(SharePage), findsNothing);
+      for (int i = 0; i < 2; i++) {
+        opened.open('${shareMark}Trip');
+        await settleApp(tester);
+        expect(find.byType(SharePage), findsOneWidget);
+      }
+      Navigator.of(tester.element(find.byType(SharePage))).pop();
+      await settleApp(tester);
+      expect(find.byType(SharePage, skipOffstage: false), findsNothing);
+      expect(find.byType(EventPage), findsNothing);
+      await closeApp(tester);
+    });
+
     testWidgets('hundreds that are due do not all have to be drawn',
         (WidgetTester tester) async {
       for (int i = 0; i < 40; i++) {
@@ -921,20 +1325,27 @@ void main() {
         await add(tester, made('Nails $i', i));
       }
       await show(tester, const NotificationsScreen());
-      // The reminders themselves, what is due first.
-      expect(find.byType(CareRow), findsNWidgets(5));
+      // The one that is due, and the next five.
+      expect(find.byType(CareRow), findsNWidgets(6));
       expect(find.text('Nails 0'), findsOneWidget);
-      expect(find.text('Reminders in folders'), findsOneWidget);
+      // No settings among them any more.
+      expect(find.byType(Switch), findsNothing);
+      await tester.tap(find.byTooltip('More'));
+      await settleApp(tester);
+      await tapText(tester, 'Notifications');
+      expect(find.byType(NotificationTimesScreen), findsOneWidget);
       await tapText(tester, 'Allow exact times');
       expect(calls, contains('openExactAlarmSettings'));
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(Switch).at(3));
       await settleApp(tester);
       expect(
-          containerOf(tester, NotificationsScreen)
+          containerOf(tester, NotificationTimesScreen)
               .read(careRemindersOnProvider),
           isFalse);
       // Nothing comes late if nothing comes.
       expect(find.text('Allow exact times'), findsNothing);
+      await tester.pageBack();
+      await settleApp(tester);
       await tapText(tester, 'All 7 reminders');
       expect(find.byType(CareListPage), findsOneWidget);
       await tapText(tester, 'Reminder');
@@ -949,10 +1360,10 @@ void main() {
     await show(tester, const CareFormPage());
     await tester.enterText(find.byType(TextField).first, 'Pills');
     expect(tester.testTextInput.isVisible, isTrue);
-    await tapText(tester, 'Choose a time');
+    await tapText(tester, 'Choose');
     await tapText(tester, 'OK');
     expect(tester.testTextInput.isVisible, isFalse);
-    expect(find.text('Pills'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Pills'), findsOneWidget);
     await closeApp(tester);
   });
 

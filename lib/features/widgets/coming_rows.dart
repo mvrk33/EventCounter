@@ -1,3 +1,4 @@
+import '../../shared/utils/date_helpers.dart' show CountIn;
 import '../events/models/event_model.dart';
 import '../events/providers/filtered_events_provider.dart' show byTitle;
 import '../events/utils/calm.dart';
@@ -14,21 +15,37 @@ const int _maxRows = 200;
 /// that has not passed, as the app does.
 const int _milestones = 3;
 
+/// [countIn] for the widgets, which take a smaller unit while the count is still
+/// zero. "2 years 8 months 23 days" has no room there.
+String widgetUnitOf(CountIn countIn) => switch (countIn) {
+      CountIn.days => 'days',
+      CountIn.months => 'months',
+      CountIn.years || CountIn.exact => 'years',
+    };
+
 /// What the widget lists as coming up, as Android gets it: [events], their
 /// milestones and [reminders], which are events that are never saved. It works
 /// out the next dates by itself, see ComingUp.kt. On one day, they are in the
 /// order given by `n`, which is that of the app. With [hideNames], only the days
-/// are left. Dates from Spendlight are missing, as they must not be stored.
+/// are left. [countInOf] are those with a unit of their own. Dates from Spendlight are missing, as they must not be stored.
 List<Map<String, Object>> comingRows({
   required Iterable<EventModel> events,
   required Iterable<EventModel> reminders,
   required DateTime today,
   required ColourScheme? scheme,
   required bool hideNames,
+  Map<String, CountIn> countInOf = const <String, CountIn>{},
 }) {
   final List<EventModel> named = <EventModel>[
     for (final EventModel event in events) ...<EventModel>[
-      if (!event.occurrenceOnOrAfter(today).isBefore(today)) event,
+      if (!event.isUnderway(today) &&
+          !event.occurrenceOnOrAfter(today).isBefore(today))
+        event,
+      // Already before it begins, for when the app is not opened until then. The
+      // widget lists only the first of the two that has not passed.
+      if (event.atLastDay case final EventModel last
+          when !last.date.isBefore(today))
+        last,
       for (final Milestone milestone
           in milestonesOf(event, today, count: _milestones))
         milestoneEvent(event, milestone),
@@ -67,9 +84,12 @@ List<Map<String, Object>> comingRows({
       <String, Object>{
         'i': event.id,
         'd': event.date.toIso8601String().substring(0, 10),
-        'r': event.recurrence.name,
+        'r': event.repeatName,
         'n': order,
         if (isMilestone(event) && !isCalm(event)) 'm': true,
+        if (countInOf[event.id] ?? countInOf[savedEventId(event.id)]
+            case final CountIn countIn)
+          'k': widgetUnitOf(countIn),
         if (!hideNames) ...look(event, next),
       },
   ];

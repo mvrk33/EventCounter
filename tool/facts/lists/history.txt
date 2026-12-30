@@ -1,0 +1,515 @@
+# date | title | one sentence | English Wikipedia article that names the date
+# | picture, if not that of the section | * for the great firsts, 2 for good ones
+[rocket]
+1957-10-04|The first satellite|Sputnik 1 went around Earth and sent its beeps.|Sputnik 1|satellite|*
+1957-11-03|A dog in space|Laika was the first animal to circle Earth.|Laika|dog
+1958-01-31|America's first satellite|Explorer 1 found the belts of radiation around Earth.|Explorer 1|satellite
+1959-09-14|The first craft to reach the Moon|Luna 2 touched another world.|Luna 2
+1959-10-07|The far side of the Moon|Luna 3 took the first pictures of it.|Luna 3
+1960-04-01|The first weather satellite|TIROS-1 showed clouds from above.|TIROS-1|satellite
+1960-08-19|Two dogs fly to space|Belka and Strelka set off, and a day later they were safely back on Earth.|Soviet space dogs|dog
+1961-04-12|The first human in space|Yuri Gagarin flew once around Earth in 108 minutes.|Vostok 1||*
+1961-05-05|The first American in space|Alan Shepard flew for 15 minutes.|Mercury-Redstone 3
+1962-02-20|The first American in orbit|John Glenn went around Earth three times.|Mercury-Atlas 6
+1962-07-10|Television across the ocean|The satellite Telstar was launched and soon sent live pictures across the Atlantic.|Telstar|satellite
+1962-12-14|The first visit to a planet|Mariner 2 flew past Venus.|Mariner 2
+1963-06-16|The first woman in space|Valentina Tereshkova went around Earth 48 times.|Vostok 6||*
+1965-03-18|The first walk in space|Alexei Leonov left his craft for 12 minutes.|Voskhod 2||*
+1965-07-14|The first close pictures of Mars|Mariner 4 flew past the planet.|Mariner 4
+1965-12-15|The first meeting in space|Gemini 6A and Gemini 7 flew side by side.|Gemini 6A
+1966-02-03|The first soft landing on the Moon|Luna 9 sent pictures from its ground.|Luna 9
+1966-03-16|The first docking in space|Neil Armstrong and David Scott joined two craft.|Gemini 8
+1966-06-02|America lands softly on the Moon|Surveyor 1 sent over 11,000 pictures.|Surveyor 1
+1967-10-18|The first look into the air of another planet|Venera 4 measured the air of Venus.|Venera 4
+1968-12-24|Earthrise|From Apollo 8, Bill Anders took the picture of Earth above the Moon.|Earthrise|globe_showing_europe_africa|*
+1969-07-16|Apollo 11 sets off|Three astronauts began their way to the Moon.|Apollo 11
+1969-07-20|The first landing on the Moon|Neil Armstrong and Buzz Aldrin walked there while Michael Collins circled above.|Apollo 11||*
+1969-11-19|The second landing on the Moon|Apollo 12 came down close to an older probe.|Apollo 12
+1970-04-17|Apollo 13 comes home|The crew returned safely after a tank had burst.|Apollo 13||2
+1970-09-24|Moon ground without humans|Luna 16 brought the first samples home by itself.|Luna 16
+1970-11-17|The first rover on the Moon|Lunokhod 1 began to drive.|Lunokhod 1
+1970-12-15|The first landing on another planet|Venera 7 sent signals from the ground of Venus.|Venera 7||2
+1971-04-19|The first space station|Salyut 1 was launched.|Salyut 1||2
+1971-07-31|A car on the Moon|The crew of Apollo 15 drove the first lunar rover.|Lunar Roving Vehicle|automobile
+1971-11-14|The first craft around another planet|Mariner 9 began to circle Mars.|Mariner 9
+1971-12-02|The first soft landing on Mars|Mars 3 came down, but soon fell silent.|Mars 3
+1972-03-02|A message to the stars|Pioneer 10 left with a picture of us on board.|Pioneer 10
+1972-07-23|Earth watched from above|The first Landsat began to picture the land.|Landsat 1|satellite
+1972-12-07|The Blue Marble|The crew of Apollo 17 took the picture of the whole Earth.|The Blue Marble|globe_showing_europe_africa|2
+1972-12-14|The last steps on the Moon in that century|Gene Cernan was the last of twelve to walk there.|Apollo 17
+1973-05-14|America's first space station|Skylab was launched.|Skylab
+1973-12-03|The first visit to Jupiter|Pioneer 10 flew past the giant.|Pioneer 10
+1974-03-29|The first visit to Mercury|Mariner 10 flew past the planet.|Mariner 10
+1975-04-19|India's first satellite|Aryabhata went into orbit.|Aryabhata (satellite)|satellite|*
+1975-07-17|A handshake in space|An American Apollo and a Soviet Soyuz met in orbit.|Apollo–Soyuz|handshake|2
+1975-10-22|The first pictures from Venus|Venera 9 sent them from its ground.|Venera 9
+1976-07-20|The first pictures from the ground of Mars|Viking 1 was the first craft to land there safely and work for years.|Viking 1||2
+1977-08-20|Voyager 2 sets off|It is still the only visitor of Uranus and Neptune.|Voyager 2|ringed_planet
+1977-09-05|Voyager 1 sets off|It is now farther away than anything else we ever made.|Voyager 1||2
+1979-03-05|Voyager 1 at Jupiter|It found volcanoes on the moon Io.|Voyager 1
+1979-09-01|The first visit to Saturn|Pioneer 11 flew past the rings.|Pioneer 11|ringed_planet
+1980-07-18|India reaches orbit by itself|The rocket SLV-3 carried the satellite Rohini into orbit.|Satellite Launch Vehicle||*
+1980-11-12|Voyager 1 at Saturn|It showed that the rings are made of thousands of thin ringlets.|Voyager 1|ringed_planet
+1981-04-12|The first Space Shuttle flies|Columbia took off for two days.|STS-1||2
+1981-06-19|India's first communications satellite|APPLE was launched; before that, it had been tested on a bullock cart.|Ariane Passenger Payload Experiment|satellite
+1981-08-25|Voyager 2 at Saturn|It flew past the rings.|Voyager 2|ringed_planet
+1983-06-18|The first American woman in space|Sally Ride flew in the shuttle Challenger.|STS-7
+1983-06-13|Beyond all the planets|Pioneer 10 was the first craft to pass the orbit of Neptune.|Pioneer 10
+1984-02-07|Free in space|Bruce McCandless flew without a line to his craft.|STS-41-B
+1984-04-03|The first Indian in space|Rakesh Sharma said that India looks better than all the world.|Soyuz T-11||*
+1984-07-25|The first woman to walk in space|Svetlana Savitskaya worked outside for over three hours.|Svetlana Savitskaya
+1986-01-24|The first visit to Uranus|Voyager 2 flew past and found ten moons.|Voyager 2|ringed_planet
+1986-02-20|The space station Mir|Its first part was launched.|Mir
+1986-03-14|Close to Halley's Comet|The probe Giotto flew past its heart.|Giotto (spacecraft)|comet
+1988-03-17|India looks at its land from space|IRS-1A, its first satellite of that kind, was launched.|IRS-1A|satellite
+1989-08-25|The first visit to Neptune|Voyager 2 flew past the last planet.|Voyager 2|ringed_planet
+1990-02-14|A pale blue dot|Voyager 1 turned around and took a picture of Earth from six billion km away.|Pale Blue Dot|globe_showing_asia_australia|*
+1990-04-24|The Hubble telescope is launched|It has shown us the depths of space since.|Hubble Space Telescope|telescope|*
+1992-09-12|The first African American woman in space|Mae Jemison flew in the shuttle Endeavour.|STS-47
+1994-10-15|India's workhorse rocket reaches orbit|It was the first success of the PSLV.|PSLV-D2
+1995-02-03|The first woman to fly a Space Shuttle|Eileen Collins sat at the controls of Discovery.|STS-63
+1995-06-29|A shuttle docks with Mir|Atlantis was the first to do so.|STS-71
+1995-10-06|A planet of another sun|Two astronomers announced the first around a star like ours.|51 Pegasi b|telescope|2
+1995-12-07|The first craft around Jupiter|Galileo began to circle the giant.|Galileo (spacecraft)
+1997-07-04|The first rover on Mars|Sojourner arrived with Mars Pathfinder.|Mars Pathfinder||2
+1997-10-15|Cassini sets off to Saturn|It arrived seven years later.|Cassini–Huygens|ringed_planet
+1997-11-19|The first woman born in India in space|Kalpana Chawla flew in the shuttle Columbia.|STS-87||*
+1998-11-20|The International Space Station begins|Its first part, Zarya, was launched.|Zarya (ISS module)|satellite|2
+1998-10-29|Back in space at 77|John Glenn flew again, 36 years after his first flight.|STS-95
+1999-05-26|India launches satellites for others|A PSLV carried three at once.|PSLV-C2
+1999-07-23|The first woman to command a shuttle|Eileen Collins led the crew of Columbia.|STS-93
+2000-11-02|People live in space from now on|The first crew moved into the International Space Station.|Expedition 1|satellite|*
+2001-02-12|The first landing on an asteroid|NEAR Shoemaker came down on Eros.|NEAR Shoemaker
+2001-04-28|The first tourist in space|Dennis Tito paid for his ticket himself.|Dennis Tito
+2003-10-15|China's first astronaut|Yang Liwei flew around Earth 14 times.|Shenzhou 5
+2004-01-04|Spirit lands on Mars|It was built for 90 days and worked for six years.|Spirit (rover)
+2004-01-25|Opportunity lands on Mars|It drove over 45 km in 14 years.|Opportunity (rover)
+2004-06-21|The first private flight to space with a pilot|SpaceShipOne was the first private craft to carry a person to a height of 100 km.|SpaceShipOne
+2004-07-01|The first craft around Saturn|Cassini began to circle the planet.|Cassini–Huygens|ringed_planet|2
+2005-01-14|Landing on Saturn's moon Titan|Huygens is still the farthest landing ever.|Huygens (spacecraft)|ringed_planet|2
+2005-07-04|A hole in a comet|Deep Impact struck Tempel 1 to see what is inside.|Deep Impact (spacecraft)|comet
+2006-01-19|New Horizons sets off to Pluto|No craft ever left Earth faster.|New Horizons
+2006-08-24|Pluto is a planet no more|Astronomers agreed to call it a dwarf planet.|IAU definition of planet|telescope|2
+2008-10-22|India sets off to the Moon|Chandrayaan-1 was launched and helped to find water there.|Chandrayaan-1||*
+2008-11-08|India's first craft around the Moon|Chandrayaan-1 arrived.|Chandrayaan-1
+2008-11-14|India's flag on the Moon|A probe of Chandrayaan-1 came down near the south pole.|Moon Impact Probe||2
+2009-03-07|The planet hunter Kepler|The telescope was launched and found over 2,600 planets.|Kepler space telescope|telescope
+2010-06-13|Dust of an asteroid|Hayabusa brought the first grains home.|Hayabusa
+2011-03-18|The first craft around Mercury|MESSENGER began to circle the planet.|MESSENGER
+2011-07-21|The last flight of a Space Shuttle|Atlantis landed after 30 years of shuttles.|STS-135
+2012-05-25|The first private craft at the space station|A Dragon was caught with the robot arm.|SpaceX COTS Demo Flight 2|satellite
+2012-08-06|Curiosity lands on Mars|A crane in the sky let the rover down.|Curiosity (rover)||2
+2012-08-25|Among the stars|Voyager 1 was the first craft to enter the space between the stars.|Voyager 1||2
+2013-11-05|India sets off to Mars|Mangalyaan was launched from Sriharikota.|Mars Orbiter Mission||*
+2014-09-24|India arrives at Mars|Mangalyaan made it at the first try.|Mars Orbiter Mission||*
+2014-11-12|The first landing on a comet|Philae hopped before it came to rest.|Philae (spacecraft)|comet|2
+2015-07-14|The first visit to Pluto|New Horizons found a heart of ice.|New Horizons||2
+2015-09-28|India's telescope in space|AstroSat was launched.|AstroSat|telescope
+2015-12-21|A rocket lands again|The first stage of a Falcon 9 came back upright.|Falcon 9 flight 20
+2017-02-15|104 satellites with one rocket|An Indian PSLV set the record of the time.|PSLV-C37|satellite|2
+2017-06-05|India's heaviest rocket|The GSLV Mk III reached orbit for the first time.|LVM3
+2017-09-15|Cassini's last dive|After 13 years at Saturn it burned up in its air.|Cassini–Huygens|ringed_planet
+2018-02-06|A car in space|The first Falcon Heavy carried one towards Mars.|Falcon Heavy test flight|automobile
+2018-08-12|A probe sets off to the Sun|The Parker Solar Probe flies closer than anything before.|Parker Solar Probe|sun
+2018-11-26|InSight lands on Mars|It listened to the quakes of the planet.|InSight
+2019-01-03|The first landing on the far side of the Moon|China's Chang'e 4 did it.|Chang'e 4||2
+2019-04-10|The first picture of a black hole|It lies in a galaxy 55 million light years away.|Event Horizon Telescope|telescope|2
+2019-07-22|Chandrayaan-2 sets off|Its orbiter still looks at the Moon today.|Chandrayaan-2
+2019-10-18|The first spacewalk by women only|Christina Koch and Jessica Meir changed a battery unit.|Jessica Meir|satellite
+2020-05-30|People fly with a private craft|A Dragon set off with two astronauts for the space station.|Crew Dragon Demo-2
+2020-12-06|Hayabusa2 brings home bits of an asteroid|Its capsule with samples of the asteroid Ryugu landed in Australia.|Hayabusa2
+2021-02-18|Perseverance lands on Mars|It collects pieces of rock that may one day be brought to Earth.|Perseverance (rover)||2
+2021-04-19|The first flight on another planet|The little helicopter Ingenuity rose on Mars.|Ingenuity (helicopter)|helicopter|*
+2021-12-25|The Webb telescope is launched|It looks for the first galaxies.|James Webb Space Telescope|telescope|2
+2022-07-12|The first pictures of the Webb telescope|They showed the birth of stars.|James Webb Space Telescope|telescope
+2022-09-26|We move an asteroid|The probe DART struck Dimorphos and changed its way.|Double Asteroid Redirection Test|comet|2
+2022-11-16|Artemis I sets off|The new rocket for the Moon flew without a crew.|Artemis I
+2022-11-18|India's first private rocket|Vikram-S of Skyroot from Hyderabad flew almost 90 km high.|Skyroot Aerospace||2
+2023-07-14|Chandrayaan-3 sets off|It flew to the Moon in 40 days.|Chandrayaan-3
+2023-08-23|India lands on the Moon|Chandrayaan-3 was the first to land near the south pole.|Chandrayaan-3||*
+2023-09-02|India sets off to the Sun|Aditya-L1 was launched to watch it.|Aditya-L1|sun|2
+2024-01-06|Aditya-L1 arrives|India's probe reached its place 1.5 million km away.|Aditya-L1|sun
+2024-01-19|Japan lands on the Moon|SLIM came down very close to its goal.|Smart Lander for Investigating Moon
+2024-02-22|The first private landing on the Moon|Odysseus came down near the south pole.|IM-1
+2024-06-25|Ground from the far side of the Moon|Chang'e 6 brought it home for the first time.|Chang'e 6
+2024-10-13|A tower catches a rocket|The booster of a Starship came back into two arms.|Starship flight test 5
+2024-12-24|Closer to the Sun than ever|The Parker Solar Probe passed at 6 million km.|Parker Solar Probe|sun
+2025-01-16|India joins two craft in space|SpaDeX made India the fourth country to do so.|SpaDeX|satellite|2
+2025-06-26|The first Indian on the space station|Shubhanshu Shukla floated into the International Space Station.|Axiom Mission 4|satellite|*
+2026-04-01|People fly to the Moon again|Four astronauts of Artemis II set off.|Artemis II||*
+[telescope]
+1610-01-07|Galileo sees moons of Jupiter|He first took them for small stars.|Galilean moons||2
+1655-03-25|Titan is found|Christiaan Huygens saw the largest moon of Saturn.|Titan (moon)|ringed_planet
+1781-03-13|Uranus is found|William Herschel first thought it was a comet.|Uranus||2
+1801-01-01|The first asteroid is found|Giuseppe Piazzi called it Ceres.|Ceres (dwarf planet)
+1846-09-23|Neptune is found|It was where the calculations said.|Neptune||2
+1877-08-18|Phobos is found|Asaph Hall saw the larger moon of Mars.|Phobos (moon)
+1930-02-18|Pluto is found|Clyde Tombaugh saw a dot that moved.|Pluto||2
+1967-11-28|The first pulsar|Jocelyn Bell found a star that ticks like a clock.|PSR B1919+21
+1977-08-15|The Wow! signal|A radio telescope heard something that nobody could explain.|Wow! signal
+2015-09-14|The first waves of space itself|Detectors felt two black holes becoming one.|First observation of gravitational waves||2
+2016-02-11|Einstein was right|The first gravitational waves were announced.|First observation of gravitational waves
+2017-08-17|Two dead stars meet|Telescopes and detectors saw and felt it together.|GW170817
+2017-10-19|A visitor from another star|The object Oumuamua was seen for the first time.|1I/ʻOumuamua|comet
+1919-05-29|An eclipse proves Einstein right|The Sun bent the light of the stars behind it.|Eddington experiment|sun|2
+1868-08-18|Helium is seen in the Sun|It happened during an eclipse watched from Guntur in India.|Solar eclipse of August 18, 1868|sun|*
+[microscope]
+1796-05-14|The first vaccine|Edward Jenner protected a boy from smallpox.|Smallpox vaccine|syringe|2
+1846-10-16|An operation without pain|A dentist showed ether in Boston.|Ether Dome|stethoscope|2
+1859-11-24|On the Origin of Species|Darwin's book came out.|On the Origin of Species|open_book|2
+1869-03-06|The elements in order|Mendeleev showed his table.|Dmitri Mendeleev|test_tube
+1885-07-06|A vaccine against rabies|Louis Pasteur saved a boy of nine.|Louis Pasteur|syringe|2
+1882-03-24|The germ of tuberculosis|Robert Koch announced that he had found it.|Robert Koch
+1895-11-08|X-rays are found|Wilhelm Röntgen saw his screen glow.|X-ray|x_ray|2
+1897-08-20|How malaria spreads|Ronald Ross found the parasite in a mosquito in Secunderabad.|Ronald Ross||*
+1898-12-26|Radium|Marie and Pierre Curie announced a new element.|Radium|test_tube
+1900-12-14|Quantum physics begins|Max Planck explained the light of hot things.|Max Planck|atom_symbol
+1922-01-11|The first insulin|Leonard Thompson, a boy of 14, was treated in Toronto.|Insulin|syringe|2
+1928-02-28|The Raman effect|C. V. Raman saw light change its colour, for which he won a Nobel Prize.|National Science Day|rainbow|*
+1928-09-28|Penicillin|Alexander Fleming saw that a mould kills germs.|Alexander Fleming|pill|2
+1953-04-25|The shape of DNA|The double helix appeared in Nature.|Molecular Structure of Nucleic Acids: A Structure for Deoxyribose Nucleic Acid|dna|2
+1954-12-23|The first kidney transplant that lasted|A man in Boston gave one to his twin.|Joseph Murray|heart_hands
+1955-04-12|The polio vaccine works|Church bells rang when it was announced.|Polio vaccine|syringe|2
+1960-05-16|The first laser|Theodore Maiman made it shine.|Laser|light_bulb
+1967-12-03|The first heart transplant|Christiaan Barnard did it in Cape Town.|Christiaan Barnard|anatomical_heart|2
+1974-11-24|Lucy is found|She walked upright over three million years ago.|Lucy (Australopithecus)|bone|2
+1977-02-17|Life in the dark of the sea|A diving boat found animals at hot springs on the sea floor.|Hydrothermal vent|tropical_fish
+1978-07-25|The first test-tube baby|Louise Brown was born in England.|Louise Brown|baby_bottle|2
+1978-10-03|India's first test-tube baby|Durga was born in Kolkata, 70 days after the first in the world.|Subhash Mukhopadhyay (physician)|baby_bottle
+1979-12-09|Smallpox is gone|Experts from many countries confirmed that the disease had been wiped out.|Eradication of infectious diseases|syringe|*
+1996-07-05|Dolly the sheep|She was the first mammal cloned from an adult.|Dolly (sheep)|dna|2
+2000-06-26|The first draft of the human genome|It was announced in Washington and London.|Human Genome Project|dna
+2003-04-14|The human genome is read|The project ended two years early.|Human Genome Project|dna|2
+2012-07-04|The Higgs particle|CERN announced that it had been found.|Higgs boson|atom_symbol|2
+2014-03-27|India is free of polio|The World Health Organization confirmed it.|Pulse Polio|syringe|*
+2020-12-08|The first tested COVID-19 vaccine|Margaret Keenan, 90, got it in England.|Margaret Keenan|syringe
+2021-10-06|The first malaria vaccine for children|The World Health Organization recommended it.|Malaria vaccine|syringe
+2010-03-30|The largest machine sets a record|Particles met in CERN's ring at record energy.|Large Hadron Collider|atom_symbol
+2008-09-10|First particles in CERN's great ring|The Large Hadron Collider was switched on.|Large Hadron Collider|atom_symbol
+1942-12-02|The first nuclear reactor|It ran under a sports ground in Chicago.|Chicago Pile-1|atom_symbol
+1956-08-04|India's first nuclear reactor|Apsara in Trombay is known as the first research reactor in Asia.|Bhabha Atomic Research Centre|atom_symbol
+[light_bulb]
+1783-06-04|The first hot-air balloon|The brothers Montgolfier showed it to a crowd.|Montgolfier brothers|balloon
+1783-11-21|The first free flight of people|Two men flew over Paris in a balloon.|Montgolfier brothers|balloon|*
+1807-08-17|The steamboat goes to work|Robert Fulton's boat went up the Hudson.|North River Steamboat|passenger_ship
+1825-09-27|The first public steam railway|It ran between Stockton and Darlington.|Stockton and Darlington Railway|locomotive|2
+1839-08-19|Photography for everyone|France gave the daguerreotype to the world.|Daguerreotype|camera|2
+1844-05-24|A famous telegram|Samuel Morse opened his telegraph line with the words: What hath God wrought.|Samuel Morse|memo|2
+1853-04-16|India's first passenger train|It ran 34 km from Bombay to Thane.|Great Indian Peninsula Railway|locomotive|*
+1858-08-16|A cable under the Atlantic|A queen and a president sent each other greetings.|Transatlantic telegraph cable|memo
+1863-01-10|The first underground railway|It opened in London.|Metropolitan Railway|train|2
+1869-05-10|A railway across America|The two ends met in Utah.|First transcontinental railroad|locomotive
+1869-11-17|The Suez Canal opens|Ships no longer had to go around Africa.|Suez Canal|ship|2
+1876-03-10|The first telephone call|Bell said: Mr. Watson, come here, I want to see you.|Alexander Graham Bell|telephone_receiver|*
+1879-10-22|A lamp that lasted|Edison's bulb burned for over 13 hours.|Incandescent light bulb||2
+1883-05-24|The Brooklyn Bridge opens|It was the longest suspension bridge in the world at that time.|Brooklyn Bridge|building_construction
+1886-01-29|The motor car|Karl Benz asked for a patent for his vehicle with a gas engine.|Benz Patent-Motorwagen|automobile|2
+1886-10-28|The Statue of Liberty|It was unveiled in New York.|Statue of Liberty|statue_of_liberty|2
+1889-03-31|The Eiffel Tower|It was finished as the tallest structure in the world.|Eiffel Tower|building_construction|*
+1895-12-28|The first evening at the cinema|The brothers Lumière showed ten short films in Paris.|Auguste and Louis Lumière|movie_camera|*
+1901-12-12|Radio across the ocean|In Newfoundland, Marconi said he heard three dots sent from England.|Guglielmo Marconi|telephone_receiver|2
+1903-12-17|The first flight of an aeroplane|Orville Wright flew for 12 seconds.|Wright Flyer|airplane|*
+1908-10-01|A car for everyone|Ford brought out the Model T.|Ford Model T|automobile
+1909-07-25|Across the English Channel by air|Louis Blériot flew in 36 minutes.|Louis Blériot|airplane
+1911-02-18|The first post by air|In the first official one, a plane took 6,500 letters from Allahabad to Naini.|Airmail|airplane|*
+1914-08-15|The Panama Canal opens|It joins two oceans.|Panama Canal|ship|2
+1919-06-15|Across the Atlantic without a stop|Alcock and Brown landed in Ireland.|Transatlantic flight of Alcock and Brown|airplane
+1920-11-02|The radio speaks|The station KDKA gave the results of an election.|KDKA (AM)|studio_microphone
+1926-01-26|The first television|John Logie Baird showed moving pictures in London.|John Logie Baird|television|2
+1927-05-21|Alone across the Atlantic|Charles Lindbergh landed in Paris after 33 hours.|Charles Lindbergh|airplane|2
+1927-07-23|Radio in India|The first regular station began in Bombay.|All India Radio|studio_microphone|2
+1929-05-16|The first Oscars|The evening took 15 minutes.|1st Academy Awards|trophy
+1930-05-15|The first air hostess|Ellen Church, a nurse, took care of fourteen passengers.|Ellen Church|airplane
+1931-05-01|The Empire State Building opens|It was the tallest building for almost 40 years.|Empire State Building|office_building
+1932-05-21|A woman alone across the Atlantic|Amelia Earhart landed in Northern Ireland.|Amelia Earhart|airplane|2
+1932-10-15|India's airline begins|J. R. D. Tata flew the post from Karachi to Bombay.|Air India|airplane|2
+1935-02-28|Nylon|Wallace Carothers made it for the first time.|Nylon|yarn
+1937-05-27|The Golden Gate Bridge opens|200,000 people walked across it.|Golden Gate Bridge|building_construction|2
+1939-08-27|The first jet plane|The Heinkel He 178 flew in Germany.|Heinkel He 178|airplane
+1946-02-14|ENIAC|One of the first computers was shown to the public.|ENIAC|desktop_computer|2
+1947-10-14|Faster than sound|Chuck Yeager flew the X-1.|Bell X-1|airplane|2
+1947-12-23|The transistor|It was shown at Bell Labs and is in almost all electronics now.|Transistor|mobile_phone|2
+1949-07-27|The first jet airliner|The Comet flew for the first time.|De Havilland Comet|airplane
+1954-06-27|Electricity from the atom|The first nuclear power station joined the grid.|Obninsk Nuclear Power Plant|electric_plug
+1958-01-28|The Lego brick|Its patent was filed on this day.|Lego|puzzle_piece|2
+1958-09-12|The first integrated circuit|Jack Kilby showed it to his bosses.|Integrated circuit|gear
+1959-09-15|Television in India|It began in Delhi.|Doordarshan|television|*
+1961-02-14|Element 103|Scientists in Berkeley reported that they had made lawrencium.|Lawrencium|test_tube
+1964-10-01|The first bullet train|It ran between Tokyo and Osaka.|Shinkansen|train|2
+1968-12-09|The mouse and windows|Douglas Engelbart showed the computer of the future.|The Mother of All Demos|desktop_computer|2
+1969-02-09|The jumbo jet flies|It was the first Boeing 747.|Boeing 747|airplane|2
+1969-03-02|Concorde flies|It was twice as fast as sound.|Concorde|airplane|2
+1969-10-29|The first message of the internet|It was to be "login", but only "lo" arrived.|ARPANET|globe_with_meridians|*
+1971-11-15|The first microprocessor for sale|It was the Intel 4004.|Intel 4004|gear
+1972-11-29|Pong|It was the first video game that sold really well.|Pong|video_game
+1973-04-03|The first mobile phone call|Martin Cooper called his rival.|Martin Cooper (inventor)|mobile_phone|*
+1974-06-26|The first bar code at a till|A packet of chewing gum was the first thing scanned with it at a shop's till.|Universal Product Code|receipt
+1975-04-04|Microsoft|Bill Gates and Paul Allen founded it.|Microsoft|laptop
+1976-04-01|Apple|Three men founded it in California.|Apple Inc.|laptop|2
+1979-07-01|The Walkman|Music could now come along.|Walkman|headphone
+1980-05-22|Pac-Man|The game appeared in Tokyo.|Pac-Man|video_game
+1981-08-12|The IBM PC|It made computers part of the office.|IBM Personal Computer|desktop_computer
+1983-01-01|The internet gets its language|The ARPANET, from which the internet grew, changed to TCP/IP.|ARPANET|globe_with_meridians|2
+1984-01-24|The Macintosh|People used it with a mouse and small pictures on the screen.|Macintosh 128K|desktop_computer
+1984-06-06|Tetris|Alexey Pajitnov made the game in Moscow; this day is kept as its birthday.|Tetris|video_game
+1984-10-24|India's first metro|It opened in Kolkata.|Kolkata Metro|train|*
+1985-03-15|The first .com|It was symbolics.com.|Symbolics|globe_with_meridians
+1985-09-13|Super Mario Bros.|The plumber began to run.|Super Mario Bros.|video_game
+1985-11-20|Windows 1.0|It came out in America.|Windows 1.0|laptop
+1989-03-12|The idea of the web|Tim Berners-Lee wrote it down at CERN.|Tim Berners-Lee|globe_with_meridians|2
+1991-08-06|The World Wide Web for all|Tim Berners-Lee told everyone about it.|World Wide Web|globe_with_meridians|2
+1991-09-17|Linux|The first version went on the net.|Linux kernel|laptop
+1992-12-03|The first text message|It said Merry Christmas.|Neil Papworth|mobile_phone|*
+1993-04-30|The web is free|CERN gave it to everyone.|World Wide Web|globe_with_meridians|2
+1994-05-06|A tunnel under the sea|A queen and a president opened the one between England and France.|Channel Tunnel|train|2
+1995-08-15|The internet for everyone in India|VSNL began to offer it.|Internet in India|globe_with_meridians|*
+1998-01-26|The Konkan Railway|It was opened along the west coast.|Konkan Railway|train|2
+1998-09-04|Google|Two students founded it.|Google|laptop|2
+2001-01-15|Wikipedia|Everyone can write it.|Wikipedia|books|2
+2001-10-23|The iPod|A thousand songs in your pocket.|iPod|headphone
+2002-12-24|The Delhi Metro|Its first line opened.|Delhi Metro|train|2
+2004-02-04|Facebook|It began at a university.|Facebook|laptop
+2005-02-14|YouTube|Its name was registered on Valentine's Day.|YouTube|television
+2005-04-23|The first video on YouTube|A man stood in front of elephants.|Me at the zoo|television|2
+2005-04-27|The largest airliner|The Airbus A380 flew for the first time.|Airbus A380|airplane
+2007-01-09|The iPhone is shown|Steve Jobs called it three things in one.|IPhone (1st generation)|mobile_phone|2
+2008-09-23|The first Android phone is shown|It had keys that slid out.|HTC Dream|mobile_phone
+2009-01-03|The first bitcoin|Its first block was made.|Bitcoin|coin
+2010-01-04|The tallest building|The Burj Khalifa opened in Dubai.|Burj Khalifa|office_building|2
+2016-03-15|A computer wins at Go|AlphaGo beat Lee Sedol by four games to one.|AlphaGo versus Lee Sedol|brain
+2016-07-26|Around the world with the Sun|Solar Impulse 2 came home without a drop of fuel.|Solar Impulse|sun|2
+2017-11-29|The Hyderabad Metro|It opened to passengers.|Hyderabad Metro|train|2
+2019-02-15|Vande Bharat|The first Vande Bharat Express set off from Delhi.|Vande Bharat Express|train|2
+2022-11-30|ChatGPT|Millions began to talk with a computer.|ChatGPT|speech_balloon
+[classical_building]
+1950-01-26|India becomes a republic|Its constitution came into force.|Republic Day (India)||*
+1947-08-15|India is free|Nehru had spoken of a tryst with destiny at midnight.|Independence Day (India)|sparkler|*
+1946-12-09|India's constitution begins|Its assembly met for the first time.|Constituent Assembly of India||2
+1947-07-22|India's flag|The assembly chose it.|Flag of India||*
+1949-11-26|India's constitution is ready|It was adopted after almost three years of work.|Constitution of India|open_book|2
+1950-01-24|India's anthem|Jana Gana Mana was chosen.|Jana Gana Mana|musical_notes|2
+1911-12-27|Jana Gana Mana is sung|It was heard for the first time in Calcutta.|Jana Gana Mana|musical_notes|2
+1950-01-28|The Supreme Court of India|It met for the first time.|Supreme Court of India|balance_scale
+1951-10-25|India votes for the first time|The election took four months.|1951–52 Indian general election|ballot_box_with_ballot|2
+1952-05-13|India's first elected parliament|It met for the first time.|1st Lok Sabha
+1953-10-01|Andhra State|It was the first state of free India to be formed by language.|Andhra State||*
+1956-11-01|Andhra Pradesh, Karnataka and Kerala|India's states were drawn anew by language.|States Reorganisation Act, 1956||*
+1960-05-01|Maharashtra and Gujarat|Two states were made from Bombay.|Maharashtra Day||2
+1969-01-14|Madras State becomes Tamil Nadu|Its people had long asked for the name.|Tamil Nadu|
+2014-06-02|Telangana|It became India's 29th state.|Telangana||*
+2000-11-01|Chhattisgarh|It became a state of India.|Chhattisgarh
+2000-11-09|Uttarakhand|It became a state of India.|Uttarakhand
+2000-11-15|Jharkhand|It became a state of India.|Jharkhand
+1966-11-01|Haryana and Punjab|Two states were drawn by language.|Haryana
+1971-01-25|Himachal Pradesh|It became a state of India.|Himachal Pradesh
+1972-01-21|Manipur, Meghalaya and Tripura|They became states of India.|Meghalaya
+1963-12-01|Nagaland|It became a state of India.|Nagaland
+1975-05-16|Sikkim|It became a state of India.|Sikkim
+1987-02-20|Arunachal Pradesh and Mizoram|They became states of India.|Mizoram
+1987-05-30|Goa|It became a state of India.|Goa|beach_with_umbrella
+1930-03-12|The Salt March begins|Gandhi set off on foot for the sea.|Salt March|footprints|*
+1930-04-06|A handful of salt|Gandhi picked it up in Dandi.|Salt March|footprints|2
+1920-09-04|Non-cooperation|Congress decided on a struggle without violence.|Non-cooperation movement (1919–1922)|dove
+1885-12-28|The Indian National Congress|It met for the first time in Bombay.|Indian National Congress
+1893-09-11|Sisters and brothers of America|With these words Vivekananda began his speech in Chicago.|Swami Vivekananda at the Parliament of the World's Religions|speech_balloon|*
+1916-02-04|The university in Varanasi|The Banaras Hindu University got its foundation stone.|Banaras Hindu University|graduation_cap
+1857-01-24|The University of Calcutta|It was the first modern one in South Asia.|University of Calcutta|graduation_cap
+1951-08-18|The first IIT|It was opened in Kharagpur.|Indian Institute of Technology Kharagpur|graduation_cap|2
+1909-05-27|The Indian Institute of Science|It was founded in Bengaluru.|Indian Institute of Science|graduation_cap
+1829-12-04|The burning of widows is forbidden|Ram Mohan Roy had long fought to end this custom.|Bengal Sati Regulation, 1829|heart_hands
+1856-07-16|Widows may marry again|Ishwar Chandra Vidyasagar had worked for it.|Hindu Widows' Remarriage Act, 1856|heart_hands
+1955-12-10|The Nagarjuna Sagar Dam|Nehru laid its foundation stone.|Nagarjuna Sagar Dam|water_wave|2
+1967-08-04|Water from Nagarjuna Sagar|Indira Gandhi let it into the canals.|Nagarjuna Sagar Dam|water_wave
+1970-01-13|Operation Flood|India's milk revolution began.|Operation Flood|glass_of_milk|2
+1973-04-01|Project Tiger|India began to save its tigers.|Project Tiger|tiger|*
+1991-07-24|India opens its economy|Manmohan Singh read his budget.|Economic liberalisation in India|coin|2
+2005-06-15|The right to know|The President signed India's law on the right to information.|Right to Information Act, 2005|memo
+2010-04-01|A right to school|Every child from 6 to 14 has it in India.|Right of Children to Free and Compulsory Education Act, 2009|school|2
+2010-07-15|A sign for the rupee|₹ was chosen.|Indian rupee sign|coin|*
+2016-04-11|Pay by phone|India began UPI.|Unified Payments Interface|mobile_phone|2
+2017-07-01|One tax for India|GST began at midnight.|Goods and Services Tax (India)|receipt
+2007-07-25|India's first woman President|Pratibha Patil took office.|Pratibha Patil||2
+2022-07-25|A President from a tribal community|Droupadi Murmu took office.|Droupadi Murmu||2
+2018-10-31|The tallest statue|It shows Sardar Patel and is 182 metres high.|Statue of Unity|building_construction|2
+2023-09-09|The G20 in New Delhi|The African Union became a member.|2023 G20 New Delhi summit|handshake
+2015-06-21|The first Yoga Day|Millions did yoga on the same day.|International Day of Yoga|person_in_lotus_position|2
+2021-07-25|Ramappa Temple|The temple near Warangal became world heritage.|Ramappa Temple|hindu_temple|2
+1784-01-15|The Asiatic Society|William Jones founded it to study India.|The Asiatic Society|books
+1780-01-29|India's first newspaper|Hicky's Bengal Gazette came out.|Hicky's Bengal Gazette|memo|2
+1838-11-03|The Times of India|It appeared for the first time.|The Times of India|memo
+1878-09-20|The Hindu|Six young men founded it in Madras.|The Hindu|memo
+1972-08-15|The PIN code|India's post began to use six digits.|Postal Index Number|love_letter|2
+[globe_showing_europe_africa]
+1215-06-15|Magna Carta|A king agreed that the law stands above him.|Magna Carta|open_book|2
+1492-10-12|Columbus reaches America|He thought he had reached the islands of Asia.|Christopher Columbus|ship|2
+1498-05-20|Vasco da Gama reaches India|He landed near Kozhikode.|Vasco da Gama|ship|2
+1522-09-06|The first trip around the world|The ship Victoria came home after three years.|Magellan expedition|ship|2
+1582-10-15|The calendar we use|Ten days were left out to get there.|Gregorian calendar|calendar|*
+1776-07-04|The United States declare their independence|All men are created equal, they wrote.|United States Declaration of Independence|sparkler|2
+1789-08-26|The rights of man|France's assembly wrote them down.|Declaration of the Rights of Man and of the Citizen|open_book
+1833-08-28|Slavery ends in the British Empire|The law was signed, but it left out India, which got its own law in 1843.|Slavery Abolition Act 1833|dove|2
+1863-01-01|Freedom for slaves in America|Lincoln declared the slaves free in the states that had broken away.|Emancipation Proclamation|dove
+1865-12-06|Slavery ends in the United States|The 13th change to the constitution was accepted.|Thirteenth Amendment to the United States Constitution|dove|2
+1872-03-01|The first national park|It is Yellowstone.|Yellowstone National Park|national_park|2
+1893-09-19|Women may vote|New Zealand was the first country.|Women's suffrage in New Zealand|ballot_box_with_ballot|*
+1888-05-13|Brazil ends slavery|A princess signed the law.|Lei Áurea|dove
+1901-12-10|The first Nobel Prizes|Four were given in Stockholm, and the one for peace in Norway.|Nobel Prize|sports_medal|2
+1909-04-06|To the North Pole|Robert Peary and Matthew Henson said they had reached it.|Robert Peary|snowflake
+1911-12-14|At the South Pole|Roald Amundsen and four men were the first.|Amundsen's South Pole expedition|snowflake|*
+1911-07-24|Machu Picchu|Hiram Bingham was led to the lost city.|Machu Picchu|snow_capped_mountain|2
+1922-11-04|The tomb of Tutankhamun|A step was found in the sand.|Tutankhamun|bone|2
+1940-09-12|The cave of Lascaux|Boys found paintings that are 17,000 years old.|Lascaux|artist_palette|2
+1945-10-24|The United Nations|Their charter came into force.|United Nations||*
+1945-11-16|UNESCO|It was founded in London.|UNESCO|books
+1946-12-11|UNICEF|It was founded to help children.|UNICEF|baby_bottle|2
+1948-04-07|The World Health Organization|It was founded on this day, which is now World Health Day.|World Health Organization|stethoscope
+1948-12-10|Human rights for all|The United Nations declared them in Paris.|Universal Declaration of Human Rights|dove|*
+1953-05-29|On top of the world|Tenzing Norgay and Edmund Hillary stood on Mount Everest.|1953 British Mount Everest expedition|snow_capped_mountain|*
+1955-12-01|Rosa Parks keeps her seat|She would not give up her bus seat to a white rider, and a great protest began.|Rosa Parks|bus|2
+1957-03-25|The Treaty of Rome|Europe's union began.|Treaty of Rome|handshake
+1959-12-01|A continent for peace|Twelve countries signed the Antarctic Treaty.|Antarctic Treaty System|snowflake|2
+1960-01-23|To the deepest place in the sea|Two men went down almost 11 km.|Trieste (bathyscaphe)|water_wave|2
+1960-07-21|The first woman to be prime minister|Sirimavo Bandaranaike led Ceylon.|Sirimavo Bandaranaike||2
+1963-08-28|I have a dream|Martin Luther King spoke to 250,000 people.|I Have a Dream|speech_balloon|*
+1964-07-02|The Civil Rights Act|America forbade treating people worse because of their colour, religion or sex.|Civil Rights Act of 1964|handshake
+1970-04-22|The first Earth Day|Millions took part.|Earth Day|seedling|2
+1971-12-22|Doctors Without Borders|It was founded in Paris.|Médecins Sans Frontières|stethoscope
+1974-03-29|The army of clay|Farmers found it while digging a well in China.|Terracotta Army|bone|2
+1975-05-16|The first woman on Mount Everest|Junko Tabei reached the top.|Junko Tabei|snow_capped_mountain|*
+1978-05-08|Everest without extra air|Reinhold Messner and Peter Habeler did it.|Reinhold Messner|snow_capped_mountain
+1984-05-23|The first Indian woman on Mount Everest|Bachendri Pal reached the top.|Bachendri Pal|snow_capped_mountain|*
+1965-05-20|Indians on Mount Everest|The first two of nine reached the top.|1965 Indian Everest Expedition|snow_capped_mountain|2
+1987-09-16|Saving the ozone layer|Countries signed the Montreal Protocol.|Montreal Protocol|globe_showing_americas|2
+1989-11-09|The Berlin Wall opens|People danced on it.|Fall of the Berlin Wall|party_popper|*
+1989-11-20|The rights of children|The United Nations agreed on them.|Convention on the Rights of the Child|teddy_bear|2
+1990-02-11|Nelson Mandela is free|He walked out after 27 years.|Nelson Mandela|dove|*
+1990-10-03|Germany is one again|The day has been a holiday there ever since.|German reunification|handshake|2
+1991-09-19|The man in the ice|Two hikers found Ötzi, who is 5,300 years old.|Ötzi|bone|2
+1994-05-10|President Mandela|South Africa had voted together for the first time.|Nelson Mandela|glowing_star|2
+1994-12-18|The cave of Chauvet|Three friends found pictures over 30,000 years old.|Chauvet Cave|artist_palette
+1999-10-12|Six billion people|The United Nations chose this day for it.|World population|baby
+2002-01-01|Euro coins and notes|Twelve countries changed their money at once.|Euro|euro_banknote|2
+2007-07-07|New seven wonders|The Taj Mahal is one of them.|New 7 Wonders of the World|classical_building|2
+2011-10-31|Seven billion people|The United Nations chose this day for it.|Day of Seven Billion|baby
+2022-11-15|Eight billion people|The United Nations chose this day for it.|Day of Eight Billion|baby|2
+2008-02-26|A vault for seeds|It was opened inside a frozen mountain on Svalbard, in the far north.|Svalbard Global Seed Vault|seedling|2
+2014-12-10|The youngest Nobel Prize|Malala Yousafzai got it with Kailash Satyarthi.|2014 Nobel Peace Prize|sports_medal|2
+2015-12-12|The Paris Agreement|Almost all countries agreed to slow the warming of Earth.|Paris Agreement|globe_showing_europe_africa|2
+[trophy]
+1896-04-06|The first modern Olympic Games|They were opened in Athens.|1896 Summer Olympics|sports_medal|*
+1877-03-15|The first Test match|Australia played England in Melbourne.|History of Test cricket from 1877 to 1883|cricket_game|2
+1930-07-13|The first World Cup in football|Two matches began it in Uruguay.|1930 FIFA World Cup|soccer_ball|2
+1903-07-01|The first Tour de France|60 riders set off.|Tour de France|person_biking
+1904-05-21|FIFA|It was founded in Paris.|FIFA|soccer_ball
+1932-06-25|India's first Test match|C. K. Nayudu led the team at Lord's.|India national cricket team|cricket_game|*
+1928-05-26|India's first gold in hockey|Dhyan Chand scored twice as India beat the Netherlands 3-0 in the final.|Field hockey at the 1928 Summer Olympics|field_hockey|2
+1948-08-12|Gold for free India|Its hockey team beat Great Britain in London.|Field hockey at the 1948 Summer Olympics|field_hockey|*
+1951-03-04|The first Asian Games|They were opened in New Delhi.|1951 Asian Games|sports_medal|2
+1952-02-10|India's first Test win|It beat England in Madras.|English cricket team in India, Pakistan and Ceylon in 1951–52|cricket_game|2
+1954-05-06|A mile in less than four minutes|Roger Bannister ran it in 3:59.4.|Roger Bannister|stopwatch|*
+1960-09-18|The first Paralympic Games|They were opened in Rome.|1960 Summer Paralympics|sports_medal|2
+1971-01-05|The first one-day international|Australia played England in Melbourne.|One Day International|cricket_game|2
+1975-06-07|The first men's World Cup in cricket|The first one for men began in England; the women had played theirs in 1973.|1975 Cricket World Cup|cricket_game|2
+1975-03-15|India is world champion in hockey|It beat Pakistan by 2 to 1.|1975 Men's Hockey World Cup|field_hockey|2
+1976-07-18|A perfect 10|Nadia Comăneci got it at the Olympic Games.|Nadia Comăneci|person_cartwheeling|*
+1983-06-25|India wins the World Cup|Kapil Dev's team beat the West Indies at Lord's.|1983 Cricket World Cup final|cricket_game|*
+1999-02-07|All ten wickets|Anil Kumble took them in Delhi.|Anil Kumble|cricket_game|2
+2000-09-19|A medal for Karnam Malleswari|She was the first Indian woman with one at the Olympic Games.|Weightlifting at the 2000 Summer Olympics – Women's 69 kg|person_lifting_weights|*
+2005-02-17|The first men's Twenty20 between countries|Australia played New Zealand in the first one for men; women had begun in 2004.|Twenty20 International|cricket_game
+2007-09-24|India wins the first Twenty20 World Cup|It beat Pakistan by five runs.|2007 World Twenty20 final|cricket_game|*
+2008-04-18|The IPL begins|Brendon McCullum made 158 on the first evening.|2008 Indian Premier League|cricket_game|2
+2008-08-11|India's first Olympic gold for a single athlete|Abhinav Bindra, with his rifle, was the first Indian to win a gold on his own.|Abhinav Bindra|1st_place_medal|*
+2008-08-16|100 metres in 9.69 seconds|Usain Bolt slowed down before the end.|Usain Bolt|running_shoe|2
+2009-08-16|100 metres in 9.58 seconds|Usain Bolt's record still stands.|Men's 100 metres world record progression|running_shoe|2
+2010-02-24|200 runs in one innings|Sachin Tendulkar was the first man in one-day matches.|Sachin Tendulkar|cricket_game|*
+2010-06-11|The first World Cup in Africa|Football's World Cup came to Africa for the first time and began in Johannesburg.|2010 FIFA World Cup|soccer_ball|2
+2011-04-02|India wins the World Cup at home|M. S. Dhoni ended it with a six.|2011 Cricket World Cup final|cricket_game|*
+2012-03-16|A hundred centuries|Sachin Tendulkar was the first to make 100 in international cricket.|Sachin Tendulkar|cricket_game|2
+2013-11-16|Goodbye, Sachin|Tendulkar played his last day for India.|Sachin Tendulkar|cricket_game|2
+2014-11-13|264 runs in a day|Rohit Sharma made them in Kolkata.|Rohit Sharma|cricket_game
+2016-08-19|Silver for P. V. Sindhu|It was the first for an Indian woman at the Olympic Games.|P. V. Sindhu|badminton|2
+2019-08-25|P. V. Sindhu is world champion|She was the first Indian to become world champion in badminton.|2019 BWF World Championships|badminton|2
+2019-10-12|A marathon in less than two hours|Eliud Kipchoge ran it in Vienna with many helpers, so it was no official record.|Ineos 1:59 Challenge|running_shoe|2
+2021-01-19|India wins at the Gabba|A young team beat Australia.|Indian cricket team in Australia in 2020–21|cricket_game|2
+2021-08-07|Neeraj Chopra wins gold|He threw the javelin 87.58 metres in Tokyo.|Neeraj Chopra|1st_place_medal|*
+2022-12-18|Argentina is world champion|Lionel Messi got his World Cup.|2022 FIFA World Cup final|soccer_ball|2
+2024-06-29|India wins the Twenty20 World Cup|It beat South Africa by seven runs.|2024 Men's T20 World Cup final|cricket_game|*
+2024-12-12|A world champion in chess at 18|D. Gukesh won at 18, the youngest champion whose title nobody disputed.|World Chess Championship 2024|chess_pawn|*
+2025-11-02|India's women win the World Cup|They beat South Africa in Navi Mumbai.|2025 Women's Cricket World Cup final|cricket_game|*
+2022-05-15|India wins the Thomas Cup|India's men won this great team cup of badminton for the first time.|2022 Thomas & Uber Cup|badminton|2
+2000-12-24|Viswanathan Anand is world champion|He won the title of the chess federation FIDE in Tehran.|FIDE World Chess Championship 2000|chess_pawn|2
+1958-06-29|Pelé at 17|He scored twice in the final of the World Cup.|1958 FIFA World Cup final|soccer_ball
+1973-09-20|The battle of the sexes|Billie Jean King won in front of 90 million.|Battle of the Sexes (tennis)|tennis
+1995-06-24|One team, one country|Mandela wore the shirt of the Springboks.|1995 Rugby World Cup final|trophy
+[clapper_board]
+1913-05-03|India's first feature film|Raja Harishchandra was shown in Bombay.|Raja Harishchandra||*
+1931-03-14|India's first film with sound|It was Alam Ara, with seven songs.|Alam Ara||2
+1932-02-06|The first Telugu film with sound|It was Bhakta Prahlada.|Bhakta Prahlada (1932 film)||*
+1957-03-27|Mayabazar|The film many call the best in Telugu came to the cinemas.|Mayabazar||*
+1955-08-26|Pather Panchali|Satyajit Ray's first film came to the cinemas.|Pather Panchali||2
+1957-10-25|Mother India|It came to the cinemas for Diwali.|Mother India
+1960-08-05|Mughal-e-Azam|It came to 150 cinemas at once.|Mughal-e-Azam
+1975-08-15|Sholay|It ran in one cinema for five years.|Sholay||2
+1980-02-02|Sankarabharanam|The Telugu film won the hearts of the whole South.|Sankarabharanam (1980 film)|musical_notes|2
+1995-10-20|DDLJ|It has run in one cinema in Mumbai ever since.|Dilwale Dulhania Le Jayenge
+2001-06-15|Lagaan|It was later nominated for an Oscar.|Lagaan
+2015-07-10|Baahubali|The first part came to the cinemas.|Baahubali: The Beginning||2
+2017-04-28|Baahubali 2|Everybody learned why Kattappa did it.|Baahubali 2: The Conclusion||2
+2022-03-25|RRR|It came to the cinemas.|RRR||2
+2023-03-12|An Oscar for Naatu Naatu|It was the first for a song of an Indian film.|Naatu Naatu|musical_notes|*
+1992-03-30|An Oscar for Satyajit Ray|He got it for his life's work.|64th Academy Awards
+2009-02-22|Two Oscars for A. R. Rahman|Slumdog Millionaire won eight.|81st Academy Awards|musical_notes|2
+1983-04-11|Gandhi wins eight Oscars|Bhanu Athaiya's was the first for India.|55th Academy Awards||2
+1987-01-25|Ramayan on television|India stood still on Sunday mornings.|Ramayan (1987 TV series)|television|2
+1988-10-02|Mahabharat on television|The great series began and ran for almost two years.|Mahabharat (1988 TV series)|television|2
+2000-07-03|Kaun Banega Crorepati|Amitabh Bachchan asked the first question.|Kaun Banega Crorepati|television
+1928-11-18|Mickey Mouse|Steamboat Willie came to the cinema.|Steamboat Willie||2
+1937-12-21|Snow White|Disney's first long film was shown.|Snow White and the Seven Dwarfs (1937 film)|red_apple
+1939-12-15|Gone with the Wind|It was first shown in Atlanta.|Gone with the Wind (film)
+1927-10-06|Films learn to speak|The Jazz Singer was shown in New York.|The Jazz Singer
+1977-05-25|Star Wars|It opened in 32 cinemas.|Star Wars (film)||2
+1982-06-11|E.T.|He wanted to phone home.|E.T. the Extra-Terrestrial
+1993-06-11|Jurassic Park|Dinosaurs walked again.|Jurassic Park (film)|bone
+1995-11-22|Toy Story|It was the first long film made with computers only.|Toy Story|teddy_bear|2
+1997-12-19|Titanic|It came to American cinemas and won eleven Oscars.|Titanic (1997 film)|passenger_ship
+2001-11-16|Harry Potter in the cinema|The first film came out.|Harry Potter and the Philosopher's Stone (film)|glasses
+1955-07-17|Disneyland opens|It was the first of Disney's parks, and Walt Disney himself watched over the work.|Disneyland||2
+1969-11-10|Sesame Street|It began to teach children with puppets.|Sesame Street|television
+1989-12-17|The Simpsons|Their own series began.|The Simpsons|television
+[books]
+1605-01-16|Don Quixote|It appeared in Madrid.|Don Quixote
+1719-04-25|Robinson Crusoe|It appeared in London.|Robinson Crusoe|desert_island
+1812-12-20|Grimms' Fairy Tales|The first book of them appeared.|Grimms' Fairy Tales
+1813-01-28|Pride and Prejudice|Jane Austen's novel appeared.|Pride and Prejudice||2
+1843-12-19|A Christmas Carol|All copies were sold by Christmas Eve.|A Christmas Carol|christmas_tree
+1926-10-14|Winnie-the-Pooh|The bear appeared in a book.|Winnie-the-Pooh (book)|teddy_bear
+1929-01-10|Tintin|The reporter appeared for the first time.|Tintin (character)|dog
+1937-09-21|The Hobbit|Tolkien's first story of Middle-earth appeared.|The Hobbit|ring
+1943-04-06|The Little Prince|It appeared in New York.|The Little Prince|star|2
+1950-10-02|Peanuts|Charlie Brown appeared in seven newspapers.|Peanuts|dog
+1954-07-29|The Lord of the Rings|Its first part appeared.|The Fellowship of the Ring|ring
+1959-10-29|Asterix|The Gaul appeared for the first time.|Asterix
+1997-06-26|Harry Potter|The first book appeared, with only 500 copies in hard covers.|Harry Potter and the Philosopher's Stone|glasses|2
+1884-02-01|The Oxford English Dictionary|Its first part went from A to Ant.|Oxford English Dictionary
+1955-08-27|The Guinness Book of Records|The first one was bound.|Guinness World Records|trophy
+[musical_notes]
+1824-05-07|Beethoven's Ninth|He could not hear the applause.|Symphony No. 9 (Beethoven)|violin|2
+1786-05-01|The Marriage of Figaro|Mozart's opera was heard in Vienna.|The Marriage of Figaro|performing_arts
+1791-09-30|The Magic Flute|Mozart's opera was heard in Vienna.|The Magic Flute|performing_arts
+1808-12-22|Beethoven's Fifth|It was heard for the first time, on a very cold evening.|Symphony No. 5 (Beethoven)|violin
+1877-03-04|Swan Lake|It was danced for the first time in Moscow.|Swan Lake|ballet_shoes
+1892-12-18|The Nutcracker|It was danced for the first time.|The Nutcracker|ballet_shoes
+1742-04-13|Handel's Messiah|It was heard for the first time in Dublin.|Messiah (Handel)
+1962-10-05|The Beatles' first single|It was Love Me Do.|Love Me Do|guitar|2
+1969-08-15|Woodstock|Over 400,000 people came for the music.|Woodstock|guitar|2
+1971-08-01|The concert for Bangladesh|Ravi Shankar and George Harrison played for people in need.|The Concert for Bangladesh|guitar|2
+1985-07-13|Live Aid|Two concerts on two continents helped Ethiopia.|Live Aid|guitar|2
+2012-12-21|A billion views|Gangnam Style was the first video with that many.|Gangnam Style|television
+1973-10-20|The Sydney Opera House opens|It took 14 years to build.|Sydney Opera House|performing_arts|2
+1891-05-05|Carnegie Hall opens|Tchaikovsky himself conducted.|Carnegie Hall|musical_keyboard
+[artist_palette]
+1504-09-08|Michelangelo's David|He was shown to Florence.|David (Michelangelo)|classical_building
+1793-08-10|The Louvre opens|A palace became a museum for all.|Louvre|framed_picture|2
+1874-04-15|The Impressionists|Their first show opened in Paris.|First Impressionist Exhibition||2
+1929-11-07|The Museum of Modern Art|It opened in New York.|Museum of Modern Art|framed_picture
+1759-01-15|The British Museum opens|Entry was free, and still is.|British Museum|classical_building

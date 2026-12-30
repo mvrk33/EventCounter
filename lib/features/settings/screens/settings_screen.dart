@@ -16,14 +16,18 @@ import '../../folders/providers/folders_provider.dart';
 import '../../looks/look_board.dart';
 import '../../looks/look_views.dart';
 import '../../looks/pages/care_list_page.dart';
+import '../../looks/pages/count_in_sheet.dart';
 import '../../looks/pages/folder_form_page.dart';
 import '../../looks/pages/folder_order_page.dart';
 import '../../looks/pages/look_colours_page.dart';
 import '../../looks/pages/look_parts.dart';
 import '../../money/money_link.dart';
 import '../../money/money_provider.dart';
+import '../../special/pages/special_settings_page.dart';
 import '../../updates/update_flow.dart';
 import '../../updates/update_service.dart';
+import '../../widgets/home_screen.dart';
+import '../../widgets/widgets_page.dart';
 import '../last_synced.dart';
 import '../widgets/encryption_dialogs.dart';
 import '../widgets/settings_tiles.dart';
@@ -31,6 +35,7 @@ import '../widgets/sync_paused_banner.dart';
 import 'about_screen.dart';
 import 'account_screen.dart';
 import 'files_screen.dart';
+import 'notification_times_screen.dart';
 import 'updates_screen.dart';
 
 final FutureProvider<String> _appVersionProvider =
@@ -123,12 +128,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SettingsGroup(
           title: 'Events',
           children: <Widget>[
-            SettingsTile.toggle(
+            SettingsTile(
               picture: 'spiral_calendar',
-              title: 'Count in months',
-              subtitle: 'And years, instead of days',
-              isOn: ref.watch(countsInMonthsProvider),
-              onChanged: (bool on) => setCountsInMonths(ref, on),
+              title: 'Count in',
+              subtitle: ref.watch(countInProvider).label,
+              onTap: () => showCountInSheet(context),
+            ),
+            SettingsTile(
+              picture: 'bell',
+              title: 'Notifications',
+              subtitle: 'Events, reminders, habits and the morning',
+              onTap: () => open(const NotificationTimesScreen()),
+            ),
+            if (ref.watch(homeScreenProvider).isSupported)
+              SettingsTile(
+                picture: 'mobile_phone',
+                title: 'Widgets',
+                subtitle: 'For your home screen: see them and add them',
+                onTap: () => open(const WidgetsPage()),
+              ),
+            SettingsTile(
+              picture: 'sparkles',
+              title: 'What makes a day special',
+              subtitle: 'Festivals, the sky, people and history',
+              onTap: () => open(const SpecialSettingsPage()),
             ),
             if (ref.watch(moneyProvider)
                 case MoneyState(isThere: true, :final bool shares))

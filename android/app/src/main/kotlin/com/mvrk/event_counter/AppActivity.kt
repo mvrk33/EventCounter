@@ -43,6 +43,9 @@ class AppActivity : FlutterFragmentActivity() {
     /** The same for the event whose widget or live notification was tapped. */
     private var openedEvent: String? = null
 
+    /** The page that the tap on a widget opens, see [WidgetPlace.openPage]. */
+    private var openedPage: String? = null
+
     /** What was typed for a new event, if the form is to be opened with it. */
     private var newEvent: String? = null
     private val tellInboxChanged: () -> Unit = {
@@ -125,7 +128,9 @@ class AppActivity : FlutterFragmentActivity() {
                     saveWidgetData(call.arguments())
                     result.success(null)
                 }
-                "pinWidget" -> result.success(requestPinWidget(this))
+                "pinWidget" -> result.success(requestPinWidget(this, call.arguments as String?))
+                "canPinWidgets" -> result.success(canPinWidgets(this))
+                "placedWidgets" -> answerLater(call, result) { MoreWidgets.placed(this) }
                 "scheduledMinuteOfDay" -> result.success(scheduledMinuteOfDay(call.arguments as Int))
                 "canAskForNotifications" ->
                     result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -146,7 +151,7 @@ class AppActivity : FlutterFragmentActivity() {
                     CareReceiver.files(this).readInbox().map { it.toJson().toString() }
                 }
                 "confirmCareInbox" -> answerLater(call, result) {
-                    CareReceiver.files(this).confirm(call.arguments()!!, ZoneId.systemDefault())
+                    CareReceiver.confirm(applicationContext, call.arguments()!!)
                 }
                 "setCarePlan" -> answerLater(call, result) {
                     CareReceiver.setPlan(applicationContext, call.arguments as String)
@@ -188,6 +193,10 @@ class AppActivity : FlutterFragmentActivity() {
                     result.success(openedEvent)
                     openedEvent = null
                 }
+                "takeOpenedPage" -> {
+                    result.success(openedPage)
+                    openedPage = null
+                }
                 "takeNewEvent" -> {
                     result.success(newEvent)
                     newEvent = null
@@ -213,10 +222,12 @@ class AppActivity : FlutterFragmentActivity() {
         val task = intent.getStringExtra(CareNotifications.EXTRA_TASK)
         val event = intent.getStringExtra(EventCounterWidgetProvider.EXTRA_EVENT)
         val typed = intent.getStringExtra(EXTRA_NEW_EVENT)
-        if (task == null && event == null && typed == null) return
+        val page = intent.getStringExtra(WidgetPlace.EXTRA_PAGE)
+        if (task == null && event == null && typed == null && page == null) return
         openedCareTask = task
         openedEvent = event
         newEvent = typed
+        openedPage = page
         // While the app starts, nobody listens yet. It asks for them when it is ready.
         channel?.invokeMethod(if (task != null) "careTaskOpened" else "eventOpened", null)
     }
@@ -354,16 +365,21 @@ class AppActivity : FlutterFragmentActivity() {
         null
     }
 
-    private fun requestPinWidget(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return false
-        }
-        val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
-        val provider = ComponentName(context, EventCounterLargeWidgetProvider::class.java)
+    /** Whether the home screen can be asked to add a widget. Some cannot, and none before Android 8. */
+    private fun canPinWidgets(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        context.getSystemService(AppWidgetManager::class.java).isRequestPinAppWidgetSupported
 
-        if (!appWidgetManager.isRequestPinAppWidgetSupported) {
+    /** [kind] is one of [WidgetKind], "habits" or "new". Without it, it is that for an event. */
+    private fun requestPinWidget(context: Context, kind: String?): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !canPinWidgets(context)) {
             return false
         }
-        return appWidgetManager.requestPinAppWidget(provider, null, null)
+        val provider = when (kind) {
+            "habits" -> HabitWidgetProvider::class.java
+            "new" -> NewEventWidgetProvider::class.java
+            else -> WidgetKind.of(kind)?.provider ?: EventCounterLargeWidgetProvider::class.java
+        }
+        return context.getSystemService(AppWidgetManager::class.java)
+            .requestPinAppWidget(ComponentName(context, provider), null, null)
     }
 }

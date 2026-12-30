@@ -1,88 +1,133 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:math' as math;
-import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
+import '../../shared/utils/date_helpers.dart';
 import '../events/models/event_model.dart';
+import '../events/providers/filtered_events_provider.dart';
 import '../events/utils/milestones.dart';
 import '../looks/look_views.dart';
-import '../looks/pages/event_tools.dart';
 import '../looks/pages/look_fields.dart';
 import '../looks/pages/look_parts.dart';
+import '../special/fancy.dart';
 import 'share_card.dart';
+import 'share_parts.dart';
 import 'share_photo.dart';
 import 'share_store.dart';
 import 'share_words.dart';
 
-/// Opens the page for a card of [event], or of its milestone if [openedAs] is
-/// the id of one.
-Future<void> openShare(BuildContext context, EventModel event,
-        {String? openedAs}) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => SharePage(event: event, openedAs: openedAs)));
+export 'share_parts.dart' show sharePicture;
 
-/// Hands [png] to the apps of the phone, with nothing else.
-Future<void> sharePicture(Uint8List png, Rect? origin) async {
-  final Directory dir = await getTemporaryDirectory();
-  final File image = File('${dir.path}/$sharedPictureName');
-  await image.writeAsBytes(png, flush: true);
-  await SharePlus.instance.share(ShareParams(
-    files: <XFile>[XFile(image.path, mimeType: 'image/png')],
-    sharePositionOrigin: origin,
-  ));
-}
+/// Opens the page for a card of [event], or of its milestone if [openedAs] is
+/// the id of one. [store] is that of the page below. With [special] it begins
+/// with this special card.
+Future<void> openShare(BuildContext context, EventModel event,
+        {String? openedAs,
+        ShareStore store = const ShareStore(),
+        FancyKind? special}) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        settings: RouteSettings(name: SharePage.routeOf(event.id)),
+        builder: (_) => SharePage(
+            event: event,
+            openedAs: openedAs,
+            store: store,
+            special: special)));
 
 /// Shows the card for an event, lets the user change it, and shares it.
-class SharePage extends StatefulWidget {
+class SharePage extends ConsumerStatefulWidget {
   const SharePage(
       {super.key,
       required this.event,
       this.openedAs,
       this.store = const ShareStore(),
-      this.pick = pickPhoto,
+      this.special,
+      this.pick = pickPhotos,
       this.share = sharePicture});
+
+  /// To see whether it is open already.
+  static String routeOf(String id) => 'share/$id';
 
   final EventModel event;
   final String? openedAs;
   final ShareStore store;
-  final Future<ui.Image?> Function() pick;
-  final Future<void> Function(Uint8List png, Rect? origin) share;
+
+  /// The special card that was tapped, or null for the usual style.
+  final FancyKind? special;
+  final PicksPhotos pick;
+  final SharesPicture share;
 
   @override
-  State<SharePage> createState() => _SharePageState();
+  ConsumerState<SharePage> createState() => _SharePageState();
 }
 
-class _SharePageState extends State<SharePage> {
-  final GlobalKey _card = GlobalKey();
-  final GlobalKey _button = GlobalKey();
+class _SharePageState extends ConsumerState<SharePage>
+    with CardMaker<SharePage> {
   late final TextEditingController _field;
   late final TextEditingController _placeField;
-  final DateTime _today = DateTime.now();
 
-  late final Milestone? _milestone =
-      milestoneToShare(widget.event, widget.openedAs, _today);
+  /// The page can stay open over midnight.
+  late DateTime _today;
+  late Milestone? _milestone;
+  late List<Fancy> _fancies;
+
+  void _setDay(DateTime today) {
+    _today = today;
+    _milestone = milestoneToShare(widget.event, widget.openedAs, today);
+    _fancies = fanciesToShare(widget.event, _milestone);
+  }
+
+  /// What is on the card then follows, but nothing that the user has chosen.
+  void _onDay(DateTime? _, DateTime today) {
+    setState(() {
+      _setDay(today);
+      if (style == null && _fancies.isEmpty) style = ShareStyle.own;
+      final ShareWords words = _words;
+      if (_typed == null) _field.text = words.suggested;
+      if (_place == null) _placeField.text = words.suggestedPlace ?? '';
+    });
+  }
+
+  @override
+  late final EventPhotos photos = EventPhotos.open(
+      savedEventId(widget.event.id),
+      store: widget.store.photos);
+
+  @override
+  PicksPhotos get picks => widget.pick;
+
+  @override
+  SharesPicture get shares => widget.share;
 
   String? _typed;
   String? _place;
-  late ShareStyle _style;
+
+  /// A milestone keeps its own unit until another one is chosen.
+  CountIn get _countIn =>
+      _chosenCountIn ??
+      switch (_milestone?.label) {
+        null => DateHelpers.countInFor(widget.event),
+        final String label when label.contains('day') => CountIn.days,
+        _ => CountIn.years,
+      };
+  CountIn? _chosenCountIn;
   late bool _isStory;
   late bool _hasMark;
-  ui.Image? _photo;
-  bool _isBusy = false;
 
-  ShareWords get _words => ShareWords.of(widget.event,
-      milestone: _milestone, today: _today, typed: _typed, typedPlace: _place);
+  ShareWords _wordsIn(CountIn countIn) => ShareWords.of(widget.event,
+      milestone: _milestone,
+      today: _today,
+      typed: _typed,
+      typedPlace: _place,
+      countIn: countIn);
+
+  ShareWords get _words => _wordsIn(_countIn);
 
   @override
   void initState() {
     super.initState();
+    _setDay(ref.read(todayProvider));
     final ShareStore store = widget.store;
     _typed = store.wordsOf(widget.event.id);
     _place = store.placeOf(widget.event.id);
@@ -90,27 +135,39 @@ class _SharePageState extends State<SharePage> {
     _field = TextEditingController(text: _typed ?? words.suggested);
     _placeField =
         TextEditingController(text: _place ?? words.suggestedPlace ?? '');
-    final ShareStyle? saved = ShareStyle.values.asNameMap()[store.style];
-    // The photo itself is not kept.
-    _style = saved != null &&
-            saved != ShareStyle.photo &&
-            ShareStyle.of(words).contains(saved)
-        ? saved
-        : ShareStyle.own;
+    style = styleFrom(store, words);
+    final int special =
+        _fancies.indexWhere((Fancy fancy) => fancy.kind == widget.special);
+    if (special >= 0) {
+      style = null;
+      fancyIndex = special;
+    }
     _isStory = store.isStory;
     _hasMark = store.hasMark;
+    photos.addListener(_onPhotos);
   }
 
   @override
   void dispose() {
     _field.dispose();
     _placeField.dispose();
-    _photo?.dispose();
+    photos.removeListener(_onPhotos);
+    photos.close();
     super.dispose();
   }
 
-  void _save() => unawaited(widget.store
-      .save(style: _style.name, isStory: _isStory, hasMark: _hasMark));
+  void _onPhotos() => setState(() {});
+
+  void _save() => unawaited(widget.store.save(
+      style: style?.name ?? widget.store.style ?? ShareStyle.own.name,
+      isStory: _isStory,
+      hasMark: _hasMark));
+
+  @override
+  void showPhotos() {
+    super.showPhotos();
+    _save();
+  }
 
   void _write(String text) {
     setState(() => _typed = text.trim() == _words.suggested ? null : text);
@@ -122,90 +179,47 @@ class _SharePageState extends State<SharePage> {
     unawaited(widget.store.setPlace(widget.event.id, _place));
   }
 
-  void _say(String text) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
-
-  Future<void> _choose(ShareStyle style) async {
-    if (style == ShareStyle.photo && _photo == null) return _pick();
-    setState(() => _style = style);
-    _save();
-  }
-
-  Future<void> _pick() async {
-    if (_isBusy) return;
-    hideKeyboard();
-    setState(() => _isBusy = true);
-    try {
-      final ui.Image? photo = await widget.pick();
-      if (photo == null) return;
-      if (!mounted) return photo.dispose();
-      final ui.Image? old = _photo;
-      setState(() {
-        _photo = photo;
-        _style = ShareStyle.photo;
-      });
-      // Still painted until then.
-      WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
-    } catch (error) {
-      debugPrint('Photo not read: $error');
-      if (mounted) _say('This photo could not be opened.');
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future<void> _share() async {
-    if (_isBusy) return;
-    hideKeyboard();
-    setState(() => _isBusy = true);
-    try {
-      await WidgetsBinding.instance.endOfFrame;
-      final RenderRepaintBoundary card =
-          _card.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      // In the units of the card, whatever its size on the screen.
-      final ui.Image image = await card.toImage();
-      final ByteData? png;
-      try {
-        png = await image.toByteData(format: ui.ImageByteFormat.png);
-      } finally {
-        image.dispose();
-      }
-      final RenderBox? button =
-          _button.currentContext?.findRenderObject() as RenderBox?;
-      await widget.share(
-          png!.buffer.asUint8List(),
-          button == null
-              ? null
-              : button.localToGlobal(Offset.zero) & button.size);
-    } catch (error) {
-      debugPrint('Card not shared: $error');
-      if (mounted) _say('The card could not be shared.');
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
+  /// Whether the card says something else in another unit. The age on a birthday
+  /// and "Today" are always the same.
+  bool get _isCounted {
+    if (style == null) return false;
+    return CountIn.values
+            .map((CountIn countIn) {
+              final ShareWords words = _wordsIn(countIn);
+              final CardWords said = switch (words.dots) {
+                final CardDots dots
+                    when style == ShareStyle.days ||
+                        (style == ShareStyle.own &&
+                            words.kind == CardKind.dots) =>
+                  dots.words,
+                _ => words.words,
+              };
+              return '${said.number} ${said.line}';
+            })
+            .toSet()
+            .length >
+        1;
   }
 
   @override
   Widget build(BuildContext context) {
-    final LookStyle style = LookStyle.of(context);
+    ref.listen(todayProvider, _onDay);
+    final LookStyle look = LookStyle.of(context);
     final ShareWords words = _words;
-    final Size card = ShareCard.sizeOf(isStory: _isStory);
-    final double height =
-        (MediaQuery.sizeOf(context).height * 0.44).clamp(220, 460);
-    final double side = style.sideSpace ?? 20;
+    final double side = look.sideSpace ?? 16;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: barStyleOn(style.ground),
+      value: barStyleOn(look.ground),
       child: Scaffold(
-        backgroundColor: style.ground,
-        appBar: const LookBar(title: 'Share'),
+        backgroundColor: look.ground,
+        appBar: const CardBar(title: 'Share'),
         bottomNavigationBar: LookBottomBar(
           child: SizedBox(
-            key: _button,
+            key: shareKey,
             width: double.infinity,
-            child: FilledButton(
-              onPressed: _isBusy ? null : _share,
-              child: const Text('Share'),
+            child: FilledButton.icon(
+              onPressed: isBusy ? null : shareCard,
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('Share'),
             ),
           ),
         ),
@@ -218,41 +232,32 @@ class _SharePageState extends State<SharePage> {
             child: LookWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
+                spacing: 12,
                 children: <Widget>[
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: height),
-                      child: AspectRatio(
-                        aspectRatio: card.aspectRatio,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: style.line),
-                            boxShadow: style.softShadow,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: FittedBox(
-                              child: RepaintBoundary(
-                                key: _card,
-                                child: _cardIn(words, _style),
-                              ),
-                            ),
-                          ),
-                        ),
+                  largeCard(widget.event, words, _fancies,
+                      isStory: _isStory,
+                      hasMark: _hasMark,
+                      reached: _milestone?.label),
+                  if (_isCounted)
+                    _part('Count in', <Widget>[
+                      ChoiceBar<CountIn>(
+                        options: CountIn.values,
+                        label: (CountIn countIn) => countIn.label,
+                        spoken: 'Count in ',
+                        chosen: _countIn,
+                        onChosen: (CountIn countIn) =>
+                            setState(() => _chosenCountIn = countIn),
                       ),
-                    ),
-                  ),
-                  _styles(context, words),
-                  if (_style == ShareStyle.photo)
-                    Align(
-                      child: TextButton.icon(
-                        onPressed: _isBusy ? null : _pick,
-                        icon: const Icon(Icons.photo_outlined),
-                        label: const Text('Another photo'),
-                      ),
-                    ),
+                    ]),
+                  _part('Card',
+                      styleChoice(words, _fancies, onChosen: (ShareStyle? s) {
+                    setState(() => style = s);
+                    _save();
+                  })),
+                  if (hasPhotoStyle)
+                    photoStrip()
+                  else if (photos.isEmpty && !photos.isLoading)
+                    AddPhotos(onTap: isBusy ? null : pickPhotosNow),
                   if (words.suggestedPlace case final String suggested)
                     _textField(
                       controller: _placeField,
@@ -273,12 +278,11 @@ class _SharePageState extends State<SharePage> {
                     isChanged: _typed != null,
                     onChanged: _write,
                   ),
-                  PillSwitch(
-                    isWide: true,
-                    first: const ('Post', 'Post'),
-                    second: const ('Story', 'Story'),
-                    isSecond: _isStory,
-                    onChanged: (bool isStory) {
+                  ChoiceBar<bool>(
+                    options: const <bool>[false, true],
+                    label: (bool isStory) => isStory ? 'Story' : 'Post',
+                    chosen: _isStory,
+                    onChosen: (bool isStory) {
                       setState(() => _isStory = isStory);
                       _save();
                     },
@@ -300,6 +304,28 @@ class _SharePageState extends State<SharePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _part(String title, List<Widget> children) {
+    final LookStyle look = LookStyle.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Semantics(
+            header: true,
+            child: Text(title,
+                style: look.body(
+                    textStyle: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: look.ink))),
+          ),
+        ),
+        ...children,
+      ],
     );
   }
 
@@ -336,90 +362,4 @@ class _SharePageState extends State<SharePage> {
                 ),
         ),
       );
-
-  ShareCard _cardIn(ShareWords words, ShareStyle style, {bool? isStory}) =>
-      ShareCard(
-        event: widget.event,
-        words: words,
-        style: style,
-        isStory: isStory ?? _isStory,
-        hasMark: _hasMark,
-        photo: _photo,
-      );
-
-  Widget _styles(BuildContext context, ShareWords words) {
-    final LookStyle style = LookStyle.of(context);
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints room) {
-        const double space = 10;
-        // Two in a row where the names of the styles need the width.
-        final int inRow = isTight(context) ? 2 : 4;
-        final double width =
-            math.min(110, (room.maxWidth - (inRow - 1) * space) / inRow);
-        return Center(
-          child: SizedBox(
-            width: inRow * width + (inRow - 1) * space,
-            child: Wrap(
-              spacing: space,
-              runSpacing: space,
-              children: <Widget>[
-                for (final ShareStyle one in ShareStyle.of(words))
-                  Semantics(
-                    button: true,
-                    selected: one == _style,
-                    label: 'Style: ${one.label(words)}',
-                    onTap: () => _choose(one),
-                    excludeSemantics: true,
-                    child: SizedBox(
-                      width: width,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _choose(one),
-                        child: Column(
-                          spacing: 4,
-                          children: <Widget>[
-                            Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                    width: 2.5,
-                                    // A white card has an edge as well.
-                                    color: one == _style
-                                        ? style.accent
-                                        : style.line),
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: AspectRatio(
-                                  aspectRatio: 1080 / 1350,
-                                  child: RepaintBoundary(
-                                    child: FittedBox(
-                                        child: _cardIn(words, one,
-                                            isStory: false)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Text(one.label(words),
-                                textAlign: TextAlign.center,
-                                style: style.body(
-                                    textStyle: TextStyle(
-                                        fontSize: 13,
-                                        color: style.ink,
-                                        fontWeight: one == _style
-                                            ? FontWeight.w700
-                                            : FontWeight.w500))),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 }

@@ -7,6 +7,7 @@ import '../events/providers/events_provider.dart';
 import '../events/providers/filtered_events_provider.dart';
 import '../looks/pages/event_page.dart' show LookSection, NotificationsOff;
 import '../notifications/notification_service.dart';
+import '../notifications/notifications_allowed.dart';
 import 'live_cards.dart';
 import 'live_notifications.dart';
 import 'live_provider.dart';
@@ -100,7 +101,10 @@ class _TodaySectionState extends ConsumerState<TodaySection> {
             else if (!isRunning && isOpen)
               'You can tick the checklist there.',
           ].join(' ')),
-          OutlinedButton(
+          // While all are off, it would be taken away at once.
+          if (!isRunning && !ref.watch(notificationsOnProvider))
+            const AllNotificationsOff()
+          else OutlinedButton(
             onPressed: _isBusy
                 ? null
                 : isRunning

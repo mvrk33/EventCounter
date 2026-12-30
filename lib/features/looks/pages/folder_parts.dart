@@ -65,21 +65,35 @@ class _PicturePainter extends CustomPainter {
   bool shouldRepaint(_PicturePainter old) => old.color != color;
 }
 
-/// Folders side by side, with the outline of one at the end that adds another.
-/// As high as the highest.
+/// Folders side by side, with the outline of one at the end that adds another
+/// where [onAdd] is given.
+/// Small, so that three fit on a phone, and as high as the highest.
 class FolderRow extends StatelessWidget {
   const FolderRow({
     super.key,
     required this.folders,
-    required this.actions,
+    required this.onOpen,
+    this.onAdd,
     required this.side,
+    this.isForCare = false,
   });
 
   final List<FolderSummary> folders;
-  final LookActions actions;
+  final ValueChanged<Folder> onOpen;
+  /// Null where a new one is made elsewhere.
+  final VoidCallback? onAdd;
+
+  /// Whether each says only what is due in it, for the page of the reminders.
+  final bool isForCare;
 
   /// Left and right of the folders, inside the part that scrolls.
   final double side;
+
+  static String _due(FolderSummary folder) => folder.due > 0
+      ? '${folder.due} due'
+      : folder.careCount > 0
+          ? 'Nothing due'
+          : 'No reminders';
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -89,7 +103,7 @@ class FolderRow extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: side),
         child: EvenHeight(
           child: Row(
-            spacing: 10,
+            spacing: 8,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               for (final FolderSummary folder in folders)
@@ -97,10 +111,12 @@ class FolderRow extends StatelessWidget {
                   // One that is held stays the same if a sync moves it.
                   key: ValueKey<String>(folder.folder.id),
                   child: _FolderCard(
-                      folder: folder,
-                      onTap: () => actions.openFolder(folder.folder)),
+                      folder: folder.folder,
+                      status: isForCare ? _due(folder) : folder.status,
+                      onTap: () => onOpen(folder.folder)),
                 ),
-              _AddFolder(onTap: actions.addFolder),
+              if (onAdd case final VoidCallback onAdd)
+                _AddFolder(onTap: onAdd),
             ],
           ),
         ),
@@ -135,9 +151,13 @@ const String newFolderLabel = 'New folder';
 
 /// A folder with its name at the left and the picture of its emoji at the right.
 class _FolderCard extends StatelessWidget {
-  const _FolderCard({required this.folder, required this.onTap});
+  const _FolderCard(
+      {required this.folder, required this.status, required this.onTap});
 
-  final FolderSummary folder;
+  final Folder folder;
+
+  /// The one thing to know of what is in it.
+  final String status;
   final VoidCallback onTap;
 
   @override
@@ -150,38 +170,43 @@ class _FolderCard extends StatelessWidget {
             fontWeight: weight,
             color: Colors.white));
     return FolderButton(
-      label: folder.spoken,
+      label: 'Folder ${folder.name}, $status',
       onTap: onTap,
       child: CustomPaint(
-        painter: _FolderPainter(folderColor(context, folder.folder.color)),
+        painter: _FolderPainter(folderColor(context, folder.color)),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(14),
             onTap: onTap,
             child: Container(
-              // As much wider as the text gets, but not than a phone.
-              width: math.min(164 * math.max(1, textScaleOf(context)),
-                  math.max(164, MediaQuery.sizeOf(context).width - 72)),
-              constraints: const BoxConstraints(minHeight: 94),
-              padding: const EdgeInsets.fromLTRB(14, 22, 9, 6),
+              // As wide as a long name needs, but not much wider than others.
+              constraints: BoxConstraints(
+                  minWidth: 112,
+                  maxWidth: math.min(168 * math.max(1, textScaleOf(context)),
+                      math.max(168, MediaQuery.sizeOf(context).width - 72)),
+                  minHeight: 58),
+              padding: const EdgeInsets.fromLTRB(11, 13, 6, 5),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 spacing: 4,
                 children: <Widget>[
-                  Expanded(
+                  Flexible(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(folder.folder.name,
+                        Text(folder.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: words(15.5, FontWeight.w600)),
-                        Text(folder.status, style: words(13, FontWeight.w400)),
+                            style: words(14, FontWeight.w600)),
+                        Text(status,
+                            style: words(12.5, FontWeight.w400)),
                       ],
                     ),
                   ),
-                  QuietEmoji(folder.folder.emoji, size: 47, isOnColour: true),
+                  QuietEmoji(folder.emoji, size: 25, isOnColour: true),
                 ],
               ),
             ),
@@ -201,12 +226,12 @@ class _FolderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double tab = isLarge ? 14 : 9;
+    final double tab = isLarge ? 14 : 8;
     final Radius radius = Radius.circular(isLarge ? 22 : 14);
     final double w = size.width;
     final Paint back = Paint()..color = Color.lerp(color, Colors.black, 0.24)!;
     final RRect front =
-        RRect.fromLTRBR(0, tab + (isLarge ? 9 : 7), w, size.height, radius);
+        RRect.fromLTRBR(0, tab + (isLarge ? 9 : 0), w, size.height, radius);
     canvas
       ..drawRRect(
           RRect.fromLTRBR(0, 0, math.min(w * 0.42, 150), size.height, radius),
@@ -241,18 +266,16 @@ class _AddFolder extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(14),
             child: Container(
-              width: 106 * math.max(1, textScaleOf(context)),
-              constraints: const BoxConstraints(minHeight: 94),
-              padding: const EdgeInsets.fromLTRB(8, 17, 8, 8),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+              constraints: const BoxConstraints(minHeight: 58),
+              padding: const EdgeInsets.fromLTRB(9, 13, 13, 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
                 children: <Widget>[
-                  Icon(Icons.add_rounded, color: style.ink),
-                  const SizedBox(height: 2),
+                  Icon(Icons.add_rounded, size: 21, color: style.ink),
                   Text(newFolderLabel,
-                      textAlign: TextAlign.center,
                       style: style.body(
                           textStyle: TextStyle(
                               fontSize: 14,

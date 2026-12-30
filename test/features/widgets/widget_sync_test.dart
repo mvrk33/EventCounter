@@ -9,6 +9,7 @@ import 'package:event_counter/features/events/providers/events_provider.dart';
 import 'package:event_counter/features/habits/models/habit_model.dart';
 import 'package:event_counter/features/habits/providers/habits_provider.dart';
 import 'package:event_counter/features/looks/look_board.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
 import 'package:event_counter/features/widgets/home_screen.dart';
@@ -17,7 +18,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../core/fake_devices.dart' show event, habit;
+import '../../core/fake_devices.dart' show careTask, event, habit;
 import '../classic_app.dart';
 
 void main() {
@@ -28,6 +29,7 @@ void main() {
   final List<Map<String, Object?>> inbox = <Map<String, Object?>>[];
   Map<String, dynamic>? plan;
   bool canConfirm = true;
+  bool canTell = true;
   late ProviderContainer container;
 
   final DateTime now = DateTime.now();
@@ -37,7 +39,7 @@ void main() {
   setUp(() {
     inbox.clear();
     plan = null;
-    canConfirm = true;
+    canConfirm = canTell = true;
     messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
       switch (call.method) {
         case 'readWidgetInbox':
@@ -48,6 +50,12 @@ void main() {
           if (!canConfirm) throw PlatformException(code: 'files');
           inbox.removeWhere((Map<String, Object?> e) =>
               (call.arguments as List<dynamic>).contains(e['id']));
+        case 'placedWidgets':
+          if (!canTell) throw PlatformException(code: 'files');
+          return <Object?>[
+            for (final String kind in <String>['year', 'due'])
+              <Object?, Object?>{'kind': kind, 'choice': <Object?>[]},
+          ];
         case 'setWidgetPlan':
           plan = jsonDecode(call.arguments as String) as Map<String, dynamic>;
       }
@@ -127,13 +135,53 @@ void main() {
     await eventsBox.put('e', event('e', title: 'Party'));
     await wait();
     expect((plan!['rows'] as List<dynamic>).single['t'], 'Party');
-    container.read(countsInMonthsProvider.notifier).state = true;
+    container.read(countInProvider.notifier).state = CountIn.years;
     await wait();
     expect(plan!['unit'], 'years');
-    container.read(countsInMonthsProvider.notifier).state = false;
+    // Each of them is sent, not only that it is not days.
+    container.read(countInProvider.notifier).state = CountIn.months;
+    await wait();
+    expect(plan!['unit'], 'months');
+    container.read(countInProvider.notifier).state = CountIn.exact;
+    await wait();
+    expect(plan!['unit'], 'years');
+    expect((plan!['rows'] as List<dynamic>).single, isNot(contains('k')));
+    // One with a unit of its own.
+    container.read(countInOfProvider.notifier).state = <String, CountIn>{
+      'e': CountIn.months,
+    };
+    await wait();
+    expect((plan!['rows'] as List<dynamic>).single['k'], 'months');
+    container.read(countInProvider.notifier).state = CountIn.days;
     await container.read(pinSecurityServiceProvider).setAppLockEnabled(true);
     await wait();
     expect(jsonEncode(plan!['rows']), isNot(contains('Party')));
+  });
+
+  test('the boards of the widgets on the home screen are sent', () async {
+    canTell = false;
+    await round();
+    // It tries again later, and Android goes on with what it has.
+    expect(plan, isNull);
+    canTell = true;
+    await round();
+    final Map<String, dynamic> boards = plan!['boards'] as Map<String, dynamic>;
+    final Map<String, dynamic> moon = boards['moon'] as Map<String, dynamic>;
+    expect((moon['days'] as Map<String, dynamic>).keys.first, day);
+    // Android draws it alone.
+    expect(boards, isNot(contains('year')));
+  });
+
+  test('a new reminder reaches its widget at once', () async {
+    container.read(widgetSyncProvider);
+    await wait();
+    Map<String, dynamic> tasks() => ((plan!['boards']
+        as Map<String, dynamic>)['due'] as Map<String, dynamic>)['tasks']
+        as Map<String, dynamic>;
+    expect(tasks(), isEmpty);
+    await careBox.put('a', careTask('a', title: 'Tablets'));
+    await wait();
+    expect((tasks()['a'] as Map<String, dynamic>)['t'], 'Tablets');
   });
 
   test('a tick reaches the habit once, with its time', () async {

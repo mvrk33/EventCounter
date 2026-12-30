@@ -42,6 +42,17 @@ object WidgetMove {
         return changes
     }
 
+    /**
+     * The same for a widget of [WidgetKind], which has its values beside those of the widgets for events
+     * but must not be counted as one of them: the app writes to all in [KNOWN_IDS].
+     */
+    fun kindChanges(data: Map<String, *>, moves: List<Pair<Int, Int>>, now: Long): Map<String, Any?> {
+        val changes = changes(data, moves, now)
+        val own = moves.map { "${it.second}" }
+        val known = (changes[KNOWN_IDS] as String).split(",").filter { it.isNotEmpty() && it !in own }
+        return changes + (KNOWN_IDS to known.joinToString(","))
+    }
+
     const val KNOWN_IDS = "known_widget_ids"
     private const val TIME = "put_aside"
     private const val HOUR = 60 * 60 * 1000L

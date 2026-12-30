@@ -3,12 +3,19 @@ import 'dart:ui' as ui;
 
 import 'package:event_counter/core/hive_boxes.dart';
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/share/share_card.dart';
+import 'package:event_counter/features/share/collage.dart';
 import 'package:event_counter/features/share/share_page.dart';
+import 'package:event_counter/features/share/share_parts.dart';
 import 'package:event_counter/features/share/share_photo.dart';
 import 'package:event_counter/features/share/share_store.dart';
+import 'package:event_counter/features/special/fancy.dart';
+import 'package:event_counter/features/special/widgets/fancy_card.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,13 +44,14 @@ void main() {
       Size size = const Size(412, 900),
       double text = 1,
       Brightness brightness = Brightness.light,
-      Future<ui.Image?> Function()? pick,
+      PicksPhotos? pick,
       Future<void> Function(Uint8List, Rect?)? share}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
       key: UniqueKey(),
       theme: AppLook.classic.theme(brightness),
       builder: (BuildContext context, Widget? child) => MediaQuery(
@@ -52,9 +60,9 @@ void main() {
           child: child!),
       home: SharePage(
           event: event ?? wedding,
-          pick: pick ?? () async => null,
+          pick: pick ?? (_) async => const PickedPhotos(<ui.Image>[]),
           share: share ?? (_, __) async {}),
-    ));
+    )));
     await tester.pump();
   }
 
@@ -217,34 +225,152 @@ void main() {
     });
   });
 
-  testWidgets('a photo is asked for at once and never kept',
+  Future<PickedPhotos> some(WidgetTester tester, int count) async =>
+      PickedPhotos((await tester.runAsync(() => Future.wait(<Future<ui.Image>>[
+            for (int i = 0; i < count; i++) _picture(20 + i, 30),
+          ])))!);
+
+  testWidgets('photos are picked, swapped and removed',
       (WidgetTester tester) async {
-    ui.Image? next;
-    int asked = 0;
-    Future<ui.Image?> pick() async {
-      asked++;
+    PickedPhotos next = const PickedPhotos(<ui.Image>[]);
+    final List<int> asked = <int>[];
+    Future<PickedPhotos> pick(int most) async {
+      asked.add(most);
       return next;
     }
 
-    await open(tester, pick: pick);
-    await tester.tap(find.text('Photo'));
-    await tester.pump();
-    // Nothing chosen: everything stays as it was.
-    expect(asked, 1);
-    expect(shown(tester).style, ShareStyle.own);
+    List<int> widths() => <int>[
+          for (final ui.Image image in shown(tester).photos) image.width,
+        ];
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pump();
+      await tester.pump();
+    }
 
-    next = await tester.runAsync(() => _picture(20, 30));
-    await tester.tap(find.text('Photo'));
-    await tester.pump();
-    await tester.pump();
+    await open(tester, pick: pick);
+    // The scenery is there at once, and nothing is asked.
+    await tap(find.text('Photo'));
     expect(shown(tester).style, ShareStyle.photo);
-    expect(shown(tester).photo, same(next));
-    expect(find.text('Another photo'), findsOneWidget);
-    expect(settings.toMap().values.whereType<Uint8List>(), isEmpty);
+    expect(asked, isEmpty);
+    await tap(find.text('Simple'));
+    await tap(find.text('Add photos'));
+    expect(asked, <int>[6]);
+    expect(shown(tester).style, ShareStyle.simple);
 
-    await open(tester, pick: pick);
-    expect(shown(tester).style, ShareStyle.own);
+    next = await some(tester, 1);
+    await tap(find.text('Add photos'));
+    expect(shown(tester).style, ShareStyle.photo);
+    next = await some(tester, 3);
+    await tap(find.byIcon(Icons.add_rounded));
+    expect(asked.last, 5);
+    expect(shown(tester).style, ShareStyle.collage);
+    expect(widths(), <int>[20, 20, 21, 22]);
+
+    final Finder strip = find.descendant(
+        of: find.byType(PhotoStrip), matching: find.byType(CardPhoto));
+    expect(strip, findsNWidgets(4));
+    await tap(strip.at(0));
+    await tap(strip.at(3));
+    expect(widths(), <int>[22, 20, 21, 20]);
+    expect(find.text('Remove photo'), findsNothing);
+    await tap(strip.at(2));
+    await tap(find.text('Remove photo'));
+    expect(widths(), <int>[22, 20, 20]);
+
+    // For a card with one photo, a tap shows another one.
+    await tap(find.text('Photo'));
+    await tap(strip.at(1));
+    expect(widths(), <int>[20, 22, 20]);
+
+    // More than there is room for.
+    next = PickedPhotos((await some(tester, 3)).images, tooMany: 4);
+    await tap(find.byIcon(Icons.add_rounded));
+    expect(widths(), hasLength(6));
+    expect(find.text('A card has room for 6 photos.'), findsOneWidget);
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
+    expect(settings.toMap().values.whereType<Uint8List>(), isEmpty);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('photos are kept for the event in a folder of the app',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      final Directory folder = await Directory.systemTemp.createTemp('photos');
+      final PhotoStore photos = PhotoStore(folder: () async => folder);
+      final ShareStore store = ShareStore(photos: photos);
+      Future<void> until(bool Function() isDone) async {
+        for (int i = 0; i < 200 && !isDone(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(isDone(), isTrue);
+      }
+
+      final EventPhotos first = EventPhotos.open('a', store: photos)
+        ..add(<ui.Image>[await _picture(4000, 3000), await _picture(30, 40)]);
+      await until(() => photos.of('a').length == 2);
+      expect(folder.listSync(), hasLength(2));
+      first.swap(0, 1);
+      first.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final EventPhotos again = EventPhotos.open('a', store: photos);
+      expect(again.isLoading, isTrue);
+      await until(() => !again.isLoading);
+      expect(again.images.map((ui.Image i) => i.width), <int>[30, 1033]);
+      again.removeAt(0);
+      await until(() => folder.listSync().length == 1);
+      again.close();
+
+      final EventPhotos other = EventPhotos.open('b', store: photos)
+        ..add(<ui.Image>[await _picture(30, 40)]);
+      await until(() => photos.of('b').isNotEmpty);
+      other.close();
+      // Nothing of a backup or the cloud reads this box.
+      expect(settings.toMap(), isEmpty);
+
+      await store.forget('a');
+      expect(photos.of('a'), isEmpty);
+      expect(photos.of('b'), hasLength(1));
+      expect(folder.listSync(), hasLength(1));
+      await File('${folder.path}/left.png').writeAsBytes(<int>[1]);
+      await store.keepOnly(<String>{'b'});
+      expect(folder.listSync(), hasLength(1));
+      await store.clear();
+      expect(folder.listSync(), isEmpty);
+      await folder.delete(recursive: true);
+    });
+  });
+
+  testWidgets('counts in days, months, years or to the day',
+      (WidgetTester tester) async {
+    addTearDown(() => DateHelpers.countIn = CountIn.days);
+    final EventModel e = made('Our wedding',
+        DateTime(DateTime.now().year - 3, DateTime.now().month, 1)
+            .subtract(const Duration(days: 40)));
+    await open(tester, event: e);
+    final String days = shown(tester).words.words.line;
+    expect(days, 'days married');
+    await tester.tap(find.text('Years'));
+    await tester.pump();
+    expect(shown(tester).words.words.number, '3');
+    expect(shown(tester).words.words.line, matches(r'^years \d months? married$'));
+    await tester.tap(find.text('Exact'));
+    await tester.pump();
+    expect(shown(tester).words.words.line,
+        matches(r'^years \d months?( \d+ days?)? married$'));
+    await tester.tap(find.text('Months'));
+    await tester.pump();
+    expect(shown(tester).words.words.line, 'months married');
+
+    // It begins as the app counts, and a milestone with its own unit.
+    DateHelpers.countIn = CountIn.years;
+    await open(tester, event: e);
+    expect(shown(tester).words.words.number, '3');
+    // There is nothing to choose on the day itself.
+    await open(tester, event: made('Our wedding', inDays(0)));
+    expect(find.text('Count in'), findsNothing);
   });
 
   testWidgets('a photo is made as small as the card needs it',
@@ -257,8 +383,9 @@ void main() {
         return (image.width, image.height);
       }
 
-      expect(await sizeOf(4000, 3000), (1893, 1420));
+      expect(await sizeOf(4000, 3000), (1461, 1095));
       expect(await sizeOf(3000, 4000), (1080, 1440));
+      expect(await sizeOf(9000, 900), (4000, 400));
       expect(await sizeOf(600, 800), (600, 800));
       expect(photoFrom(Uint8List.fromList(<int>[1, 2, 3])), throwsA(anything));
     });
@@ -299,5 +426,134 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     handle.dispose();
+  });
+
+  testWidgets('two pages of an event have the same photos',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      final Directory folder = await Directory.systemTemp.createTemp('photos');
+      final PhotoStore photos = PhotoStore(folder: () async => folder);
+      Future<void> until(bool Function() isDone) async {
+        for (int i = 0; i < 200 && !isDone(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(isDone(), isTrue);
+      }
+
+      int told = 0;
+      final EventPhotos below = EventPhotos.open('a', store: photos)
+        ..addListener(() => told++);
+      final EventPhotos above = EventPhotos.open('a', store: photos)
+        ..add(<ui.Image>[await _picture(30, 40), await _picture(50, 40)]);
+      expect(told, 1);
+      expect(below.length, 2);
+      above.close();
+      // Still open below, so its pictures can still be painted.
+      below.add(<ui.Image>[await _picture(70, 40)]);
+      expect(below.images.map((ui.Image i) => i.width), <int>[30, 50, 70]);
+      await until(() => photos.of('a').length == 3);
+      await const ShareStore().photos.keepOnly(<String>{'a'});
+      await photos.keepOnly(<String>{'a'});
+      expect(folder.listSync(), hasLength(3));
+
+      // Closed and opened again before what was added is saved.
+      below
+        ..add(<ui.Image>[await _picture(90, 40)])
+        ..close();
+      final EventPhotos again = EventPhotos.open('a', store: photos);
+      await until(() => !again.isLoading);
+      expect(again.length, 4);
+      again.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final EventPhotos first = EventPhotos.open('b', store: photos)
+        ..add(<ui.Image>[await _picture(30, 40)])
+        ..close();
+      final EventPhotos second = EventPhotos.open('b', store: photos);
+      expect(identical(first, second), isFalse);
+      await until(() => !second.isLoading);
+      expect(second.length, 1);
+      second.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await folder.delete(recursive: true);
+    });
+  });
+
+  testWidgets('begins with the special card that was tapped',
+      (WidgetTester tester) async {
+    final EventModel house = made('Our house', DateTime(2012, 12, 12));
+    Future<void> openSpecial(FancyKind? special) async {
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        child: MaterialApp(
+          theme: AppLook.classic.theme(Brightness.light),
+          home: SharePage(event: house, special: special),
+        ),
+      ));
+      await tester.pump();
+    }
+
+    await openSpecial(FancyKind.sameNumbers);
+    expect(
+        tester.widget<FancyCard>(find.byType(FancyCard).first).fancy.kind,
+        FancyKind.sameNumbers);
+    // It is not the usual style from now on.
+    expect(const ShareStore().style, isNull);
+    // One that this event does not have.
+    await openSpecial(FancyKind.piDay);
+    expect(find.byType(FancyCard), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a special card is said once', (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        theme: AppLook.classic.theme(Brightness.light),
+        home: SharePage(
+            event: made('Our house', DateTime(2012, 12, 12)),
+            special: FancyKind.sameNumbers),
+      ),
+    ));
+    await tester.pump();
+    expect(find.byType(FancyCard), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('^Card: ')), findsOneWidget);
+    // On a story there is only the still one.
+    await tester.ensureVisible(find.text('Story'));
+    await tester.tap(find.text('Story'));
+    await tester.pump();
+    expect(find.bySemanticsLabel(RegExp('^Card: ')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
+  testWidgets('follows the day while it is open', (WidgetTester tester) async {
+    final StateProvider<DateTime> day =
+        StateProvider<DateTime>((Ref ref) => inDays(0));
+    // Its 1000 days are today.
+    final ProviderContainer app = ProviderContainer(overrides: <Override>[
+      todayProvider.overrideWith((Ref ref) => ref.watch(day)),
+    ]);
+    addTearDown(app.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: app,
+      child: MaterialApp(
+        theme: AppLook.classic.theme(Brightness.light),
+        home: SharePage(event: made('Our wedding', inDays(-1000))),
+      ),
+    ));
+    await tester.pump();
+    expect(shown(tester).words.words.date, startsWith('Since'));
+    expect(shown(tester).words.words.number, '1000');
+    await tester.enterText(find.byType(TextField), 'Meera');
+    expect(shown(tester).words.dots!.count, 1000);
+    app.read(day.notifier).state = inDays(1);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // No milestone any more, but the days since.
+    expect(shown(tester).words.dots!.count, 143);
+    expect(shown(tester).words.typed, 'Meera');
+    await tester.pumpWidget(const SizedBox());
   });
 }

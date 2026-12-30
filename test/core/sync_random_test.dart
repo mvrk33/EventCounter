@@ -51,8 +51,11 @@ void main() {
             withFolders: withFolders,
             withCare: withCare);
         final List<String> differences = await run.play();
-        if (differences.isNotEmpty) wrong.add('seed $seed: $differences');
-        if (_seeds == 1) printOnFailure(run.log.join('\n'));
+        if (differences.isNotEmpty) {
+          wrong.add('seed $seed: $differences');
+          // The same seed can end well the next time, as it depends on timing.
+          printOnFailure('seed $seed:\n${run.log.join('\n')}');
+        }
       }
       expect(wrong, isEmpty);
     }, timeout: const Timeout(Duration(minutes: 10)));
@@ -143,6 +146,26 @@ class _Run {
       <String, Map<String, CareAction>>{};
   final Set<String> mayHaveOldTitle = <String>{};
 
+  /// Events that two devices changed at almost the same time, while the upload of
+  /// the first was still running. The app then keeps both changes if it can, and
+  /// else the later version as a whole, see SyncService. All devices must still
+  /// end up with the same one.
+  final Set<String> changedAtOnce = <String>{};
+  final Map<String, (Device, DateTime)> _lastChange =
+      <String, (Device, DateTime)>{};
+  static const Duration _atOnce = Duration(milliseconds: 150);
+
+  void noteDevice(Device d, String id) {
+    final DateTime now = DateTime.now();
+    if (overlapping) {
+      if (_lastChange[id] case (final Device other, final DateTime at)
+          when other != d && now.difference(at) < _atOnce) {
+        changedAtOnce.add(id);
+      }
+    }
+    _lastChange[id] = (d, now);
+  }
+
   /// Events that were imported while another device had not uploaded yet that it
   /// had deleted them. Imported items do not count as edited now, or they would
   /// win over real edits, so that deletion may delete them again.
@@ -176,7 +199,11 @@ class _Run {
       await pause(3);
       final int i = random.nextInt(devices.length);
       final String? action = await act(devices[i], step);
-      if (action != null) log.add('$step device $i: $action');
+      if (action != null) {
+        final DateTime now = DateTime.now();
+        log.add('$step ${now.second}.${'${now.millisecond}'.padLeft(3, '0')} '
+            'device $i: $action');
+      }
     }
     await Future.wait(running);
     await settle();
@@ -251,6 +278,7 @@ class _Run {
       final EventModel before = d.events.get(pick<String>(d.events.keys))!;
       final EventModel changed = before.copyWith(
           folderId: () => folderId, updatedAt: DateTime.now());
+      noteDevice(d, changed.id);
       if (titles[changed.id] == null) {
         // Deleted elsewhere. Another device can still have an edit from before.
         titles[changed.id] = changed.title;
@@ -353,6 +381,7 @@ class _Run {
       if (d.events.isEmpty) return null;
       final String id = pick<String>(d.events.keys);
       final bool deletes = choice >= 28;
+      noteDevice(d, id);
       if (deletes) {
         titles[id] = null;
         folderOf.remove(id);
@@ -503,7 +532,11 @@ class _Run {
         final String? here =
             d.events.get(id)?.title ?? d.habits.get(id)?.title;
         if (here == title) return;
-        if (title != null && (otherTitles[id]?.contains(here) ?? false)) {
+        final bool wasAtOnce = changedAtOnce.contains(id) &&
+            here != null &&
+            (allTitles[id]?.contains(here) ?? false);
+        if (title != null &&
+            (wasAtOnce || (otherTitles[id]?.contains(here) ?? false))) {
           final String? first = devices.first.events.get(id)?.title;
           if (here != first) found.add('$id is $here on $i, elsewhere $first');
           return;
@@ -589,6 +622,10 @@ class _Run {
         final String? here = e.folderId;
         if (here != updated.first.events.get(e.id)?.folderId) {
           yield '${e.id} is in $here on $i and elsewhere in another folder';
+        }
+        if (changedAtOnce.contains(e.id) &&
+            (choices[e.id] ?? <String?>{}).contains(here)) {
+          continue;
         }
         if (folderOf.containsKey(e.id)
             ? here != folderOf[e.id]

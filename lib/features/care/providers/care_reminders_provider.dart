@@ -8,6 +8,8 @@ import '../../events/providers/filtered_events_provider.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../live/live_provider.dart';
+import '../../notifications/notification_service.dart';
+import '../../notifications/notifications_allowed.dart';
 import '../../widgets/widget_sync.dart';
 import '../care_reminder_plan.dart';
 import '../models/care_task.dart';
@@ -31,8 +33,13 @@ final Provider<CareReminderSync> careReminderSyncProvider =
     // A newer version of the app may be able to.
     if (!task.isUnderstood) return false;
     final CareNotifier care = ref.read(careProvider.notifier);
-    await (tick.isSkipped ? care.skip : care.done)(tick.taskId,
-        slot: tick.slot, at: tick.at, entryId: tick.id);
+    if (tick.isUndo) {
+      await care.undo(tick.taskId,
+          slot: tick.slot, at: tick.at, entryId: tick.id);
+    } else {
+      await (tick.isSkipped ? care.skip : care.done)(tick.taskId,
+          slot: tick.slot, at: tick.at, entryId: tick.id);
+    }
     // Android forgets it after this, so it has to survive an empty battery.
     await tasks.flush();
     return true;
@@ -42,7 +49,7 @@ final Provider<CareReminderSync> careReminderSyncProvider =
     reminders: reminders,
     save: save,
     // From the boxes, as the providers follow a moment later.
-    plan: () => ref.read(careRemindersOnProvider)
+    plan: () => ref.read(careRemindersActiveProvider)
         ? careReminderPlan(
             tasks: tasks.values,
             folders: folders.values,
@@ -56,7 +63,7 @@ final Provider<CareReminderSync> careReminderSyncProvider =
 
   ref.listen(careProvider, (_, __) => sync.runSoon());
   ref.listen(foldersProvider, (_, __) => sync.runSoon());
-  ref.listen(careRemindersOnProvider, (_, __) => sync.runSoon());
+  ref.listen(careRemindersActiveProvider, (_, __) => sync.runSoon());
   ref.listen(todayProvider, (_, __) => sync.runSoon());
   final Listenable? lockChanges = security.appLockChanges;
   lockChanges?.addListener(sync.runSoon);
@@ -65,6 +72,18 @@ final Provider<CareReminderSync> careReminderSyncProvider =
       AppLifecycleListener(onResume: sync.run, onInactive: sync.hurry);
   ref.onDispose(listener.dispose);
 
+  /// The latest tap counts, if there were two while the app was locked.
+  void forgetOpened() {
+    for (final NotifierProvider<OpenedItem, String?> opened
+        in <NotifierProvider<OpenedItem, String?>>[
+      openedCareTaskProvider,
+      openedEventProvider,
+      openedPageProvider,
+    ]) {
+      ref.read(opened.notifier).take(evenIfLocked: true);
+    }
+  }
+
   reminders
       .start(
         onInboxChanged: sync.run,
@@ -72,14 +91,17 @@ final Provider<CareReminderSync> careReminderSyncProvider =
         onWidgetChanged: () => ref.read(widgetSyncProvider).run(),
         onNewEvent: (String typed) =>
             ref.read(newEventTextProvider.notifier).open(typed),
-        // The latest tap counts, if there were two while the app was locked.
         onOpenTask: (String id) {
-          ref.read(openedEventProvider.notifier).take(evenIfLocked: true);
+          forgetOpened();
           ref.read(openedCareTaskProvider.notifier).open(id);
         },
         onOpenEvent: (String id) {
-          ref.read(openedCareTaskProvider.notifier).take(evenIfLocked: true);
+          forgetOpened();
           ref.read(openedEventProvider.notifier).open(id);
+        },
+        onOpenPage: (String page) {
+          forgetOpened();
+          ref.read(openedPageProvider.notifier).open(page);
         },
       )
       .ignore();
@@ -87,10 +109,30 @@ final Provider<CareReminderSync> careReminderSyncProvider =
   return sync;
 });
 
+/// Opens what a reminder of an event or a special morning is about when it is
+/// tapped, like the reminders above. To be read once when the app starts.
+final Provider<void> notificationTapsProvider = Provider<void>((Ref ref) {
+  ref.read(notificationServiceProvider).listenToTaps((TappedItem item) {
+    ref.read(openedCareTaskProvider.notifier).take(evenIfLocked: true);
+    ref.read(openedEventProvider.notifier).open(item.day == null
+        ? item.id
+        : '$openedDayMark${item.day!.toIso8601String().substring(0, 10)}'
+            '${item.id}');
+  }).ignore();
+});
+
+/// Begins an [openedEventProvider] that is about all of the day which follows,
+/// and not only the event.
+const String openedDayMark = 'day:';
+
 /// Whether this phone shows care reminders. Not synced, as another phone of the
 /// same account may be the one that is to remind.
 final NotifierProvider<CareRemindersOn, bool> careRemindersOnProvider =
     NotifierProvider<CareRemindersOn, bool>(CareRemindersOn.new);
+
+/// The same, unless all notifications of the app are switched off.
+final Provider<bool> careRemindersActiveProvider = Provider<bool>((Ref ref) =>
+    ref.watch(notificationsOnProvider) && ref.watch(careRemindersOnProvider));
 
 class CareRemindersOn extends Notifier<bool> {
   static const String _key = 'care_reminders_on';
@@ -112,12 +154,20 @@ class CareRemindersOn extends Notifier<bool> {
 final NotifierProvider<OpenedItem, String?> openedCareTaskProvider =
     NotifierProvider<OpenedItem, String?>(OpenedItem.new);
 
+/// Before the id in [openedEventProvider] if the card is to be shared, and not the
+/// event opened. LiveNotifications.kt writes it.
+const String shareMark = 'share:';
+
 /// The same for the event whose widget or live notification was tapped.
 final NotifierProvider<OpenedItem, String?> openedEventProvider =
     NotifierProvider<OpenedItem, String?>(OpenedItem.new);
 
 /// The same for what was typed for a new event outside the app.
 final NotifierProvider<OpenedItem, String?> newEventTextProvider =
+    NotifierProvider<OpenedItem, String?>(OpenedItem.new);
+
+/// The same for a page that a widget opens, see widget_pages.dart.
+final NotifierProvider<OpenedItem, String?> openedPageProvider =
     NotifierProvider<OpenedItem, String?>(OpenedItem.new);
 
 class OpenedItem extends Notifier<String?> {

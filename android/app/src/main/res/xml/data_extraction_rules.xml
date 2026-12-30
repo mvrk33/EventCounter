@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and later. sync_meta_box holds the key of end-to-end encrypted
-     backups, which must not leave the phone through a Google backup. -->
+     backups, which must not leave the phone through a Google backup. card_photos are the photos
+     chosen for cards, which stay on the phone too. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="app_flutter/sync_meta_box.hive" />
         <exclude domain="root" path="app_flutter/sync_meta_box.hivec" />
+        <exclude domain="file" path="card_photos/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_flutter/sync_meta_box.hive" />
         <exclude domain="root" path="app_flutter/sync_meta_box.hivec" />
+        <exclude domain="file" path="card_photos/" />
     </device-transfer>
 </data-extraction-rules>

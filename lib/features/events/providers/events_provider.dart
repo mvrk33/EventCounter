@@ -15,6 +15,7 @@ import '../../notifications/notification_service.dart';
 import '../../widgets/widget_card.dart';
 import '../models/event_model.dart';
 import '../services/home_widget_service.dart';
+import '../utils/milestones.dart';
 import '../../share/share_store.dart';
 import 'filtered_events_provider.dart';
 
@@ -155,6 +156,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
     String? visualTheme,
     Duration? duration,
     String? folderId,
+    Map<String, dynamic> other = const <String, dynamic>{},
   }) async {
     final DateTime now = DateTime.now();
     final EventMode mode = EventModel.modeFor(date, recurrence, countUp: countUp);
@@ -178,6 +180,7 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
       visualTheme: visualTheme,
       duration: duration,
       folderId: folderId,
+      other: other,
       createdAt: now,
       updatedAt: now,
     );
@@ -196,6 +199,15 @@ class EventsNotifier extends StateNotifier<List<EventModel>> {
   /// Saves what the user changed in a form that was opened with [before].
   Future<void> saveEdits(EventModel before, EventModel after) =>
       updateEvent((_box.get(before.id) ?? before).withEdits(before, after));
+
+  /// Whether to be reminded on the day of [milestone], without a change to the
+  /// other reminders of its event.
+  Future<void> setMilestoneReminder(
+      String eventId, Milestone milestone, bool on) async {
+    final EventModel? latest = _box.get(eventId);
+    if (latest == null) return;
+    await updateEvent(withMilestoneReminder(latest, milestone, on));
+  }
 
   /// Notifications are skipped while they are not allowed; call this once they
   /// are.

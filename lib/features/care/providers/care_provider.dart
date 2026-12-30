@@ -204,8 +204,10 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
       _enter(id, CareAction.skipped, slot, at: at, entryId: entryId);
 
   /// Takes back what was done about [slot], or about the one that was ticked or
-  /// skipped last. Returns that slot, or null if there is none.
-  Future<String?> undo(String id, {String? slot}) async {
+  /// skipped last. Returns that slot, or null if there is none. [at] and [entryId]
+  /// are as for [done].
+  Future<String?> undo(String id,
+      {String? slot, DateTime? at, String? entryId}) async {
     final Map<String, CareEntry> handled =
         _box.get(id)?.handled ?? const <String, CareEntry>{};
     CareEntry? last = handled[slot];
@@ -216,7 +218,9 @@ class CareNotifier extends StateNotifier<List<CareTask>> {
         }
       }
     }
-    return last == null ? null : _enter(id, CareAction.undone, last.slot);
+    return last == null
+        ? null
+        : _enter(id, CareAction.undone, last.slot, at: at, entryId: entryId);
   }
 
   Future<String?> _enter(String id, CareAction action, String? slot,

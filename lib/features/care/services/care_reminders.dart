@@ -41,12 +41,14 @@ class CareReminders {
   /// been deleted since. [onLiveChanged] is called when a button of a live
   /// notification was pressed while the app is open, and [onWidgetChanged] when a
   /// widget put something into its inbox. [onNewEvent] gets what was typed for a
-  /// new event outside the app, for the form.
+  /// new event outside the app, for the form, and [onOpenPage] what else a widget
+  /// opens, see widget_pages.dart.
   Future<void> start({
     required VoidCallback onInboxChanged,
     VoidCallback? onLiveChanged,
     VoidCallback? onWidgetChanged,
     ValueChanged<String>? onNewEvent,
+    ValueChanged<String>? onOpenPage,
     required ValueChanged<String> onOpenTask,
     required ValueChanged<String> onOpenEvent,
   }) async {
@@ -61,6 +63,8 @@ class CareReminders {
       if (id != null) onOpenEvent(id);
       final String? typed = await _call<String>('takeNewEvent');
       if (typed != null) onNewEvent?.call(typed);
+      final String? page = await _call<String>('takeOpenedPage');
+      if (page != null) onOpenPage?.call(page);
     }
 
     // The widgets and live notifications are in here too, as this channel can only have one handler.
@@ -139,7 +143,7 @@ class CareReminders {
   }
 }
 
-/// One press of "Done" or "Skip" in a notification.
+/// One press of "Done" or "Skip" in a notification, or of a tick in a widget.
 @immutable
 class CareTick {
   const CareTick({
@@ -148,6 +152,7 @@ class CareTick {
     required this.slot,
     required this.isSkipped,
     required this.at,
+    this.isUndo = false,
   });
 
   CareTick._(Map<String, dynamic> json)
@@ -155,6 +160,7 @@ class CareTick {
         taskId = json['task'] as String,
         slot = json['slot'] as String,
         isSkipped = json['action'] == 'skip',
+        isUndo = json['action'] == 'undo',
         at = DateTime.fromMillisecondsSinceEpoch(json['at'] as int);
 
   /// The key for the log of the task: `<milliseconds>-<4 random characters>`.
@@ -162,6 +168,9 @@ class CareTick {
   final String taskId;
   final String slot;
   final bool isSkipped;
+
+  /// Takes back what was ticked before, in a widget.
+  final bool isUndo;
   final DateTime at;
 }
 
@@ -253,6 +262,11 @@ class CareReminderTask {
         'hidden': isHidden,
         if (isHidden && folder != null) 'folder': folder,
         'again': again.name,
+        ...rhythm,
+      };
+
+  /// What Android needs to work out what follows a tick.
+  Map<String, dynamic> get rhythm => <String, dynamic>{
         if (over != null) 'over': _time(over!),
         if (repeat != null) 'repeat': repeat!._toJson(),
       };

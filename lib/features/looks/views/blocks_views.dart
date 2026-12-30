@@ -2,13 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../events/models/event_model.dart';
 import '../../events/utils/calm.dart';
+import '../../events/utils/milestones.dart';
 import '../look.dart';
 import '../look_views.dart';
+import '../main_days.dart';
 import '../pages/look_parts.dart';
 import 'event_row.dart';
+import 'main_picture.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
 import 'quiet_views.dart';
+import 'row_says.dart';
+import 'scene_art.dart';
+import 'star_tools.dart';
 
 /// Every number stands in a block of its own.
 class BlocksViews extends QuietViews {
@@ -86,56 +92,109 @@ class BlocksViews extends QuietViews {
         ground);
   }
 
+  /// The sky of the scene, with the number in its block.
   @override
-  Widget star(BuildContext context, QuietStar star) => Column(
+  TopSkin topSkin(BuildContext context, EventModel? event) {
+    final SceneArt art = this.art(context, event);
+    return TopSkin(
+      art: art,
+      ground: art.colors.sky,
+      ink: art.colors.ink,
+      low: bandOf(art),
+      block: event == null ? null : shapeColor(context, shownColour(event)),
+      button: art.night ? const Color(0xFF2A2D31) : Colors.white,
+      onButton: art.night ? Colors.white : const Color(0xFF17191C),
+    );
+  }
+
+  @override
+  Widget mainRow(BuildContext context, EventModel event, VoidCallback onTap) {
+    final EventCount count = EventCount.of(event);
+    if (count.isToday && RowSays.onItsDay(context)) {
+      // A block that says "Today" below the date of today says nothing.
+      return super.mainRow(context, event, onTap);
+    }
+    return EventTap(
+      event: event,
+      onTap: onTap,
+      child: MainRow(
+        event,
+        lead: NumberTap(
+          event,
+          child: _Block(
+            event,
+            width: 60,
+            height: 60,
+            radius: 18,
+            unit: count.ownUnit,
+            size: count.numberText.length > 2 ? 24 : 28,
+          ),
+        ),
+        trail:
+            RingPicture(event, color: pageColour(context, event), size: 48),
+      ),
+    );
+  }
+
+  @override
+  Widget star(BuildContext context, QuietStar star) {
+    final double block = 156 * star.scale;
+    return StarFrame(
+      star,
+      inset: QuietViews.shapeSide,
+      // It stands on the ground, in front of the smaller things.
+      count: star.event == null
+          ? null
+          : Positioned(
+              left: QuietViews.shapeSide + 16 * star.scale,
+              top: star.pictureHeight - 11 * star.scale - block,
+              child: _LargeBlock(star, size: block),
+            ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
             padding:
                 const EdgeInsets.symmetric(horizontal: QuietViews.shapeSide),
-            child: Stack(
-              children: <Widget>[
-                // Without the event, whose number would stand in the sky.
-                StarPicture(
-                  QuietStar(
-                      art: star.art, title: star.title, scale: star.scale),
-                  radius: 28,
-                ),
-                if (star.event case final EventModel event)
-                  // It stands on the ground, in front of the smaller things.
-                  Positioned(
-                    left: 16 * star.scale,
-                    bottom: 11 * star.scale,
-                    child: _LargeBlock(event, size: 156 * star.scale),
-                  ),
-              ],
-            ),
+            child: StarPicture(star, radius: 28),
           ),
-          StarWords(star, maxLines: star.maxLines),
+          StarWords(star),
         ],
-      );
+      ),
+    );
+  }
 
   @override
   Widget eventRow(BuildContext context, EventModel event, VoidCallback onTap) {
     final EventCount count = EventCount.of(event);
+    final bool hasRest = !count.isToday && count.rest.isNotEmpty;
     return EventTap(
       event: event,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(
-            horizontal: 14, vertical: 9),
+            horizontal: 12, vertical: 5),
         child: QuietRow(
           event,
-          lead: _Block(
+          lead: NumberTap(
             event,
-            width: 76,
-            height: 76,
-            radius: 22,
-            // The words beside it begin with "since".
-            unit: count.unit,
-            size: count.numberText.length > 2 ? 29 : 35,
+            child: _Block(
+              event,
+              width: 60,
+              height: 60,
+              radius: 18,
+              // The words beside it begin with "since".
+              unit: count.ownUnit,
+              size: count.numberText.length > 2 ? 24 : 28,
+            ),
           ),
-          details: quietDetails(event),
+          // What an exact count has besides would be too small in the block.
+          details: <String>[
+            // "13 years, 8 days" would be another milestone.
+            if (hasRest && !isMilestone(event)) count.rest,
+            quietDetails(event),
+            if (hasRest && isMilestone(event)) 'in ${count.number} ${count.unit}',
+          ].join(', '),
           trail: PictureTile(shownEmoji(event), color: shownColour(event), size: 46),
         ),
       ),
@@ -147,21 +206,31 @@ class BlocksViews extends QuietViews {
       BuildContext context, EventModel event, VoidCallback onTap) {
     final EventCount count = EventCount.of(event);
     final bool tight = isTight(context);
-    final Widget name = RowName(event.title,
-        isPinned: event.isPinned, size: 16, maxLines: tight ? null : 1);
+    final Widget name = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        RowName(event.title,
+            isPinned: event.isPinned, size: 16, maxLines: tight ? null : 1),
+        RowNoteLine(event),
+      ],
+    );
     final Widget? unit = count.isToday
         ? null
         : Text(quietUnit(count),
+            textAlign: tight ? null : TextAlign.end,
             style: quietText(context, 13, color: LookStyle.of(context).dim));
     return EventTap(
       event: event,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           spacing: 12,
           children: <Widget>[
-            _Block(event, width: 56, height: 40, radius: 13, size: 21),
+            NumberTap(event,
+                child: _Block(event,
+                    width: 56, height: 40, radius: 13, size: 21)),
             Expanded(
               child: tight
                   ? Column(
@@ -170,7 +239,11 @@ class BlocksViews extends QuietViews {
                     )
                   : name,
             ),
-            if (!tight && unit != null) unit,
+            // Long if it is exact, but the name needs the room too.
+            if (!tight && unit != null)
+              ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 104),
+                  child: unit),
             EventEmoji(event, size: 20),
           ],
         ),
@@ -205,6 +278,7 @@ class BlocksViews extends QuietViews {
                       Text(quietDate(event),
                           style: quietText(context, 14,
                               height: 1.35, color: LookStyle.of(context).dim)),
+                      RowNoteLine(event),
                     ],
                   ),
                 ),
@@ -272,33 +346,47 @@ class BlocksViews extends QuietViews {
       );
 }
 
-/// The number in the picture of an event, in the full colour of the event.
+/// The number in the picture of an event, in the full colour of the event. A tap
+/// on it changes the unit where the picture has tools.
 class _LargeBlock extends StatelessWidget {
-  const _LargeBlock(this.event, {required this.size});
+  const _LargeBlock(this.star, {required this.size});
 
-  final EventModel event;
+  final QuietStar star;
   final double size;
 
   @override
   Widget build(BuildContext context) {
+    final EventModel event = star.event!;
+    final CardCount shown = star.count;
     final EventCount count = EventCount.of(event);
-    return Container(
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(size * 0.08),
-      decoration: BoxDecoration(
-        color: shapeColor(context, shownColour(event)),
-        borderRadius: BorderRadius.circular(size * 0.24),
-      ),
-      child: _Count(
-        count,
-        size: size * 0.63,
-        unit: quietUnit(count),
-        unitSize: (size * 0.115).clamp(13, 20),
-        unitWeight: FontWeight.w700,
-        color: Colors.white,
+    final double radius = size * 0.24;
+    final Widget block = Material(
+      color: shapeColor(context, shownColour(event)),
+      borderRadius: BorderRadius.circular(radius),
+      child: CountButton(
+        event,
+        onTap: shown.hasUnit ? star.onCount : null,
+        isBeside: star.onOpen != null,
+        radius: radius,
+        child: Container(
+          width: size,
+          height: size,
+          padding: EdgeInsets.all(size * 0.08),
+          child: _Count(
+            count,
+            number: shown.isReached ? shown.number : null,
+            size: size *
+                (count.rest.isEmpty || shown.isReached ? 0.63 : 0.42),
+            unit: shown.isReached ? shown.below : quietUnit(count),
+            unitSize: (size * 0.115).clamp(13, 20),
+            unitWeight: FontWeight.w700,
+            color: Colors.white,
+            hasArrow: star.onCount != null && shown.hasUnit,
+          ),
+        ),
       ),
     );
+    return shown.hasUnit ? block : star.behindTap(block);
   }
 }
 
@@ -351,19 +439,32 @@ class _Block extends StatelessWidget {
 class _Count extends StatelessWidget {
   const _Count(
     this.count, {
+    this.number,
     required this.size,
     required this.unit,
     required this.unitSize,
     this.unitWeight = FontWeight.w500,
     required this.color,
+    this.hasArrow = false,
   });
 
   final EventCount count;
+
+  /// Instead of the one of [count], for what is reached today.
+  final String? number;
   final double size;
   final String? unit;
   final double unitSize;
   final FontWeight unitWeight;
   final Color color;
+
+  /// Whether a tap changes the unit.
+  final bool hasArrow;
+
+  /// "years", "8 months", "23 days since".
+  List<String> _lines(String unit) => number != null || count.rest.isEmpty
+      ? <String>[unit]
+      : unit.split(RegExp(r' (?=\d)'));
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -376,19 +477,33 @@ class _Count extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 QuietNumber(count,
+                    text: number,
                     size: size,
                     letterSpacing: -0.03 * size,
                     color: color,
                     alignment: Alignment.center),
-                if (unit case final String unit when !count.isToday)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(unit,
-                        softWrap: false,
-                        textScaler: quietScaler(context, unitSize, 22),
-                        style: quietText(context, unitSize,
-                            weight: unitWeight, height: 1.15, color: color)),
-                  ),
+                if (unit case final String unit 
+                    when number != null || !count.isToday)
+                  // An exact count has several, below each other: on one line
+                  // they would be too small to read.
+                  for (final (int i, String line) in _lines(unit).indexed)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        children: <Widget>[
+                          Text(line,
+                              softWrap: false,
+                              textScaler: quietScaler(context, unitSize, 22),
+                              style: quietText(context, unitSize,
+                                  weight: unitWeight,
+                                  height: 1.15,
+                                  color: color)),
+                          if (hasArrow && i == 0)
+                            Icon(Icons.keyboard_arrow_down_rounded,
+                                size: unitSize * 1.15, color: color),
+                        ],
+                      ),
+                    ),
               ],
             ),
           ),

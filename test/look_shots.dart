@@ -3,6 +3,7 @@
 // Only the colours the user can choose: --dart-define=COLOURS=true
 // Only the reminders in folders: --dart-define=ONLY=care
 // Only account, lock, restore, settings and search: --dart-define=ONLY=own-
+// Only the main screen in all its states: --dart-define=MAIN=true
 // Another height, as for a phone held sideways: --dart-define=HEIGHT=390
 import 'dart:async';
 import 'dart:io';
@@ -29,6 +30,8 @@ import 'package:event_counter/features/looks/pages/care_list_page.dart';
 import 'package:event_counter/features/looks/pages/care_page.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
+import 'package:event_counter/features/special/day_facts.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:event_counter/shared/widgets/fluent_picture.dart';
 import 'package:event_counter/features/looks/pages/folder_form_page.dart';
 import 'package:event_counter/features/looks/pages/folder_order_page.dart';
@@ -41,7 +44,7 @@ import 'package:event_counter/features/looks/pages/search_page.dart';
 import 'package:event_counter/features/looks/views/quiet_star.dart';
 import 'package:event_counter/features/money/money_link.dart';
 import 'package:event_counter/features/money/money_provider.dart';
-import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
+import 'package:event_counter/features/settings/screens/notification_times_screen.dart';
 import 'package:event_counter/features/settings/screens/about_screen.dart';
 import 'package:event_counter/features/settings/screens/account_screen.dart';
 import 'package:event_counter/features/settings/screens/files_screen.dart';
@@ -59,6 +62,7 @@ import 'package:local_auth_platform_interface/local_auth_platform_interface.dart
 import 'package:material_ui/material_ui.dart';
 
 import 'core/fake_devices.dart';
+import 'features/special/fake_facts.dart';
 import 'features/classic_app.dart' show TestAuth, TestSync, TestUser;
 
 void _nothing() {}
@@ -71,6 +75,44 @@ class _Money extends MoneyLink {
 
   @override
   Future<MoneyState> read() async => state;
+}
+
+/// Every day is special.
+class _Special extends FakeFacts {
+  @override
+  List<DayFact> on(DateTime day,
+          {DateTime? begin, FactChoice choice = const FactChoice()}) =>
+      const <DayFact>[
+        DayFact(
+            id: 'ugadi',
+            kind: FactKind.festival,
+            title: 'It falls on Ugadi!',
+            text: 'The Telugu New Year is on your day this time.',
+            picture: 'diya_lamp',
+            weight: 3),
+      ];
+}
+
+/// The only great day is that of a new year.
+class _NewYear extends FakeFacts {
+  _NewYear(this.newYear);
+
+  final DateTime newYear;
+
+  @override
+  List<DayFact> on(DateTime day,
+          {DateTime? begin, FactChoice choice = const FactChoice()}) =>
+      <DayFact>[
+        if (DateHelpers.sameDay(day, newYear))
+          const DayFact(
+              id: 'new-year',
+              kind: FactKind.festival,
+              title: "It falls on New Year's Day",
+              text: 'A new year begins almost everywhere.',
+              picture: 'fireworks',
+              weight: 3,
+              group: FestivalGroup.world),
+      ];
 }
 
 const AppUpdate _update = AppUpdate(
@@ -383,6 +425,135 @@ void main() {
       await tester.runAsync(Hive.close);
       return;
     }
+    if (const bool.fromEnvironment('MAIN')) {
+      final DateTime today = DateTime(now.year, now.month, now.day);
+      DateTime day(int by) => DateTime(now.year, now.month, now.day + by);
+      final EventModel usual = events.get('e1')!
+          .copyWith(createdAt: day(-60), updatedAt: day(-60));
+      EventModel make(String title, String emoji, DateTime date,
+              String category, int color,
+              {bool isYearly = false, int madeAgo = 60}) =>
+          usual.copyWith(
+              id: title, title: title, emoji: emoji, date: date,
+              category: category, color: color,
+              mode: date.isBefore(today) && !isYearly
+                  ? EventMode.countup
+                  : EventMode.countdown,
+              recurrence:
+                  isYearly ? EventRecurrence.yearly : EventRecurrence.once,
+              createdAt: day(-madeAgo));
+      Future<void> set(List<EventModel> all) async {
+        shownStar.value = null;
+        await keep(() async {
+          await events.clear();
+          await events.putAll(<String, EventModel>{
+            for (final EventModel e in all) e.id: e,
+          });
+        });
+      }
+
+      final List<Override> facts = <Override>[
+        dayFactsProvider.overrideWith((_) => _NewYear(day(2))),
+      ];
+      final EventModel wedding = make('Our wedding', '\u{1F48D}', day(-1000),
+          'Anniversary', 0xFFA92440);
+      final List<EventModel> rest = <EventModel>[
+        make('Dentist', '\u{1F9B7}', day(1), 'Health', 0xFF0F7A55),
+        make("Mum's birthday", '\u{1F382}',
+            DateTime(now.year - 60, now.month, now.day + 6), 'Birthday',
+            0xFFB53A80, isYearly: true),
+        make('Goa trip', '\u{2708}', day(72), 'Travel', 0xFF2F68CE,
+            madeAgo: 48),
+        make('Ugadi', '\u{1F96D}', day(98), 'Personal', 0xFFB0620C,
+            madeAgo: 10),
+        make("Bruno's birthday", '\u{1F436}',
+            DateTime(now.year - 4, now.month, now.day + 80), 'Pet', 0xFF7A4B2E,
+            isYearly: true),
+        make('Quit smoking', '\u{1F6AD}', day(-304), 'Health', 0xFF0F7A55),
+      ];
+      Future<void> collapse() =>
+          tester.dragFrom(const Offset(200, 600), const Offset(0, -420));
+      for (final Brightness b in Brightness.values.reversed) {
+        final String name = b == light ? 'home' : 'home-dark';
+        await set(<EventModel>[wedding, ...rest]);
+        await shoot('$name-great', b, const LookHome(), overrides: facts);
+        await shoot('$name-scrolled', b, const LookHome(),
+            overrides: facts, before: collapse);
+        await set(rest);
+        await keep(() => folders.putAll(<String, Folder>{
+              for (final (int i, (String, String, int, String) f)
+                  in const <(String, String, int, String)>[
+                ('Birthdays', '\u{1F382}', 0xFFC22F45, 'Birthday'),
+                ('Dog', '\u{1F436}', 0xFF7A4B2E, 'Pet'),
+                ('Home', '\u{1F3E0}', 0xFF1F2F86, 'Home'),
+              ].indexed)
+                f.$1: folder(f.$1, name: f.$1, categories: <String>[f.$4])
+                    .copyWith(emoji: f.$2, color: f.$3, order: i),
+            }));
+        await shoot('$name-ordinary', b, const LookHome(), overrides: facts);
+        await keep(folders.clear);
+        await shoot('$name-between', b, const LookHome(),
+            overrides: facts,
+            before: () => tester.dragFrom(
+                const Offset(200, 600), const Offset(0, -215)));
+        await shoot('$name-swiping', b, const LookHome(),
+            overrides: facts,
+            before: () => tester.runAsync(() async {
+                  final TestGesture finger =
+                      await tester.startGesture(const Offset(300, 250));
+                  await finger.moveBy(const Offset(-30, 0));
+                  await finger.moveBy(const Offset(-170, 0));
+                }));
+        await shoot('$name-discover', b, const LookHome(),
+            overrides: facts,
+            before: () =>
+                tester.tap(find.bySemanticsLabel(RegExp('^Discover'))));
+        await shoot('$name-discover-scrolled', b, const LookHome(),
+            overrides: facts, before: () async {
+          await tester.tap(find.bySemanticsLabel(RegExp('^Discover')));
+          await tester.pumpAndSettle();
+          await collapse();
+        });
+        await shoot('$name-day', b, const LookHome(), overrides: facts,
+            before: () async {
+          await keep(() => events.put('Dinner', make('Dinner with Anu',
+              '\u{1F35C}', day(1), 'Food', 0xFF0F7A55)));
+          await tester.pumpAndSettle();
+          await tester.tap(find.bySemanticsLabel(RegExp('and 1 more')).first);
+        });
+        for (final LookLayout layout in LookLayout.values) {
+          await keep(
+              () => settings.put('look_layout_${look.name}', layout.name));
+          await shoot('$name-${layout.name}', b, const LookHome(),
+              overrides: facts, before: collapse);
+        }
+        await keep(() => settings.delete('look_layout_${look.name}'));
+        await set(<EventModel>[
+          make('Dad passed away', '\u{2B50}',
+              DateTime(now.year - 3, now.month, now.day), 'Other', 0xFF2F68CE,
+              isYearly: true),
+          ...rest.skip(2),
+        ]);
+        await shoot('$name-calm', b, const LookHome(), overrides: facts);
+        await set(<EventModel>[
+          make('Surgery for Mum in the city hospital with an overnight stay',
+              '\u{1F3E5}', day(12), 'Health', 0xFFB53A80),
+        ]);
+        await shoot('$name-hard', b, const LookHome());
+        await set(<EventModel>[
+          make("Mum's birthday", '\u{1F382}',
+              DateTime(now.year - 60, now.month, now.day), 'Birthday',
+              0xFFB53A80, isYearly: true),
+        ]);
+        await shoot('$name-turns', b, const LookHome());
+        await set(const <EventModel>[]);
+        await shoot('$name-none', b, const LookHome(), overrides: facts);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      await tester.runAsync(Hive.close);
+      return;
+    }
     await shoot('plain', light, const LookHome());
     await keep(() async {
       for (final (String id, String name, String emoji, int color, String of)
@@ -419,6 +590,95 @@ void main() {
     await shoot('swiped', light, const LookHome(),
         before: () =>
             tester.fling(find.byType(StarReel), const Offset(-300, 0), 1500));
+    // The main screen and what it opens, by day and by night.
+    for (final Brightness b in Brightness.values.reversed) {
+      final String name = b == light ? 'main-' : 'main-dark-';
+      shownStar.value = null;
+      await shoot('${name}today', b, const LookHome());
+      await shoot('${name}add', b, const LookHome(),
+          before: () => tester.tap(find.byTooltip('Add')));
+      await shoot('${name}shown', b, const LookHome(),
+          before: () => tester.tap(find.bySemanticsLabel('Show')));
+      await shoot('${name}discover', b, const LookHome(),
+          before: () => tester.tap(find.bySemanticsLabel('Discover')));
+      await keep(() => settings.put('count_in', CountIn.exact.name));
+      for (final LookLayout layout in LookLayout.values) {
+        await keep(() => settings.put('look_layout_${look.name}', layout.name));
+        await shoot('${name}exact-${layout.name}', b, const LookHome());
+      }
+      await keep(() => settings
+          .deleteAll(<String>['look_layout_${look.name}', 'count_in']));
+      DateHelpers.countIn = CountIn.days;
+    }
+    // The real star beside Share, and what is behind the second title.
+    final EventModel dentist = events.get('e1')!;
+    await keep(() => events.put('e1', dentist.copyWith(
+        title: "Ira's birthday",
+        emoji: '\u{1F382}',
+        category: 'Birthday',
+        recurrence: EventRecurrence.yearly,
+        date: DateTime(2004, 2, 29))));
+    final List<Override> special = <Override>[
+      dayFactsProvider.overrideWith((_) => _Special()),
+    ];
+    for (final Brightness b in Brightness.values.reversed) {
+      final String name = b == light ? 'main-star' : 'main-dark-star';
+      shownStar.value = null;
+      await shoot(name, b, const LookHome(), overrides: special);
+      await shoot('$name-event', b, const EventPage(id: 'e0'),
+          overrides: special);
+      await shoot('$name-discover', b, const LookHome(),
+          overrides: special,
+          before: () =>
+              tester.tap(find.bySemanticsLabel(RegExp('^Discover'))));
+      shownStar.value = events.get('e1');
+      await shoot('$name-leap', b, const LookHome(), overrides: special);
+      await shoot('$name-leap-event', b, const EventPage(id: 'e1'),
+          overrides: special);
+    }
+    await shoot('main-star-great', light, const LookHome(),
+        overrides: special, before: () async {
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A festival or great day'));
+    });
+    await keep(() => events.put('e1', dentist));
+    shownStar.value = null;
+    // The longest counts, in months too.
+    await keep(() => events.put('long', events.get('e4')!.copyWith(
+        id: 'long',
+        title: 'Our wedding',
+        mode: EventMode.countup,
+        date: DateTime(now.year - 12, now.month - 8, now.day - 23))));
+    await keep(() => events.put('far', events.get('e1')!.copyWith(
+        id: 'far',
+        title: 'Back to Iceland',
+        isPinned: true,
+        date: DateTime(now.year + 2, now.month + 8, now.day + 23))));
+    final Map<dynamic, EventModel> near = <dynamic, EventModel>{
+      for (int i = 0; i < 6; i++) 'e$i': events.get('e$i')!,
+    };
+    await keep(() => events.deleteAll(near.keys));
+    await keep(() => settings.put('count_in', CountIn.exact.name));
+    for (final LookLayout layout in LookLayout.values) {
+      await keep(() => settings.put('look_layout_${look.name}', layout.name));
+      shownStar.value = null;
+      await shoot('main-long-${layout.name}', light, const LookHome());
+    }
+    await keep(() => settings
+        .deleteAll(<String>['look_layout_${look.name}', 'count_in']));
+    DateHelpers.countIn = CountIn.days;
+    await keep(() => events.deleteAll(<String>['long', 'far']));
+    await keep(() => events.putAll(near));
+    // A date of two people, which is no wedding.
+    await keep(() => events.put('e0', events.get('e0')!.copyWith(
+        date: DateTime(now.year - 1, now.month, now.day + 3))));
+    shownStar.value = null;
+    for (final Brightness b in Brightness.values) {
+      await shoot('main-date-${b.name}', b, const LookHome());
+    }
+    await keep(() => events.put('e0', events.get('e0')!.copyWith(
+        date: DateTime(now.year, now.month, now.day - 362))));
     for (final Brightness b in Brightness.values.reversed) {
       final String name = b == light ? '' : 'dark-';
       Future<void> tab() async {
@@ -669,9 +929,9 @@ void main() {
           await tester.pumpAndSettle();
           await scroll(by);
         });
-    await unfold('care-form-start', 'Start and end', 420);
+    await unfold('care-form-start', 'Start, end and history', 420);
     await unfold('care-form-reminding', 'Notification', 420);
-    await unfold('care-form-look', 'Folder, look and notes', 420);
+    await unfold('care-form-look', 'Look and notes', 420);
     await shoot('care-form-edit', light, CareFormPage(existing: care.get('pills')));
     // The pages for the account and the lock.
     LocalAuthPlatform.instance = _NoPrompt();
@@ -749,7 +1009,7 @@ void main() {
     await shoot('care-settings', light, const Scaffold(),
         before: () async {
       unawaited(Navigator.of(tester.element(find.byType(Scaffold))).push(
-          MaterialPageRoute<void>(builder: (_) => const NotificationsScreen())));
+          MaterialPageRoute<void>(builder: (_) => const NotificationTimesScreen())));
       await tester.pumpAndSettle();
       await scroll(500);
     });

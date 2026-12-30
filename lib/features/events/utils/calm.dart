@@ -4,8 +4,64 @@ import '../models/event_model.dart';
 
 RegExp _any(String words) => RegExp(words, caseSensitive: false);
 
+/// The day on which a death is remembered every year, in the languages of India
+/// and as people there write them in Latin letters. Not "tithi" or "varshikam"
+/// alone, nor "Samvatsari" of the Jains: those are also good days.
+const String yearlyLoss = r'\b(?:barsi|varsi|barkhi|'
+    r'sh?ra+d+h?a?m?|sh?ra+rd?dh?am|sh?radh?dho|'
+    r'varsha ?shra+d+ha?|pun[yi]a? ?(?:tithi|thithi|smaran\w*)|'
+    r'(?:death|mrityu|mrutyu) (?:tithi|thithi|day|bars[hi]+ki)|'
+    r'vard?h?anth?i|th?add?h?inam|a+bdh?ikam|sa+mvats[ah]*r[iye]+kam|ma+sikam|'
+    r'charama ?va+rshikam|thiva[cs]h?am|ninaivu (?:na+l|dh?inam)|'
+    r'pitru? ?paksh?a?m?)\b|'
+    'पुण्य ?तिथि|पुण्य ?स्मरण|बरसी|श्राद्ध|वर्धंती|पितृ ?पक्ष|'
+    'వర్[ధథ]ంతి|త[ద]్దిన|శ్రా[ద]్ధ|ఆబ్దిక|సా?ంవత్సరీక|సాంవత్సరిక|మాసికం|'
+    'நினைவு ?(?:நாள்|தினம்)|திவசம்|சிரார்த்த|'
+    'ಪುಣ್ಯ ?(?:ತಿಥಿ|ಸ್ಮರಣೆ)|ಶ್ರಾದ್ಧ|ചരമ ?വാർഷിക|ശ്രാദ്ധ|'
+    'মৃত্যু ?বার্ষিকী|শ্রাদ্ধ|પુણ્ય ?તિથિ|શ્રાદ્ધ|ਬਰਸੀ|برسی';
+
+/// "Shraddha" is also a girl, whose days are none of it.
+final RegExp _shraddha = _any(r"\bsh?rad+ha(?:['’]s)?\b");
+final RegExp _girlsDay = _any(r'\b(?:birthday|b-?day|birth|born|turns?|turning|'
+    r'weds?|wedding|marri\w+|shaa?di|engage\w+|sagai|roka|graduat\w+|'
+    r'janam ?din|naa?m ?karan|annapra\w+|baby shower|reception|mehe?ndi|haldi|'
+    r'arangetram|convocation|farewell)\b|जन्मदिन|शादी|పుట్టినరోజు|పెళ్లి');
+final RegExp _girl = _any(r"\bsh?rad+ha(?:['’]s\b| (?:and\b|&|\+|❤|anniversary|"
+    r'kapoor|sharma|verma|gupta|singh|patel|shah|joshi|kulkarni|deshmukh|patil|'
+    r'reddy|rao|nair|iyer|das|mishra|desai|jain|mehta|agarwal|kumari|yadav)\b)|'
+    r'(?:\band|&|\+|❤|\bbaby|\bmeet|\bcall|\bvisit) sh?rad+ha\b');
+final RegExp _ceremony = _any("\\b(?:$_family|ji|ga+ru)(?:['’]s)?(?: k[aei])? sh?rad+ha\\b|"
+    r'\bsh?rad+ha (?:of|for|ceremony|vidhi|karma|pu+ja|pooja|tithi|paksh\w*)\b|'
+    r'\b(?:tarpan\w*|pind\w*|pitru?|mahalaya|amavasya|varsh\w*|pu+ja|pooja)\b');
+
+/// Whether "Shraddha" in [title] is a person.
+bool _isGirl(String title, String category) =>
+    _girlsDay.hasMatch(title) ||
+    !_ceremony.hasMatch(title) &&
+        (_girl.hasMatch(title) || category == 'Birthday');
+
+const String _family = r'(?:dad|daddy|father|mum|mom|mummy|mother|papa|mama|'
+    r'amma|nanna|appa|grand\w+|nan\w?|gran\w?|dadi|dada|nana|ammamma|tha+tha|'
+    r'tatayya|na+namma|son|daughter|wife|husband|brother|sister|uncle|aunt\w*|'
+    r'friend)(?: ?ji| ?ga+ru)?';
+
 /// Words for a death, in English and in those of India.
 final RegExp _loss = _any(
+    '$yearlyLoss|'
+    r'\b(?:swarga?va+s|swarga?wa+s|svarg\w?va+s|swargiya|swargast\w+|deha+nt|'
+    r'chal bas[aeiy]\w*|wafa+t|mrityu|mrutyu|mruthyu|chanipo\w+|kaa?lam ches\w+|'
+    r'marananth?aram|sh?rad+h?anjali|ninaivanjali|(?:pedda|chinna|dasa ?dina|'
+    r'dina) karma|dasha?kriya|karuma[dt]h?i|besn[au]|tehra?v[ia]n?|tera+hv[ia]n?|'
+    r'pinda? ?(?:da+n(?:am)?|prada+nam)|pindam|tarpanam|tharpanam|'
+    r'antya ?kriya\w*|heavenly abode|condolences?)\b|'
+    // Of a person, not of a loan.
+    r'(?<!\b(?:emis?|loan|debt|mortgage|rent|card|bill|due|lease|tax|job|'
+    r'office|work|school|college|exam|class|course|project|period|contract|'
+    r'subscription|membership|diet|smoking|drinking|alcohol|addiction|habit|'
+    r'pain|fever|cough|stress|fear|anxiety|acne|braces|plaster|weight|sugar|'
+    r'cancer|car|bike|phone|laptop|app|website|shop|company|lockdown|covid|'
+    r'commute|traffic)) is no more\b|'
+    '\\b$_family (?:has )?(?:expired|left us)\\b|\\bka nidhan\\b|'
     r"\b(?:death|died|dies|dead|passed (?:away|on)|passing "
     r"(?:away|of)|demise|memorial|remembrance|funeral|burial|cremation|"
     r'obituary|loving memory|in memory of|rest in peace|'
@@ -14,9 +70,9 @@ final RegExp _loss = _any(
     r'miscarriage|miscarried|still ?birth|stillborn|'
     r'(?:put|puts|putting) (?:(?:him|her|it|them|\w+) )?to sleep|'
     r'rainbow bridge|death ?anniversary|'
-    r'barsi|varsi|shra+d+h?a?m?|pun[yi]a? ?tithi|tehravin|terahvin|tervi|'
+    r'tervi|'
     r'rasam pagri|pagdi rasam|antim (?:sanskar|ardas)|jana+zah?|chautha|uthala|'
-    r'uthamna|pind da+n|chehlum|asthi visarjan|vardhanti)\b|'
+    r'uthamna|pind da+n|chehlum|asthi visarjan)\b|'
     r'\blost (?:my|our) (?:dear |beloved |sweet )?(?:dad|father|mum|mom|mother|'
     r'papa|mama|grand\w+|nan\w?|gran\w?|son|daughter|baby|wife|husband|brother|'
     r'sister|uncle|aunt\w*|cousin|friend|dog|cat|puppy|kitten|pet)\b|'
@@ -25,8 +81,13 @@ final RegExp _loss = _any(
     r'son|daughter|wife|husband|brother|sister|uncle|aunt\w*|friend)\b|'
     r"^late (?:dad|father|mum|mom|mother|papa|mama|grand\w+|sh(?:ri|\.)|smt|sri|"
     r'mr|mrs|dr)\b|'
-    'मृत्यु|निधन|देहांत|पुण्यतिथि|बरसी|श्राद्ध|तेरहवीं|अंतिम संस्कार|'
-    'మరణ|వర్ధంతి|చనిపోయ|நினைவு நாள்|இறந்த');
+    // Not Mrityunjaya, who overcomes death, nor Smriti.
+    'मृत्यु(?!ं|न्)|निधन|देहांत|देहान्त|तेरहवीं|अंतिम संस्कार|अंत्येष्टि|'
+    'स्वर्गवास|स्वर्गीय|चल बस|श्रद्धांजलि|शोक सभा|तर्पण|पिंड ?दान|दशक्रिया|'
+    'మరణ|చనిపోయ|(?<!్)మృతి|మృత్యు(?!ంజ)|కాలం చేస|కన్నుమూ[శసి]|(?:పెద్ద|చిన్న|దశదిన) ?కర్మ|'
+    'పిండ ?ప్రదాన|తర్పణ|అంత్యక్రియ|స్వర్గస్[తథ]|శ్రద్ధాంజలి|'
+    'இறந்த|காலமான|நினைவஞ்சலி|கருமாதி|ನಿಧನ|ಮರಣ|മരണ|'
+    'মৃত্যু(?!ঞ্জ)|প্রয়াণ|মৃত্যুবার্ষিকী|અવસાન|બેસણું|મૃત્યુ(?!ં)|وفات');
 
 /// The same words for something else.
 final RegExp _noLoss = _any(r'\b(?:dead ?sea|death valley|day of the dead|'
@@ -55,9 +116,14 @@ String _titleOf(EventModel event) =>
 /// Whether [event] is about a death, by its name or by the emoji of a coffin or
 /// a headstone. Then nothing about it is a celebration,
 /// and nobody waits for it: no rings, no medal, no balloons, and never "to go".
-bool isLoss(EventModel event) =>
-    _loss.hasMatch(_titleOf(event)) && !_noLoss.hasMatch(_titleOf(event)) ||
-    event.emoji.contains(RegExp('[\u{26B0}\u{1FAA6}]', unicode: true));
+bool isLoss(EventModel event) {
+  String title = _titleOf(event);
+  if (_shraddha.hasMatch(title) && _isGirl(title, event.category)) {
+    title = title.replaceAll(_shraddha, ' ');
+  }
+  return _loss.hasMatch(title) && !_noLoss.hasMatch(title) ||
+      event.emoji.contains(RegExp('[\u{26B0}\u{1FAA6}]', unicode: true));
+}
 
 /// The same for a breakup, an accident, an illness and the like.
 bool isHardTime(EventModel event) =>

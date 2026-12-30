@@ -10,7 +10,7 @@ import '../../../shared/widgets/confirm_delete.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/providers/habits_provider.dart';
 import '../../habits/widgets/habit_form.dart';
-import '../../notifications/screens/notifications_screen.dart';
+import '../../settings/screens/notification_times_screen.dart';
 import '../look_views.dart';
 import '../views/quiet_parts.dart';
 import 'look_parts.dart';
@@ -97,7 +97,7 @@ Future<void> onHabitChoice(
       return showHabitForm(context, existing: habit);
     case HabitChoice.reminders:
       await Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => const NotificationsScreen()));
+          builder: (_) => const NotificationTimesScreen()));
     case HabitChoice.delete:
       // The list may be gone when the question is answered.
       final HabitsNotifier habits = ProviderScope.containerOf(context,

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:event_counter/features/events/models/event_model.dart';
+import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_devices.dart';
@@ -162,6 +163,41 @@ void main() {
       expect(d.events.get('e1')!.checklistDone, <String>['Passport']);
     }
     expect(a.events.get('e1')!.folderId, 'trips');
+  });
+
+  test('a phone that has 1.4.3 takes no choice for a leap day or a milestone',
+      () async {
+    final (Device a, Device b) = await phones();
+    EventModel choose(EventModel e) => withMilestoneReminder(
+            e.withLeapDay(inMarch: true),
+            (label: '1000 days', day: DateTime(2030)),
+            false);
+    await change(a, choose);
+    await b.sync.synchronize();
+    final Device old = await oldDevice(isQuick: true);
+    await old.sync.markRestoreScreenCompleted();
+    Future<void> renameThere(String title) async {
+      await old.sync.syncEvent(old.events
+          .get('e1')!
+          .copyWith(title: title, updatedAt: DateTime.now()));
+      await settle();
+    }
+
+    await renameThere('Old phone');
+    final EventModel first = await meet(<Device>[a, b]);
+    expect(first.title, 'Old phone');
+    expect(first.other,
+        <String, dynamic>{'leapDay': 'march', 'remind:1000 days': false});
+
+    // Also if something was changed here at the same time.
+    await goOnline(old);
+    a.connectivity.online = false;
+    await change(a, pin);
+    await Future<void>.delayed(const Duration(milliseconds: 3));
+    await renameThere('Old phone again');
+    final EventModel second = await meet(<Device>[a, b]);
+    expect((second.title, second.isPinned), ('Old phone again', true));
+    expect(second.other, first.other);
   });
 
   test('what a newer version has added is changed there and kept here',

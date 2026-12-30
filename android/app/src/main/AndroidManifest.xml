@@ -321,6 +321,151 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/new_event_widget_info" />
         </receiver>
+        <!-- One for each kind in WidgetKinds.kt. Never rename one: it would be gone from home screens. -->
+        <receiver
+            android:name=".MilestoneLineWidgetProvider"
+            android:enabled="@bool/widget_line_ready"
+            android:label="@string/widget_line"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_line_info" />
+        </receiver>
+        <receiver
+            android:name=".MoonWidgetProvider"
+            android:enabled="@bool/widget_moon_ready"
+            android:label="@string/widget_moon"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_moon_info" />
+        </receiver>
+        <receiver
+            android:name=".WaitWidgetProvider"
+            android:enabled="@bool/widget_wait_ready"
+            android:label="@string/widget_wait"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wait_info" />
+        </receiver>
+        <receiver
+            android:name=".DueWidgetProvider"
+            android:enabled="@bool/widget_due_ready"
+            android:label="@string/widget_due"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_due_info" />
+        </receiver>
+        <receiver
+            android:name=".PhotoWidgetProvider"
+            android:enabled="@bool/widget_photo_ready"
+            android:label="@string/widget_photo"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_photo_info" />
+        </receiver>
+        <receiver
+            android:name=".ThreeWidgetProvider"
+            android:enabled="@bool/widget_three_ready"
+            android:label="@string/widget_three"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_three_info" />
+        </receiver>
+        <receiver
+            android:name=".MonthWidgetProvider"
+            android:enabled="@bool/widget_month_ready"
+            android:label="@string/widget_month"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_month_info" />
+        </receiver>
+        <receiver
+            android:name=".SpecialWidgetProvider"
+            android:enabled="@bool/widget_special_ready"
+            android:label="@string/widget_special"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_special_info" />
+        </receiver>
+        <receiver
+            android:name=".YearWidgetProvider"
+            android:enabled="@bool/widget_year_ready"
+            android:label="@string/widget_year"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_year_info" />
+        </receiver>
+        <receiver
+            android:name=".FolderWidgetProvider"
+            android:enabled="@bool/widget_folder_ready"
+            android:label="@string/widget_folder"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_folder_info" />
+        </receiver>
+        <receiver
+            android:name=".EntryWidgetProvider"
+            android:enabled="@bool/widget_entry_ready"
+            android:label="@string/widget_entry"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_entry_info" />
+        </receiver>
+        <receiver
+            android:name=".HabitRowWidgetProvider"
+            android:enabled="@bool/widget_row_ready"
+            android:label="@string/widget_row"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_row_info" />
+        </receiver>
         <!-- What is tapped in the widgets, the new day, and reminders of events the app does not know
              of yet. -->
         <receiver
@@ -349,6 +494,17 @@
             android:windowSoftInputMode="stateVisible|adjustResize" />
         <activity
             android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/WidgetConfigTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- The same for the kinds in WidgetKinds.kt that need a choice. -->
+        <activity
+            android:name=".WidgetChoiceActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:theme="@style/WidgetConfigTheme">

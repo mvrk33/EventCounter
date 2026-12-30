@@ -93,8 +93,7 @@ void main() {
       final _Notifications phone = _Notifications();
       notifications = phone;
       await show(tester, <String, dynamic>{'liveNotification': true});
-      expect(
-          find.textContaining('Shown in your notifications'), findsOneWidget);
+      expect(find.text('Always shown'), findsOneWidget);
       expect(notice, findsNothing);
       phone.isAllowed = false;
       await _comeBack(tester);
@@ -127,7 +126,7 @@ void main() {
         'reminderDays': <int>[1],
       });
       expect(tester.takeException(), isNull);
-      expect(find.text('1 day before, at 9:00'), findsOneWidget);
+      expect(find.text('1 day before'), findsOneWidget);
       expect(notice, findsNothing);
       await closeApp(tester);
     });

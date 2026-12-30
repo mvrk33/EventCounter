@@ -39,7 +39,7 @@ ShareWords words(EventModel event, {Milestone? milestone, String? typed}) =>
     ShareWords.of(event, milestone: milestone, today: now, typed: typed);
 
 void main() {
-  tearDown(() => DateHelpers.countsInMonths = false);
+  tearDown(() => DateHelpers.countIn = CountIn.days);
 
   String said(EventModel event, {Milestone? milestone, String? typed}) =>
       words(event, milestone: milestone, typed: typed).words.sentence;
@@ -287,6 +287,61 @@ void main() {
       }
     });
 
+    test('is known in the words of India', () {
+      for (final String title in <String>[
+        'Nanna vardhanthi', 'Nanna vardhanti', 'Thatha vardanthi',
+        'Nanna taddinam', 'Nanna thaddinam', 'Amma abdikam', 'Aabdhikam',
+        'Nanna samvatsarikam', 'Samvatsareekam', 'Nanna masikam',
+        'Pedda karma', 'Chinna karma', 'Dasa dina karma', 'Nanna chanipoyaru',
+        'Papa ki punya tithi', 'Punyathithi', 'Papa punyasmaran',
+        'Papa swargwas', 'Dadi chal basi', 'Dada ji chal base', 'Papa dehant',
+        'Dadi ka nidhan', 'Shradh', 'Sraddham', 'Shraddha of Nana ji',
+        'Shraddhanjali', 'Tehravi', 'Dashakriya vidhi', 'Besna',
+        'Pitru Paksha', 'Tarpanam for thatha', 'Pinda pradanam',
+        'Appa thivasam', 'Ninaivu naal', 'Karumathi', 'Charama varshikam',
+        'Dad expired', 'Father left us', 'Grandpa is no more',
+        'Rahul is no more', 'Shraddha', 'Papa ka shraddha',
+        'Tarpan and Shraddha', "Nana ji's Shraddha and puja",
+        'Shraddha passed away', 'Papa shraddha anniversary',
+        'నాన్న తద్దినం', 'నాన్న శ్రాద్ధం', 'నాన్న సంవత్సరీకం',
+        'నాన్న సాంవత్సరికం', 'నాన్న ఆబ్దికం', 'నాన్న మృతి', 'నాన్న వర్థంతి',
+        'నాన్న వర్ధంతి', 'పెద్ద కర్మ', 'తాతయ్య కాలం చేసారు',
+        'पापा की पुण्य तिथि', 'पापा की पुण्यतिथि', 'पापा स्वर्गवास',
+        'दादी चल बसीं', 'दादाजी का श्राद्ध', 'श्रद्धांजलि', 'माँ का देहान्त',
+        'அப்பா நினைவு தினம்', 'அப்பா திவசம்', 'ಅಪ್ಪ ಪುಣ್ಯಸ್ಮರಣೆ',
+        'বাবার মৃত্যুবার্ষিকী', 'પપ્પાની પુણ્યતિથિ', //
+      ]) {
+        final EventModel e =
+            made(title, inDays(3), every: EventRecurrence.yearly);
+        expect(isLoss(e), isTrue, reason: title);
+        expect(EventCount.of(e).sentence, isNot(contains('to go')),
+            reason: title);
+      }
+    });
+
+    test('good days of India are none', () {
+      for (final String title in <String>[
+        "Shraddha's birthday", 'Shraddha weds Arjun', 'Shraddha birthday',
+        'Birthday of Shraddha', 'Shraddha 5th birthday',
+        'Shraddha Sharma birthday', 'Rahul weds Shraddha',
+        'Shraddha anniversary', 'Rahul and Shraddha', 'Baby Shraddha',
+        'EMI is no more', 'Loan is no more',
+        'Shraddha and Arjun wedding', "Smriti's birthday", 'స్మృతి పుట్టినరోజు',
+        'Janma tithi', 'Akshaya Tritiya', 'Samvatsari', 'Ugadi samvatsaram',
+        'Pelli roju', 'Vivaha varshikotsavam', 'School varshikotsavam',
+        'Maha Mrityunjaya homam', 'महामृत्युंजय जाप', 'మృత్యుంజయ హోమం',
+        'Gandhi Jayanti', 'Vardhan birthday', 'Abhishekam', 'Annaprasana',
+        'Satyanarayana vratam', 'Karma yoga class', 'Karwa Chauth',
+        'Nanna birthday', 'Dada birthday', 'Passport expired', 'Varalakshmi vratam',
+        'Varsha turns 5', 'Masik Shivaratri', 'Smarana birthday',
+        'జన్మదినం', 'పెళ్లి రోజు', 'जन्मदिन', 'शादी की सालगिरह', 'వివాహ వార్షికోత్సవం',
+        'Gruhapravesam', 'Upanayanam', 'Seemantham', 'Barsana Holi',
+        'Moksha birthday', 'Tarpan Ghosh birthday', //
+      ]) {
+        expect(isLoss(made(title, inDays(3))), isFalse, reason: title);
+      }
+    });
+
     test('is known by the emoji of a grave too', () {
       for (final String emoji in <String>['\u{26B0}\u{FE0F}', '\u{1FAA6}']) {
         expect(
@@ -433,11 +488,38 @@ void main() {
     expect(said(made('Exam', inDays(12))), startsWith('12 days to go, Exam, '));
     expect(said(made('Exam', inDays(1))), startsWith('1 day to go, Exam, '));
     expect(said(made('Exam', inDays(0))), startsWith('Today, Exam, '));
-    DateHelpers.countsInMonths = true;
+    DateHelpers.countIn = CountIn.years;
     expect(
         said(made(
             'Quit smoking', DateTime(now.year - 1, now.month, math(now.day)))),
         startsWith('1 year without a cigarette'));
+  });
+
+  test('days that are counted in years are no birthday', () {
+    final EventModel mum =
+        made("Mum's birthday", DateTime(1967, 1, 5), every: EventRecurrence.yearly);
+    for (final (String label, String head) in <(String, String)>[
+      ('15000 days', '41, Mum turned 41'), ('19000 days', '52, Mum turned 52'),
+    ]) {
+      for (final CountIn unit in CountIn.values) {
+        final String sentence = ShareWords.of(mum,
+                today: now,
+                milestone: milestoneOf(mum, label),
+                countIn: unit)
+            .words
+            .sentence;
+        expect(sentence, isNot(startsWith(head)), reason: '$unit');
+        expect(sentence, contains('old'), reason: '$unit');
+      }
+    }
+    expect(
+        ShareWords.of(mum,
+                today: now,
+                milestone: milestoneOf(mum, '41 years'),
+                countIn: CountIn.days)
+            .words
+            .sentence,
+        startsWith('41, Mum turned 41, '));
   });
 
   test('milestones', () {
@@ -503,6 +585,17 @@ void main() {
         }
       }
     }
+  });
+
+  test('a card counts the years from a leap day as the event does', () {
+    final EventModel leap = made('Our wedding', DateTime(2004, 2, 29))
+        .copyWith(recurrence: EventRecurrence.yearly, mode: EventMode.countup);
+    String number(EventModel event) => ShareWords.of(event,
+            today: DateTime(2027, 2, 28), countIn: CountIn.years)
+        .words
+        .number;
+    expect(number(leap), '23');
+    expect(number(leap.withLeapDay(inMarch: true)), '22');
   });
 }
 

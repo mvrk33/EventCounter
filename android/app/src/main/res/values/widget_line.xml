@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of one kind of widget, see WidgetKinds.kt. -->
+<resources>
+    <!-- Whether the phone offers it. False until it is built. -->
+    <bool name="widget_line_ready">true</bool>
+    <string name="widget_line">Line of milestones</string>
+    <string name="widget_line_detail">The milestones of one event: reached, next and later.</string>
+    <string name="line_auto">The next milestone</string>
+    <string name="line_day">day %d</string>
+    <plurals name="line_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="line_open">Open Event Counter for its milestones</string>
+    <string name="line_not_yet">It has no milestones yet</string>
+    <string name="line_none">No milestones yet</string>
+    <string name="line_none_detail">Add the day something began</string>
+</resources>

@@ -7,6 +7,7 @@ import 'package:event_counter/features/looks/views/event_row.dart';
 import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:event_counter/features/widgets/coming_rows.dart';
 import 'package:event_counter/shared/widgets/fluent_picture.dart';
+import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,7 +65,6 @@ void main() {
       event('Wedding', inDays(-990), createdAt: inDays(-100)),
       event('party', today),
     ];
-    // The large event is above them, and so it is among the groups again.
     final LookData app = lookDataOf(
       <({EventModel event, DateTime next})>[
         for (final EventModel e in events)
@@ -78,10 +78,11 @@ void main() {
       others: <EventModel>[reminder],
       pinsFirst: false,
     );
+    // Reminders come after the events of the same day.
     final List<String> shown = <String>[
-      for (final EventGroup group in app.groups)
-        if (group.title != 'Days since')
-          for (final EventModel e in group.events) rowWords(e).title,
+      for (int i = 0; i < 1500; i++)
+        for (final EventModel e in <EventModel>[...app.ahead, ...app.others])
+          if (DateHelpers.sameDay(eventDate(e), inDays(i))) rowWords(e).title,
     ];
     // What ComingUp.kt makes of it.
     final Set<String> milestones = <String>{};

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/utils/date_helpers.dart';
 import '../../events/providers/filtered_events_provider.dart';
 import '../look_board.dart';
 import '../look_views.dart';
@@ -22,7 +23,7 @@ class EventMenuButton extends ConsumerWidget {
     final EventSort sort = ref.watch(
         eventFiltersProvider.select((EventFilters filters) => filters.sort));
     final LookLayout layout = ref.watch(lookLayoutProvider);
-    final bool inMonths = ref.watch(countsInMonthsProvider);
+    final CountIn countIn = ref.watch(countInProvider);
     // Another order than usual should not be forgotten.
     final bool isChanged = sort != EventSort.nearest;
     PopupMenuEntry<void> heading(String text) => PopupMenuItem<void>(
@@ -37,7 +38,7 @@ class EventMenuButton extends ConsumerWidget {
       icon: Badge(
         isLabelVisible: isChanged,
         backgroundColor: color ?? style.accent,
-        child: Icon(Icons.filter_list_rounded,
+        child: Icon(Icons.more_vert_rounded,
             color: color ?? style.ink,
             semanticLabel: isChanged ? sort.label : null),
       ),
@@ -60,14 +61,11 @@ class EventMenuButton extends ConsumerWidget {
           ),
         const PopupMenuDivider(),
         heading('Count in'),
-        for (final (String label, bool isMonths) in const <(String, bool)>[
-          ('Days', false),
-          ('Months and years', true),
-        ])
+        for (final CountIn option in CountIn.values)
           CheckedPopupMenuItem<void>(
-            checked: isMonths == inMonths,
-            onTap: () => setCountsInMonths(ref, isMonths),
-            child: Text(label),
+            checked: option == countIn,
+            onTap: () => setCountIn(ref, option),
+            child: Text(option.label),
           ),
         const PopupMenuDivider(),
         PopupMenuItem<void>(
@@ -86,23 +84,6 @@ class EventMenuButton extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Switches between days, and months and years, for everything that is counted.
-class CountUnitSwitch extends StatelessWidget {
-  const CountUnitSwitch(
-      {super.key, required this.inMonths, required this.onChanged});
-
-  final bool inMonths;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => PillSwitch(
-        isSecond: inMonths,
-        onChanged: onChanged,
-        first: ('Days', 'Count in days'),
-        second: ('Months', 'Count in months and years'),
-      );
 }
 
 /// Two choices on one tinted pill, the chosen one on a white one.
@@ -205,85 +186,6 @@ class PillSwitch extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// The categories in use, in one line of plain words that scrolls sideways.
-class CategoryLine extends StatelessWidget {
-  const CategoryLine({
-    super.key,
-    required this.categories,
-    required this.chosen,
-    required this.onChosen,
-    required this.side,
-    required this.color,
-  });
-
-  final List<String> categories;
-
-  /// Null for all.
-  final String? chosen;
-  final ValueChanged<String?> onChosen;
-
-  /// Left and right of the words, inside the part that scrolls.
-  final double side;
-
-  /// Of the chosen one.
-  final Color color;
-
-  /// Half of the space between two words.
-  static const double _gap = 9;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        // Without its own key it would share the position of the page.
-        key: const PageStorageKey<String>('categories'),
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: side - _gap),
-        child: Row(
-          children: <Widget>[
-            for (final String? category in <String?>[null, ...categories])
-              _word(context, category),
-          ],
-        ),
-      );
-
-  Widget _word(BuildContext context, String? category) {
-    final LookStyle style = LookStyle.of(context);
-    final bool selected = category == chosen;
-    return Semantics(
-      container: true,
-      button: true,
-      selected: selected,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () => onChosen(category),
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _gap),
-              // The first word begins where everything else does.
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Text(
-                  category ?? 'All',
-                  style: style.body(
-                      textStyle: TextStyle(
-                          fontSize: 15,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                          color: selected ? color : style.dim)),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

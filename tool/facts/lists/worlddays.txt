@@ -1,0 +1,169 @@
+# MM-DD | name | one sentence | English Wikipedia article that names the date
+# | picture | group, if it is of one, and * or 2 as in the history
+01-01|New Year's Day|A new year begins almost everywhere.|New Year's Day|fireworks|world *
+01-04|World Braille Day|For the alphabet that can be touched.|World Braille Day|open_book
+01-10|World Hindi Day|For a language of over 600 million people.|World Hindi Day|speech_balloon
+01-12|National Youth Day|Kept in India on the birthday of Swami Vivekananda.|National Youth Day (India)|glowing_star|india 2
+01-15|Army Day in India|For those who guard the country.|Army Day (India)|military_medal|india
+01-23|Parakram Diwas|India keeps the birthday of Subhas Chandra Bose.|Netaji Jayanti|military_medal|india 2
+01-24|National Girl Child Day|India speaks up for its girls.|National Girl Child Day|ribbon|india
+01-24|International Day of Education|A day of the United Nations.|International Day of Education|school
+01-25|National Voters' Day|India's election commission began on this day in 1950.|National Voters' Day|ballot_box_with_ballot|india
+01-26|Republic Day of India|India's constitution came into force in 1950.|Republic Day (India)|classical_building|india *
+01-30|Martyrs' Day in India|India remembers Mahatma Gandhi.|Martyrs' Day (India)|candle|india
+02-02|World Wetlands Day|For lakes, rivers and swamps.|World Wetlands Day|water_wave
+02-04|World Cancer Day|For everyone who fights it.|World Cancer Day|reminder_ribbon
+02-10|World Pulses Day|For lentils, beans and peas.|World Pulses Day|steaming_bowl
+02-11|Women and Girls in Science|A day of the United Nations.|International Day of Women and Girls in Science|microscope
+02-13|World Radio Day|A day of UNESCO.|World Radio Day|studio_microphone
+02-13|National Women's Day in India|The birthday of the poet Sarojini Naidu.|Sarojini Naidu|parrot|india
+02-14|Valentine's Day|For everybody in love.|Valentine's Day|red_heart|world 2
+02-20|World Day of Social Justice|A day of the United Nations.|World Day of Social Justice|handshake
+02-21|International Mother Language Day|For the language you learned first.|International Mother Language Day|speech_balloon|world 2
+02-27|Marathi Language Day|The birthday of the poet Kusumagraj.|Marathi Language Day|speech_balloon|marathi
+02-28|National Science Day|C. V. Raman found his effect on this day in 1928.|National Science Day|rainbow|india 2
+02-29|Leap day|It comes only every four years.|February 29|calendar|world *
+03-03|World Wildlife Day|A day of the United Nations.|World Wildlife Day|lion
+03-08|International Women's Day|For women everywhere.|International Women's Day|bouquet|world *
+03-14|Pi Day|3/14 stands for the first digits of pi.|Pi Day|abacus|world 2
+03-15|World Consumer Rights Day|For fair trade with those who buy.|World Consumer Rights Day|shopping_bags
+03-20|International Day of Happiness|A day of the United Nations.|International Day of Happiness|smiling_face_with_smiling_eyes
+03-20|World Sparrow Day|For the small bird of our houses.|World Sparrow Day|parrot
+03-21|International Day of Forests|A day of the United Nations.|International Day of Forests|evergreen_tree
+03-21|World Down Syndrome Day|21 March, for the third chromosome 21.|World Down Syndrome Day|heart_hands
+03-21|World Poetry Day|A day of UNESCO.|World Poetry Day|writing_hand
+03-22|World Water Day|For the water we drink.|World Water Day|droplet|world 2
+03-22|Bihar Day|Bihar was made a province in 1912.|Bihar Day|classical_building|hindi
+03-23|World Meteorological Day|For those who tell us the weather.|World Meteorological Day|cloud
+03-24|World Tuberculosis Day|Robert Koch announced the germ on this day in 1882.|World Tuberculosis Day|stethoscope
+03-27|World Theatre Day|For the stage and those on it.|World Theatre Day|performing_arts
+04-02|International Children's Book Day|The birthday of Hans Christian Andersen.|International Children's Book Day|books
+04-02|World Autism Awareness Day|A day of the United Nations.|World Autism Awareness Day|puzzle_piece
+04-05|National Maritime Day in India|The first Indian steamship set off for London in 1919.|National Maritime Day|ship|india
+04-06|International Day of Sport for Development and Peace|The first modern Olympic Games began on this day.|International Day of Sport for Development and Peace|soccer_ball
+04-07|World Health Day|The World Health Organization was founded on this day in 1948.|World Health Day|heart_with_ribbon|world 2
+04-11|National Safe Motherhood Day|Kept in India on the birthday of Kasturba Gandhi.|Kasturba Gandhi|pregnant_woman|india
+04-12|International Day of Human Space Flight|Yuri Gagarin flew on this day in 1961.|International Day of Human Space Flight|rocket|world 2
+04-14|Ambedkar Jayanti|The birthday of B. R. Ambedkar.|Ambedkar Jayanti|open_book|india *
+04-15|World Art Day|The birthday of Leonardo da Vinci.|World Art Day|artist_palette
+04-18|World Heritage Day|For monuments and old places.|International Day for Monuments and Sites|classical_building
+04-22|Earth Day|For the only planet we have.|Earth Day|globe_showing_asia_australia|world *
+04-23|World Book Day|A day of UNESCO.|World Book Day|books|world 2
+04-24|National Panchayati Raj Day|For the councils of India's villages.|National Panchayati Raj Day|house_with_garden|india
+04-25|World Malaria Day|For a world without malaria.|World Malaria Day|stethoscope
+04-26|World Intellectual Property Day|For those with ideas.|World Intellectual Property Day|light_bulb
+04-29|International Dance Day|For everyone who dances.|International Dance Day|ballet_shoes
+04-30|International Jazz Day|A day of UNESCO.|International Jazz Day|saxophone
+05-01|Workers' Day|For everyone who works.|International Workers' Day|hammer_and_wrench|world *
+05-01|Maharashtra Day|Maharashtra was founded in 1960.|Maharashtra Day|classical_building|marathi 2
+05-01|Gujarat Day|Gujarat was founded in 1960.|Gujarat Day|classical_building|india
+05-03|World Press Freedom Day|A day of the United Nations.|World Press Freedom Day|memo
+05-04|Star Wars Day|May the fourth be with you.|Star Wars Day|star
+05-04|Directors' Day of Telugu cinema|The birthday of Dasari Narayana Rao, who directed over 150 films.|Dasari Narayana Rao|clapper_board|telugu 2
+05-08|World Red Cross Day|The birthday of Henry Dunant.|World Red Cross and Red Crescent Day|adhesive_bandage
+05-12|International Nurses Day|The birthday of Florence Nightingale.|International Nurses Day|stethoscope
+05-15|International Day of Families|A day of the United Nations.|International Day of Families|house
+05-17|World Telecommunication Day|For everything that connects us.|World Telecommunication and Information Society Day|telephone_receiver
+05-18|International Museum Day|Museums around the world invite people in.|International Museum Day|framed_picture
+05-20|World Bee Day|For the small helpers of farmers.|World Bee Day|honeybee
+05-21|International Tea Day|A day of the United Nations.|International Tea Day|teapot
+05-22|World Biodiversity Day|For all kinds of life.|International Day for Biological Diversity|butterfly
+05-31|World No Tobacco Day|A good day to stop.|World No Tobacco Day|no_smoking
+06-01|World Milk Day|For the glass in the morning.|World Milk Day|glass_of_milk
+06-02|Telangana Formation Day|Telangana became a state in 2014.|Telangana Day|glowing_star|telugu *
+06-03|World Bicycle Day|A day of the United Nations.|World Bicycle Day|person_biking
+06-05|World Environment Day|For nature around us.|World Environment Day|deciduous_tree|world 2
+06-08|World Oceans Day|For the sea that covers most of Earth.|World Oceans Day|water_wave
+06-12|World Day Against Child Labour|Children belong in school.|World Day Against Child Labour|school
+06-14|World Blood Donor Day|One gift can save up to three people.|World Blood Donor Day|drop_of_blood
+06-20|World Refugee Day|For all who had to leave home.|World Refugee Day|tent
+06-21|International Day of Yoga|Asked for by India and kept by the world since 2015.|International Day of Yoga|person_in_lotus_position|world *
+06-21|World Music Day|Music in every street.|Fête de la Musique|musical_notes
+06-23|International Olympic Day|The Olympic Committee was founded on this day in 1894.|Olympic Day|sports_medal
+06-29|National Statistics Day in India|The birthday of P. C. Mahalanobis.|Prasanta Chandra Mahalanobis|bar_chart|india
+06-30|Asteroid Day|A large one fell over Siberia on this day in 1908.|Asteroid Day|comet
+07-01|National Doctors' Day in India|The birthday of Bidhan Chandra Roy.|National Doctors' Day|stethoscope|india 2
+07-11|World Population Day|We were five billion on this day in 1987.|World Population Day|baby
+07-12|Malala Day|The birthday of Malala Yousafzai.|Malala Yousafzai|school
+07-17|World Emoji Day|It is the date on the calendar emoji.|World Emoji Day|party_popper
+07-18|Nelson Mandela International Day|Give 67 minutes to others.|Mandela Day|handshake
+07-18|Birthday of Soundarya|Loved as an actress in Telugu and Kannada films.|Soundarya|clapper_board|telugu
+07-20|International Chess Day|The world chess federation was founded in 1924.|International Chess Day|chess_pawn
+07-28|World Hepatitis Day|For healthy livers.|World Hepatitis Day|stethoscope
+07-29|International Tiger Day|Most wild tigers live in India.|International Tiger Day|tiger|world 2
+07-30|International Day of Friendship|A day of the United Nations.|International Friendship Day|handshake
+08-08|International Cat Day|For the ones who own us.|International Cat Day|cat
+08-09|International Day of the World's Indigenous Peoples|A day of the United Nations.|International Day of the World's Indigenous Peoples|deciduous_tree
+08-10|World Lion Day|For the king of animals.|World Lion Day|lion
+08-12|International Youth Day|A day of the United Nations.|International Youth Day|backpack
+08-12|World Elephant Day|For the largest animal on land.|World Elephant Day|elephant
+08-13|International Left-Handers Day|About one in ten people is left-handed.|International Lefthanders Day|writing_hand
+08-15|Independence Day of India|India became free in 1947.|Independence Day (India)|sparkler|india *
+08-19|World Humanitarian Day|For those who help in need.|World Humanitarian Day|handshake
+08-20|World Mosquito Day|Ronald Ross found how malaria spreads, in Secunderabad in 1897.|World Mosquito Day|microscope|telugu
+08-23|National Space Day in India|Chandrayaan-3 landed on this day in 2023.|National Space Day|rocket|india *
+08-26|International Dog Day|For the best friend.|International Dog Day|dog
+08-29|Telugu Language Day|The birthday of Gidugu Venkata Ramamurthy.|Telugu Language Day|speech_balloon|telugu *
+08-29|National Sports Day in India|The birthday of Dhyan Chand.|National Sports Day|field_hockey|india 2
+09-05|Teachers' Day in India|The birthday of Sarvepalli Radhakrishnan.|Teachers' Day (India)|school|india *
+09-08|International Literacy Day|A day of UNESCO.|International Literacy Day|open_book
+09-09|Telangana Language Day|The birthday of the poet Kaloji Narayana Rao.|Telangana Language Day|speech_balloon|telugu 2
+09-14|Hindi Day|Hindi was chosen as an official language in 1949.|Hindi Day|speech_balloon|hindi 2
+09-15|Engineers' Day in India|The birthday of M. Visvesvaraya.|Engineer's Day|building_construction|india 2
+09-15|International Day of Democracy|A day of the United Nations.|International Day of Democracy|ballot_box_with_ballot
+09-16|World Ozone Day|Countries agreed to save the ozone layer in 1987.|International Day for the Preservation of the Ozone Layer|globe_showing_americas
+09-21|International Day of Peace|A day of the United Nations.|International Day of Peace|dove|world 2
+09-23|International Day of Sign Languages|A day of the United Nations.|International Day of Sign Languages|heart_hands
+09-26|European Day of Languages|For all languages of Europe.|European Day of Languages|speech_balloon
+09-27|World Tourism Day|For everyone who travels.|World Tourism Day|luggage
+09-28|World Rabies Day|A vaccine keeps dogs and people safe.|World Rabies Day|dog
+09-29|World Heart Day|For the muscle that never rests.|World Heart Day|anatomical_heart
+09-30|International Translation Day|For those who carry words across.|International Translation Day|speech_balloon
+10-01|International Day of Older Persons|A day of the United Nations.|International Day of Older Persons|heart_hands
+10-01|International Coffee Day|For the cup in the morning.|International Coffee Day|hot_beverage
+10-01|International Music Day|Begun by Yehudi Menuhin in 1975.|International Music Day|musical_notes
+10-01|World Vegetarian Day|A day with no meat.|World Vegetarian Day|green_salad
+10-02|Gandhi Jayanti|The birthday of Mahatma Gandhi, and the day of non-violence.|Gandhi Jayanti|dove|india *
+10-04|World Animal Day|For all animals.|World Animal Day|paw_prints
+10-05|World Teachers' Day|A day of UNESCO.|World Teachers' Day|school
+10-08|Indian Air Force Day|It was founded in 1932.|Indian Air Force|airplane|india
+10-09|World Post Day|Countries founded a union for the world's post in 1874.|World Post Day|love_letter
+10-10|World Mental Health Day|It is good to talk.|World Mental Health Day|brain
+10-11|International Day of the Girl Child|A day of the United Nations.|International Day of the Girl Child|ribbon
+10-15|World Students' Day|Kept in India on the birthday of A. P. J. Abdul Kalam.|World Students' Day|books|india 2
+10-15|Global Handwashing Day|Soap saves lives.|Global Handwashing Day|soap
+10-16|World Food Day|For enough to eat for everyone.|World Food Day|steaming_bowl
+10-24|United Nations Day|Their charter came into force in 1945.|United Nations Day|globe_showing_americas|world 2
+10-31|National Unity Day|The birthday of Sardar Vallabhbhai Patel.|Rashtriya Ekta Diwas|handshake|india 2
+10-31|Halloween|Pumpkins with faces look out of the windows.|Halloween|jack_o_lantern|world 2
+11-01|Andhra Pradesh Formation Day|Andhra Pradesh was founded in 1956.|Andhra Pradesh|glowing_star|telugu *
+11-01|Kannada Rajyotsava|Karnataka was founded in 1956.|Karnataka Rajyotsava|glowing_star|kannada *
+11-01|Kerala Piravi|Kerala was founded in 1956.|Kerala Piravi|palm_tree|malayalam *
+11-11|National Education Day in India|The birthday of Abul Kalam Azad.|National Education Day (India)|graduation_cap|india
+11-13|World Kindness Day|A good word costs nothing.|World Kindness Day|heart_hands|world 2
+11-14|Children's Day in India|The birthday of Jawaharlal Nehru.|Children's Day (India)|balloon|india *
+11-14|World Diabetes Day|The birthday of Frederick Banting, who helped to find insulin.|World Diabetes Day|drop_of_blood
+11-15|Tribal Pride Day in India|The birthday of Birsa Munda.|Janjatiya Gaurav Divas|evergreen_tree|india 2
+11-16|International Day for Tolerance|A day of the United Nations.|International Day for Tolerance|handshake
+11-17|International Students' Day|For everyone who learns.|International Students' Day|graduation_cap
+11-19|International Men's Day|For men and boys.|International Men's Day|necktie|world 2
+11-19|Birthday of Rani Lakshmibai|India remembers the brave queen of Jhansi.|November 19|crown|india 2
+11-20|World Children's Day|The rights of children were agreed on in 1959 and 1989.|World Children's Day|teddy_bear
+11-21|World Television Day|A day of the United Nations.|World Television Day|television
+11-26|Constitution Day in India|India's constitution was adopted in 1949.|Constitution Day (India)|open_book|india 2
+11-26|National Milk Day|The birthday of Verghese Kurien.|Verghese Kurien|glass_of_milk|india
+12-01|World AIDS Day|The red ribbon stands for it.|World AIDS Day|reminder_ribbon
+12-03|Persons with Disabilities|A day of the United Nations.|International Day of Persons with Disabilities|handshake
+12-04|Indian Navy Day|India thanks its navy.|Navy Day (India)|ship|india
+12-05|International Volunteer Day|For all who help without pay.|International Volunteer Day|handshake
+12-05|World Soil Day|For the ground that feeds us.|World Soil Day|seedling
+12-07|Armed Forces Flag Day|India collects money for its soldiers and their families.|Armed Forces Flag Day|ribbon|india
+12-10|Human Rights Day|The United Nations declared them in 1948.|Human Rights Day|dove|world 2
+12-11|International Mountain Day|A day of the United Nations.|International Mountain Day|snow_capped_mountain
+12-18|International Migrants Day|A day of the United Nations.|International Migrants Day|luggage
+12-18|World Arabic Language Day|A day of the United Nations.|World Arabic Language Day|speech_balloon
+12-22|National Mathematics Day|The birthday of Srinivasa Ramanujan.|National Mathematics Day (India)|abacus|india 2
+12-23|Farmers' Day in India|The birthday of Chaudhary Charan Singh.|Charan Singh|sheaf_of_rice|india 2
+12-24|Christmas Eve|The evening before Christmas.|Christmas Eve|christmas_tree|christian 2
+12-25|Christmas|Christians keep the birth of Jesus.|Christmas|christmas_tree|christian *
+12-31|New Year's Eve|The last evening of the year.|New Year's Eve|sparkler|world 2

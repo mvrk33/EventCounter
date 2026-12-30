@@ -8,33 +8,36 @@ import '../../shared/widgets/fluent_picture.dart';
 import '../events/models/event_model.dart';
 import '../looks/views/scene_art.dart';
 import '../looks/views/scenery.dart';
+import 'collage.dart';
 import 'share_words.dart';
 
 /// The styles to choose from. The first is the one made for the event.
 enum ShareStyle {
   own,
   photo,
+
+  /// Up to six photos.
+  collage,
   days,
   simple,
 
   /// Where there are no days to show: the scenery, by night.
   night;
 
-  /// Those for [words], always four.
+  /// Those for [words], always five.
   static List<ShareStyle> of(ShareWords words) => <ShareStyle>[
         own,
         photo,
+        collage,
         if (words.dots == null || words.kind == CardKind.dots) night else days,
         simple,
       ];
 
   String label(ShareWords words) => switch (this) {
-        own =>
-          words.kind == CardKind.rings && ringsIn(words.words.number) == null
-              ? 'Couple'
-              : words.kind.label,
+        own => words.kind.label,
         photo => 'Photo',
-        days => 'Days',
+        collage => 'Collage',
+        days => 'Dots',
         simple => 'Simple',
         night => 'Night',
       };
@@ -57,7 +60,7 @@ class ShareCard extends StatelessWidget {
     this.style = ShareStyle.own,
     this.isStory = false,
     this.hasMark = true,
-    this.photo,
+    this.photos = const <ui.Image>[],
   });
 
   final ShareWords words;
@@ -67,7 +70,9 @@ class ShareCard extends StatelessWidget {
   final ShareStyle style;
   final bool isStory;
   final bool hasMark;
-  final ui.Image? photo;
+
+  /// Without any, scenery stands in their places.
+  final List<ui.Image> photos;
 
   static const double width = 1080;
   static Size sizeOf({required bool isStory}) =>
@@ -221,7 +226,7 @@ class _Sheet {
   static const Color _blue = Color(0xFF1F5F8B);
 
   Color get ground => switch (card.style) {
-        ShareStyle.photo => Colors.white,
+        ShareStyle.photo || ShareStyle.collage => Colors.white,
         ShareStyle.simple => const Color(0xFFF8F3EC),
         ShareStyle.days => _dotsGround,
         ShareStyle.night => art.cardColour,
@@ -237,6 +242,7 @@ class _Sheet {
 
   List<Widget> build() => switch (card.style) {
         ShareStyle.photo => _photo(),
+        ShareStyle.collage => _collage(),
         ShareStyle.simple => _simple(),
         ShareStyle.days => _dots(),
         ShareStyle.night => _scene(Brightness.dark),
@@ -633,6 +639,7 @@ class _Sheet {
       ),
       _picture(
           words.line.endsWith('to go') ||
+                  words.line.endsWith('left') ||
                   words.line.contains('until') ||
                   _isCalm
               ? art.pictures.large
@@ -722,7 +729,7 @@ class _Sheet {
     final CardWords words = _words.words;
     const TextAlign middle = TextAlign.center;
     final bool hasGarland = const <Scene>{
-      Scene.birthday, Scene.love, Scene.concert, //
+      Scene.birthday, Scene.love, Scene.romance, Scene.concert, //
     }.contains(art.scene);
     double y = (hasGarland ? 128 : 92) + o;
     final double top = y;
@@ -767,33 +774,28 @@ class _Sheet {
     ];
   }
 
-  List<Widget> _photo() {
-    final double below = size.height - 500;
+  /// "days married, Meera & Arjun", below or between photos.
+  String get _about {
     final CardWords words = _words.words;
-    final String about = <String>[words.line, words.name]
+    return <String>[words.line, words.name]
         .where((String s) => s.isNotEmpty)
         .join(words.line.endsWith('since') || words.line.endsWith('until')
             ? ' '
             : ', ');
+  }
+
+  List<Widget> _photo() {
+    final double below = size.height - 500;
+    final CardWords words = _words.words;
     return <Widget>[
       Positioned(
         left: 0,
         top: 0,
         width: 1080,
         height: below,
-        child: card.photo == null
-            ? ColoredBox(
-                color: const Color(0xFFD9D4CD),
-                child: Center(
-                  child: Text('Your photo',
-                      style:
-                          _sans(52, FontWeight.w500, const Color(0xFF4B443E))),
-                ),
-              )
-            : RawImage(
-                image: card.photo,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.high),
+        child: card.photos.isEmpty
+            ? ScenePhoto(card, 0)
+            : CardPhoto(card.photos.first),
       ),
       Positioned(
         left: 66,
@@ -804,12 +806,55 @@ class _Sheet {
             digits: 0.7,
             style: _sans(100, FontWeight.w700, _card, spacing: -0.045)),
       ),
-      _text(72, below + 272, 936, 118, about,
+      _text(72, below + 272, 936, 118, _about,
           _sans(54, FontWeight.w600, const Color(0xFF1F1A17), height: 1.2),
           lines: 2, alignment: Alignment.centerLeft),
       _text(72, below + 394, 936, 42, words.date,
           _sans(30, FontWeight.w400, const Color(0xFF5A524C))),
       ..._mark(const Color(0xFF665D57), y: 1300),
+    ];
+  }
+
+  List<Widget> _collage() {
+    final CardWords words = _words.words;
+    final int count =
+        card.photos.isEmpty ? ScenePhoto.count : card.photos.length;
+    final (photos: List<Rect> places, words: Rect band) =
+        collageOf(count,
+            isStory: _isStory,
+            hasMark: card.hasMark,
+            areWide: card.photos.every((ui.Image p) => p.width > p.height));
+    const TextAlign middle = TextAlign.center;
+    final double high = band.height - 156;
+    final double y = band.top + 12;
+    return <Widget>[
+      for (final (int i, Rect place) in places.indexed)
+        Positioned.fromRect(
+          rect: place,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(40),
+            child: card.photos.isEmpty
+                ? ScenePhoto(card, i)
+                : CardPhoto(card.photos[i]),
+          ),
+        ),
+      Positioned(
+        left: band.left,
+        top: y,
+        child: BigNumber(words.number,
+            box: Size(band.width, high),
+            height: high - 30,
+            digits: 0.7,
+            style: _sans(100, FontWeight.w700, _card, spacing: -0.045),
+            isCentred: true),
+      ),
+      _text(band.left + 20, y + high, band.width - 40, 86, _about,
+          _sans(50, FontWeight.w600, const Color(0xFF1F1A17), height: 1.2),
+          lines: 2, align: middle, alignment: Alignment.center),
+      _text(band.left + 20, y + high + 95, band.width - 40, 44, words.date,
+          _sans(31, FontWeight.w400, const Color(0xFF5A524C)),
+          align: middle, alignment: Alignment.topCenter),
+      ..._mark(const Color(0xFF665D57), y: 1301, isCentred: true),
     ];
   }
 
@@ -846,7 +891,7 @@ class _Sheet {
 }
 
 /// A large number in the middle of the height of its box, as large as [height]
-/// and the width allow, with two short lines beside it.
+/// and the width allow, with short lines beside it.
 class BigNumber extends StatelessWidget {
   const BigNumber(this.number,
       {super.key,
@@ -900,8 +945,15 @@ class _NumberPainter extends CustomPainter {
             textDirection: TextDirection.ltr)
           ..layout());
     final double beside = stack == null ? 0 : stack.width + _space;
-    // The two lines stay readable beside a long number.
-    final double small = math.min(1, size.width * 0.34 / math.max(beside, 1));
+    // The lines stay readable beside a long number, and all of them are seen:
+    // "years, 8 months, 23 days, to go".
+    final double small = math.min(
+        1,
+        math.min(
+            size.width *
+                (of.stack.split('\n').length > 2 ? 0.42 : 0.34) /
+                math.max(beside, 1),
+            stack == null ? 1 : size.height / stack.height));
     final double scale = math.min(1, (size.width - beside * small) / number);
     final double all = number * scale + beside * small;
     canvas

@@ -1,5 +1,20 @@
 import '../../features/events/models/event_model.dart';
 import '../../features/events/utils/calm.dart';
+import '../../features/events/utils/milestones.dart' show savedEventId;
+
+/// How the app counts, for all events or for one of them. The names must never
+/// change, as they are saved.
+enum CountIn {
+  days('Days'),
+  months('Months'),
+  years('Years'),
+
+  /// "2 years 8 months 23 days".
+  exact('Exact');
+
+  const CountIn(this.label);
+  final String label;
+}
 
 class DateBreakdown {
   const DateBreakdown({
@@ -35,8 +50,10 @@ class DateHelpers {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  static int monthsBetween(DateTime from, DateTime to) {
-    final DateBreakdown breakdown = breakdownBetween(from, to);
+  static int monthsBetween(DateTime from, DateTime to,
+      {bool isLeapDayInMarch = false}) {
+    final DateBreakdown breakdown =
+        breakdownBetween(from, to, isLeapDayInMarch: isLeapDayInMarch);
     return breakdown.sign * breakdown.totalMonths;
   }
 
@@ -44,7 +61,10 @@ class DateHelpers {
     return monthsBetween(from, to) ~/ 12;
   }
 
-  static DateBreakdown breakdownBetween(DateTime from, DateTime to) {
+  /// With [isLeapDayInMarch], a year from 29 February is full on 1 March, and not
+  /// on 28 February.
+  static DateBreakdown breakdownBetween(DateTime from, DateTime to,
+      {bool isLeapDayInMarch = false}) {
     final DateTime start = normalizeDay(from);
     final DateTime end = normalizeDay(to);
     if (sameDay(start, end)) {
@@ -57,24 +77,36 @@ class DateHelpers {
 
     // Always counted from the first day: going month by month, a 31st would
     // become a 28th in February and stay one.
+    DateTime after(int months) {
+      final DateTime day = _addMonthsClamped(first, months);
+      return isLeapDayInMarch && first.day == 29 && day.day == 28
+          ? DateTime(day.year, DateTime.march)
+          : day;
+    }
+
     int months = (last.year - first.year) * 12 + last.month - first.month;
-    if (_addMonthsClamped(first, months).isAfter(last)) months -= 1;
+    if (after(months).isAfter(last)) months -= 1;
 
     return DateBreakdown(
       sign: sign,
       years: months ~/ 12,
       months: months % 12,
-      days: daysBetween(_addMonthsClamped(first, months), last),
+      days: daysBetween(after(months), last),
     );
   }
 
   /// The date an event counts towards (countdown) or from (count-up).
   /// Recurring countdowns target their next occurrence, not the original date.
+  /// What goes on for several days counts towards its last one once it has begun.
   static DateTime effectiveDate(EventModel event) {
-    return event.mode == EventMode.countdown
+    return event.mode == EventMode.countdown || isUnderway(event)
         ? event.nextOccurrenceDate
         : event.date;
   }
+
+  /// Whether [event] has begun before today and goes on.
+  static bool isUnderway(EventModel event) =>
+      event.isUnderway(normalizeDay(DateTime.now()));
 
   /// False once a one-time countdown has passed: it then counts up instead of
   /// showing a negative number of days left. What is still ahead always counts
@@ -111,15 +143,32 @@ class DateHelpers {
     return unit;
   }
 
-  /// Whether the app counts in months and years instead of days. One choice for
-  /// all events, so that they can be compared; see countsInMonthsProvider.
-  static bool countsInMonths = false;
+  /// How the app counts. One choice for all events, so that they can be
+  /// compared; see countInProvider.
+  static CountIn countIn = CountIn.days;
 
-  /// The unit in which the app shows [event]: days, or the largest that is not
-  /// zero. The widgets have their own, see [eventDisplayUnit].
-  static EventCountUnit shownUnit(EventModel event) => countsInMonths
-      ? eventDisplayUnit(event.copyWith(countUnit: EventCountUnit.years))
-      : EventCountUnit.days;
+  /// The events for which the user wants another one, by their id.
+  static Map<String, CountIn> countInOf = const <String, CountIn>{};
+
+  /// Whether the app counts in something else than days.
+  static bool get countsInMonths => countIn != CountIn.days;
+
+  /// A milestone has that of its event, unless it was given its own.
+  static CountIn countInFor(EventModel event) =>
+      countInOf[event.id] ?? countInOf[savedEventId(event.id)] ?? countIn;
+
+  /// The unit in which the app shows [event], or the next smaller one while the
+  /// count is still zero in it. The widgets have their own, see
+  /// [eventDisplayUnit].
+  static EventCountUnit shownUnit(EventModel event, {CountIn? countIn}) =>
+      switch (countIn ?? countInFor(event)) {
+        CountIn.days => EventCountUnit.days,
+        CountIn.months =>
+          eventDisplayUnit(event.copyWith(countUnit: EventCountUnit.months)),
+        CountIn.years ||
+        CountIn.exact =>
+          eventDisplayUnit(event.copyWith(countUnit: EventCountUnit.years)),
+      };
 
   /// "12 days", or "2 months" if the app counts in months and years. [from] is
   /// today.
@@ -128,7 +177,7 @@ class DateHelpers {
       final DateTime start = normalizeDay(from ?? DateTime.now());
       final int months = monthsBetween(
           start, DateTime(start.year, start.month, start.day + days));
-      if (months >= 12) return plural(months ~/ 12, 'year');
+      if (months >= 12 && countIn != CountIn.months) return plural(months ~/ 12, 'year');
       if (months > 0) return plural(months, 'month');
     }
     return plural(days, 'day');
@@ -153,12 +202,18 @@ class DateHelpers {
 
   static String eventCountDescription(EventModel event) {
     final String phrase = eventCountPhrase(event.copyWith(
-        countUnit: countsInMonths ? EventCountUnit.years : EventCountUnit.days));
+        countUnit: switch (countInFor(event)) {
+      CountIn.days => EventCountUnit.days,
+      CountIn.months => EventCountUnit.months,
+      CountIn.years || CountIn.exact => EventCountUnit.years,
+    }));
     final String suffix = !isCountingDown(event)
         ? 'since'
         : isLoss(event)
             ? 'until'
-            : 'to go';
+            : isUnderway(event)
+                ? 'left'
+                : 'to go';
     return '$phrase $suffix';
   }
 
@@ -202,7 +257,8 @@ class DateHelpers {
     final DateTime date = effectiveDate(event);
     return isCountingDown(event)
         ? breakdownBetween(now, date)
-        : breakdownBetween(date, now);
+        : breakdownBetween(date, now,
+            isLeapDayInMarch: event.isLeapDayInMarch);
   }
 
   static DateTime _addMonthsClamped(DateTime date, int months) {

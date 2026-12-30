@@ -16,6 +16,8 @@ import 'package:event_counter/features/habits/providers/habits_provider.dart';
 import 'package:event_counter/features/looks/look.dart';
 import 'package:event_counter/features/looks/look_board.dart';
 import 'package:event_counter/features/looks/look_views.dart';
+import 'package:event_counter/features/looks/main_days.dart';
+import 'package:event_counter/features/special/day_facts.dart';
 import 'package:event_counter/features/looks/pages/event_form_page.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/looks/pages/event_tools.dart';
@@ -25,6 +27,7 @@ import 'package:event_counter/features/looks/pages/look_home.dart';
 import 'package:event_counter/features/looks/views/classic_views.dart';
 import 'package:event_counter/features/notifications/screens/notifications_screen.dart';
 import 'package:event_counter/features/settings/screens/settings_screen.dart';
+import 'package:event_counter/features/special/pages/discover_view.dart';
 import 'package:event_counter/shared/utils/date_helpers.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +39,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/fake_devices.dart';
 import 'classic_app.dart' show TestAuth, TestSync, TestUser, contrast;
 
+const Key _sideways = ValueKey<String>('sideways');
+
 /// Shows what the shared parts hand to a look, whatever the looks make of it.
 class _PlainViews extends ClassicViews {
   const _PlainViews();
@@ -46,16 +51,15 @@ class _PlainViews extends ClassicViews {
       <Widget>[
         SliverList.list(children: <Widget>[
           if (notice != null) notice,
-          if (data.eventCount > 0)
-            EventMenuButton(onNewFolder: actions.addFolder),
-          if (data.categories.length > 1)
-            CategoryLine(
-              categories: data.categories,
-              chosen: data.category,
-              onChosen: actions.showCategory,
-              side: 24,
-              color: Colors.black,
+          if (data.categories.length > 1) ...<Widget>[
+            TextButton(
+                onPressed: actions.chooseShown, child: const Text('Kinds')),
+            const SingleChildScrollView(
+              key: _sideways,
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(width: 900, height: 48),
             ),
+          ],
           for (final EventGroup group in data.groups) ...<Widget>[
             Text('${group.title} (${group.events.length})'),
             for (final EventModel event in group.events) Text(event.title),
@@ -221,36 +225,52 @@ void main() {
           ],
       };
 
+  /// The days of the week that have something, by how far away they are.
+  Map<int, List<String>> weekOf(LookData data) => <int, List<String>>{
+        for (final (int i, WeekDay day) in data.week.indexed)
+          if (day.events.isNotEmpty || day.great.isNotEmpty)
+            i: <String>[
+              for (final EventModel event in day.events) event.id,
+              for (final GreatDay great in day.great) great.name,
+            ],
+      };
+
   group('the lists of the main screen', () {
-    test('are split by date: today and the six days after it, and later', () {
+    test('have the week first, and below what comes later or is over', () {
       final LookData data = dataOf(<EventModel>[
         made('first', 0),
         made('today', 0),
         made('in 6', 6),
         made('in 7', 7),
+        made('in 8', 8),
         made('yesterday', -1, mode: 'countup'),
       ]);
       expect(data.next?.id, anyOf('first', 'today'));
-      expect(data.groups.map((EventGroup g) => g.title),
-          <String>['This week', 'Later', 'Days since']);
-      expect(groupsOf(data)['This week'],
-          unorderedEquals(<String>['first', 'today', 'in 6']));
-      expect(groupsOf(data)['This week']!.first, data.next!.id);
-      expect(groupsOf(data)['Later'], <String>['in 7']);
-      expect(groupsOf(data)['Days since'], <String>['yesterday']);
+      expect(data.week, hasLength(7));
+      expect(weekOf(data), <int, List<String>>{
+        0: <String>['first', 'today'],
+        6: <String>['in 6'],
+      });
+      expect(groupsOf(data), <String, List<String>>{
+        'Later': <String>['in 7', 'in 8'],
+        'Days since': <String>['yesterday'],
+      });
     });
 
-    test('have one heading for what is ahead if nothing comes this week', () {
-      expect(
-          groupsOf(dataOf(<EventModel>[made('next', 9), made('later', 19)])),
-          <String, List<String>>{
-            'Coming up': <String>['next', 'later'],
-          });
-      // The large one is not repeated if there is no other.
+    test('do not repeat what is in the large picture', () {
+      final LookData data =
+          dataOf(<EventModel>[made('next', 9), made('later', 19)]);
+      expect(data.next?.id, 'next');
+      expect(weekOf(data), isEmpty);
+      expect(groupsOf(data), <String, List<String>>{
+        'Later': <String>['later'],
+      });
       expect(dataOf(<EventModel>[made('next', 1)]).groups, isEmpty);
-      expect(groupsOf(dataOf(<EventModel>[yearly('wedding', 20)])),
+      expect(dataOf(<EventModel>[yearly('wedding', 20)]).groups, isEmpty);
+      // The days since the last cigarette count more than its next year.
+      expect(groupsOf(dataOf(<EventModel>[yearly('Quit smoking', 20)])),
           <String, List<String>>{
-            'Days since': <String>['wedding'],
+            'Days since': <String>['Quit smoking'],
           });
     });
 
@@ -262,28 +282,17 @@ void main() {
       final LookData data = dataOf(events);
       expect(data.next?.id, 'birthday');
       expect(groupsOf(data), <String, List<String>>{
-        'Coming up': <String>['birthday', 'anniversary'],
+        'Later': <String>['anniversary'],
       });
-      // Among the pinned ones if it is pinned, and only there.
+      // Also if it is pinned.
       expect(
           groupsOf(dataOf(<EventModel>[
             events.first,
             events.last.copyWith(isPinned: true),
           ])),
           <String, List<String>>{
-            'Pinned': <String>['birthday'],
-            'Coming up': <String>['anniversary'],
+            'Later': <String>['anniversary'],
           });
-      // With its days since if it counts up as well.
-      final LookData both = dataOf(<EventModel>[
-        events.first,
-        yearly('wedding', 43, isPinned: true),
-      ]);
-      expect(groupsOf(both), <String, List<String>>{
-        'Pinned': <String>['wedding'],
-        'Coming up': <String>['wedding', 'anniversary'],
-      });
-      expect(EventCount.of(both.groups.first.events.single).isPast, isTrue);
     });
 
     test('start with the pinned events, past ones too', () {
@@ -297,8 +306,11 @@ void main() {
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['pinned later', 'pinned new', 'pinned old'],
-        'This week': <String>['next', 'soon'],
         'Days since': <String>['old'],
+      });
+      expect(weekOf(data), <int, List<String>>{
+        1: <String>['next'],
+        2: <String>['soon'],
       });
       expect(data.ahead.map((EventModel e) => e.id),
           <String>['next', 'soon', 'pinned later']);
@@ -327,7 +339,10 @@ void main() {
           for (final String name in names.toList()..shuffle(Random(1)))
             made(name, days, mode: days < 0 ? 'countup' : 'countdown'),
         ]);
-        expect(groupsOf(data).values.single, names);
+        expect(
+            days == 5 ? weekOf(data)[5] : groupsOf(data).values.single,
+            // The first is in the large picture.
+            days == 50 ? names.skip(1) : names);
         expect(data.next?.id, days < 0 ? null : names.first);
       }
     });
@@ -353,16 +368,16 @@ void main() {
           isTrue);
     });
 
-    test('show a pinned event that repeats and counts up in both ways', () {
+    test('show a pinned event that repeats and counts up once', () {
       final LookData data = dataOf(<EventModel>[
         made('next', 1),
         yearly('wedding', 40, isPinned: true),
       ]);
       expect(groupsOf(data), <String, List<String>>{
         'Pinned': <String>['wedding'],
-        'This week': <String>['next'],
-        'Later': <String>['wedding'],
       });
+      expect(EventCount.of(data.groups.single.events.single).sentence,
+          '40 days to go');
       expect(EventCount.of(data.pinned.single).isPast, isTrue);
       expect(EventCount.of(data.coming.single).sentence, '40 days to go');
       // Once for browsing, and it is one event.
@@ -381,8 +396,10 @@ void main() {
         made('f', -3).copyWith(isPinned: true),
       ]);
       expect(<String>[
+        for (final List<String> ids in weekOf(data).values) ...ids,
         for (final List<String> ids in groupsOf(data).values) ...ids,
-      ], unorderedEquals(<String>['a', 'b', 'c', 'd', 'e', 'f']));
+        // One that is pinned is always below its heading, too.
+      ], unorderedEquals(<String>['a', 'b', 'b', 'c', 'd', 'e', 'f']));
     });
 
     test('show one category, but sum up all events', () {
@@ -402,8 +419,10 @@ void main() {
       final LookData travel =
           dataOf(events, insights: <Insight>[next, busy], category: 'Travel');
       expect(travel.next?.id, 'rome');
+      expect(weekOf(travel), <int, List<String>>{
+        3: <String>['rome'],
+      });
       expect(groupsOf(travel), <String, List<String>>{
-        'This week': <String>['rome'],
         'Days since': <String>['oslo'],
       });
       expect(travel.insights, isEmpty);
@@ -433,7 +452,12 @@ void main() {
         'Name A–Z': <String>['Attic', 'beach', 'cinema', 'wedding'],
       });
       expect(by(EventSort.nearest).keys,
-          <String>['Pinned', 'This week', 'Later', 'Days since']);
+          <String>['Pinned', 'Later']);
+      // Then nothing is left out, and the week is still there.
+      expect(weekOf(dataOf(events, sort: EventSort.titleAz)),
+          <int, List<String>>{
+            5: <String>['beach'],
+          });
       expect(dataOf(<EventModel>[], sort: EventSort.farthest).groups, isEmpty);
     });
   });
@@ -495,8 +519,14 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
-  Finder category(String name) =>
-      find.descendant(of: find.byType(CategoryLine), matching: find.text(name));
+  /// On the sheet, which is closed again.
+  Future<void> choose(WidgetTester tester, String kind) async {
+    await tapOn(tester, find.text('Kinds'));
+    await tapOn(tester, find.bySemanticsLabel(RegExp('^$kind, ')));
+    expect(tester.getSemantics(find.bySemanticsLabel(RegExp('^$kind, '))),
+        isSemantics(isButton: true, isSelected: true));
+    await tapOn(tester, find.text('Done'));
+  }
 
   const LookShell plain = LookShell(views: _PlainViews());
 
@@ -511,7 +541,7 @@ void main() {
             of: find.byTooltip('Order and view'), matching: find.byType(Badge)))
         .isLabelVisible;
     expect(isMarked(), isFalse);
-    expect(find.text('This week (2)'), findsOneWidget);
+    expect(find.textContaining('Later ('), findsOneWidget);
 
     await tapOn(tester, find.byTooltip('Order and view'));
     expect(<String>[
@@ -536,11 +566,9 @@ void main() {
         tester, find.widgetWithText(CheckedPopupMenuItem<void>, 'Cards'));
     expect(container.read(boardDataProvider).layout, LookLayout.cards);
 
-    await tapOn(tester, category('Travel'));
+    await choose(tester, 'Travel');
     expect(find.text('Name A–Z (1)'), findsOneWidget);
-    expect(tester.getSemantics(category('Travel')),
-        isSemantics(label: 'Travel', isButton: true, isSelected: true));
-    await tapOn(tester, category('All'));
+    await choose(tester, 'All');
     expect(find.text('Name A–Z (5)'), findsOneWidget);
 
     // Each look has its own layout, which is kept.
@@ -564,7 +592,7 @@ void main() {
       (WidgetTester tester) async {
     await open(tester, plain);
     expect(find.byType(EventMenuButton), findsOneWidget);
-    expect(find.byType(CategoryLine), findsNothing);
+    expect(find.text('Kinds'), findsNothing);
     await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events).clear());
     await settleLook(tester);
     expect(find.byType(EventMenuButton), findsNothing);
@@ -683,7 +711,8 @@ void main() {
     for (final String? saved in <String?>[null, 'Travel']) {
       await tapOn(tester, find.text('Settings').last);
       expect(tab(), 1);
-      await tapOn(tester, find.byTooltip('Add an event'));
+      await tapOn(tester, find.byTooltip('Add'));
+      await tapOn(tester, find.text('An event'));
       final NavigatorState navigator =
           Navigator.of(tester.element(find.byType(EventFormPage)));
       navigator.pop(saved);
@@ -716,7 +745,7 @@ void main() {
     await change(() => events.put('rome', rome));
     expect(container.read(boardDataProvider).category, isNull);
 
-    await tapOn(tester, category('Travel'));
+    await choose(tester, 'Travel');
     expect(chosen(), 'Travel');
     await change(() => events.delete('rome'));
     expect(chosen(), 'All');
@@ -728,8 +757,9 @@ void main() {
       ('Travel', 'Travel'),
       ('Birthday', 'All'),
     ]) {
-      await tapOn(tester, category('Travel'));
-      await tapOn(tester, find.byTooltip('Add an event'));
+      await choose(tester, 'Travel');
+      await tapOn(tester, find.byTooltip('Add'));
+      await tapOn(tester, find.text('An event'));
       Navigator.of(tester.element(find.byType(EventFormPage))).pop(saved);
       await settleLook(tester);
       expect(chosen(), then);
@@ -782,7 +812,7 @@ void main() {
     }
 
     final Finder page = find.byType(CustomScrollView);
-    final Finder choices = find.byType(CategoryLine);
+    final Finder choices = find.byKey(_sideways);
     await swipe(choices, -300);
     expect(choices, findsOneWidget);
     // Also where it cannot go on.
@@ -801,6 +831,10 @@ void main() {
     await settleLook(tester);
     expect(find.text('One week'), findsNothing);
 
+    // What there is to discover comes between the events and the habits.
+    await swipe(page, -300);
+    expect(find.byType(DiscoverView, skipOffstage: false), findsOneWidget);
+    expect(choices, findsNothing);
     await swipe(page, -300);
     expect(find.text('One week'), findsOneWidget);
     await swipe(page, -300);
@@ -814,7 +848,10 @@ void main() {
     }
     expect(find.text('One week'), findsOneWidget);
     await swipe(page, 300);
-    expect(find.byType(EventMenuButton), findsOneWidget);
+    expect(find.byType(DiscoverView, skipOffstage: false), findsOneWidget);
+    await swipe(page, 300);
+    expect(find.byType(DiscoverView, skipOffstage: false), findsNothing);
+    expect(choices, findsOneWidget);
     await close(tester);
   });
 
@@ -863,16 +900,18 @@ void main() {
     });
   }
 
-  testWidgets('an event can be pinned with one tap on its page',
+  testWidgets('an event can be pinned from the menu of its page',
       (WidgetTester tester) async {
     await open(tester, const EventPage(id: 'later'));
     bool isPinned() =>
         Hive.box<EventModel>(HiveBoxes.events).get('later')!.isPinned;
     expect(find.byTooltip('Share'), findsOneWidget);
-    await tapOn(tester, find.byTooltip('Pin to the top'));
+    await tapOn(tester, find.byTooltip('More'));
+    await tapOn(tester, find.text('Pin to the top'));
     expect(isPinned(), isTrue);
-    expect(find.byTooltip('Pin to the top'), findsNothing);
-    await tapOn(tester, find.byTooltip('Unpin'));
+    await tapOn(tester, find.byTooltip('More'));
+    expect(find.text('Pin to the top'), findsNothing);
+    await tapOn(tester, find.text('Unpin'));
     expect(isPinned(), isFalse);
 
     await tapOn(tester, find.byTooltip('More'));
@@ -896,8 +935,9 @@ void main() {
       await open(tester, EventPage(id: event.id));
     }
 
-    addTearDown(() => DateHelpers.countsInMonths = false);
-    DateHelpers.countsInMonths = true;
+    addTearDown(() => DateHelpers.countIn = CountIn.days);
+    container.read(countInProvider.notifier).state =
+        DateHelpers.countIn = CountIn.years;
     await show(made('far', 800));
     expect(find.text('In days'), findsOneWidget);
     expect(find.text('800 days'), findsOneWidget);
@@ -907,7 +947,8 @@ void main() {
     expect(find.text('In days'), findsNothing);
 
     // What an older version has chosen for one event no longer counts.
-    DateHelpers.countsInMonths = false;
+    container.read(countInProvider.notifier).state =
+        DateHelpers.countIn = CountIn.days;
     await show(made('far', 800).copyWith(countUnit: EventCountUnit.years));
     expect(find.text('In days'), findsNothing);
     await close(tester);
@@ -919,16 +960,15 @@ void main() {
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     await open(tester, const EventPage(id: 'later'));
-    await tapOn(tester, find.text('Add notes'));
-    expect(
-        tester.widget<EventFormPage>(find.byType(EventFormPage)).existing?.id,
-        'later');
-    Navigator.of(tester.element(find.byType(EventFormPage))).pop();
-    await tester.runAsync(() => Hive.box<EventModel>(HiveBoxes.events)
-        .put('later', made('later', 9).copyWith(notes: 'Bring cake.')));
-    await settleLook(tester);
-    expect(find.text('Bring cake.'), findsOneWidget);
-    expect(find.text('Add notes'), findsNothing);
+    await tapOn(tester, find.text('Add a note'));
+    await tester.enterText(find.byType(TextField), 'Bring cake.\nAnd tea.');
+    await tapOn(tester, find.text('Done'));
+    expect(Hive.box<EventModel>(HiveBoxes.events).get('later')!.notes,
+        'Bring cake.\nAnd tea.');
+    // The tile has its first line, the sheet all of it.
+    expect(find.text('Add a note'), findsNothing);
+    await tapOn(tester, find.text('Bring cake.'));
+    expect(find.text('Bring cake.\nAnd tea.'), findsOneWidget);
     await close(tester);
   });
 
@@ -970,7 +1010,8 @@ void main() {
     }
 
     await settle();
-    expect(find.text('Events'), findsOneWidget);
+    // Above the page, and in the bar.
+    expect(find.text('Events'), findsNWidgets(2));
     await tester.tap(find.text('Settings').last);
     await settle();
     await tester.ensureVisible(find.text('Look'));

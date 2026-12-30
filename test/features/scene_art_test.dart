@@ -17,7 +17,7 @@ void main() {
     Scene.sport: 'Marathon', Scene.money: 'Rent', Scene.dog: 'Dog',
     Scene.cat: 'Cat', Scene.winter: 'Christmas', Scene.road: 'New car',
     Scene.fireworks: 'New year', Scene.memorial: 'Dad died',
-    Scene.hard: 'Surgery',
+    Scene.hard: 'Surgery', Scene.romance: 'Our first date',
   };
 
   EventModel event(String title, {String emoji = '⭐', String category = ''}) =>
@@ -35,6 +35,17 @@ void main() {
       (event('Aunt Leela', emoji: '🎂'), Scene.birthday),
       (event('Flight to Paris'), Scene.flight),
       (event('Our wedding', category: 'Travel'), Scene.love),
+      // No wedding couple where there was no wedding.
+      for (final String title in <String>[
+        'Our first date', 'First kiss', 'The day we met', 'Marriage proposal',
+        'Our engagement', "Valentine's Day", 'First met Arjun', //
+      ])
+        (event(title, emoji: '💍', category: 'Anniversary'), Scene.romance),
+      (event('Us two', emoji: '❤️', category: 'Anniversary'), Scene.romance),
+      (event('Us two', category: 'Anniversary'), Scene.love),
+      (event('Engaged and married', emoji: '💍'), Scene.romance),
+      (event('Project proposal'), Scene.work),
+      (event('Business proposal'), Scene.balloon),
       (event('Dentist'), Scene.nature),
       (event('Something', category: 'Education'), Scene.school),
       (event('Something nice'), Scene.balloon),
@@ -83,7 +94,8 @@ void main() {
     expect(large('Diwali', '🪔'), 'diya_lamp');
     expect(large('Eid', '🌙'), 'crescent_moon');
     expect(large('Something nice', '🔔'), 'bell');
-    expect(large('Our first date', '💕'), 'bouquet');
+    expect(large('Our first date', '💕'), 'two_hearts');
+    expect(large('Our wedding', '💕'), 'bouquet');
     expect(large("Bruno's birthday", '🐶'), 'birthday_cake');
     // Without a picture of its own.
     expect(large('Something nice', '🦄'), 'spiral_calendar');

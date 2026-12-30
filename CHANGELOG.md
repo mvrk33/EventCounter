@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.10.0] - 2026-12-30
+
+A new main screen, a page to discover festivals, rivers and the sky, milestones you can open, and many more widgets.
+
+### Added
+- Discover, beside Events at the top: tonight's Moon, festivals until 2040, the twelve rivers of Pushkaralu, Kumbh Mela, eclipses, great people and firsts of humanity. Add any of them as an event, or plan a visit with a checklist and early reminders. Where the day is not announced yet, the app says so and tells you when it is known.
+- A golden star on an event whose day is special. Tap it and see the sky of that day, who shares it, and which festival falls on it. All of it is worked out on the phone.
+- Tap a milestone to open it: its card as rings, photo, collage, dots or simple, with the others beside it. Each milestone has a reminder of its own.
+- Cards that move, for dates such as 29 February, 12.12.12, 4.4.24 or 1234 days.
+- Collages of up to six photos. They stay on the phone.
+- Count in days, months, years or exactly, for everything or for one event, also when sharing.
+- For a birthday on 29 February, choose 28 February or 1 March for the other years.
+- Reminders in one line, such as "flea treatment every month" or "medicine every evening at 8", with folders, a list or cards, and what comes up.
+- Twelve more widgets, among them milestones, the Moon, reminders to tick, your own photo, the month and the year in dots. All are under Settings, Widgets.
+- A switch for each kind of notification, and one to pause all of them.
+
+### Changed
+- The main screen: the next event fills the top with its picture, your week lies below it, and then what comes later, with rings that fill up as the day comes near.
+- An event is on one screen: share, plan the money, milestones on a line of time, checklist, notes and reminders.
+- The live notification is in the colour of the event, with its picture, the number large and the checklist.
+- Notification settings moved from the reminders to Settings.
+- With updates allowed, the app also looks for newer facts about once a week. Nothing about you is sent.
+
+### Fixed
+- More words for the day of a death are understood, so that it is never treated like a feast.
+- A first date shows hearts and no longer a wedding couple.
+
 ## [1.9.0] - 2026-12-30
 
 A new design, shared with Spendlight: coloured cards, professional pictures, and a faster way to do everyday things.

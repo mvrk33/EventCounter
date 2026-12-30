@@ -1,0 +1,43 @@
+# Great days that come rarely.
+# series | name | first day | last day | place | sentence | picture | kind
+# | whose | every so many years | how sure | source
+# Days: 2027-01-14, or 2033-04 if only the month, or 2037 if only the year is
+# known. How sure: "official" if it was announced or has been, else "expected".
+kumbh-prayagraj|Prayagraj, Kumbh Mela|2001||Prayagraj|Where Ganga and Yamuna meet.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-prayagraj|Prayagraj, Ardh Kumbh|2007||Prayagraj|The half Kumbh, six years after the full one.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-prayagraj|Prayagraj, Kumbh Mela|2013||Prayagraj|Where Ganga and Yamuna meet.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-prayagraj|Prayagraj, Ardh Kumbh|2019-01-15|2019-03-04|Prayagraj|The half Kumbh, six years after the full one.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/2019_Prayag_Ardh_Kumbh_Mela
+kumbh-prayagraj|Prayagraj, Maha Kumbh|2025-01-13|2025-02-26|Prayagraj|Where Ganga and Yamuna meet, with more people than ever before.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/2025_Prayag_Maha_Kumbh_Mela
+kumbh-prayagraj|Prayagraj, Ardh Kumbh|2031||Prayagraj|Early in the year, six years after the full one.|sunrise_over_mountains|festival|india|12|expected|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-prayagraj|Prayagraj, Kumbh Mela|2037-01||Prayagraj|Where Ganga and Yamuna meet, around January and February.|sunrise_over_mountains|festival|india|12|expected|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-haridwar|Haridwar, Ardh Kumbh|2004||Haridwar|The half Kumbh on the Ganga.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-haridwar|Haridwar, Kumbh Mela|2010||Haridwar|The full Kumbh on the Ganga.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-haridwar|Haridwar, Ardh Kumbh|2016||Haridwar|The half Kumbh on the Ganga.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-haridwar|Haridwar, Kumbh Mela|2021-04||Haridwar|The full Kumbh on the Ganga.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-haridwar|Haridwar, Ardh Kumbh|2027-01-14|2027-04-20|Haridwar|Ten bathing days on the Ganga, the greatest on 6 March, 8 March and 14 April.|sunrise_over_mountains|festival|india|12|official|www.thestatesman.com/india/haridwar-kumbh-2027-will-be-from-january-14-to-april-20-as-aiap-seers-finalised-holy-bath-day-1503518967.html
+kumbh-haridwar|Haridwar, full Kumbh|2033||Haridwar|The full Kumbh on the Ganga, in spring.|sunrise_over_mountains|festival|india|12|expected|en.wikipedia.org/wiki/Haridwar_Kumbh_Mela
+kumbh-haridwar|Haridwar, Ardh Kumbh|2039||Haridwar|The half Kumbh on the Ganga.|sunrise_over_mountains|festival|india|12|expected|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-nashik|Nashik, Simhastha|2003-07-27|2003-09-07|Nashik|On the Godavari, when Jupiter is in Leo.|sunrise_over_mountains|festival|india marathi|12|official|en.wikipedia.org/wiki/Nashik-Trimbakeshwar_Simhastha
+kumbh-nashik|Nashik, Simhastha|2015||Nashik|On the Godavari, when Jupiter is in Leo.|sunrise_over_mountains|festival|india marathi|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-nashik|Nashik, Simhastha|2027-08-02|2027-09-11|Nashik|Great baths in the Godavari on 2 August, 31 August and 11 September.|sunrise_over_mountains|festival|india marathi|12|official|www.deccanherald.com/india/maharashtra/cm-fadnavis-announces-schedule-of-simhastha-kumbh-mela-3567647
+kumbh-nashik|Nashik, Simhastha|2039||Nashik|On the Godavari, when Jupiter is in Leo.|sunrise_over_mountains|festival|india marathi|12|expected|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-ujjain|Ujjain, Simhastha|2004||Ujjain|On the Shipra, when Jupiter is in Leo.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-ujjain|Ujjain, Simhastha|2016||Ujjain|On the Shipra, when Jupiter is in Leo.|sunrise_over_mountains|festival|india|12|official|en.wikipedia.org/wiki/Kumbh_Mela
+kumbh-ujjain|Ujjain, Simhastha|2028-03-27|2028-05-27|Ujjain|On the Shipra, with the great baths from 9 April to 8 May.|sunrise_over_mountains|festival|india|12|official|organiser.org/2025/03/15/282299/bharat/madhya-pradesh-prepares-for-grand-simhastha-2028-ujjain-set-to-become-a-global-adhyatmic-hub/
+kumbh-ujjain|Ujjain, Simhastha|2040||Ujjain|On the Shipra, when Jupiter is in Leo.|sunrise_over_mountains|festival|india|12|expected|en.wikipedia.org/wiki/Kumbh_Mela
+medaram-jatara|Medaram Jatara|2022-02-16|2022-02-19|Medaram, Telangana|Millions come to Sammakka and Saralamma.|deciduous_tree|festival|telugu|2|official|hindupad.com/medaram-sammakka-sarakka-jatara/
+medaram-jatara|Medaram Jatara|2024-02-21|2024-02-24|Medaram, Telangana|Millions come to Sammakka and Saralamma.|deciduous_tree|festival|telugu|2|official|hindupad.com/medaram-sammakka-sarakka-jatara/
+medaram-jatara|Medaram Jatara|2026-01-28|2026-01-31|Medaram, Telangana|Millions come to Sammakka and Saralamma.|deciduous_tree|festival|telugu|2|official|www.siasat.com/sammakka-saralamma-jatara-to-be-held-from-jan-28-to-31-3241136/
+medaram-jatara|Medaram Jatara|2028-02||Medaram, Telangana|Every second year, around the full Moon of Magha.|deciduous_tree|festival|telugu|2|expected|en.wikipedia.org/wiki/Sammakka_Saralamma_Jatara
+mahamaham|Mahamaham|2016-02-22||Kumbakonam|All holy rivers are said to meet in one temple tank.|water_wave|festival|tamil|12|official|en.wikipedia.org/wiki/Mahamaham
+mahamaham|Mahamaham|2028||Kumbakonam|All holy rivers are said to meet in one temple tank.|water_wave|festival|tamil|12|expected|en.wikipedia.org/wiki/Mahamaham
+mahamastakabhisheka|Mahamastakabhisheka|2018-02||Shravanabelagola|The great statue of Bahubali is bathed.|lotus|festival|jain kannada|12|official|en.wikipedia.org/wiki/Mahamastakabhisheka
+mahamastakabhisheka|Mahamastakabhisheka|2030||Shravanabelagola|The great statue of Bahubali is bathed.|lotus|festival|jain kannada|12|expected|en.wikipedia.org/wiki/Mahamastakabhisheka
+nabakalebara|Nabakalebara|2015-07-17||Puri|The new wooden body of Jagannath was shown to the people for the first time.|deciduous_tree|festival|india||official|en.wikipedia.org/wiki/Nabakalebara_2015
+atthi-varadar|Atthi Varadar|2019-07-01|2019-08-17|Kanchipuram|Once in 40 years, a wooden statue of Vishnu is brought out of the temple tank for 48 days.|water_wave|festival|tamil|40|official|www.dtnext.in/amp/story/news/tamilnadu/over-one-crore-had-darshan-as-once-in-40-year-48day-athi-varadar-fest-ends
+atthi-varadar|Atthi Varadar|2059||Kanchipuram|Once in 40 years, a wooden statue of Vishnu is brought out of the temple tank for 48 days.|water_wave|festival|tamil|40|expected|en.wikipedia.org/wiki/Varadharaja_Perumal_Temple,_Kanchipuram
+neelakurinji|Neelakurinji in bloom|2018||Munnar, Kerala|Whole hills turn blue once in twelve years.|blossom|worldDay|malayalam tamil|12|official|en.wikipedia.org/wiki/Strobilanthes_kunthiana
+neelakurinji|Neelakurinji in bloom|2030||Munnar, Kerala|Whole hills turn blue once in twelve years, from about July to October.|blossom|worldDay|malayalam tamil|12|expected|en.wikipedia.org/wiki/Strobilanthes_kunthiana
+asteroid-apophis|Apophis flies past Earth|2029-04-14|||An asteroid of over 300 metres passes closer than some satellites, without danger.|comet|sky|world||official|en.wikipedia.org/wiki/99942_Apophis
+comet-halley|Halley's Comet is back|1986-02-09|||It was closest to the Sun on this day.|comet|sky|world|76|official|nssdc.gsfc.nasa.gov/planetary/factsheet/cometfact.html
+comet-halley|Halley's Comet is back|2061-07-28|||It will be closest to the Sun on this day.|comet|sky|world|76|official|en.wikipedia.org/wiki/Halley%27s_Comet

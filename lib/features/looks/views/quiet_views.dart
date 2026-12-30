@@ -1,34 +1,47 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/utils/date_helpers.dart';
 import '../../events/models/event_model.dart';
+import '../../events/providers/filtered_events_provider.dart';
 import '../../events/providers/insights_provider.dart';
+import '../../events/utils/calm.dart';
+import '../../events/utils/milestones.dart';
 import '../../habits/models/habit_model.dart';
 import '../../habits/widgets/habit_form.dart';
+import '../../settings/screens/notification_times_screen.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
+import '../../special/widgets/night_sky.dart' show nightGradient;
+import '../../special/widgets/tonight.dart';
 import '../look_views.dart';
+import '../main_days.dart';
 import '../pages/care_parts.dart';
-import '../pages/event_tools.dart';
+import '../pages/count_in_sheet.dart';
 import '../pages/folder_parts.dart';
 import '../pages/habit_parts.dart';
 import '../pages/look_parts.dart';
+import '../pages/shown_sheet.dart';
+import 'event_row.dart';
+import 'main_picture.dart';
+import 'main_top.dart';
 import 'quiet_parts.dart';
 import 'quiet_star.dart';
+import 'row_says.dart';
 import 'scene_art.dart';
 import 'scene_picture.dart';
+import 'star_tools.dart';
+import 'top_sliver.dart';
+import 'week_strip.dart';
 
 /// What the looks have in common: an event and its number are the largest
 /// things on the screen, and everything else is a quiet line. Each look adds
 /// its colours and fonts, and how it draws an event.
 ///
-/// A look must override [style], [marks], [star], [eventRow], [compactRow],
-/// [eventCard] and [thumbnail]. It may override [isEdgeToEdge], [art], [skyInk],
-/// [dots], [dotsColor], [usualLayout] and [onlyBrightness].
+/// A look must override [style], [marks], [topSkin], [star], [eventRow],
+/// [compactRow], [eventCard] and [thumbnail]. It may override [mainRow],
+/// [dayColour], [isEdgeToEdge], [art], [skyInk], [usualLayout] and
+/// [onlyBrightness].
 abstract class QuietViews extends LookViews {
   const QuietViews();
 
@@ -51,7 +64,7 @@ abstract class QuietViews extends LookViews {
   bool get rowsAreOnCard => true;
 
   /// Where the lines between them begin.
-  double get rowIndent => 16;
+  double get rowIndent => 70;
 
   /// The picture of [event], or the one for none.
   SceneArt art(BuildContext context, EventModel? event) {
@@ -65,10 +78,16 @@ abstract class QuietViews extends LookViews {
   Color skyInk(BuildContext context, EventModel? event) =>
       art(context, event).colors.ink;
 
-  /// Where the dots below the name are, with the space beside them, and their
-  /// colour if it is not that of the look.
-  (Alignment, double) get dots => (Alignment.bottomLeft, side);
-  Color? dotsColor(BuildContext context, EventModel? event) => null;
+  /// How the large picture at the top of the main screen looks for [event].
+  TopSkin topSkin(BuildContext context, EventModel? event);
+
+  /// Behind an event in the week, with white words on it.
+  Color dayColour(BuildContext context, EventModel event) =>
+      shapeColor(context, shownColour(event));
+
+  /// An event in the list of the main screen, on the page itself.
+  Widget mainRow(BuildContext context, EventModel event, VoidCallback onTap) =>
+      EventTap(event: event, onTap: onTap, child: MainRow(event));
 
   Widget eventRow(BuildContext context, EventModel event, VoidCallback onTap);
 
@@ -105,88 +124,278 @@ abstract class QuietViews extends LookViews {
   double _scale(BuildContext context) =>
       starScale(context, sides: isEdgeToEdge ? 0 : 2 * shapeSide);
 
+  /// Of the picture on the page of an event, where it is drawn for the whole
+  /// width.
+  double get pageStarSize => 0.8;
+
   // -------------------------------------------------------------------------
   // The main screen
   // -------------------------------------------------------------------------
 
+  /// How wide the picture is beside the list, on a tablet or a phone that lies on
+  /// its side. Null where there is only room for one below the other.
+  static double? _columnOf(BuildContext context) {
+    final MediaQueryData media = MediaQuery.of(context);
+    final double width = media.size.width - media.padding.horizontal;
+    // Not where large text would then stand below its numbers.
+    return width < 660 || width / 2 < 250 * textScaleOf(context)
+        ? null
+        : math.min(width * 0.46, 560) + media.padding.left;
+  }
+
+  /// Whether what comes next stays in view as a small card. A low screen has no
+  /// room for it, nor has large text.
+  static bool _keepsCard(BuildContext context) =>
+      MediaQuery.sizeOf(context).height >= 560 && textScaleOf(context) <= 1.5;
+
+  List<TopSkin> _skins(BuildContext context, LookData data) => <TopSkin>[
+        if (data.large.isEmpty)
+          topSkin(context, null)
+        else
+          for (final EventModel event in data.large) topSkin(context, event),
+      ];
+
+  MainPicture _picture(BuildContext context, LookData data, LookActions actions,
+      List<TopSkin> skins,
+      {required double margin, bool isFilling = false}) {
+    final bool isFirst = data.eventCount == 0;
+    return MainPicture(
+      events: data.large,
+      skins: skins,
+      title: data.category != null
+          ? 'Nothing coming up in ${data.category}'
+          : isFirst
+              ? 'What are you looking forward to?'
+              : 'Nothing coming up',
+      text: isFirst ? 'A birthday, a trip, a day to remember' : null,
+      margin: margin,
+      isFilling: isFilling,
+      onOpen: actions.openEvent,
+      sinceOf: (EventModel event) {
+        final String id = savedEventId(event.id);
+        final EventModel? saved = data.events
+            .where((DatedEvent e) => e.event.id == id)
+            .firstOrNull
+            ?.event;
+        return saved != null &&
+                saved.date.isBefore(data.today) &&
+                (knowsFirstDay(saved) || isMilestone(event))
+            ? saved.date
+            : null;
+      },
+    );
+  }
+
+  @override
+  Widget mainTop(BuildContext context, LookData data, LookActions actions,
+      {required bool isDiscover, bool hasNews = false}) {
+    final MediaQueryData media = MediaQuery.of(context);
+    final double? column = isDiscover ? null : _columnOf(context);
+    final double margin = column == null
+        ? _margin(context, isDiscover ? LookLayout.list : data.layout)
+        : 0;
+    final bool hasOwn = data.eventCount > 0 || data.hasCare;
+    MainTop bar(Color ground, Color ink, Color button, Color onButton) =>
+        MainTop(
+          isDiscover: isDiscover,
+          hasNews: hasNews,
+          side: EdgeInsets.only(
+              left: side + margin + media.padding.left,
+              right: side + margin + media.padding.right),
+          actions: actions,
+          // Festivals and people are found without an event of one's own.
+          hasSearch: isDiscover || hasOwn,
+          hasMenu: hasOwn,
+          ground: ground,
+          ink: ink,
+          button: button,
+          onButton: onButton,
+        );
+    if (isDiscover) {
+      const Color white = Colors.white;
+      return TopSliver(
+        sheet: LookStyle.of(context).ground,
+        ground: const RepaintBoundary(child: TonightGround()),
+        picture: RepaintBoundary(
+            child: TonightPicture(margin: margin + media.padding.left)),
+        card: _keepsCard(context)
+            ? const ExcludeFocus(child: TonightCard())
+            : null,
+        bar: RepaintBoundary(
+          child: bar(nightGradient.colors.first, white,
+              LookStyle.of(context).isDark ? const Color(0xFF2A2F5E) : white,
+              LookStyle.of(context).isDark ? white : const Color(0xFF1F1A17)),
+        ),
+      );
+    }
+    final List<TopSkin> skins = _skins(context, data);
+    final Widget titles = RepaintBoundary(
+      child: OnShownStar(
+        builder: (_, EventModel? event) {
+          final int at =
+              data.large.indexWhere((EventModel e) => e.id == event?.id);
+          final TopSkin skin = skins[math.max(0, at)];
+          return bar(skin.ground, skin.ink, skin.button, skin.onButton);
+        },
+      ),
+    );
+    if (column != null) {
+      return PinnedHeaderSliver(
+        child: CustomPaint(
+            painter: GroundPainter(skins, size: media.size), child: titles),
+      );
+    }
+    return TopSliver(
+      sheet: LookStyle.of(context).ground,
+      ground:
+          RepaintBoundary(child: CustomPaint(painter: GroundPainter(skins))),
+      picture: RepaintBoundary(
+        child: _picture(context, data, actions, skins,
+            margin: margin + math.max(media.padding.left, media.padding.right)),
+      ),
+      card: data.large.isEmpty || !_keepsCard(context)
+          ? null
+          : RepaintBoundary(
+              // The picture has the same, and the card cannot be seen always.
+              child: ExcludeFocus(
+                child: SmallStar(
+                  skinOf: (EventModel event) => topSkin(context, event),
+                  onOpen: actions.openEvent,
+                ),
+              ),
+            ),
+      bar: titles,
+    );
+  }
+
   @override
   List<Widget> today(BuildContext context, LookData data, LookActions actions,
       {Widget? notice}) {
-    final List<EventModel> ahead = data.large;
-    final double margin = _margin(context, data.layout);
+    final double? column = _columnOf(context);
+    if (column == null) {
+      return <Widget>[
+        SliverSafeArea(
+          top: false,
+          bottom: false,
+          sliver: SliverMainAxisGroup(
+              slivers: _sheet(context, data, actions, notice,
+                  _margin(context, data.layout))),
+        ),
+      ];
+    }
+    final MediaQueryData media = MediaQuery.of(context);
+    final double rest = media.size.width - column - media.padding.right;
+    final List<TopSkin> skins = _skins(context, data);
+    return <Widget>[
+      SliverCrossAxisGroup(slivers: <Widget>[
+        SliverConstrainedCrossAxis(
+          maxExtent: column,
+          sliver: StayingSliver(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: GroundPainter(skins,
+                    size: media.size,
+                    shift: MainTop.heightOf(context),
+                    cornerAt: column),
+                child: MediaQuery(
+                  data: media.copyWith(size: Size(column, media.size.height)),
+                  child: Builder(
+                    builder: (BuildContext context) => _picture(
+                        context, data, actions, skins,
+                        margin: media.padding.left, isFilling: true),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SliverCrossAxisExpanded(
+          flex: 1,
+          // Everything in it goes by the width it has.
+          sliver: SliverPadding(
+            padding: EdgeInsets.only(right: media.padding.right),
+            sliver: MediaQuery(
+              data: media.copyWith(
+                  size: Size(rest, media.size.height),
+                  padding: media.padding.copyWith(left: 0, right: 0)),
+              child: Builder(
+                builder: (BuildContext context) => SliverMainAxisGroup(
+                  slivers: <Widget>[
+                    const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                    ..._sheet(context, data, actions, notice,
+                        _margin(context, data.layout)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    ];
+  }
+
+  static Insight? _offerOf(LookData data) =>
+      data.insights.where((Insight i) => i.isQuestion).firstOrNull;
+
+  /// What lies on the picture: the week, what is due, the folders and the events.
+  List<Widget> _sheet(BuildContext context, LookData data, LookActions actions,
+      Widget? notice, double margin) {
     final EdgeInsets sides = EdgeInsets.symmetric(horizontal: margin);
-    final double top = isEdgeToEdge ? _SlimLine.heightOf(context) : 0;
-    final Insight? offer =
-        data.insights.where((Insight i) => i.isQuestion).firstOrNull;
+    final Insight? offer = _offerOf(data);
     final List<Insight> facts = <Insight>[
       for (final Insight insight in data.insights)
         // Habits have their own page.
         if (insight != offer && insight.kind != InsightKind.momentum) insight,
     ];
-    final Widget large = ahead.isEmpty
-        ? _Nothing(
-            data: data,
-            onAdd: actions.addEvent,
-            star: (QuietStar star) => this.star(context, star),
-            art: art(context, null),
-            scale: _scale(context),
-            top: top,
-            margin: isEdgeToEdge ? margin : 0,
-          )
-        : StarReel(
-            events: ahead,
-            star: (EventModel event) => star(
-              context,
-              _starOf(context, event,
-                  exact: _exactly(event),
-                  top: top,
-                  margin: isEdgeToEdge ? margin : 0,
-                  hasDots: ahead.length > 1),
-            ),
-            onOpen: actions.openEvent,
-            dots: isEdgeToEdge ? (dots.$1, dots.$2 + margin) : dots,
-            dotsColor: dotsColor(context, ahead.first),
-          );
     return <Widget>[
-      _SlimLine(
-        today: data.today,
-        side: margin + side,
-        actions: data.eventCount == 0 && !data.hasCare ? null : actions,
-        sky: isEdgeToEdge
-            ? (EventModel? event) => (
-                  behind: art(context, event).colors.sky,
-                  ink: skyInk(context, event),
-                )
-            : null,
-      ),
-      _box(large, padding: isEdgeToEdge ? EdgeInsets.zero : sides),
       // Nobody should overlook this one.
       if (notice is SyncPausedBanner) _box(notice, padding: sides),
+      if (data.eventCount == 0)
+        _box(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(side, 6, side, 6),
+            child: FilledButton(
+                onPressed: actions.addEvent, child: const Text('Add an event')),
+          ),
+          padding: sides,
+        ),
+      _box(
+        QuietGroupTitle('This week',
+            padding:
+                EdgeInsets.only(top: data.eventCount == 0 ? 14 : 2, bottom: 10)),
+        padding: EdgeInsets.symmetric(horizontal: margin + 22),
+      ),
+      _box(WeekStrip(
+        week: data.week,
+        actions: actions,
+        colourOf: (EventModel event) => dayColour(context, event),
+        row: mainRow,
+        margin: margin,
+      )),
+      // As long as the days are all there is.
+      if (data.groups.isEmpty)
+        _box(
+          Text('Tap a day to put something on it.',
+              textAlign: TextAlign.center,
+              style: quietText(context, 14.5,
+                  height: 1.4, color: LookStyle.of(context).dim)),
+          padding: sides + const EdgeInsets.fromLTRB(side, 12, side, 4),
+        ),
       if (data.due.isNotEmpty)
         _box(DueToday(due: data.due, actions: actions),
-            padding: sides + const EdgeInsets.only(top: 6)),
-      // Also without folders, or nobody would find out how to make one.
-      _box(
-        FolderRow(
-            folders: data.folders, actions: actions, side: margin + shapeSide),
-        padding: const EdgeInsets.only(top: 14),
-      ),
-      if (data.categories.length > 1)
+            padding: sides + const EdgeInsets.only(bottom: 4)),
+      if (data.folders.isNotEmpty)
         _box(
-          _Shown(
-            builder: (BuildContext context, EventModel? event) => CategoryLine(
-              categories: data.categories,
-              chosen: data.category,
-              onChosen: actions.showCategory,
-              side: margin + side,
-              color: marks(context, event).chosen,
-            ),
-          ),
-          padding: const EdgeInsets.only(top: 6),
+          FolderRow(
+              folders: data.folders,
+              onOpen: actions.openFolder,
+              side: margin + shapeSide),
+          padding: const EdgeInsets.only(top: 14),
         ),
       // One of them at a time. Both have their own space at the sides.
       if (notice != null) ...<Widget>[
-        if (notice is! SyncPausedBanner) _box(notice, padding: sides),
+        if (notice is! SyncPausedBanner)
+          _box(notice, padding: sides + const EdgeInsets.only(top: 6)),
       ] else if (offer != null)
         _box(
           LookNotice(
@@ -197,100 +406,140 @@ abstract class QuietViews extends LookViews {
             onTap: insightTap(offer, actions),
             onClose: insightRefusal(offer, actions)!,
           ),
-          padding: sides,
+          padding: sides + const EdgeInsets.only(top: 6),
         ),
-      ...eventGroups(context, data.groups, data.layout, actions.openEvent,
-          trailing: CountUnitSwitch(
-              inMonths: data.countsInMonths, onChanged: actions.countInMonths)),
+      ..._groups(context, data.groups, data.layout, actions.openEvent,
+          trailing: _ShownButtons(data: data, actions: actions),
+          notes: data.notes,
+          isMain: true),
+      // The only event of a kind is in the large picture.
+      if (data.groups.isEmpty && data.categories.length > 1)
+        _box(
+          Align(
+              alignment: Alignment.centerRight,
+              child: _ShownButtons(data: data, actions: actions)),
+          padding: sides + const EdgeInsets.fromLTRB(shapeSide, 8, shapeSide, 0),
+        ),
+      if (data.groups.isEmpty && data.eventCount > 0)
+        _box(
+            _MoreEvents(
+                isCalm: data.events.any((DatedEvent e) => isCalm(e.event)),
+                onAdd: actions.addEvent),
+            padding: sides),
       if (facts.isNotEmpty)
         _box(_Facts(insights: facts, actions: actions), padding: sides),
       const SliverToBoxAdapter(child: SizedBox(height: 28)),
     ];
   }
 
-  /// The count to the day, where the number alone says little.
-  static String? _exactly(EventModel event) =>
-      DateHelpers.shownUnit(event) == EventCountUnit.days &&
-              EventCount.of(event).number <= 31
-          ? null
-          : EventCount.exactly(event);
-
   QuietStar _starOf(BuildContext context, EventModel event,
           {String? title,
-          String? exact,
+          String? text,
           double top = 0,
           double margin = 0,
           double size = 1,
-          bool hasDots = false}) =>
+          VoidCallback? onCount,
+          List<Widget> corner = const <Widget>[],
+          VoidCallback? onOpen}) =>
       QuietStar(
         art: art(context, event),
         event: event,
         title: title ?? event.title,
-        text: <String>[
-          quietDate(event, 'EEEE d MMMM'),
-          if (exact != null) exact,
-        ].join('\n'),
+        text: text ?? quietDate(event, 'EEEE d MMMM'),
         scale: _scale(context) * size,
         top: top,
         margin: margin,
-        hasDots: hasDots,
+        onCount: onCount,
+        corner: corner,
+        onOpen: onOpen,
       );
 
   @override
   List<Widget> eventGroups(BuildContext context, List<EventGroup> groups,
+          LookLayout layout, ValueChanged<EventModel> onOpen,
+          {Widget? trailing}) =>
+      _groups(context, groups, layout, onOpen, trailing: trailing);
+
+  /// On the main screen they stand on the page itself.
+  List<Widget> _groups(BuildContext context, List<EventGroup> groups,
       LookLayout layout, ValueChanged<EventModel> onOpen,
-      {Widget? trailing}) {
+      {Widget? trailing,
+      Map<String, RowNote>? notes,
+      bool isMain = false}) {
     final double margin = _margin(context, layout);
+    // Large text stands below the pictures.
+    final double indent = isTight(context) ? 16 : rowIndent;
     return <Widget>[
       for (final EventGroup group in groups) ...<Widget>[
-        _box(
-          trailing == null || group != groups.first
-              ? QuietGroupTitle(group.title, count: group.events.length)
-              // Below each other if the text is large.
-              : Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    QuietGroupTitle(group.title, count: group.events.length),
-                    Padding(
-                      padding: EdgeInsets.only(bottom: isTight(context) ? 8 : 0),
-                      child: trailing,
-                    ),
-                  ],
-                ),
-          padding: EdgeInsets.symmetric(horizontal: margin + side),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: margin),
-          sliver: layout == LookLayout.cards
-              ? SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: shapeSide),
-                  sliver: _Cards(
-                    count: group.events.length,
-                    card: (BuildContext context, int i) => eventCard(context,
-                        group.events[i], () => onOpen(group.events[i])),
+        trailing == null || group != groups.first
+            ? _box(QuietGroupTitle(group.title, count: group.events.length),
+                padding: EdgeInsets.symmetric(horizontal: margin + side))
+            : _box(
+                SizedBox(
+                  width: double.infinity,
+                  // Below each other if the text is large.
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.only(left: side - shapeSide),
+                        child: QuietGroupTitle(group.title,
+                            count: group.events.length,
+                            padding: const EdgeInsets.symmetric(vertical: 4)),
+                      ),
+                      trailing,
+                    ],
                   ),
-                )
-              : (rowsAreOnCard || layout == LookLayout.compact)
-                  ? LookCardList(
-                      itemCount: group.events.length,
-                      indent: layout == LookLayout.compact ? 16 : rowIndent,
-                      itemBuilder: (BuildContext context, int i) {
-                        final EventModel event = group.events[i];
-                        void open() => onOpen(event);
-                        return layout == LookLayout.compact
-                            ? compactRow(context, event, open)
-                            : eventRow(context, event, open);
-                      },
-                    )
-              : SliverList.builder(
-                  itemCount: group.events.length,
-                  itemBuilder: (BuildContext context, int i) {
-                    final EventModel event = group.events[i];
-                    void open() => onOpen(event);
-                    return eventRow(context, event, open);
-                  },
                 ),
+                padding: EdgeInsets.fromLTRB(
+                    margin + shapeSide, isMain ? 12 : 6, margin + shapeSide, 2),
+              ),
+        // Also on the page of a folder.
+        OnCountIn(
+          builder: (BuildContext context) => RowSays(
+            notes: notes,
+            child: SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: margin),
+              sliver: layout == LookLayout.cards
+                  ? SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: shapeSide),
+                      sliver: _Cards(
+                        count: group.events.length,
+                        card: (BuildContext context, int i) => eventCard(context,
+                            group.events[i], () => onOpen(group.events[i])),
+                      ),
+                    )
+                  : isMain || !rowsAreOnCard && layout != LookLayout.compact
+                      ? SliverList.builder(
+                          itemCount: group.events.length,
+                          itemBuilder: (BuildContext context, int i) {
+                            final EventModel event = group.events[i];
+                            void open() => onOpen(event);
+                            return isMain
+                                ? layout == LookLayout.compact
+                                    ? Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8),
+                                        child: compactRow(context, event, open),
+                                      )
+                                    : mainRow(context, event, open)
+                                : eventRow(context, event, open);
+                          },
+                        )
+                      : LookCardList(
+                          itemCount: group.events.length,
+                          indent: layout == LookLayout.compact ? 16 : indent,
+                          itemBuilder: (BuildContext context, int i) {
+                            final EventModel event = group.events[i];
+                            void open() => onOpen(event);
+                            return layout == LookLayout.compact
+                                ? compactRow(context, event, open)
+                                : eventRow(context, event, open);
+                          },
+                        ),
+            ),
+          ),
         ),
       ],
     ];
@@ -301,7 +550,7 @@ abstract class QuietViews extends LookViews {
           {required LookPage page,
           required ValueChanged<LookPage> onPage,
           required VoidCallback onAdd}) =>
-      _Shown(
+      OnShownStar(
         builder: (BuildContext context, EventModel? event) => _NavBar(
           page: page,
           marks: marks(context, event),
@@ -322,6 +571,7 @@ abstract class QuietViews extends LookViews {
           child: _PageTop(
             title: 'Habits',
             actions: <Widget>[
+              const HabitBell(),
               if (data.habits.isNotEmpty)
                 IconButton(
                   tooltip: data.fiveWeeks ? 'Show one week' : 'Show five weeks',
@@ -358,11 +608,16 @@ abstract class QuietViews extends LookViews {
           {required String title,
           required String subtitle,
           Widget? back,
+          List<Widget> actions = const <Widget>[],
           bool isOff = false}) =>
       SafeArea(
         bottom: false,
         child: LookWidth(
-            child: _PageTop(title: title, subtitle: subtitle, back: back)),
+            child: _PageTop(
+                title: title,
+                subtitle: subtitle.isEmpty ? null : subtitle,
+                back: back,
+                actions: actions)),
       );
 
   /// Only the buttons: the name is on the card below them.
@@ -387,19 +642,33 @@ abstract class QuietViews extends LookViews {
 
   @override
   Widget eventHeader(BuildContext context, EventModel event,
-          {required Widget back, required List<Widget> actions}) =>
-      _withButtons(
-        context,
-        event,
-        buttons: <Widget>[
-          RoundGround(isOnPicture: isEdgeToEdge, child: back),
-          const Spacer(),
-          for (final Widget action in actions)
-            RoundGround(isOnPicture: isEdgeToEdge, child: action),
-        ],
-        star: (double top, double margin) =>
-            _starOf(context, event, top: top, margin: margin),
-      );
+      {required Widget back,
+      required List<Widget> actions,
+      required List<Widget> corner,
+      required VoidCallback onCount}) {
+    return _withButtons(
+      context,
+      event,
+      margin: _margin(context,
+          isWidePage(context) ? LookLayout.cards : LookLayout.list),
+      buttons: <Widget>[
+        RoundGround(isOnPicture: isEdgeToEdge, child: back),
+        const Spacer(),
+        if (!hasCorner) ...corner,
+        for (final Widget action in actions)
+          RoundGround(isOnPicture: isEdgeToEdge, child: action),
+      ],
+      star: (double top, double margin) => _starOf(context, event,
+          text: cardCountOf(event).isReached
+              ? sinceLine(event, event.date)
+              : eventLine(event),
+          top: top,
+          margin: margin,
+          size: pageStarSize,
+          onCount: onCount,
+          corner: hasCorner ? corner : const <Widget>[]),
+    );
+  }
 
   /// The picture is smaller, to leave room for the keyboard.
   @override
@@ -433,15 +702,16 @@ abstract class QuietViews extends LookViews {
   /// The buttons of a page above its picture, or in the sky of it.
   Widget _withButtons(BuildContext context, EventModel event,
       {required List<Widget> buttons,
+      double? margin,
       required QuietStar Function(double top, double margin) star}) {
     final double status = MediaQuery.paddingOf(context).top;
     final EdgeInsets padding = MediaQuery.paddingOf(context);
-    final double margin = _margin(context, LookLayout.list);
+    final double space = margin ?? _margin(context, LookLayout.list);
     final Widget row = Padding(
-      padding: EdgeInsets.fromLTRB(11 + margin + padding.left, status + 2,
-          11 + margin + padding.right, 2),
+      padding: EdgeInsets.fromLTRB(11 + space + padding.left, status + 2,
+          11 + space + padding.right, 2),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: _SlimLine.height - 4),
+        constraints: const BoxConstraints(minHeight: MainTop.height - 4),
         child: Row(children: buttons),
       ),
     );
@@ -452,8 +722,10 @@ abstract class QuietViews extends LookViews {
           row,
           Padding(
             padding: EdgeInsets.only(
-                left: margin + padding.left, right: margin + padding.right),
-            child: this.star(context, star(0, 0)),
+                left: space + padding.left, right: space + padding.right),
+            child: OnCountIn(
+                builder: (BuildContext context) =>
+                    this.star(context, star(0, 0))),
           ),
         ],
       );
@@ -461,8 +733,9 @@ abstract class QuietViews extends LookViews {
     final Color ink = skyInk(context, event);
     return Stack(
       children: <Widget>[
-        this.star(
-            context, star(status + _SlimLine.height, margin + padding.left)),
+        OnCountIn(
+            builder: (BuildContext context) => this.star(context,
+                star(status + MainTop.height, space + padding.left))),
         IconButtonTheme(
           data: IconButtonThemeData(
               style: IconButton.styleFrom(foregroundColor: ink)),
@@ -476,223 +749,138 @@ abstract class QuietViews extends LookViews {
 /// See [QuietViews.marks].
 typedef QuietMarks = ({Color plus, Color onPlus, Color chosen});
 
-/// Rebuilds when the picture of another event is seen.
-class _Shown extends StatelessWidget {
-  const _Shown({required this.builder});
-
-  final Widget Function(BuildContext context, EventModel? event) builder;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<EventModel?>(
-        valueListenable: shownStar,
-        builder: (BuildContext context, EventModel? event, _) =>
-            builder(context, event),
-      );
-}
-
 // ---------------------------------------------------------------------------
 // The main screen
 // ---------------------------------------------------------------------------
 
-/// The day, the search and the menu. Stays in view, status bar included, and
-/// covers what scrolls below it. Over a picture it takes no room itself.
-class _SlimLine extends StatelessWidget {
-  const _SlimLine({
-    required this.today,
-    required this.side,
-    required this.actions,
-    required this.sky,
-  });
+/// Which events are shown, and how they are counted, on two pills that open the
+/// choices.
+class _ShownButtons extends StatelessWidget {
+  const _ShownButtons({required this.data, required this.actions});
 
-  final DateTime today;
-  final double side;
-
-  /// Null while there is nothing to search and to order.
-  final LookActions? actions;
-
-  /// The colours of the picture behind it, if there is one.
-  final ({Color behind, Color ink}) Function(EventModel? event)? sky;
-
-  /// Without the status bar.
-  static const double height = 52;
-
-  static double heightOf(BuildContext context) =>
-      MediaQuery.paddingOf(context).top + height;
+  final LookData data;
+  final LookActions actions;
 
   @override
-  Widget build(BuildContext context) => sky == null
-      ? PinnedHeaderSliver(
-          child: _line(
-            context,
-            behind: LookStyle.of(context).ground,
-            isCovering: true,
-            dim: LookStyle.of(context).dim,
-            ink: LookStyle.of(context).ink,
-          ),
-        )
-      : SliverLayoutBuilder(
-          builder: (_, SliverConstraints constraints) => _Overlay(
-            child: _Shown(
-              builder: (BuildContext context, EventModel? event) {
-                final ({Color behind, Color ink}) colors = sky!(event);
-                return _line(
-                  context,
-                  behind: colors.behind,
-                  // What hangs from the top of the picture is seen behind it.
-                  isCovering: constraints.scrollOffset > 0,
-                  dim: colors.ink,
-                  ink: colors.ink,
-                );
-              },
-            ),
-          ),
-        );
+  Widget build(BuildContext context) => Wrap(
+        spacing: 6,
+        children: <Widget>[
+          // One kind alone is nothing to choose from.
+          if (data.categories.length > 1)
+            _pill(context,
+                label: switch (data.category) {
+                  null => 'All',
+                  final String category => categoryName(category),
+                },
+                spoken: 'Show',
+                isChanged: data.category != null,
+                onTap: actions.chooseShown),
+          _pill(context,
+              label: data.countIn.label,
+              spoken: 'Count in',
+              onTap: () => showCountInSheet(context)),
+        ],
+      );
 
-  Widget _line(BuildContext context,
-          {required Color behind,
-          required bool isCovering,
-          required Color dim,
-          required Color ink}) =>
-      AnnotatedRegion<SystemUiOverlayStyle>(
-        value: barStyleOn(behind),
-        child: Material(
-          color: isCovering ? behind : behind.withValues(alpha: 0),
-          child: Container(
-            height: heightOf(context),
-            // The signs end where the words do.
-            padding: EdgeInsets.fromLTRB(
-                side, MediaQuery.paddingOf(context).top, side - 13, 0),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      DateFormat('EEEE d MMMM').format(today),
-                      textScaler: quietScaler(context, 15, 24),
-                      style: quietText(context, 15,
-                          weight: FontWeight.w500, color: dim),
+  Widget _pill(BuildContext context,
+      {required String label,
+      required String spoken,
+      bool isChanged = false,
+      required VoidCallback onTap}) {
+    final LookStyle style = LookStyle.of(context);
+    return Semantics(
+      container: true,
+      button: true,
+      label: spoken,
+      value: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          // Lower than what can be tapped.
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: style.boxOf(20),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 9, 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 3,
+                      children: <Widget>[
+                        Text(label,
+                            textScaler: quietScaler(context, 14.5, 24),
+                            style: quietText(context, 14.5,
+                                weight: isChanged
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                height: 1.3,
+                                color: isChanged ? style.link : style.ink)),
+                        Icon(Icons.keyboard_arrow_down_rounded,
+                            size: 18, color: style.ink),
+                      ],
                     ),
                   ),
                 ),
-                if (actions case final LookActions actions) ...<Widget>[
-                  RoundGround(
-                    isOnPicture: sky != null,
-                    child: IconButton(
-                      tooltip: 'Search',
-                      icon: const Icon(Icons.search_rounded),
-                      color: ink,
-                      onPressed: actions.search,
-                    ),
-                  ),
-                  RoundGround(
-                    isOnPicture: sky != null,
-                    child: EventMenuButton(
-                        onNewFolder: actions.addFolder, color: ink),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
-      );
-}
-
-/// Stays at the top over what scrolls, without taking any room.
-class _Overlay extends SingleChildRenderObjectWidget {
-  const _Overlay({required Widget super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderOverlay();
-}
-
-class _RenderOverlay extends RenderSliverSingleBoxAdapter {
-  @override
-  void performLayout() {
-    child!.layout(constraints.asBoxConstraints(), parentUsesSize: true);
-    final double height = child!.size.height;
-    final double seen = math.min(height, constraints.remainingPaintExtent);
-    geometry = SliverGeometry(
-      paintExtent: seen,
-      layoutExtent: 0,
-      maxPaintExtent: height,
-      maxScrollObstructionExtent: height,
-      hitTestExtent: seen,
-      hasVisualOverflow: true,
+      ),
     );
   }
-
-  @override
-  double childMainAxisPosition(RenderBox child) => 0;
 }
 
-/// Instead of the next event.
-class _Nothing extends StatefulWidget {
-  const _Nothing({
-    required this.data,
-    required this.onAdd,
-    required this.star,
-    required this.art,
-    required this.scale,
-    required this.top,
-    required this.margin,
-  });
+/// Of what else could be added. The calendar is among [tabPictures].
+const List<String> moreEventsPictures = <String>[
+  'birthday_cake', 'airplane', 'graduation_cap', //
+];
 
-  final LookData data;
+/// Where nothing is listed below the week: a way to add more.
+class _MoreEvents extends StatelessWidget {
+  const _MoreEvents({required this.isCalm, required this.onAdd});
+
+  /// Whether there is a hard day among the events, which no cake should follow.
+  final bool isCalm;
   final VoidCallback onAdd;
-  final Widget Function(QuietStar star) star;
-  final SceneArt art;
-  final double scale;
-  final double top;
-  final double margin;
 
   @override
-  State<_Nothing> createState() => _NothingState();
-}
-
-class _NothingState extends State<_Nothing> {
-  @override
-  void initState() {
-    super.initState();
-    // Not during a build, as others listen.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) shownStar.value = null;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final LookData data = widget.data;
-    final bool isFirst = data.eventCount == 0 && !data.hasEvents;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        widget.star(QuietStar(
-          art: widget.art,
-          title: data.category != null
-              ? 'Nothing coming up in ${data.category}'
-              : isFirst
-                  ? 'What are you looking forward to?'
-                  : 'Nothing coming up',
-          text: isFirst
-              ? 'A birthday, a trip, or days since something that matters.'
-              : null,
-          // Below it there are events or reminders to see.
-          scale: widget.scale * (isFirst && data.due.isEmpty ? 1 : 0.6),
-          top: widget.top,
-          margin: widget.margin,
-        )),
-        if (isFirst)
-          Padding(
-            padding: EdgeInsets.fromLTRB(widget.margin + QuietViews.side, 18,
-                widget.margin + QuietViews.side, 0),
-            child: FilledButton(
-                onPressed: widget.onAdd, child: const Text('Add an event')),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+            QuietViews.side, 26, QuietViews.side, 8),
+        child: Column(
+          spacing: 12,
+          children: <Widget>[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 16,
+              children: <Widget>[
+                for (final String name in isCalm
+                    ? const <String>['spiral_calendar']
+                    : moreEventsPictures)
+                  FluentPicture(name, 44),
+              ],
+            ),
+            Text(
+                isCalm
+                    ? 'Other days you want to remember go here.'
+                    : 'Birthdays, trips, exams: what comes later is listed here.',
+                textAlign: TextAlign.center,
+                style: quietText(context, 15.5, height: 1.4)),
+            OutlinedButton(
+                onPressed: onAdd, child: const Text('Add another event')),
+          ],
+        ),
+      );
 }
 
 /// What is worth knowing, as plain lines at the end of the page.
@@ -917,7 +1105,11 @@ class _NavBar extends StatelessWidget {
   }
 
   Widget _plus(BuildContext context, bool isLow) => IconButton(
-        tooltip: page == LookPage.habits ? 'Add a habit' : 'Add an event',
+        tooltip: switch (page) {
+          LookPage.habits => 'Add a habit',
+          LookPage.reminders => 'Add a reminder',
+          _ => 'Add',
+        },
         onPressed: onAdd,
         icon: const Icon(Icons.add_rounded, size: 28),
         style: IconButton.styleFrom(
@@ -1025,7 +1217,8 @@ class _PageTop extends StatelessWidget {
       for (final Widget action in actions) RoundGround(child: action),
     ];
     // Large words need the whole width.
-    final bool isBelow = back != null && isTight(context);
+    final bool isBelow =
+        (back != null || actions.length > 1) && isTight(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(13, 10, 13, 16),
       child: Column(

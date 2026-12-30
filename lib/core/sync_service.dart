@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 
 import '../features/care/models/care_task.dart';
 import '../features/events/models/event_model.dart';
+import '../features/events/services/event_choices.dart';
 import '../features/folders/models/folder.dart';
 import '../features/habits/models/habit_model.dart';
 import '../features/share/share_store.dart';
@@ -1063,7 +1064,12 @@ class SyncService {
           <String>['last_synced_at', _syncedName, _changedName]);
       await _syncMetaBox.put('pending_sync', _hasLocalDeletions);
     }
-    await const ShareStore().clear();
+    if (keep.isEmpty) {
+      await const ShareStore().clear();
+    } else {
+      await const ShareStore().keepOnly(keep.toSet());
+    }
+    await EventChoices.keepOnly(keep.toSet());
     unawaited(DamagedBox.deleteCopies());
   }
 
@@ -2571,7 +2577,7 @@ class SyncService {
       ..remove(EventFields.updatedAt)),
     toJson: (EventModel e) => e.toJson(),
     fromJson: _eventFromJson,
-    combine: _withFolderOf,
+    combine: _withLostPartsOf,
     withEdits: (EventModel e, EventModel before, EventModel after) =>
         e.withEdits(before, after),
     mergesOlder: false,
@@ -2580,11 +2586,14 @@ class SyncService {
   );
 
   /// Versions up to 1.4.3 do not know folders. If one of them saved [newer], the
-  /// event stays where it was.
-  static EventModel _withFolderOf(EventModel newer, EventModel older) =>
-      newer.hasFolderField || !older.hasFolderField
-          ? newer
-          : newer.copyWith(folderId: () => older.folderId);
+  /// event stays where it was. What was chosen for a leap day and for single
+  /// milestones is lost by all versions before 1.6.3.
+  static EventModel _withLostPartsOf(EventModel newer, EventModel older) {
+    final EventModel whole = newer.withChoicesOf(older);
+    return whole.hasFolderField || !older.hasFolderField
+        ? whole
+        : whole.copyWith(folderId: () => older.folderId);
+  }
 
   static EventModel _eventWithTime(EventModel e, DateTime at) =>
       e.copyWith(updatedAt: at);

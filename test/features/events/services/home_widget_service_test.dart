@@ -4,7 +4,9 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/events_provider.dart';
 import 'package:event_counter/features/events/providers/filtered_events_provider.dart';
 import 'package:event_counter/features/events/services/home_widget_service.dart';
+import 'package:event_counter/features/events/utils/milestones.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -283,5 +285,133 @@ void main() {
       ]);
       expect(stored(2).map((dynamic e) => e['t']), <String>['T3', '']);
     });
+  });
+
+  group('a widget of a milestone', () {
+    final DateTime now = DateTime.now();
+    DateTime inDays(int days) =>
+        DateTime(now.year, now.month, now.day + days);
+    final EventModel wedding = _event('Our wedding', inDays(-997))
+        .copyWith(id: 'w', createdAt: inDays(-990), mode: EventMode.countup);
+    List<String> shown(Object? schedule) => <String>[
+          for (final dynamic e in jsonDecode(schedule! as String) as List<dynamic>)
+            e['t'] as String,
+        ];
+    late FakePhone phone;
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      phone = FakePhone(TestWidgetsFlutterBinding.ensureInitialized()
+          .defaultBinaryMessenger);
+    });
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    Future<void> add(EventModel event, String label) =>
+        EventHomeWidgetService().pushPendingEventWidget(
+          event: event,
+          milestone: milestoneOf(event, label),
+          transparent: false,
+          bgColor: const Color(0xFF000000),
+          textColor: const Color(0xFFFFFFFF),
+          showEmoji: true,
+          showTitle: true,
+          countUnit: 'days',
+        );
+
+    test('counts to it, and then to the next one', () async {
+      await add(wedding, '2000 days');
+      expect(phone.widgetData[WidgetKeys.pendingEventId],
+          'w#milestone:2000 days');
+      // Not to those that come before it.
+      expect(shown(phone.widgetData[WidgetKeys.pendingSchedule]),
+          <String>['2000 days: Our wedding', '6 years: Our wedding',
+            '7 years: Our wedding', '8 years: Our wedding']);
+      expect(phone.widgetData['pending_w_count_num'], 1003);
+    });
+
+    test('goes on when it is over, and follows its event', () async {
+      phone.widgetData.addAll(<String, Object?>{
+        'known_widget_ids': '1',
+        'w_1_event_mode': 'specific',
+        'w_1_event_id': 'w#milestone:500 days',
+      });
+      Future<List<String>> after(List<EventModel> events) async {
+        await EventHomeWidgetService().pushEvents(events);
+        return shown(phone.widgetData['w_1_schedule']);
+      }
+
+      expect((await after(<EventModel>[wedding])).first,
+          '1000 days: Our wedding');
+      expect(phone.widgetData['w_1_event_id'], 'w#milestone:500 days');
+      expect(
+          (await after(<EventModel>[wedding.copyWith(date: inDays(-400))])).first,
+          '500 days: Our wedding');
+      expect(await after(<EventModel>[]), isEmpty);
+    });
+
+    test('the next birthday is the event itself', () async {
+      final DateTime born = inDays(6);
+      final EventModel mum = _event('Mum',
+              DateTime(born.year - 60, born.month, born.day),
+              EventRecurrence.yearly)
+          .copyWith(createdAt: now);
+      await add(mum, '60 years');
+      expect(shown(phone.widgetData[WidgetKeys.pendingSchedule]),
+          <String>['Mum']);
+      expect(phone.widgetData[WidgetKeys.pendingEventId],
+          'Mum#milestone:60 years');
+    });
+
+    test('counts down to the next year of what counts up', () async {
+      DateTime yearsAgo(int years, int days) {
+        final DateTime day = inDays(days);
+        return DateTime(day.year - years, day.month, day.day);
+      }
+
+      final EventModel yearly = wedding.copyWith(
+          date: yearsAgo(3, 100), recurrence: EventRecurrence.yearly);
+      await add(yearly, '3 years');
+      expect(phone.widgetData['pending_w_count_num'], 100);
+      expect(phone.widgetData['pending_w_count_dir'], 'left');
+      phone.widgetData.addAll(<String, Object?>{
+        'known_widget_ids': '1',
+        'w_1_event_mode': 'specific',
+        'w_1_event_id': phone.widgetData[WidgetKeys.pendingEventId],
+      });
+      Future<(String, String)> after(DateTime date) async {
+        await EventHomeWidgetService()
+            .pushEvents(<EventModel>[yearly.copyWith(date: date)]);
+        final dynamic first = (jsonDecode(
+            phone.widgetData['w_1_schedule']! as String) as List<dynamic>).first;
+        return (first['t'] as String, first['r'] as String);
+      }
+
+      // More than a year ahead, the next one, and over.
+      expect(await after(yearsAgo(1, 100)), ('3 years: Our wedding', 'once'));
+      expect(await after(yearsAgo(3, 100)), ('Our wedding', 'yearly'));
+      expect(await after(yearsAgo(3, -1)), ('Our wedding', 'yearly'));
+      expect(phone.widgetData['w_1_event_id'], 'w#milestone:3 years');
+    });
+
+    test('a widget without an id gets that of its event', () async {
+      phone.widgetData.addAll(<String, Object?>{
+        'known_widget_ids': '1',
+        'w_1_event_mode': 'specific',
+        'w_1_title': 'Our wedding',
+      });
+      await EventHomeWidgetService().pushEvents(<EventModel>[wedding]);
+      expect(phone.widgetData['w_1_event_id'], 'w');
+    });
+  });
+
+  test('a widget that counts up knows on which day a year is full', () {
+    final EventModel leap = _event(
+            'leap', DateTime(2004, 2, 29), EventRecurrence.yearly)
+        .copyWith(mode: EventMode.countup);
+    String repeats(EventModel event) =>
+        (jsonDecode(EventHomeWidgetService.buildOwnSchedule(
+                <EventModel>[event], today)) as List<dynamic>)
+            .single['r'] as String;
+    expect(repeats(leap), 'once');
+    expect(repeats(leap.withLeapDay(inMarch: true)), 'onceMarch');
   });
 }

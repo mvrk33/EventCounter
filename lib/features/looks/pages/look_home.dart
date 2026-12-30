@@ -25,10 +25,20 @@ import '../../settings/widgets/encryption_dialogs.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../settings/widgets/sync_paused_banner.dart';
 import '../../settings/widgets/unprotected_items_banner.dart';
+import '../../share/share_page.dart' show SharePage, openShare;
+import '../../special/discover_news.dart';
+import '../../special/pages/discover_view.dart';
+import '../../special/pages/sky_of_day.dart';
+import '../../special/waiting_days.dart';
 import '../../updates/update_dialog.dart';
+import '../../widgets/widget_pages.dart';
 import '../look.dart';
 import '../look_board.dart';
 import '../look_views.dart';
+import '../views/main_top.dart';
+import '../views/top_sliver.dart';
+import 'add_sheet.dart';
+import 'care_form_page.dart';
 import 'care_list_page.dart';
 import 'care_page.dart';
 import 'event_form_page.dart';
@@ -38,7 +48,9 @@ import 'folder_page.dart';
 import 'habit_page.dart';
 import 'habit_parts.dart';
 import 'look_parts.dart';
+import 'milestone_page.dart';
 import 'search_page.dart';
+import 'shown_sheet.dart';
 
 /// The main screen in the look the user has chosen.
 class LookHome extends ConsumerWidget {
@@ -62,6 +74,9 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   late LookPage _page =
       ref.read(settingsOpenProvider) ? LookPage.settings : LookPage.today;
 
+  /// Whether the first tab shows what there is to discover, and not the events.
+  bool _isDiscover = false;
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +86,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
         in <NotifierProvider<OpenedItem, String?>>[
       openedCareTaskProvider,
       openedEventProvider,
+      openedPageProvider,
       newEventTextProvider,
     ]) {
       ref.listenManual<String?>(opened, (_, String? id) {
@@ -171,21 +187,38 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       _openCare(id);
       return;
     }
-    _openEvent(savedEventId(event.id), openedAs: event.id);
+    _openEvent(event.id);
   }
 
-  void _openEvent(String id, {String? openedAs}) =>
-      _open<void>(EventPage(id: id, openedAs: openedAs),
-          name: EventPage.routeOf(id));
+  /// Or the milestone, if [id] is that of one.
+  void _openEvent(String id) {
+    final String saved = savedEventId(id);
+    if (_milestoneIn(id) case final String label) {
+      openMilestone(context, saved, label);
+    } else {
+      _open<void>(EventPage(id: saved), name: EventPage.routeOf(saved));
+    }
+  }
+
+  /// "1000 days" if [id] is that of a [milestoneEvent] whose event is here.
+  String? _milestoneIn(String id) => ref
+      .read(eventsProvider)
+      .where((EventModel e) => e.id == savedEventId(id))
+      .map((EventModel e) => milestoneLabel(e.copyWith(id: id)))
+      .firstOrNull;
 
   @override
-  Future<void> addEvent({String? name}) async {
-    final String? category = await _open<String>(EventFormPage(name: name));
+  Future<void> addEvent({String? name, DateTime? day}) async {
+    final String? category =
+        await _open<String>(EventFormPage(name: name, day: day));
     if (!mounted || category == null) return;
     // Where the new event is.
     if (ref.read(lookCategoryProvider) != category) showCategory(null);
     _goTo(LookPage.today);
   }
+
+  @override
+  void addEventOn(DateTime day) => addEvent(day: day);
 
   @override
   void showCategory(String? category) =>
@@ -226,16 +259,71 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       _openCare(care);
     }
     final String? event = ref.read(openedEventProvider.notifier).take();
-    if (event != null &&
+    if (event != null && event.startsWith(openedDayMark)) {
+      _openDay(event.substring(openedDayMark.length));
+    } else if (event != null && event.startsWith(shareMark)) {
+      _shareTapped(event.substring(shareMark.length));
+    } else if (event != null &&
         ref
             .read(eventsProvider)
             .any((EventModel e) => e.id == savedEventId(event)) &&
-        !_isOnTop(EventPage.routeOf(savedEventId(event)))) {
-      // The widget also lists milestones.
-      _openEvent(savedEventId(event), openedAs: event);
+        // The widget also lists milestones.
+        !_isOnTop(switch (_milestoneIn(event)) {
+          null => EventPage.routeOf(event),
+          final String label =>
+            MilestonePage.routeOf(savedEventId(event), label),
+        })) {
+      _openEvent(event);
     }
+    final String? page = ref.read(openedPageProvider.notifier).take();
+    if (page != null) _openPage(page);
     final String? typed = ref.read(newEventTextProvider.notifier).take();
     if (typed != null) addEvent(name: typed);
+  }
+
+  /// All that is special about a day: the date and then the id of the event.
+  void _openDay(String dayOfEvent) {
+    final DateTime? day = DateTime.tryParse(dayOfEvent.substring(0, 10));
+    final String id = dayOfEvent.substring(10);
+    if (day == null) return;
+    openSky(context,
+        day: day,
+        event: ref
+            .read(eventsProvider)
+            .where((EventModel e) => e.id == id)
+            .firstOrNull);
+  }
+
+  /// The event whose "Share card" was tapped in a notification. On the day of a
+  /// milestone, the page begins with that by itself.
+  void _shareTapped(String id) {
+    if (_isOnTop(SharePage.routeOf(id))) return;
+    for (final EventModel event in ref.read(eventsProvider)) {
+      if (event.id == id) openShare(context, event);
+    }
+  }
+
+  /// What the tap on a widget asks for: a tab if no page is open above it, which
+  /// may be a form that is half filled in.
+  void _openPage(String name) {
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      switch (name) {
+        case 'discover':
+          _goTo(LookPage.today);
+          return showDiscover(true);
+        case 'reminders':
+          return _goTo(LookPage.reminders);
+        case 'habits':
+          return _goTo(LookPage.habits);
+      }
+    }
+    final String route = 'widget/$name';
+    if (_isOnTop(route)) return;
+    if (name == 'today') {
+      openSky(context, day: ref.read(todayProvider), route: route);
+    } else if (widgetPage(ref, name) case final Widget page) {
+      _open<void>(page, name: route);
+    }
   }
 
   /// Whether the user sees the page with this [route] already.
@@ -283,7 +371,24 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
   void refuseBirthdays() => stopAskingForBirthdays(ref);
 
   @override
-  void countInMonths(bool on) => setCountsInMonths(ref, on);
+  void chooseShown() => showShownSheet(context, onCategory: showCategory);
+
+  @override
+  void showDiscover(bool on) {
+    if (on) markDiscoverOpened(ref);
+    setState(() => _isDiscover = on);
+  }
+
+  void _addCare() => _open<void>(const CareFormPage());
+
+  void _add() => showAddSheet(
+        context,
+        onEvent: addEvent,
+        onReminder: _addCare,
+        onHabit: addHabit,
+        onGreatDay: () => openGreatDays(context),
+        onFolder: addFolder,
+      );
 
   @override
   void toggleFiveWeeks() => setFiveWeeks(ref, !ref.read(fiveWeeksProvider));
@@ -306,7 +411,28 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
 
   void _goTo(LookPage page) {
     ref.read(settingsOpenProvider.notifier).state = page == LookPage.settings;
-    setState(() => _page = page);
+    setState(() {
+      _page = page;
+      _isDiscover = false;
+    });
+  }
+
+  /// The tabs, with what is to discover after the events.
+  void _swipe(int by) {
+    final int at = _isDiscover
+        ? 1
+        : _page == LookPage.today
+            ? 0
+            : lookTabs.indexOf(_page) + 1;
+    switch (at + by) {
+      case 0:
+        showDiscover(false);
+      case 1:
+        if (_page != LookPage.today) _goTo(LookPage.today);
+        showDiscover(true);
+      case final int next when next > 1 && next <= lookTabs.length:
+        _goTo(lookTabs[next - 1]);
+    }
   }
 
   Widget? _notice() {
@@ -324,7 +450,7 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       );
     }
     return _unprotected == 0 || _isUnprotectedClosed
-        ? null
+        ? greatDayNotice(ref)
         : UnprotectedItemsBanner(
             count: _unprotected,
             onClose: () => setState(() => _isUnprotectedClosed = true));
@@ -344,8 +470,8 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
     _unprotected = ref.read(syncServiceProvider).unprotectedCount;
 
     return PopScope(
-      // Back leads to the first tab before it leaves the app.
-      canPop: page == LookPage.today,
+      // Back leads to the events before it leaves the app.
+      canPop: page == LookPage.today && !_isDiscover,
       onPopInvokedWithResult: (bool didPop, _) {
         if (!didPop) _goTo(LookPage.today);
       },
@@ -354,24 +480,45 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
         child: Scaffold(
           backgroundColor: color,
           body: _SwipeTabs(
-            onSwipe: (int by) {
-              final int next = lookTabs.indexOf(page) + by;
-              if (next >= 0 && next < lookTabs.length) _goTo(lookTabs[next]);
-            },
+            onSwipe: _swipe,
             child: switch (page) {
               LookPage.settings => const SettingsScreen(),
               LookPage.reminders => const NotificationsScreen(),
               _ => SafeArea(
                   top: !views.drawsBehindStatusBar(page),
                   bottom: false,
+                  // The picture goes to the edges.
+                  left: page != LookPage.today,
+                  right: page != LookPage.today,
                   child: RefreshIndicator(
                     onRefresh: _refresh,
+                    // Below the titles, which stay.
+                    edgeOffset: page == LookPage.today
+                        ? MainTop.heightOf(context)
+                        : 0,
                     child: CustomScrollView(
-                      key: PageStorageKey<LookPage>(page),
+                      // Each has its own place to come back to.
+                      key: PageStorageKey<(LookPage, bool)>(
+                          (page, _isDiscover)),
                       slivers: page == LookPage.today
-                          ? views.today(context, data, this,
-                              // Only while there is something to say.
-                              notice: _notice())
+                          ? <Widget>[
+                              views.mainTop(context, data, this,
+                                  isDiscover: _isDiscover,
+                                  hasNews: !_isDiscover &&
+                                      ref.watch(hasDiscoverNewsProvider)),
+                              if (_isDiscover) ...const <Widget>[
+                                SliverSafeArea(
+                                  top: false,
+                                  bottom: false,
+                                  sliver: DiscoverView(),
+                                ),
+                                SliverToBoxAdapter(child: SizedBox(height: 28)),
+                              ] else
+                                ...views.today(context, data, this,
+                                    // Only while there is something to say.
+                                    notice: _notice()),
+                              const TopSliverEnd(),
+                            ]
                           : views.habits(context, data, this),
                     ),
                   ),
@@ -382,7 +529,11 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
             context,
             page: page,
             onPage: _goTo,
-            onAdd: page == LookPage.habits ? addHabit : addEvent,
+            onAdd: switch (page) {
+              LookPage.habits => addHabit,
+              LookPage.reminders => _addCare,
+              _ => _add,
+            },
           ),
         ),
       ),

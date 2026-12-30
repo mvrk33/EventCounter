@@ -670,6 +670,9 @@ void main() {
       await open(tester);
       await settleApp(tester);
       expect(find.text('Look for updates?'), findsOneWidget);
+      // The same yes also lets the app fetch the festivals.
+      expect(find.textContaining('once a week for newer dates of festivals'),
+          findsOneWidget);
       await closeApp(tester);
     });
 
@@ -747,6 +750,10 @@ void main() {
               find.descendant(of: row, matching: find.byType(Switch)))
           .value;
       expect(isOn(), isFalse);
+      expect(
+          find.descendant(
+              of: row, matching: find.textContaining('dates of festivals')),
+          findsOneWidget);
       await tester.tap(find.text('Yes'));
       await settleApp(tester);
       await tester.tap(find.text('Not now'));

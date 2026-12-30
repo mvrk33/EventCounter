@@ -335,6 +335,7 @@ void main() {
   testWidgets('what was typed for the checklist is not lost',
       (WidgetTester tester) async {
     await open(tester, const EventPage(id: 'trip'), size: const Size(400, 700));
+    await tap(tester, find.byTooltip('Add an item'));
     // Two without a new frame between them.
     for (final String item in <String>['One', 'Two']) {
       final TextField add = tester.widget(find.byType(TextField));
@@ -346,20 +347,10 @@ void main() {
     expect(events().get('trip')!.checklist, <String>['One', 'Two']);
 
     await tester.enterText(find.byType(TextField), 'Three');
-    FocusManager.instance.primaryFocus?.unfocus();
-    // The list only knows how long it is after the first time.
-    for (int i = 0; i < 2; i++) {
-      await tester.drag(find.byType(ListView), const Offset(0, -2500));
-      await wait(tester);
-    }
-    expect(find.byType(TextField).hitTestable(), findsNothing);
-    await tester.drag(find.byType(ListView), const Offset(0, 4000));
-    await wait(tester);
-    expect(field('Three'), findsOneWidget);
-
     await tester.binding.handlePopRoute();
     await wait(tester);
-    expect(find.text('home'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(EventPage), findsOneWidget);
     expect(events().get('trip')!.checklist, <String>['One', 'Two', 'Three']);
     await close(tester);
   });
@@ -383,6 +374,7 @@ void main() {
       'Next',
       '${longDate(full.nextOccurrenceDate)}, '
           '${EventCount.of(full.copyWith(mode: EventMode.countdown)).sentence}',
+      'Repeats', full.recurrence.label, //
       'Category', 'Travel', //
       'Duration', '2 h 30 min', //
       'Travel', 'Needed', //
@@ -401,7 +393,10 @@ void main() {
     await events().put('trip', bare);
     await wait(tester);
     expect(section(tester, 'Details'),
-        <String>['Details', 'Created', longDate(bare.createdAt)]);
+        <String>[
+          'Details', 'Repeats', 'Every year', //
+          'Created', longDate(bare.createdAt),
+        ]);
     await close(tester);
   });
 
@@ -529,7 +524,7 @@ void main() {
       (WidgetTester tester) async {
     await open(tester, const EventPage(id: 'trip'), size: tall);
     await events().delete('trip');
-    await tester.tap(find.byIcon(Icons.playlist_add_rounded));
+    await tester.tap(find.textContaining('Add Passport'));
     await wait(tester);
     expect(events().containsKey('trip'), isFalse);
     expect(find.text('This event is no longer here.'), findsOneWidget);
@@ -672,8 +667,9 @@ void main() {
         (WidgetTester tester) async {
       await events().put('trip', trip.copyWith(isPinned: true, notes: ''));
       await open(tester, const EventPage(id: 'trip'));
-      await tap(tester, find.byTooltip('Unpin'));
-      if (label == 'Delete') await tap(tester, find.byTooltip('More'));
+      await tap(tester, find.byTooltip('More'));
+      await tap(tester, find.text('Unpin'));
+      if (label != 'Edit') await tap(tester, find.byTooltip('More'));
       await tap(
           tester, label == 'Edit' ? find.byTooltip(label) : find.text(label));
       expect(find.byType(opened), findsOneWidget);

@@ -18,9 +18,11 @@ import '../../folders/folder_index.dart';
 import '../../folders/models/folder.dart';
 import '../../folders/providers/folders_provider.dart';
 import '../../notifications/notification_service.dart';
+import '../../notifications/notifications_allowed.dart';
 import '../look.dart';
 import '../look_views.dart';
 import 'event_page.dart';
+import 'event_parts.dart' show LeapDayChoice;
 import 'folder_form_page.dart';
 import 'folder_parts.dart';
 import 'look_fields.dart';
@@ -29,22 +31,18 @@ import 'look_parts.dart';
 /// Creates an event, or edits [existing]: name and date first, the rest folded.
 class EventFormPage extends ConsumerStatefulWidget {
   const EventFormPage(
-      {super.key,
-      this.existing,
-      this.opensNotes = false,
-      this.folder,
-      this.name});
+      {super.key, this.existing, this.folder, this.name, this.day});
 
   final EventModel? existing;
-
-  /// For someone who wants to write them, as they are folded otherwise.
-  final bool opensNotes;
 
   /// Where a new event is put.
   final Folder? folder;
 
   /// What was typed for a new event elsewhere, which is read like in the field.
   final String? name;
+
+  /// On which a new event is.
+  final DateTime? day;
 
   @override
   ConsumerState<EventFormPage> createState() => _EventFormPageState();
@@ -92,7 +90,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   late final AppLifecycleListener _listener;
   bool _isAllowed = true;
   bool _showsReminders = false;
-  late bool _showsNotes = widget.opensNotes;
+  bool _showsNotes = false;
   bool _showsDetails = false;
   bool _saving = false;
   String? _error;
@@ -110,7 +108,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         EventModel(
           id: '',
           title: '',
-          date: DateTime(now.year, now.month, now.day + 7),
+          date: widget.day ?? DateTime(now.year, now.month, now.day + 7),
           category: category,
           color: lookColors[7],
           emoji: category == 'Other' ? '⭐' : EventEmojiBank.primary(category),
@@ -136,6 +134,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         'emoji', 'color', 'category', 'repeat', 'date', 'reminders', //
       ]);
     }
+    // Chosen already: no name changes it.
+    if (widget.day != null) _touched.add('date');
     if (widget.name case final String name) {
       _title.text = name;
       _onTitle(name);
@@ -159,7 +159,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         _draft = draft;
       });
 
-  EventModel get _event => _draft.copyWith(
+  /// Of another day it is not known how long it goes on.
+  EventModel get _event => (_draft.date == _start.date
+          ? _draft
+          : _draft.withLastDay(null))
+      .copyWith(
         title: _title.text.trim(),
         notes: _notes.text.trim(),
         mode: EventModel.modeFor(_draft.date, _draft.recurrence,
@@ -531,7 +535,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       }
     }
     const String hint = 'Notifications are off, so reminders will not appear. '
-        'Turn them on under Reminders.';
+        'Turn them on in Settings, Notifications.';
     if (before == null) {
       await events.addEvent(
         title: event.title,
@@ -551,6 +555,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         requiresTravel: event.requiresTravel,
         duration: event.duration,
         folderId: event.folderId,
+        other: event.other,
       );
       messenger.showSnackBar(SnackBar(
           content: Text('${event.title}: ${EventCount.of(event).sentence}'
@@ -776,6 +781,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         ]),
         const SizedBox(height: 10),
         Text('${longDate(event.date)}, ${EventCount.of(event).sentence}'),
+        if (event.isYearlyLeapDay) ...<Widget>[
+          const SizedBox(height: 14),
+          LeapDayChoice(
+            isInMarch: event.isLeapDayInMarch,
+            onChanged: (bool inMarch) =>
+                _change('leapDay', _draft.withLeapDay(inMarch: inMarch)),
+          ),
+        ],
       ],
     );
   }
@@ -839,6 +852,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           ),
           const SizedBox(height: 14),
         ],
+        if (event.reminderDays.isNotEmpty)
+          const EventRemindersOff()
+        else if (event.liveNotification)
+          const AllNotificationsOff(),
         Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
           for (final int day in days)
             _choice(

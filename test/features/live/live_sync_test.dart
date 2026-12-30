@@ -8,8 +8,10 @@ import 'package:event_counter/features/events/models/event_model.dart';
 import 'package:event_counter/features/events/providers/events_provider.dart';
 import 'package:event_counter/features/live/live_notifications.dart';
 import 'package:event_counter/features/live/live_provider.dart';
+import 'package:event_counter/features/looks/look_colours.dart';
 import 'package:event_counter/features/looks/pages/event_page.dart';
 import 'package:event_counter/features/notifications/notification_service.dart';
+import 'package:event_counter/features/notifications/notifications_allowed.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +28,7 @@ class _Android {
   final Set<String> running = <String>{};
   final Set<String> ended = <String>{};
   List<dynamic> cards = <dynamic>[];
+  List<dynamic> keeps = <dynamic>[];
   bool canShow = true;
   bool isPromotionOff = false;
 
@@ -47,8 +50,10 @@ class _Android {
             (call.arguments as List<dynamic>).contains(t['id']));
         return null;
       case 'setLiveCards':
-        cards = (jsonDecode(call.arguments as String)
-            as Map<String, dynamic>)['cards'] as List<dynamic>;
+        final Map<String, dynamic> sent =
+            jsonDecode(call.arguments as String) as Map<String, dynamic>;
+        cards = sent['cards'] as List<dynamic>;
+        keeps = sent['keeps'] as List<dynamic>;
       case 'startLive':
         if (canShow && cards.any((dynamic c) => c['id'] == call.arguments)) {
           running.add(call.arguments as String);
@@ -197,6 +202,56 @@ void main() {
       await wait();
       expect(android.cards, isEmpty);
     });
+
+    test('the ordinary ones follow the switch for all notifications', () async {
+      await eventsBox.put('party', party().copyWith(liveNotification: true));
+      container.read(liveSyncProvider);
+      await wait();
+      expect(android.keeps.single['look']['name'], 'Party');
+      await Hive.box<dynamic>(HiveBoxes.settings)
+          .put(NotificationService.allKey, false);
+      notifications.onLiveProgress!();
+      await wait();
+      expect(android.keeps, isEmpty);
+    });
+
+    test('they have the colours the user chose', () async {
+      await eventsBox.put('party', party());
+      container.read(liveSyncProvider);
+      await wait();
+      final Object? before = android.cards.single['look']['color'];
+      container.read(lookColoursProvider.notifier).change(
+          (LookColours now) => LookColours(accent: const Tint(200, 70)));
+      await wait();
+      expect(android.cards.single['look']['color'], isNot(before));
+    });
+  });
+
+  test('nothing comes by itself while all notifications are off', () async {
+    final ProviderContainer container = ProviderContainer(overrides: <Override>[
+      syncServiceProvider.overrideWithValue(sync),
+      notificationServiceProvider.overrideWithValue(notifications),
+    ]);
+    addTearDown(container.dispose);
+    await eventsBox.put('party', party().copyWith(liveNotification: true));
+    container.read(liveSyncProvider);
+    Future<void> wait() =>
+        Future<void>.delayed(const Duration(milliseconds: 400));
+    await wait();
+    expect(android.cards.map((dynamic c) => c['auto']), everyElement(isTrue));
+    expect(android.keeps, isNotEmpty);
+    android.running.add('party');
+    await container.read(notificationsOnProvider.notifier).set(false);
+    await wait();
+    // Still there, so that today does not count as ended by Android.
+    expect(android.cards, isNotEmpty);
+    expect(android.cards.map((dynamic c) => c['auto']), everyElement(isFalse));
+    expect(android.keeps, isEmpty);
+    // Started by hand, it goes as well.
+    expect(android.running, isEmpty);
+    await container.read(notificationsOnProvider.notifier).set(true);
+    await wait();
+    expect(android.cards.map((dynamic c) => c['auto']), everyElement(isTrue));
   });
 
   group('the page of an event', () {
@@ -246,6 +301,20 @@ void main() {
       await tapText(tester, 'Keep it in view');
       expect(android.running, <String>{'party'});
       expect(find.text('Notifications are off on this phone.'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('offers to turn all on before it keeps it in view',
+        (WidgetTester tester) async {
+      await tester.runAsync(() => Hive.box<dynamic>(HiveBoxes.settings)
+          .put(NotificationService.allKey, false));
+      await show(tester, party(items: <String>[]));
+      expect(find.text('Keep it in view'), findsNothing);
+      expect(find.text('All notifications of the app are off on this phone.'),
+          findsOneWidget);
+      await tapText(tester, 'Turn them on');
+      await tapText(tester, 'Keep it in view');
+      expect(android.running, <String>{'party'});
       await closeApp(tester);
     });
 

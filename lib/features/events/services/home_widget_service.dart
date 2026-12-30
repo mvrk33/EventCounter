@@ -171,7 +171,16 @@ class EventHomeWidgetService {
         countUp && event.mode == EventMode.countup;
     final List<({DateTime day, EventModel event})> days =
         <({DateTime day, EventModel event})>[
-      for (final EventModel event in events)
+      // What goes on for several days is there with its last day too: then the
+      // widget knows what comes, also if the app is not opened.
+      for (final EventModel event in <EventModel>[
+        for (final EventModel e in events) ...<EventModel>[
+          if (!e.isUnderway(today)) e,
+          if (e.atLastDay case final EventModel last
+              when !last.date.isBefore(today))
+            last,
+        ],
+      ])
         (
           day: countsUp(event)
               ? DateHelpers.normalizeDay(event.date)
@@ -202,7 +211,12 @@ class EventHomeWidgetService {
           'd': _dayFormat.format(event.date),
           't': hideNames && i > 0 ? '' : event.title,
           'e': hideNames && i > 0 ? '🔒' : event.emoji,
-          'r': (countsUp(event) ? EventRecurrence.once : event.recurrence).name,
+          'r': !countsUp(event)
+              ? event.repeatName
+              // Its years are full on 1 March.
+              : event.isLeapDayInMarch
+                  ? 'onceMarch'
+                  : EventRecurrence.once.name,
           'i': savedEventId(event.id),
           // They would say something about an event that has no name here.
           if (card != null && !(hideNames && i > 0))
@@ -264,10 +278,35 @@ class EventHomeWidgetService {
 
   // ── Public API ────────────────────────────────────────────────────────────
 
+  /// What a widget for [event] counts, from the day [from] on: the event, or its
+  /// [milestone] and those that follow. Once that is over, the next one of them.
+  static List<EventModel> eventsOfWidget(EventModel event, Milestone? milestone,
+      {required DateTime from}) {
+    final DateTime today = DateHelpers.normalizeDay(from);
+    if (milestone == null) return <EventModel>[event];
+    final bool isAhead = !milestone.day.isBefore(today);
+    // The next birthday is the event itself, and so is the one after it. Counted
+    // down to, also if the app counts the days since the first.
+    if (isOwnDay(event, milestone) &&
+        !milestone.day.isAfter(event.occurrenceOnOrAfter(today))) {
+      return <EventModel>[event.copyWith(mode: EventMode.countdown)];
+    }
+    final List<EventModel> all = <EventModel>[
+      if (isAhead) milestoneEvent(event, milestone),
+      for (final Milestone next in milestonesOf(
+          event, isAhead ? milestone.day : today,
+          count: 4))
+        if (next.label != milestone.label) milestoneEvent(event, next),
+    ];
+    return all.isEmpty ? <EventModel>[event] : all;
+  }
+
   /// Write "pending" widget data so the very next new widget placement
-  /// (via [requestPinAppWidget]) picks up this specific event's display.
+  /// (via [requestPinAppWidget]) picks up the display of this specific event, or
+  /// of its [milestone].
   Future<void> pushPendingEventWidget({
     required EventModel event,
+    Milestone? milestone,
     required bool transparent,
     required Color bgColor,
     required Color textColor,
@@ -277,12 +316,17 @@ class EventHomeWidgetService {
   }) async {
     if (kIsWeb) return;
     try {
-      final _DisplayData d = _computeDisplay(event, countUnit);
+      final List<EventModel> own =
+          eventsOfWidget(event, milestone, from: _today());
+      final _DisplayData d = _computeDisplay(own.first, countUnit);
       await _save(<String, Object?>{
         WidgetKeys.pendingTitle: d.title,
-        WidgetKeys.pendingEventId: event.id,
+        // Not that of the event for its next year: it can count up.
+        WidgetKeys.pendingEventId: milestone == null
+            ? event.id
+            : milestoneEvent(event, milestone).id,
         WidgetKeys.pendingSchedule:
-            buildOwnSchedule(<EventModel>[event], _today(), card: _card),
+            buildOwnSchedule(own, _today(), card: _card),
         WidgetKeys.pendingTime: DateTime.now().millisecondsSinceEpoch,
         WidgetKeys.pendingCountNum: d.countNum,
         WidgetKeys.pendingCountUnit: d.countUnit,
@@ -379,9 +423,16 @@ class EventHomeWidgetService {
         if (mode == 'specific') {
           // Keeps its own look, but follows changes to its event. If that was
           // deleted, the list is empty: better than counting on.
-          final List<EventModel> own = await _eventsOfWidget(id, events);
+          final String? eventId =
+              await HomeWidget.getWidgetData<String>('w_${id}_event_id');
+          final List<EventModel> own =
+              await _eventsOfWidget(id, eventId, events);
+          // What a widget was made for stays, also while its milestone is the
+          // event itself.
+          if (eventId == null && own.length == 1) {
+            values['w_${id}_event_id'] = own.single.id;
+          }
           values['w_${id}_schedule'] = buildOwnSchedule(own, _today(), card: cardOf);
-          if (own.length == 1) values['w_${id}_event_id'] = own.single.id;
           continue;
         }
         // The old choice was for all widgets. One that has its own keeps it.
@@ -415,12 +466,20 @@ class EventHomeWidgetService {
   /// The event a single-event widget was made for. Widgets from before the id
   /// was stored are matched by title, which more than one event can have.
   Future<List<EventModel>> _eventsOfWidget(
-      String widgetId, List<EventModel> events) async {
-    final String? eventId =
-        await HomeWidget.getWidgetData<String>('w_${widgetId}_event_id');
+      String widgetId, String? eventId, List<EventModel> events) async {
     final String? title = eventId != null
         ? null
         : await HomeWidget.getWidgetData<String>('w_${widgetId}_title');
+    if (eventId != null && savedEventId(eventId) != eventId) {
+      final EventModel? event = events
+          .where((EventModel e) => e.id == savedEventId(eventId))
+          .firstOrNull;
+      return event == null
+          ? const <EventModel>[]
+          : eventsOfWidget(event,
+              milestoneOf(event, eventId.split('#milestone:').last),
+              from: _today());
+    }
     return events
         .where((EventModel e) =>
             eventId != null ? e.id == eventId : e.title == title)
