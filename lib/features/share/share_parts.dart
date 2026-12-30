@@ -257,19 +257,24 @@ mixin CardMaker<T extends StatefulWidget> on State<T> {
           chosen: style,
           onChosen: onChosen,
         ),
-        if (style == null && fancies.length > 1)
+        // Always there, or it would push away what is below.
+        if (fancies.length > 1)
           ChoiceBar<int>(
             options: <int>[for (int i = 0; i < fancies.length; i++) i],
             label: (int i) => fancies[i].title,
             spoken: 'Special card: ',
-            chosen: fancyIndex,
-            onChosen: (int i) => setState(() => fancyIndex = i),
+            chosen: style == null ? fancyIndex : -1,
+            onChosen: (int i) {
+              fancyIndex = i;
+              onChosen(null);
+            },
           ),
       ];
 
   Widget photoStrip() => PhotoStrip(
         photos: photos,
         isForOne: style == ShareStyle.photo,
+        onShow: hasPhotoStyle ? null : showPhotos,
         onAdd: isBusy ? null : pickPhotosNow,
       );
 }
@@ -540,12 +545,16 @@ class PhotoStrip extends StatefulWidget {
       {super.key,
       required this.photos,
       required this.isForOne,
+      this.onShow,
       required this.onAdd});
 
   final EventPhotos photos;
 
   /// Whether the card shows only the first one: then a tap shows another.
   final bool isForOne;
+
+  /// Shows a card with photos, where another one is shown.
+  final VoidCallback? onShow;
   final VoidCallback? onAdd;
 
   @override
@@ -564,6 +573,11 @@ class _PhotoStripState extends State<PhotoStrip> {
               : null;
 
   void _tap(int i) {
+    if (widget.onShow case final VoidCallback show) {
+      // The one that was tapped is the first on it.
+      if (i > 0) widget.photos.swap(0, i);
+      return show();
+    }
     final int? chosen = _chosen;
     if (chosen == null) {
       setState(() => _tapped = i);
@@ -663,8 +677,11 @@ class _PhotoStripState extends State<PhotoStrip> {
               ),
           ],
         ),
-        if (chosen != null)
-          Center(
+        // As high in either case, as this changes with the style of the card.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+          child: chosen != null ? Center(
             child: Wrap(
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -686,14 +703,13 @@ class _PhotoStripState extends State<PhotoStrip> {
                 ),
               ],
             ),
-          )
-        else
-          Text(
+          ) : Text(
               images.length == 1
                   ? 'Add one more, or tap the photo to remove it.'
                   : 'Tap a photo to swap or remove it.',
               textAlign: TextAlign.center,
               style: small),
+        )),
         note,
       ],
     );

@@ -65,11 +65,7 @@ void main() {
       (WidgetTester tester) async {
     await open(tester, '1000 days');
     expect(large(tester).words.words.number, '1000');
-    expect(
-        find.textContaining(
-            '1000 days, ${longDate(inDays(3))}, in 3 days',
-            findRichText: true),
-        findsOneWidget);
+    expect(find.text('${longDate(inDays(3))}, in 3 days'), findsOneWidget);
     // Not without Spendlight.
     expect(find.text('Plan money'), findsNothing);
     final List<Milestone> all =
@@ -84,7 +80,7 @@ void main() {
     expect(large(tester).words.words.number, '500');
     expect(
         find.textContaining(
-            '500 days, reached on '
+            'Reached on '
             '${DateFormat('d MMMM y').format(inDays(-497))}',
             findRichText: true),
         findsOneWidget);
@@ -155,9 +151,10 @@ void main() {
     expect(find.textContaining('reminded of 33 months'), findsOneWidget);
     await tapText(tester, 'Years');
     expect(large(tester).words.words.number, '3');
-    expect(find.text('3 years'), findsOneWidget);
+    // Above the others, and among them.
+    expect(find.text('3 years'), findsNWidgets(2));
     await tapText(tester, 'Days');
-    expect(find.text('1000 days'), findsOneWidget);
+    expect(find.text('1000 days'), findsNWidgets(2));
     await closeApp(tester);
   });
 
@@ -360,5 +357,34 @@ void main() {
         as CardMaker<StatefulWidget>;
     expect(identical(page.photos, below.photos), isTrue);
     await closeApp(tester);
+  });
+
+  testWidgets('nothing moves up or down from one milestone or style to another',
+      (WidgetTester tester) async {
+    for (final double text in <double>[1, 1.3]) {
+      await open(tester, '1000 days',
+          hasMoney: true, size: const Size(400, 2000), text: text);
+      final List<Finder> parts = <Finder>[
+        find.text('Months'),
+        find.text('Simple'),
+        find.text('Add photos'),
+        find.text('Share this card'),
+      ];
+      List<double> places() =>
+          <double>[for (final Finder part in parts) tester.getTopLeft(part).dy];
+      final List<double> before = places();
+      // A reached one, one far away, and one in another unit.
+      for (final String label in <String>['500 days', '2000 days']) {
+        await tapText(tester, label);
+        expect(places(), before, reason: '$label at $text');
+      }
+      for (final String name in <String>['Photo', 'Collage', 'Dots', 'Simple']) {
+        await tapText(tester, name);
+        expect(places(), before, reason: '$name at $text');
+      }
+      await tapText(tester, 'Years');
+      expect(places(), before, reason: 'years at $text');
+      await closeApp(tester);
+    }
   });
 }

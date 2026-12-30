@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.10.2] - 2026-12-30
+
+Money you plan in Spendlight now shows on the event and the milestone it is for.
+
+### Added
+- A gift you save for in Spendlight belongs to its event or milestone. You see there how much is saved and what is still to put aside this month, one tap opens it, and it is not offered a second time. This needs Spendlight 1.9.1.
+- After planning in Spendlight, this app says that it was planned.
+- Spending added from an event counts in the budget of that event.
+- If Spendlight does not show its plans here, the page for planning money leads to the switch for it.
+
+### Changed
+- On the page of a milestone, the other milestones come right below the card.
+
+### Fixed
+- Nothing jumps up or down any more when you go from one milestone or card style to the next.
+
 ## [1.10.1] - 2026-12-30
 
 An app that learns from your events, milestones in months, and weddings that come back every year.

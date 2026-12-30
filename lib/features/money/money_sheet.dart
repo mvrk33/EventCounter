@@ -79,17 +79,38 @@ List<EventModel> moneyOccasions(EventModel event, MoneyState money,
 /// [moneyOccasions]. A year of what comes back every year can have been planned
 /// as a milestone, while it was far away, or as the next time of the event.
 MoneyBudget? budgetFor(
-    EventModel occasion, EventModel event, MoneyState money) {
-  if (money.budgetOf(moneyIdOf(occasion)) case final MoneyBudget budget) {
-    return budget;
-  }
-  if (event.recurrence != EventRecurrence.yearly) return null;
+        EventModel occasion, EventModel event, MoneyState money) =>
+    _idsOf(occasion, event).map(money.budgetOf).nonNulls.firstOrNull;
+
+/// The gift that is saved for, in the same way.
+MoneyGoal? goalFor(EventModel occasion, EventModel event, MoneyState money) =>
+    _idsOf(occasion, event).map(money.goalOf).nonNulls.firstOrNull;
+
+List<String> _idsOf(EventModel occasion, EventModel event) {
+  final String own = moneyIdOf(occasion);
+  if (event.recurrence != EventRecurrence.yearly) return <String>[own];
   final int year = moneyDayOf(occasion).year;
   final Milestone? milestone = milestoneOf(event,
       milestoneLabel(occasion) ?? '${year - event.date.year} years');
-  if (milestone == null || !isOwnDay(event, milestone)) return null;
-  return money.budgetOf(milestoneEvent(event, milestone).id) ??
-      money.budgetOf(moneyIdOf(event, on: milestone.day));
+  return <String>[
+    own,
+    if (milestone != null && isOwnDay(event, milestone)) ...<String>[
+      milestoneEvent(event, milestone).id,
+      moneyIdOf(event, on: milestone.day),
+    ],
+  ];
+}
+
+/// What is planned for [occasion], in a few words, or null when nothing is.
+String? plannedText(EventModel occasion, EventModel event, MoneyState money) {
+  final MoneyBudget? budget = budgetFor(occasion, event, money);
+  if (budget != null) {
+    return budget.text ??
+        (budget.planned == null ? 'Money planned' : '${budget.planned} planned');
+  }
+  final MoneyGoal? goal = goalFor(occasion, event, money);
+  if (goal == null) return null;
+  return goal.isDone ? 'Gift done' : goal.text ?? 'Gift planned';
 }
 
 /// The last time of an [event] that repeats, if it had a budget and is not
@@ -203,9 +224,11 @@ class _PlanState extends ConsumerState<_Plan> {
         // The one whose budget the page of the event shows.
         orElse: () => occasions.firstWhere(
             (EventModel e) =>
-                widget.openedAs != null || budgetFor(e, event, money) != null,
+                widget.openedAs != null ||
+                plannedText(e, event, money) != null,
             orElse: () => occasions.first));
     final MoneyBudget? budget = budgetFor(chosen, event, money);
+    final MoneyGoal? goal = goalFor(chosen, event, money);
     final bool isSmall = isTight(context) || textScaleOf(context) > 1.3;
 
     Widget sideBySide(List<Widget> parts, {required bool isBelow}) => isBelow
@@ -236,9 +259,10 @@ class _PlanState extends ConsumerState<_Plan> {
         picture: 'receipt',
         title: 'Spending',
         text: 'Add what you paid',
-        onTap: () => _ask((MoneyLink link) => link.addExpense(chosen.title)),
+        onTap: () => _ask(
+            (MoneyLink link) => link.addExpense(chosen.title, event: chosen)),
       ),
-      if (!isCalm(event))
+      if (!isCalm(event) && goal == null)
         _Way(
           picture: 'wrapped_gift',
           title: 'Gift',
@@ -266,14 +290,39 @@ class _PlanState extends ConsumerState<_Plan> {
           ],
         ),
         if (budget != null)
-          _Budget(
-            budget: budget,
+          _Planned(
+            picture: 'money_bag',
+            title: 'Open the budget',
+            text: budget.text,
+            part: budget.part,
             onTap: () => _ask((MoneyLink link) => link.open(budget.id)),
           ),
+        if (goal != null)
+          _Planned(
+            picture: 'wrapped_gift',
+            title: goal.isDone ? 'The gift is done' : 'Open the gift',
+            text: <String>[
+              if (goal.text != null) goal.text!,
+              if (goal.now != null) '${goal.now} more this month',
+            ].join(', '),
+            part: goal.part,
+            onTap: () => _ask((MoneyLink link) => link.open(goal.id)),
+          ),
         sideBySide(ways, isBelow: isSmall),
-        Text('Opens Spendlight with this name filled in.',
-            textAlign: TextAlign.center,
-            style: quietText(context, 14, height: 1.4, color: style.dim)),
+        if (money.shares)
+          Text('Opens Spendlight with this name filled in.',
+              textAlign: TextAlign.center,
+              style: quietText(context, 14, height: 1.4, color: style.dim))
+        else
+          // Or whatever is planned there would never be seen here.
+          _Planned(
+            picture: 'handshake',
+            title: 'See it here as well',
+            text: 'Allow it in Spendlight, and what you plan shows on this '
+                'event.',
+            part: null,
+            onTap: () => _ask((MoneyLink link) => link.openSharing()),
+          ),
       ],
     );
   }
@@ -360,11 +409,22 @@ class _Occasion extends StatelessWidget {
   }
 }
 
-/// The budget there is already.
-class _Budget extends StatelessWidget {
-  const _Budget({required this.budget, required this.onTap});
+/// What there is in Spendlight already.
+class _Planned extends StatelessWidget {
+  const _Planned({
+    required this.picture,
+    required this.title,
+    required this.text,
+    required this.part,
+    required this.onTap,
+  });
 
-  final MoneyBudget budget;
+  final String picture;
+  final String title;
+  final String? text;
+
+  /// How much of it is spent or saved.
+  final double? part;
   final VoidCallback onTap;
 
   @override
@@ -378,17 +438,17 @@ class _Budget extends StatelessWidget {
           child: Row(
             spacing: 12,
             children: <Widget>[
-              const FluentPicture('money_bag', 34),
+              FluentPicture(picture, 34),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 5,
                   children: <Widget>[
-                    Text('Open the budget',
+                    Text(title,
                         style: quietText(context, 16,
                             weight: FontWeight.w700, height: 1.3)),
                     // The text below says the same.
-                    if (budget.part case final double part)
+                    if (part case final double part)
                       ExcludeSemantics(
                         child: LinearProgressIndicator(
                           value: part.clamp(0, 1).toDouble(),
@@ -398,7 +458,7 @@ class _Budget extends StatelessWidget {
                           backgroundColor: style.ink.withValues(alpha: 0.1),
                         ),
                       ),
-                    if (budget.text case final String text)
+                    if (text case final String text when text.isNotEmpty)
                       Text(text,
                           style: quietText(context, 14,
                               height: 1.35, color: style.dim)),

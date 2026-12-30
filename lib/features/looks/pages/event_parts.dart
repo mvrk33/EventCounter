@@ -387,10 +387,17 @@ class EventTiles extends ConsumerWidget {
         _Tile(
           picture: 'coin',
           title: 'Money',
-          text: moneyText(occasions
+          text: switch (occasions
               .map((EventModel e) => budgetFor(e, event, money))
               .nonNulls
-              .firstOrNull),
+              .firstOrNull) {
+            final MoneyBudget budget => moneyText(budget),
+            null => occasions
+                    .map((EventModel e) => plannedText(e, event, money))
+                    .nonNulls
+                    .firstOrNull ??
+                moneyText(null),
+          },
           onTap: () => showMoneySheet(context, event, openedAs: openedAs),
         ),
     ];

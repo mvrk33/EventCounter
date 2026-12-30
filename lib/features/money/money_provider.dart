@@ -26,11 +26,30 @@ class MoneyNotifier extends Notifier<MoneyState> {
 
   /// When the app starts or is opened again, as something may have changed in
   /// Spendlight.
-  Future<void> refresh() async {
+  ///
+  /// Gives the name of what was planned there for an event since the last time,
+  /// to say so. Null also when several are new, such as after sharing was
+  /// switched on.
+  Future<String?> refresh() async {
     final MoneyState now = await ref.read(moneyLinkProvider).read();
-    if (_isGone || (!now.isThere && !state.isThere)) return;
+    if (_isGone || (!now.isThere && !state.isThere)) return null;
+    final MoneyState before = state;
     state = now;
+    if (!before.shares || !_isAsked) return null;
+    final List<String?> added = <String?>[
+      for (final MoneyGoal goal in now.goals)
+        if (before.goalOf(goal.eventId) == null) goal.name,
+      for (final MoneyBudget budget in now.budgets)
+        if (before.budgetOf(budget.eventId) == null) budget.name,
+    ];
+    if (added.isEmpty) return null;
+    _isAsked = false;
+    return added.length == 1 ? added.single : null;
   }
+
+  /// Something was asked of Spendlight, so that something new comes from there.
+  bool _isAsked = false;
+  void expect() => _isAsked = true;
 }
 
 const String _shownKey = 'spendlight_dates';
@@ -51,9 +70,15 @@ final Provider<List<EventModel>> moneyEventsProvider =
     Provider<List<EventModel>>((Ref ref) {
   if (!ref.watch(showsMoneyDatesProvider)) return const <EventModel>[];
   final DateTime today = ref.watch(todayProvider);
+  final MoneyState money = ref.watch(moneyProvider);
+  // The event it is for is in the lists itself.
+  final Set<String> ofEvents = <String>{
+    for (final MoneyGoal goal in money.goals) goal.id,
+  };
   return <EventModel>[
-    for (final MoneyDate date in ref.watch(moneyProvider).dates)
-      if (!date.day.isBefore(today)) moneyEvent(date),
+    for (final MoneyDate date in money.dates)
+      if (!date.day.isBefore(today) && !ofEvents.contains(date.id))
+        moneyEvent(date),
   ]..sort((EventModel a, EventModel b) => a.date.compareTo(b.date));
 });
 
@@ -61,8 +86,10 @@ final Provider<List<EventModel>> moneyEventsProvider =
 Future<void> askSpendlight(
     BuildContext context, Future<bool> Function(MoneyLink link) ask) async {
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-  final MoneyLink link =
-      ProviderScope.containerOf(context, listen: false).read(moneyLinkProvider);
+  final ProviderContainer container =
+      ProviderScope.containerOf(context, listen: false);
+  final MoneyLink link = container.read(moneyLinkProvider);
+  container.read(moneyProvider.notifier).expect();
   if (await ask(link)) return;
   messenger
     ..clearSnackBars()

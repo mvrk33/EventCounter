@@ -51,6 +51,7 @@ class MoneyBudget {
   const MoneyBudget({
     required this.id,
     required this.eventId,
+    this.name,
     this.planned,
     this.spent,
     this.part,
@@ -60,6 +61,7 @@ class MoneyBudget {
 
   /// See [moneyIdOf].
   final String eventId;
+  final String? name;
   final String? planned;
   final String? spent;
 
@@ -74,6 +76,42 @@ class MoneyBudget {
       };
 }
 
+/// What is saved for an event, such as a gift.
+@immutable
+class MoneyGoal {
+  const MoneyGoal({
+    required this.id,
+    required this.eventId,
+    this.name,
+    this.planned,
+    this.saved,
+    this.now,
+    this.part,
+    this.isDone = false,
+  });
+
+  final String id;
+
+  /// See [moneyIdOf].
+  final String eventId;
+  final String? name;
+  final String? planned;
+  final String? saved;
+
+  /// What is still to be put aside this month.
+  final String? now;
+
+  /// How much of it is saved.
+  final double? part;
+  final bool isDone;
+
+  /// "₹500 of ₹3,000 saved", or null without amounts.
+  String? get text => switch ((saved, planned)) {
+        (final String saved, final String planned) => '$saved of $planned saved',
+        _ => null,
+      };
+}
+
 @immutable
 class MoneyState {
   const MoneyState({
@@ -81,6 +119,7 @@ class MoneyState {
     this.shares = false,
     this.dates = const <MoneyDate>[],
     this.budgets = const <MoneyBudget>[],
+    this.goals = const <MoneyGoal>[],
   });
 
   /// Reads what the phone gives, without what cannot be understood.
@@ -128,13 +167,25 @@ class MoneyState {
             MoneyBudget(
               id: id,
               eventId: eventId,
+              name: _text(row['name']),
               planned: _text(row['planned']),
               spent: _text(row['spent']),
-              part: switch (row['part']) {
-                final num part when part.isFinite && part >= 0 =>
-                  part.toDouble(),
-                _ => null,
-              },
+              part: _part(row['part']),
+            ),
+      ],
+      goals: <MoneyGoal>[
+        for (final Map<String, dynamic> row in rows('goals'))
+          if ((_text(row['id']), _text(row['eventId']))
+              case (final String id, final String eventId))
+            MoneyGoal(
+              id: id,
+              eventId: eventId,
+              name: _text(row['name']),
+              planned: _text(row['planned']),
+              saved: _text(row['saved']),
+              now: _text(row['now']),
+              part: _part(row['part']),
+              isDone: row['done'] == true,
             ),
       ],
     );
@@ -147,9 +198,16 @@ class MoneyState {
   final bool shares;
   final List<MoneyDate> dates;
   final List<MoneyBudget> budgets;
+  final List<MoneyGoal> goals;
+
+  MoneyGoal? goalOf(String eventId) =>
+      goals.where((MoneyGoal g) => g.eventId == eventId).firstOrNull;
 
   MoneyBudget? budgetOf(String eventId) =>
       budgets.where((MoneyBudget b) => b.eventId == eventId).firstOrNull;
+
+  static double? _part(dynamic value) =>
+      value is num && value.isFinite && value >= 0 ? value.toDouble() : null;
 
   static String? _text(dynamic value) {
     if (value is! String || value.trim().isEmpty) return null;
@@ -274,11 +332,19 @@ class MoneyLink {
         'what': 'goal',
         'name': 'Gift: ${event.title}',
         'day': _dayText(moneyDayOf(event)),
+        'eventId': moneyIdOf(event),
       });
 
-  /// Notes what [name] has cost.
-  Future<bool> addExpense(String name) =>
-      _ask(<String, String>{'what': 'expense', 'name': name});
+  /// Where Spendlight is told what this app may show.
+  Future<bool> openSharing() => open('sharing');
+
+  /// Notes what [name] has cost. For an [event] it counts in its budget.
+  Future<bool> addExpense(String name, {EventModel? event}) =>
+      _ask(<String, String>{
+        'what': 'expense',
+        'name': name,
+        if (event != null) 'eventId': moneyIdOf(event),
+      });
 
   Future<bool> open(String id) =>
       _ask(<String, String>{'what': 'open', 'id': id});

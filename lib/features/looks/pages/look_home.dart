@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -97,13 +99,32 @@ class _LookShellState extends ConsumerState<LookShell> implements LookActions {
       }, fireImmediately: true);
     }
     _lifecycle = AppLifecycleListener(
-        onResume: () => ref.read(moneyProvider.notifier).refresh());
+        onResume: () => unawaited(_refreshMoney()));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(moneyProvider.notifier).refresh();
       _forgetUnusedCategory(ref.read(lookCategoryProvider));
       _firstSync();
     });
+  }
+
+  /// Spendlight may still be writing down what was just saved, so it is read once
+  /// more a little later.
+  Future<void> _refreshMoney() async {
+    for (final Duration wait in const <Duration>[
+      Duration.zero,
+      Duration(milliseconds: 1200),
+    ]) {
+      await Future<void>.delayed(wait);
+      if (!mounted) return;
+      final String? planned = await ref.read(moneyProvider.notifier).refresh();
+      if (planned == null || !mounted) continue;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+            SnackBar(content: Text('$planned is planned in Spendlight.')));
+      return;
+    }
   }
 
   /// A category without events counts as all. Kept, it would come back by itself

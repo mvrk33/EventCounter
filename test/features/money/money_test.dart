@@ -52,13 +52,15 @@ void main() {
 
   Map<String, Object?> shared(
           {List<Object?> dates = const <Object?>[],
-          List<Object?> budgets = const <Object?>[]}) =>
+          List<Object?> budgets = const <Object?>[],
+          List<Object?> goals = const <Object?>[]}) =>
       <String, Object?>{
         'shares': true,
         'json': jsonEncode(<String, Object?>{
           'version': 1,
           'dates': dates,
           'budgets': budgets,
+          'goals': goals,
         }),
       };
 
@@ -249,7 +251,11 @@ void main() {
     });
     await openSheet(tester);
     await tapText(tester, 'Spending');
-    expect(asked.last, <String, String>{'what': 'expense', 'name': 'Goa'});
+    expect(asked.last, <String, String>{
+      'what': 'expense',
+      'name': 'Goa',
+      'eventId': 'Goa',
+    });
     opens = false;
     await openSheet(tester);
     await tapText(tester, 'Budget');
@@ -267,7 +273,65 @@ void main() {
       'what': 'goal',
       'name': 'Gift: Amma',
       'day': text(inDays(40)),
+      'eventId': 'Amma',
     });
+    await closeApp(tester);
+  });
+
+  testWidgets('a gift for a milestone is seen there, and not offered again',
+      (WidgetTester tester) async {
+    answer = shared();
+    final EventModel married = event('Married', -997, category: 'Anniversary');
+    final ProviderContainer container = await show(
+        tester, const MilestonePage(eventId: 'Married', label: '1000 days'),
+        events: <EventModel>[married]);
+    await openSheet(tester);
+    await tapText(tester, 'Gift');
+    expect(asked.single['eventId'], 'Married#milestone:1000 days');
+    // It is saved in Spendlight, and this app is opened again.
+    answer = shared(dates: <Object?>[
+      <String, Object?>{
+        'id': 'goal:1',
+        'kind': 'goal',
+        'name': 'Gift: 1000 days',
+        'day': text(inDays(3)),
+      },
+    ], goals: <Object?>[
+      <String, Object?>{
+        'id': 'goal:1',
+        'eventId': 'Married#milestone:1000 days',
+        'name': 'Gift: 1000 days',
+        'planned': '₹3,000',
+        'saved': '₹500',
+        'now': '₹2,500',
+        'part': 0.16,
+      },
+    ]);
+    expect(await container.read(moneyProvider.notifier).refresh(),
+        'Gift: 1000 days');
+    // Only said once.
+    expect(await container.read(moneyProvider.notifier).refresh(), isNull);
+    // The event is in the lists already.
+    expect(container.read(moneyEventsProvider), isEmpty);
+    await settleApp(tester);
+    expect(find.text('Plan money'), findsNothing);
+    await tapText(tester, '₹500 of ₹3,000 saved');
+    expect(find.text('₹500 of ₹3,000 saved, ₹2,500 more this month'),
+        findsOneWidget);
+    expect(find.text('Gift'), findsNothing);
+    await tapText(tester, 'Open the gift');
+    expect(asked.last, <String, String>{'what': 'open', 'id': 'goal:1'});
+    await closeApp(tester);
+  });
+
+  testWidgets('it says where to allow that plans are seen here',
+      (WidgetTester tester) async {
+    answer = <String, Object?>{'shares': false};
+    await show(tester, const EventPage(id: 'Goa'),
+        events: <EventModel>[event('Goa', 5)]);
+    await openSheet(tester);
+    await tapText(tester, 'See it here as well');
+    expect(asked.single, <String, String>{'what': 'open', 'id': 'sharing'});
     await closeApp(tester);
   });
 
@@ -530,7 +594,7 @@ void main() {
     await closeApp(tester);
     await show(tester, const MilestonePage(eventId: 'Married', label: '1000 days'),
         events: events);
-    await openSheet(tester);
+    await tapText(tester, '₹10 spent');
     expect(find.text('Open the budget'), findsOneWidget);
     await closeApp(tester);
     await show(tester, const MilestonePage(eventId: 'Married', label: '500 days'),

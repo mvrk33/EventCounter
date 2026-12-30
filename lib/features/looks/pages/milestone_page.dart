@@ -299,6 +299,8 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
         ..sort((Milestone a, Milestone b) => a.day.compareTo(b.day));
     }
     final double side = look.sideSpace ?? 16;
+    Widget inside(Widget part) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: side), child: part);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: barStyleOn(look.ground),
       child: Scaffold(
@@ -333,33 +335,18 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: <Widget>[
-                  for (final Widget part in <Widget>[
-                    SwipedCard<ShareStyle?>(
-                      options: stylesOf(words, fancies),
-                      chosen: style,
-                      onChosen: _choose,
-                      child: largeCard(event, words, fancies,
-                          isStory: false,
-                          hasMark: store.hasMark,
-                          reached: milestone.label),
-                    ),
-                    ...styleChoice(words, fancies, onChosen: _choose),
-                    if (hasPhotoStyle) photoStrip(),
-                    _when(event, milestone, today),
-                    if (units.length > 1)
-                      ChoiceBar<CountIn>(
-                        options: units,
-                        label: (CountIn unit) => unit.label,
-                        spoken: 'Milestones in ',
-                        chosen: unit,
-                        onChosen: (CountIn unit) =>
-                            _countIn(event, milestone, unit, today),
-                      ),
-                  ])
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: side),
-                      child: part,
-                    ),
+                  // What is moved to with a finger comes before everything that
+                  // can be higher or lower, so that it stays under the finger.
+                  inside(SwipedCard<ShareStyle?>(
+                    options: stylesOf(words, fancies),
+                    chosen: style,
+                    onChosen: _choose,
+                    child: largeCard(event, words, fancies,
+                        isStory: false,
+                        hasMark: store.hasMark,
+                        reached: milestone.label),
+                  )),
+                  inside(_when(event, milestone, today)),
                   if (all.length > 1)
                     _Others(
                       side: side,
@@ -378,6 +365,19 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
                           ),
                       ],
                     ),
+                  if (units.length > 1)
+                    inside(ChoiceBar<CountIn>(
+                      options: units,
+                      label: (CountIn unit) => unit.label,
+                      spoken: 'Milestones in ',
+                      chosen: unit,
+                      onChosen: (CountIn unit) =>
+                          _countIn(event, milestone, unit, today),
+                    )),
+                  for (final Widget part
+                      in styleChoice(words, fancies, onChosen: _choose))
+                    inside(part),
+                  inside(photoStrip()),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: side),
                     child: FilledButton.icon(
@@ -400,35 +400,40 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
     );
   }
 
-  /// "1000 days, Saturday 2 January, in 3 days".
+  /// "1000 days", and below it "Saturday 2 January, in 3 days". Always two lines,
+  /// or everything below would move from one milestone to the next.
   Widget _when(EventModel event, Milestone milestone, DateTime today) {
     final LookStyle look = LookStyle.of(context);
     final int left = DateHelpers.daysBetween(today, milestone.day);
     final String day = longDate(milestone.day);
-    final TextStyle style = look.body(
-        textStyle: TextStyle(fontSize: 15.5, height: 1.35, color: look.ink));
+    TextStyle style(FontWeight weight) => look.body(
+        textStyle: TextStyle(
+            fontSize: 15.5, height: 1.35, fontWeight: weight, color: look.ink));
+    // Also as high where long words are made smaller.
+    final double height = MediaQuery.textScalerOf(context).scale(15.5) * 1.35;
+    Widget line(String text, FontWeight weight) => SizedBox(
+        height: height,
+        child: FittedBox(
+            fit: BoxFit.scaleDown, child: Text(text, style: style(weight))));
     return Semantics(
       liveRegion: true,
-      child: Text.rich(
-        TextSpan(
-          style: style,
-          children: <InlineSpan>[
-            TextSpan(
-                text: milestone.label,
-                style: style.copyWith(fontWeight: FontWeight.w700)),
-            TextSpan(
-                text: switch (left) {
-              < 0 when isLoss(event) => ', $day',
-              // Short enough for one line.
-              < 0 => ', reached on '
-                  '${DateFormat('d MMMM y').format(milestone.day)}',
-              0 => ', today',
-              1 => ', $day, tomorrow',
-              _ => ', $day, in ${timeTo(event, milestone)}',
-            }),
+      container: true,
+      child: MergeSemantics(
+        child: Column(
+          children: <Widget>[
+            line(milestone.label, FontWeight.w700),
+            line(
+                switch (left) {
+                  < 0 when isLoss(event) => day,
+                  < 0 => 'Reached on '
+                      '${DateFormat('d MMMM y').format(milestone.day)}',
+                  0 => 'Today',
+                  1 => '$day, tomorrow',
+                  _ => '$day, in ${timeTo(event, milestone)}',
+                },
+                FontWeight.w400),
           ],
         ),
-        textAlign: TextAlign.center,
       ),
     );
   }
@@ -443,16 +448,22 @@ class _MilestonePageState extends ConsumerState<MilestonePage>
     final bool isReminded =
         _reminds(event, milestone) && _mayRemind(event, milestone);
     final MoneyState money = ref.watch(moneyProvider);
+    final EventModel occasion = milestoneEvent(event, milestone);
+    final String? planned = plannedText(occasion, event, money);
     final List<Widget> tiles = <Widget>[
       // After the day there is nothing to plan, but maybe still to pay.
       if (money.isThere &&
           (!milestone.day.isBefore(today) ||
-              budgetFor(milestoneEvent(event, milestone), event, money) != null))
+              planned != null))
         _Tile(
-          picture: 'money_bag',
-          label: 'Plan money',
+          picture: goalFor(occasion, event, money) != null &&
+                  budgetFor(occasion, event, money) == null
+              ? 'wrapped_gift'
+              : 'money_bag',
+          label: planned ?? 'Plan money',
+          isOn: planned != null,
           onTap: () => showMoneySheet(context, event,
-              openedAs: milestoneEvent(event, milestone).id),
+              openedAs: occasion.id),
         ),
       if (isAhead)
         _Tile(
@@ -753,7 +764,24 @@ class _Tile extends StatelessWidget {
                           children: <Widget>[image, Expanded(child: text)],
                         ),
                       )
-                    : Column(spacing: 6, children: <Widget>[image, text]),
+                    : Column(
+                        spacing: 6,
+                        children: <Widget>[
+                          image,
+                          // Room for two lines, so that all are as high.
+                          Stack(
+                            alignment: Alignment.topCenter,
+                            children: <Widget>[
+                              const ExcludeSemantics(
+                                child: Text('\n',
+                                    style:
+                                        TextStyle(fontSize: 13, height: 1.25)),
+                              ),
+                              text,
+                            ],
+                          ),
+                        ],
+                      ),
               ),
             ),
           ),

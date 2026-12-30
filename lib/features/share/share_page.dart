@@ -260,10 +260,7 @@ class _SharePageState extends ConsumerState<SharePage>
                     ]),
                   _part('Card',
                       styleChoice(words, _fancies, onChosen: _choose)),
-                  if (hasPhotoStyle)
-                    photoStrip()
-                  else if (photos.isEmpty && !photos.isLoading)
-                    AddPhotos(onTap: isBusy ? null : pickPhotosNow),
+                  photoStrip(),
                   if (words.suggestedPlace case final String suggested)
                     _textField(
                       controller: _placeField,
