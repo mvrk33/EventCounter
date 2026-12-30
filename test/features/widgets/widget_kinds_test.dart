@@ -82,7 +82,9 @@ void main() {
         in (expected['days'] as Map<String, dynamic>).entries) {
       expect(days[day.key], day.value);
     }
-    expect(days, hasLength(400));
+    // From yesterday on, for whoever travels west.
+    expect(days, hasLength(401));
+    expect(days, contains('2026-12-29'));
     expect(sent['end'], days.keys.reduce((String a, String b) => a.compareTo(b) > 0 ? a : b));
     expect(jsonEncode(sent).length, lessThan(45000));
   });

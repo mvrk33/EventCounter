@@ -208,7 +208,10 @@ void main() {
           input(<List<String>>[<String>[]], of: <EventModel>[loss, trip])));
       expect(((none['of'] as Map<String, dynamic>)['auto']
               as Map<String, dynamic>)['days'],
-          <String, dynamic>{'2026-12-30': <String, dynamic>{}});
+          <String, dynamic>{
+            '2026-12-29': <String, dynamic>{},
+            '2026-12-30': <String, dynamic>{},
+          });
       final String many = jsonEncode(lineBoard(input(<List<String>>[
         <String>[],
       ], of: <EventModel>[

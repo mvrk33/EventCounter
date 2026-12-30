@@ -22,9 +22,10 @@ const int _nights = 400;
 WidgetBoard moonBoard(WidgetInput input) {
   final DateTime today = input.today;
   DateTime night(int by) => DateTime(today.year, today.month, today.day + by);
-  // One round of the Moon more, for the full Moon after the last night.
+  // From yesterday on, which it still can be further west. One round of the
+  // Moon more, for the full Moon after the last night.
   final List<(DateTime, MoonNight)> nights = <(DateTime, MoonNight)>[
-    for (int i = 0; i < _nights + 31; i++) (night(i), moonOfNight(night(i))),
+    for (int i = -1; i < _nights + 31; i++) (night(i), moonOfNight(night(i))),
   ];
   final Map<DateTime, Map<String, Object?>> days =
       <DateTime, Map<String, Object?>>{};
@@ -32,7 +33,7 @@ WidgetBoard moonBoard(WidgetInput input) {
   // From the end, to know what follows.
   for (final (int i, (DateTime day, MoonNight moon))
       in nights.indexed.toList().reversed) {
-    if (i < _nights) {
+    if (i <= _nights) {
       days[day] = <String, Object?>{
         'lit': (moon.lit * 100).round() / 100,
         'waxing': moon.isWaxing,

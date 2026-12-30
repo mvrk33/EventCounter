@@ -167,7 +167,7 @@ void main() {
     await round();
     final Map<String, dynamic> boards = plan!['boards'] as Map<String, dynamic>;
     final Map<String, dynamic> moon = boards['moon'] as Map<String, dynamic>;
-    expect((moon['days'] as Map<String, dynamic>).keys.first, day);
+    expect((moon['days'] as Map<String, dynamic>).keys.elementAt(1), day);
     // Android draws it alone.
     expect(boards, isNot(contains('year')));
   });

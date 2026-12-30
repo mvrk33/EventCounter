@@ -30,13 +30,13 @@ The names are examples. Sad days, such as a death anniversary, get a calm card w
 
 ## Screenshots
 
-| Events | One event | Coming up |
+| Events | One event | Discover |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/classic.png" width="240" alt="Main screen with a large number on a coloured card, folders and a list of events"> | <img src="docs/screenshots/event.png" width="240" alt="The page of a birthday with a cake, a checklist and notes"> | <img src="docs/screenshots/coming-up.png" width="240" alt="Events by date, each with a picture on a tile in its colour, and a medal for a milestone"> |
+| <img src="docs/screenshots/classic.png" width="240" alt="Main screen: 1000 days since our wedding, today, on a large drawn card, then the week and what comes later"> | <img src="docs/screenshots/event.png" width="240" alt="The page of a birthday with a cake, a checklist and notes"> | <img src="docs/screenshots/discover.png" width="240" alt="What is special about today, with festivals, rivers, the sky, great people and firsts of humanity to plan with"> |
 
-| Milestones | A folder | Due today |
+| Milestones | A folder | Festivals |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/milestone.png" width="240" alt="A wedding with 1000 days as the next milestone, and later ones below"> | <img src="docs/screenshots/folder.png" width="240" alt="A folder for a dog with its reminders and events"> | <img src="docs/screenshots/reminders.png" width="240" alt="Main screen with reminders that are due, such as cutting nails and watering plants"> |
+| <img src="docs/screenshots/milestone.png" width="240" alt="The card for 1000 days married, six styles, and other milestones below"> | <img src="docs/screenshots/folder.png" width="240" alt="A folder for a dog with its reminders and events"> | <img src="docs/screenshots/festivals.png" width="240" alt="The festivals of 2027 from New Year to Republic Day, with the days until each"> |
 
 | Habits | A new habit | A new event |
 | :---: | :---: | :---: |
@@ -51,6 +51,10 @@ The names are examples. Sad days, such as a death anniversary, get a calm card w
 | Your event, and what comes next | Habits to tick, and a plus | A new event in one line |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/widget-event.png" width="240" alt="Widget: 1000 days since our wedding, with the next events below"> | <img src="docs/screenshots/widget-habits.png" width="240" alt="Widgets: three habits, two of them done, and a plus for a new event"> | <img src="docs/screenshots/new-event-sheet.png" width="240" alt="A small sheet over the home screen: dinner with Priya friday becomes an event on Friday 1 January"> |
+
+| The day and the night | Your month and your milestones |
+| :---: | :---: |
+| <img src="docs/screenshots/widget-day.png" width="240" alt="Widgets: the year in dots, the Moon tonight, what is left to spend, and who was born today"> | <img src="docs/screenshots/widget-month.png" width="240" alt="Widgets: December with the days that count, and 1000 days on a line of milestones"> |
 
 ### In view on the day
 

@@ -47,11 +47,13 @@ WidgetBoard lineBoard(WidgetInput input) {
   final Map<String, WidgetBoard> boards = <String, WidgetBoard>{
     for (final EventModel event in input.events)
       if (input.chosen.contains(event.id))
-        event.id: boardOfDays(<DateTime, Map<String, Object?>>{
-          for (final (DateTime day, List<Milestone> line)
-              in linesOf(event, today, end))
-            day: entry(event, line),
-        }, end: end),
+        event.id: boardOfDays(
+            _alsoYesterday(<DateTime, Map<String, Object?>>{
+              for (final (DateTime day, List<Milestone> line)
+                  in linesOf(event, today, end))
+                day: entry(event, line),
+            }, today),
+            end: end),
   };
   if (input.hasAutomatic) {
     final Map<DateTime, Map<String, Object?>> days =
@@ -70,9 +72,11 @@ WidgetBoard lineBoard(WidgetInput input) {
     }
     boards['auto'] = days.isEmpty
         ? boardOfDays(
-            <DateTime, Map<String, Object?>>{today: const <String, Object?>{}},
+            _alsoYesterday(<DateTime, Map<String, Object?>>{
+              today: const <String, Object?>{},
+            }, today),
             end: end)
-        : boardOfDays(days,
+        : boardOfDays(_alsoYesterday(days, today),
             end: from.isAfter(end)
                 ? end
                 : DateTime(from.year, from.month, from.day - 1));
@@ -85,6 +89,16 @@ WidgetBoard lineBoard(WidgetInput input) {
     },
   };
 }
+
+/// [days] with the line of [today] for the day before, which it still can be in a
+/// time zone further west.
+Map<DateTime, Map<String, Object?>> _alsoYesterday(
+        Map<DateTime, Map<String, Object?>> days, DateTime today) =>
+    <DateTime, Map<String, Object?>>{
+      if (days[today] case final Map<String, Object?> line)
+        DateTime(today.year, today.month, today.day - 1): line,
+      ...days,
+    };
 
 /// What [timelineOf] says of [event] from [from] to [end], only for the days on
 /// which it changes. Worked out for every day, it would take too long.
