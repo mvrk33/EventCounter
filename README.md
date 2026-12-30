@@ -6,9 +6,11 @@
 
 Count the days to what is coming, the days since what has been, and keep your daily habits going. Event Counter works offline and without an account. There are no ads and no tracking.
 
-**[Download the latest APK](https://github.com/mvrk33/EventCounter/releases/latest)** for Android 7 or newer · [What's new](CHANGELOG.md) · [Privacy policy](https://mvrk33.github.io/EventCounter/privacy/)
+<a href="https://github.com/mvrk33/EventCounter/releases/download/v1.10.0/event-counter-arm64-1.10.0.apk"><img src="docs/download.svg" width="300" alt="Download Event Counter for Android"></a>
 
-For phones from recent years, take the file with `arm64` in its name. The one without a processor in its name runs on every phone, but is more than twice as large.
+The download starts right away (17 MB). Then open the file and allow the installation. If the phone says that the app does not fit, take [the file for every phone](https://github.com/mvrk33/EventCounter/releases/download/v1.10.0/event-counter-1.10.0.apk) (37 MB).
+
+[What's new](CHANGELOG.md) · [All versions](https://github.com/mvrk33/EventCounter/releases) · [Privacy policy](https://mvrk33.github.io/EventCounter/privacy/)
 
 To check a file before installing it, compare its signing certificate, for example with `apksigner verify --print-certs`. The SHA-256 is `19371c1fecf436d37b6480f66320d6653f69bffb9ba3d62bc764a955c3f78f80`.
 
